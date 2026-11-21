@@ -586,7 +586,10 @@ export function AIChatScreen ({
       updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, asked: true } as AIMessage : message))
     }
     try {
-      const context = aiSystemText({ ask: askMode, memory: keep ? await getAIMemory().context() : '' })
+      // Only the memory that bears on this question (ai-memory.mjs
+      // aiMemoryContextFor): a reply to AI Chat's own question goes with
+      // the ask it answers.
+      const context = aiSystemText({ ask: askMode, memory: keep ? await getAIMemory().context([about, question].filter(Boolean).join('\n')) : '' })
       const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
       // the model reads at once (the desktop's limits, attachments.mjs).

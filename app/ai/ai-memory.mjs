@@ -79,6 +79,88 @@ export function aiMemoryContext (entries) {
   return "\n\nThe user's recent activity across PeerSky apps (use as context when relevant):\n" + lines.join('\n')
 }
 
+// What AI Chat gives a question of memory: only the past prompts and
+// answers that bear on it, at most this many and this long. Every recent
+// entry went with every question before, which a small model took for the
+// subject: "Help me pick a gift" got P2PMD and PeerChat back, a hiking
+// checklist became a P2PMD release checklist, and the long prompt was slow
+// to read on a phone.
+export const RELEVANT_EXCHANGES = 4
+export const RELEVANT_CHARS = 2400
+// Words that say what is asked for, not what it is about.
+const ASK_WORDS = new Set('help pick choose give show tell list lists create build find explain describe idea ideas short simple quick easy best kind sort type please could would make write plan plans start'.split(' '))
+// A question that points back at what was said before.
+const POINTS_BACK = /\b(?:remember|recall|earlier|last time|previous(?:ly)?|you (?:said|told|wrote|suggested|gave)|i (?:said|told you|asked|wrote|mentioned)|we (?:talked|discussed|spoke)|what did (?:i|you|we))\b/i
+
+// The words of a question or an exchange that can say what it is about.
+function topicWords (text) {
+  const out = new Map()
+  for (const [word, info] of words(text)) {
+    if (ASK_WORDS.has(word)) continue
+    const stem = word.length > 4 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+    // A name: capitalized inside a sentence, or with a digit in it (P2PMD).
+    const name = info.raw !== word || /\d/.test(word)
+    if (!out.has(stem) || name) out.set(stem, { name })
+  }
+  return out
+}
+
+/**
+ * The memory that bears on a question, as context for its system prompt,
+ * or '' when none does. An exchange counts when it shares two words that
+ * say what it is about with the question, or one name ("Kyoto", "P2PMD"),
+ * or one word when the question points back ("what did I say about...").
+ * A question that points back with no such words gets the newest exchange.
+ */
+export function aiMemoryContextFor (entries, question) {
+  if (!Array.isArray(entries) || entries.length === 0) return ''
+  const asked = topicWords(String(question || '').slice(0, 4000))
+  const back = POINTS_BACK.test(String(question || ''))
+  if (asked.size === 0 && !back) return ''
+  // A prompt and its answer, as one: they share their time.
+  const groups = new Map()
+  entries.forEach((entry, index) => {
+    const key = `${entry.appId}\0${entry.sessionId}\0${entry.ts}`
+    const group = groups.get(key) || { entries: [], index, text: '' }
+    group.entries.push(entry)
+    group.text += '\n' + entry.content
+    groups.set(key, group)
+  })
+  const picked = []
+  for (const group of groups.values()) {
+    let shared = 0
+    let name = false
+    for (const word of topicWords(group.text).keys()) {
+      if (!asked.has(word)) continue
+      shared++
+      if (asked.get(word).name) name = true
+    }
+    if (shared >= 2 || name || (back && shared >= 1)) picked.push({ group, shared })
+  }
+  if (picked.length === 0 && back) {
+    const newest = [...groups.values()].pop()
+    if (newest) picked.push({ group: newest, shared: 0 })
+  }
+  if (picked.length === 0) return ''
+  // The closest first, then the newest; shown oldest first.
+  const kept = picked
+    .sort((a, b) => b.shared - a.shared || b.group.index - a.group.index)
+    .slice(0, RELEVANT_EXCHANGES)
+    .sort((a, b) => a.group.index - b.group.index)
+  const lines = []
+  let used = 0
+  for (const { group } of kept) {
+    for (const entry of group.entries) {
+      const line = `[${entry.appId} ${entry.ts.slice(0, 16)}] ${entry.role}: ${entry.content.slice(0, CONTEXT_CHARS)}`
+      if (used + line.length > RELEVANT_CHARS) break
+      lines.push(line)
+      used += line.length + 1
+    }
+  }
+  if (lines.length === 0) return ''
+  return "\n\nFrom the person's earlier chats in PeerSky, picked for this question. Use them only if the question needs them:\n" + lines.join('\n')
+}
+
 /** One app's past prompts, newest first, each with its answer. */
 export function aiMemoryHistory (entries, appId, limit = 50) {
   const out = []
@@ -214,9 +296,10 @@ export function createAIMemory (call) {
   }
 
   return {
-    async context () {
+    // AI Chat's: only what bears on the question (aiMemoryContextFor).
+    async context (question) {
       try {
-        return aiMemoryContext(await load())
+        return aiMemoryContextFor(await load(), question)
       } catch {
         return ''
       }

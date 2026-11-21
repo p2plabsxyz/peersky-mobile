@@ -9,12 +9,15 @@ import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
 import {
   addAIMemory,
   aiMemoryContext,
+  aiMemoryContextFor,
   aiMemoryHistory,
   aiMemoryNews,
   aiMemoryNewest,
   createAIMemory,
   MAX_MEMORY_ENTRIES,
   parseAIMemory,
+  RELEVANT_CHARS,
+  RELEVANT_EXCHANGES,
   removeAIMemorySession,
   serializeAIMemory
 } from '../../app/ai/ai-memory.mjs'
@@ -143,6 +146,42 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.match(context, /\[p2pmd 2026-11-17T09:02\] assistant: - one/)
     assert.equal(aiMemoryContext([]), '')
     assert.deepEqual(aiMemoryHistory(entries, 'p2pmd').map((item) => [item.prompt, item.answer, item.index]), [['Write a list', '- one', 2]])
+  })
+
+  // Every recent entry went with every question, and Qwen3.5 0.8B took it
+  // for the subject: "Help me pick a gift" was asked to choose between
+  // P2PMD and PeerChat, and a hiking checklist came back as a P2PMD
+  // release checklist.
+  test('AI Chat gets only the memory that bears on the question', () => {
+    let entries = []
+    const add = (appId, prompt, answer, minute) => { entries = addAIMemory(entries, { appId, sessionId: `s${minute}`, prompt, answer }, at(minute)) }
+    add('p2pmd', 'Make a checklist for the P2PMD 1.2 release.', '- [ ] Test rooms on desktop and phone\n- [ ] Export to PDF', 1)
+    add('p2pmd', 'Write the next part of my note on the P2PMD host.', 'The host is the device that made the room. While it is online it keeps the room open.', 2)
+    add('ai-chat', 'What can PeerSky do?', 'P2PMD notes, PeerChat, PeerTunes, Hyperdrive and local AI, with no server.', 3)
+    add('ai-chat', 'Plan a hiking trip near Pune for two beginners.', 'Try Sinhagad fort: a short climb with views, start early and carry water.', 4)
+    // Everyday asks that memory says nothing about get none of it.
+    assert.equal(aiMemoryContextFor(entries, 'Help me pick a gift.'), '')
+    assert.equal(aiMemoryContextFor(entries, 'Write a haiku about the first snow of winter.'), '')
+    // One shared word ("checklist") is not a topic: the hiking trip is.
+    const pack = aiMemoryContextFor(entries, 'Make a packing checklist for a three-day hiking trip.')
+    assert.match(pack, /Plan a hiking trip near Pune/)
+    assert.doesNotMatch(pack, /P2PMD|release/)
+    // A name, or two words that say what it is about, bring what was said.
+    const host = aiMemoryContextFor(entries, 'How does the P2PMD host keep a room open?')
+    assert.match(host, /picked for this question\. Use them only if the question needs them:/)
+    assert.match(host, /\[p2pmd 2026-11-17T09:02\] user: Write the next part of my note on the P2PMD host\./)
+    assert.doesNotMatch(host, /hiking/)
+    const hike = aiMemoryContextFor(entries, 'Which hiking trip near Pune did you suggest?')
+    assert.match(hike, /Sinhagad/)
+    assert.doesNotMatch(hike, /checklist|host/)
+    // Pointing back with nothing else gets the newest exchange.
+    assert.match(aiMemoryContextFor(entries, 'What did I ask you last time?'), /Plan a hiking trip near Pune/)
+    // Few and short, whatever memory holds.
+    for (let minute = 5; minute < 40; minute++) add('p2pmd', `P2PMD rooms note ${minute}`, 'P2PMD rooms sync over Hyperswarm. '.repeat(20), minute)
+    const many = aiMemoryContextFor(entries, 'How do P2PMD rooms sync?')
+    assert.ok(many.length <= RELEVANT_CHARS + 200)
+    assert.ok(many.split('\n').filter((line) => line.startsWith('[')).length <= RELEVANT_EXCHANGES * 2)
+    assert.equal(aiMemoryContextFor([], 'How do P2PMD rooms sync?'), '')
   })
 
   test('reads back only what it wrote, and stays under its size', () => {

@@ -100,7 +100,7 @@ describe('the chat screen', () => {
     assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
-    assert.match(chat, /const context = aiSystemText\(\{ ask: askMode, memory: keep \? await getAIMemory\(\)\.context\(\) : '' \}\)/)
+    assert.match(chat, /const context = aiSystemText\(\{ ask: askMode, memory: keep \? await getAIMemory\(\)\.context\(\[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\) : '' \}\)/)
     assert.match(chat, /getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: chatId,/)
   })
 
