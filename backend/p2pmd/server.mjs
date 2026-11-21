@@ -2941,7 +2941,10 @@ export function getP2pmdEditorPage () {
           lastInputContent = result.content
           applyLineAttributionsFromDocument(result)
           notifyNative('p2pmd-document-loaded', {
-            updatedAt: result.updatedAt
+            updatedAt: result.updatedAt,
+            // A note opened is named again, though nobody writes in it: a
+            // name worked out by an older rule does not stay.
+            ...(result.content.trim() ? noteSummaryFor(result.content) : {})
           })
         } catch (error) {
           notifyDocumentError(error, 'editor-error')

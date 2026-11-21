@@ -320,6 +320,7 @@ import {
   normalizeP2pmdRoomKey,
   parseP2pmdNoteLink,
   P2PMD_RECENT_SEARCH_AFTER,
+  pageOfP2pmdRooms,
   parseP2pmdRoomHistory,
   recordP2pmdRoom,
   serializeP2pmdRoomHistory
@@ -829,6 +830,8 @@ export default function App () {
   const [isEditingP2pmdName, setIsEditingP2pmdName] = useState(false)
   const [p2pmdNewNoteVisible, setP2pmdNewNoteVisible] = useState(false)
   const [p2pmdRecentQuery, setP2pmdRecentQuery] = useState('')
+  // The page of recent notes in sight, from 1.
+  const [p2pmdRecentPage, setP2pmdRecentPage] = useState(1)
 
   // Opening P2PMD picks up a note the backend is still running, so a note that
   // outlived the screen is never left hosting where nobody can see it.
@@ -4262,6 +4265,7 @@ export default function App () {
         case 'p2pmd-document-loaded':
           setP2pmdSyncStatus('Loaded')
           setStatus('P2PMD document loaded')
+          if (typeof parsed.head === 'string' && parsed.head.trim()) rememberP2pmdNoteName(parsed.head, parsed.slides === true)
           break
         case 'p2pmd-document-pending':
           setP2pmdSyncStatus('Unsaved changes')
@@ -4341,6 +4345,8 @@ export default function App () {
     p2pmdRoomHistory,
     p2pmdRoomHistory.length > P2PMD_RECENT_SEARCH_AFTER ? p2pmdRecentQuery : ''
   ) as P2pmdRoomHistoryEntry[]
+  // Ten at a time past ten, with Previous and Next, rather than a long list.
+  const p2pmdRecentView = pageOfP2pmdRooms(p2pmdRecentShown, p2pmdRecentPage) as { rooms: P2pmdRoomHistoryEntry[], page: number, pages: number }
   // The name keeps its own style wherever the language puts it in the sentence.
   const [p2pmdNameBefore, p2pmdNameAfter = ''] = t('You are {name}').split('{name}')
   // The Hyperdrive screen's own page colour, so its welcome sits on the same.
@@ -6002,7 +6008,11 @@ export default function App () {
                               autoCapitalize='none'
                               autoCorrect={false}
                               clearButtonMode='while-editing'
-                              onChangeText={setP2pmdRecentQuery}
+                              onChangeText={(text) => {
+                                // A new search starts on its first page.
+                                setP2pmdRecentQuery(text)
+                                setP2pmdRecentPage(1)
+                              }}
                               placeholder={t('Search notes')}
                               placeholderTextColor='#6f7484'
                               returnKeyType='search'
@@ -6013,7 +6023,7 @@ export default function App () {
                           {p2pmdRecentShown.length === 0 && (
                             <Text style={[styles.helperText, p2pmdTheme?.helperText]}>{t('No notes by that name.')}</Text>
                           )}
-                          {p2pmdRecentShown.map((room) => {
+                          {p2pmdRecentView.rooms.map((room) => {
                             const isPrivate = isPrivateP2pmdNoteKey(room.key)
                             const PrivacyIcon = isPrivate ? ShieldLockIcon : GlobeIcon
                             const roomName = room.label || formatP2pmdRoomHistoryKey(room.key)
@@ -6050,6 +6060,33 @@ export default function App () {
                             </Pressable>
                             )
                           })}
+                          {p2pmdRecentView.pages > 1 && (
+                            <View style={styles.p2pmdRecentPages}>
+                              <Pressable
+                                accessibilityRole='button'
+                                accessibilityState={{ disabled: p2pmdRecentView.page <= 1 }}
+                                disabled={p2pmdRecentView.page <= 1}
+                                hitSlop={6}
+                                onPress={() => setP2pmdRecentPage(p2pmdRecentView.page - 1)}
+                                style={({ pressed }) => [styles.p2pmdRecentPageButton, p2pmdTheme?.p2pmdRecentPageButton, pressed ? styles.p2pmdRecentRoomPressed : null, p2pmdRecentView.page <= 1 ? styles.p2pmdActionDisabled : null]}
+                              >
+                                <Text style={[styles.p2pmdRecentRoomAction, p2pmdTheme?.p2pmdRecentRoomAction]}>{t('Previous')}</Text>
+                              </Pressable>
+                              <Text accessibilityLiveRegion='polite' style={[styles.p2pmdRecentPageText, p2pmdTheme?.p2pmdRecentPageText]}>
+                                {t('{page} of {pages} ({total})', { page: p2pmdRecentView.page, pages: p2pmdRecentView.pages, total: p2pmdRecentShown.length })}
+                              </Text>
+                              <Pressable
+                                accessibilityRole='button'
+                                accessibilityState={{ disabled: p2pmdRecentView.page >= p2pmdRecentView.pages }}
+                                disabled={p2pmdRecentView.page >= p2pmdRecentView.pages}
+                                hitSlop={6}
+                                onPress={() => setP2pmdRecentPage(p2pmdRecentView.page + 1)}
+                                style={({ pressed }) => [styles.p2pmdRecentPageButton, p2pmdTheme?.p2pmdRecentPageButton, pressed ? styles.p2pmdRecentRoomPressed : null, p2pmdRecentView.page >= p2pmdRecentView.pages ? styles.p2pmdActionDisabled : null]}
+                              >
+                                <Text style={[styles.p2pmdRecentRoomAction, p2pmdTheme?.p2pmdRecentRoomAction]}>{t('Next')}</Text>
+                              </Pressable>
+                            </View>
+                          )}
                           <Pressable
                             accessibilityLabel={t('Manage stored note data')}
                             accessibilityRole='button'

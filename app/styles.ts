@@ -1061,6 +1061,25 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800'
   },
+  // Ten recent notes at a time, with small buttons to the others.
+  p2pmdRecentPages: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'center'
+  },
+  p2pmdRecentPageButton: {
+    borderColor: '#383b46',
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6
+  },
+  p2pmdRecentPageText: {
+    color: '#9aa3b8',
+    fontSize: 12,
+    fontVariant: ['tabular-nums']
+  },
   p2pmdScanner: {
     backgroundColor: '#000',
     flex: 1
@@ -1172,6 +1191,8 @@ export const p2pmdLight = StyleSheet.create({
   p2pmdRecentRoomPressed: { backgroundColor: '#e8f0fb' },
   p2pmdRecentRoomKey: { color: '#1f2a44' },
   p2pmdRecentRoomAction: { color: '#1f6fd1' },
+  p2pmdRecentPageButton: { borderColor: '#dbe6f6' },
+  p2pmdRecentPageText: { color: '#687086' },
 
   // The start screen borrows these from the shared set, which is dark-only.
   // Without them the headings and helper text stay pale grey on a white page

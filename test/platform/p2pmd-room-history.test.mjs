@@ -10,7 +10,9 @@ import {
   mergeP2pmdRoomsFromDevice,
   normalizeP2pmdRoomKey,
   parseP2pmdNoteLink,
+  P2PMD_RECENT_PAGE_SIZE,
   P2PMD_RECENT_SEARCH_AFTER,
+  pageOfP2pmdRooms,
   parseP2pmdRoomHistory,
   readP2pmdRoomHistoryFile,
   recordP2pmdRoom,
@@ -265,6 +267,33 @@ describe('a longer list of recent notes', () => {
       lastOpenedAt: index
     }))
     assert.ok(new TextEncoder().encode(serializeP2pmdRoomHistory(rooms)).byteLength < MAX_P2PMD_ROOM_HISTORY_FILE_BYTES)
+  })
+
+  // Past about ten notes the list was one long scroll.
+  test('shows ten at a time past ten, with pages, and searches all of them', async () => {
+    const rooms = Array.from({ length: 23 }, (_, i) => ({ key: `hs://${String(i).padStart(52, 'a')}`, role: 'host', label: `Note - Trip ${i}`, lastOpenedAt: 100 - i }))
+    assert.equal(P2PMD_RECENT_PAGE_SIZE, 10)
+    assert.deepEqual(pageOfP2pmdRooms(rooms, 1).rooms.map((room) => room.label), rooms.slice(0, 10).map((room) => room.label))
+    assert.equal(pageOfP2pmdRooms(rooms, 3).rooms.length, 3)
+    assert.equal(pageOfP2pmdRooms(rooms, 3).pages, 3)
+    // Out of range comes back in range: a search with fewer pages, a note taken off.
+    assert.equal(pageOfP2pmdRooms(rooms, 9).page, 3)
+    assert.equal(pageOfP2pmdRooms(rooms, 0).page, 1)
+    assert.equal(pageOfP2pmdRooms(rooms.slice(0, 10), 2).pages, 1)
+    assert.deepEqual(pageOfP2pmdRooms([], 1), { rooms: [], page: 1, pages: 1 })
+    // The search looks through every note, then pages what it found.
+    const found = filterP2pmdRoomHistory(rooms, 'Trip 2')
+    assert.deepEqual(pageOfP2pmdRooms(found, 1).rooms.map((room) => room.label), ['Note - Trip 2', 'Note - Trip 20', 'Note - Trip 21', 'Note - Trip 22'])
+    const { readFile } = await import('node:fs/promises')
+    const index = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+    assert.match(index, /const p2pmdRecentView = pageOfP2pmdRooms\(p2pmdRecentShown, p2pmdRecentPage\)/)
+    assert.match(index, /\{p2pmdRecentView\.rooms\.map\(\(room\) => \{/)
+    assert.match(index, /setP2pmdRecentQuery\(text\)\n\s+setP2pmdRecentPage\(1\)/)
+    assert.match(index, /\{p2pmdRecentView\.pages > 1 && \(/)
+    // A note opened is named again by the new rule, though nobody writes in it.
+    assert.match(index, /case 'p2pmd-document-loaded':\n[^]*?if \(typeof parsed\.head === 'string' && parsed\.head\.trim\(\)\) rememberP2pmdNoteName\(parsed\.head, parsed\.slides === true\)/)
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    assert.match(server, /notifyNative\('p2pmd-document-loaded', \{\n\s+updatedAt: result\.updatedAt,\n[^]*?\.\.\.\(result\.content\.trim\(\) \? noteSummaryFor\(result\.content\) : \{\}\)/)
   })
 
   test('finds a note by its name or its key, in any case', () => {
