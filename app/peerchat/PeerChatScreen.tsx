@@ -43,6 +43,7 @@ import {
   recordRecentEmoji,
   serializePeerChatUiState,
   setPeerChatDraft,
+  setPeerChatReply,
   setPeerChatTabRoom
 } from './ui-state.mjs'
 import { assessLink, describeLinkRisk, extractFirstLink, LINK_SUSPICIOUS } from './link-safety.mjs'
@@ -463,13 +464,16 @@ type PeerChatUiState = {
   recentEmojis: string[]
   // The chat each browser tab is on. Null in a file from before tabs had one.
   tabRooms: Record<string, string> | null
+  // What each chat's unsent message replies to, kept with its draft.
+  replies: Record<string, PeerChatReply>
 }
 
 const EMPTY_UI_STATE: PeerChatUiState = {
   activeRoomKey: null,
   drafts: {},
   recentEmojis: [],
-  tabRooms: null
+  tabRooms: null,
+  replies: {}
 }
 
 // What was typed and not sent in each chat, and the chat each tab is on,
@@ -555,6 +559,9 @@ export function PeerChatScreen ({
   const mountedRef = useRef(true)
   const composerRoomKeyRef = useRef<string | null>(null)
   const draftsRef = useRef<Record<string, string>>({})
+  // What each chat's unsent message replies to, by the same key as its draft.
+  // Opening another chat used to drop it and keep only the words.
+  const repliesRef = useRef<Record<string, PeerChatReply>>({})
   const uiStateRef = useRef<PeerChatUiState>(EMPTY_UI_STATE)
   const uiStateRestoredRef = useRef(false)
   // The tab whose chat this screen is showing. One screen serves every
@@ -890,12 +897,13 @@ export function PeerChatScreen ({
       activeRoomKey: activeRoom?.roomKey || null,
       drafts: draftsRef.current,
       recentEmojis,
-      tabRooms: setPeerChatTabRoom(uiStateRef.current.tabRooms, shownTabIdRef.current, activeRoom?.roomKey || null)
+      tabRooms: setPeerChatTabRoom(uiStateRef.current.tabRooms, shownTabIdRef.current, activeRoom?.roomKey || null),
+      replies: repliesRef.current
     }
     uiStateRef.current = nextState
     const timer = setTimeout(() => persistPeerChatUiState(nextState), UI_STATE_PERSIST_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [activeRoom?.roomKey, composer, recentEmojis])
+  }, [activeRoom?.roomKey, composer, recentEmojis, replyTarget])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -1047,6 +1055,11 @@ export function PeerChatScreen ({
         .map(([roomKey, draft]) => [shownKey(roomKey), draft])
         .filter(([roomKey]) => roomKeys.has(roomKey))
     )
+    const replies: Record<string, PeerChatReply> = Object.fromEntries(
+      Object.entries(restoredUiState.replies || {})
+        .map(([roomKey, reply]) => [shownKey(roomKey), reply] as const)
+        .filter(([roomKey]) => roomKeys.has(roomKey))
+    )
     // The chat this tab was on. An invite being opened comes first.
     const savedRoomKey = requestedRoomKey ? null : peerChatRoomForTab(restoredUiState, tabId)
     const restoredRoomKey = savedRoomKey ? shownKey(savedRoomKey) : null
@@ -1055,8 +1068,10 @@ export function PeerChatScreen ({
       : null
 
     draftsRef.current = drafts
+    repliesRef.current = replies
     composerRoomKeyRef.current = restoredRoom?.roomKey || null
     setComposer(restoredRoom ? drafts[restoredRoom.roomKey] || '' : '')
+    setReplyTarget(restoredRoom ? replies[restoredRoom.roomKey] || null : null)
     if (restoredRoom) {
       versionRef.current = -1
       observedMessageIdsRef.current = null
@@ -1071,7 +1086,8 @@ export function PeerChatScreen ({
       activeRoomKey: restoredRoom?.roomKey || null,
       drafts,
       recentEmojis: restoredUiState.recentEmojis || [],
-      tabRooms: restoredUiState.tabRooms || {}
+      tabRooms: restoredUiState.tabRooms || {},
+      replies
     }
     uiStateRestoredRef.current = true
   }, [isInitialized, restoredUiState, rooms])
@@ -1493,6 +1509,8 @@ export function PeerChatScreen ({
     // Each chat keeps what you had typed in it until you send it.
     if (composerRoomKeyRef.current !== room.roomKey) setComposer(draftsRef.current[room.roomKey] || '')
     composerRoomKeyRef.current = room.roomKey
+    // And what it replies to.
+    setReplyTarget(repliesRef.current[room.roomKey] || null)
     versionRef.current = -1
     observedMessageIdsRef.current = null
     roomOpenedAtRef.current = Date.now()
@@ -1504,7 +1522,6 @@ export function PeerChatScreen ({
     historyLoadedRef.current = false
     setHighlightedMessageId(null)
     setMessages([])
-    setReplyTarget(null)
     setIsSearching(false)
     setSearchQuery('')
     setShowRoomInfo(false)
@@ -1983,10 +2000,12 @@ export function PeerChatScreen ({
       setPendingDirectMessages(fresh.pendingDirectMessages || [])
       setBlockedPeers(fresh.blockedPeers || [])
       draftsRef.current = {}
+      repliesRef.current = {}
       composerRoomKeyRef.current = null
       setComposer('')
+      setReplyTarget(null)
       // The chat every tab was on, kept by its key, goes with the rest.
-      uiStateRef.current = { ...uiStateRef.current, activeRoomKey: null, drafts: {}, tabRooms: {} }
+      uiStateRef.current = { ...uiStateRef.current, activeRoomKey: null, drafts: {}, tabRooms: {}, replies: {} }
       persistPeerChatUiState(uiStateRef.current)
       versionRef.current = -1
       onStatus(t('Your PeerChat profile was deleted from this device'))
@@ -2112,6 +2131,7 @@ export function PeerChatScreen ({
       : ''
     if (!activeRoom || !message || isBusy) return
     const selectedReply = replyTarget
+    const replyKey = composerRoomKeyRef.current
 
     void runAction(async () => {
       const response = await callRpc(RPC_PEERCHAT_SEND, {
@@ -2122,7 +2142,7 @@ export function PeerChatScreen ({
       if (!response.ok) throw new Error(response.error || t('Unable to send PeerChat message.'))
       if (!mountedRef.current) return
       setComposer('')
-      setReplyTarget(null)
+      if (replyKey) setRoomReply(replyKey, null)
       if (response.sent) {
         sentCountRef.current += 1
         setMessages((current) => current.some((item) => item.id === response.sent?.id)
@@ -2304,6 +2324,7 @@ export function PeerChatScreen ({
       if (!mountedRef.current) return
       setRooms((current) => current.filter((item) => item.roomKey !== room.roomKey))
       draftsRef.current = setPeerChatDraft(draftsRef.current, room.roomKey, '')
+      repliesRef.current = setPeerChatReply(repliesRef.current, room.roomKey, null)
       if (composerRoomKeyRef.current === room.roomKey) {
         composerRoomKeyRef.current = null
         setComposer('')
@@ -2582,12 +2603,21 @@ export function PeerChatScreen ({
 
   function replyToMessage (message: PeerChatMessage) {
     setMessageActionTarget(null)
-    setReplyTarget({
+    const roomKey = composerRoomKeyRef.current
+    if (!roomKey) return
+    setRoomReply(roomKey, {
       id: message.id,
       sender: message.sender,
       sn: message.senderName,
       text: messagePreviewText(message)
     })
+  }
+
+  // A chat's reply, set or cancelled (null), kept until it is sent. Shown when
+  // it is the chat being typed in.
+  function setRoomReply (roomKey: string, reply: PeerChatReply | null) {
+    repliesRef.current = setPeerChatReply(repliesRef.current, roomKey, reply)
+    if (composerRoomKeyRef.current === roomKey) setReplyTarget(repliesRef.current[roomKey] || null)
   }
 
   function copyMessageCode (code: string) {
@@ -2660,7 +2690,6 @@ export function PeerChatScreen ({
 
   function sendMessageActionReaction (messageId: string, emoji: string) {
     setMessageActionTarget(null)
-    setReplyTarget(null)
     sendReaction(messageId, emoji)
   }
 
@@ -3525,7 +3554,7 @@ export function PeerChatScreen ({
               accessibilityLabel={t('Cancel reply')}
               accessibilityRole='button'
               hitSlop={8}
-              onPress={() => setReplyTarget(null)}
+              onPress={() => { if (composerRoomKeyRef.current) setRoomReply(composerRoomKeyRef.current, null) }}
               style={styles.cancelReply}
             >
               <Text style={[styles.cancelReplyText, { color: colors.muted }]}>x</Text>
