@@ -434,8 +434,16 @@ export function AIChatScreen ({
   const selectedModel = models.find((model) => model.id === selectedModelId) || null
   const lastMessage = messages[messages.length - 1]
 
+  // To the scroll view's own end, from its native size. FlatList's
+  // scrollToEnd guesses the end from the cells it has measured so far, so
+  // it moved the list again each time they changed, and in this React
+  // Native a scroll made in code ends with onMomentumScrollEnd, which
+  // scrolled again: the list kept jumping to its end and the JS thread
+  // never rested, so a chat could not be scrolled up.
   function scrollToEnd (animated = false) {
-    listRef.current?.scrollToEnd({ animated })
+    const scroll = listRef.current?.getNativeScrollRef() as unknown as { scrollToEnd?: (options: { animated: boolean }) => void } | null | undefined
+    if (typeof scroll?.scrollToEnd === 'function') scroll.scrollToEnd({ animated })
+    else listRef.current?.scrollToEnd({ animated })
   }
 
   function follow (on: boolean) {
@@ -1078,8 +1086,9 @@ export function AIChatScreen ({
             onContentSizeChange={() => { if (followRef.current) scrollToEnd() }}
             onLayout={() => { if (followRef.current) scrollToEnd() }}
             // Let go near the end, it settles on the very end, so the last
-            // line is never left half under the message box.
-            onMomentumScrollEnd={() => { if (followRef.current) scrollToEnd() }}
+            // line is never left half under the message box. Only after the
+            // person's own swipe: a scroll made in code ends with this too.
+            onMomentumScrollEnd={() => { if (followRef.current && draggingRef.current) scrollToEnd() }}
             // Only the person's own scrolling leaves the end. A map or the
             // sources arriving make the answer taller at once, which is
             // told here as a scroll away from the end before the list has

@@ -371,6 +371,13 @@ describe('round 11: what his iPhone showed', () => {
     // the answer taller at once, and that was taken for scrolling up.
     assert.match(list, /const atEnd = contentSize\.height - layoutMeasurement\.height - contentOffset\.y < FOLLOW_SLACK\n\s+if \(atEnd\) follow\(true\)\n\s+else if \(draggingRef\.current\) follow\(false\)/)
     assert.match(list, /onScrollBeginDrag=\{\(\) => \{\n\s+if \(dragEndRef\.current\) clearTimeout\(dragEndRef\.current\)\n\s+draggingRef\.current = true/)
+    // A scroll made in code ends with onMomentumScrollEnd too: answered by
+    // another scroll to the end, the list never stopped jumping there, the
+    // JS thread never rested, and a chat opened from the history could not
+    // be scrolled up.
+    assert.match(list, /onMomentumScrollEnd=\{\(\) => \{ if \(followRef\.current && draggingRef\.current\) scrollToEnd\(\) \}\}/)
+    // The end is the scroll view's own, not FlatList's guess from its cells.
+    assert.match(chat, /const scroll = listRef\.current\?\.getNativeScrollRef\(\)[^\n]*\n\s+if \(typeof scroll\?\.scrollToEnd === 'function'\) scroll\.scrollToEnd\(\{ animated \}\)/)
     // Scrolled up, a button leads back to the newest.
     assert.match(list, /\{away && \(\n\s+<Pressable\n\s+accessibilityLabel=\{t\('Go to the latest'\)\}/)
     // A new question is read from its end again.
