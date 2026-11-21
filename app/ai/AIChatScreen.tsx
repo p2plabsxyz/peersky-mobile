@@ -71,6 +71,7 @@ import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpc
 import { budgetFor, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
 import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
+import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
 import { isSlowAnswer } from './slow-note.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
 import AIChatLogo from '../../assets/icons/ai-chat.svg'
@@ -154,9 +155,6 @@ const KEEP_AWAKE_TAG = 'peersky-ai-chat'
 // Reads that throw rather than answer (the backend restarting, say) before the
 // answer is given up on.
 const MAX_READ_FAILURES = 3
-// How near its end the list counts as at the end, where it follows an
-// answer as it comes.
-const FOLLOW_SLACK = 48
 // A chat is saved this often while an answer comes, so what was written
 // is there after the app is closed in the middle of it.
 const SAVE_WHILE_ANSWERING_MS = 10000
@@ -241,12 +239,15 @@ export function AIChatScreen ({
   // whole question with it): what comes right then is not typing.
   const sentAtRef = useRef(0)
   // The list follows an answer as it comes only while it is at its end.
-  // Scrolled up to read, it stays where it is, and a button leads back.
+  // Scrolled up to read, it stays where it is, and a button leads back
+  // (list-follow.mjs).
   const listRef = useRef<FlatList<AIMessage>>(null)
   const followRef = useRef(true)
-  // The person's finger is moving the list, or it still glides from it.
-  const draggingRef = useRef(false)
-  const dragEndRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The person's finger is on the list, or it still glides from their
+  // swipe: nothing else moves it then.
+  const touchingRef = useRef(false)
+  const releaseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastYRef = useRef(0)
   const [away, setAway] = useState(false)
   const savedAtRef = useRef(0)
 
@@ -444,6 +445,20 @@ export function AIChatScreen ({
     const scroll = listRef.current?.getNativeScrollRef() as unknown as { scrollToEnd?: (options: { animated: boolean }) => void } | null | undefined
     if (typeof scroll?.scrollToEnd === 'function') scroll.scrollToEnd({ animated })
     else listRef.current?.scrollToEnd({ animated })
+  }
+
+  // To the end if it follows and the person is not scrolling it.
+  function keepAtEnd () {
+    if (mayScrollToEnd({ follow: followRef.current, touching: touchingRef.current })) scrollToEnd()
+  }
+
+  // The finger is off and the list has stopped: settled on the very end
+  // if it follows, so the last line is never left under the message box.
+  function releaseList () {
+    if (releaseRef.current) clearTimeout(releaseRef.current)
+    releaseRef.current = null
+    touchingRef.current = false
+    keepAtEnd()
   }
 
   function follow (on: boolean) {
@@ -1083,28 +1098,35 @@ export function AIChatScreen ({
             keyExtractor={(item) => item.id}
             scrollEventThrottle={32}
             windowSize={41}
-            onContentSizeChange={() => { if (followRef.current) scrollToEnd() }}
-            onLayout={() => { if (followRef.current) scrollToEnd() }}
-            // Let go near the end, it settles on the very end, so the last
-            // line is never left half under the message box. Only after the
-            // person's own swipe: a scroll made in code ends with this too.
-            onMomentumScrollEnd={() => { if (followRef.current && draggingRef.current) scrollToEnd() }}
-            // Only the person's own scrolling leaves the end. A map or the
-            // sources arriving make the answer taller at once, which is
-            // told here as a scroll away from the end before the list has
-            // caught up: taken for scrolling up, it stopped following.
+            onContentSizeChange={keepAtEnd}
+            onLayout={keepAtEnd}
+            // Only the person's own scrolling leaves the end, and nothing
+            // moves the list under their finger or while it glides from
+            // their swipe. A map or the sources arriving make the answer
+            // taller at once: that is not a scroll up.
             onScrollBeginDrag={() => {
-              if (dragEndRef.current) clearTimeout(dragEndRef.current)
-              draggingRef.current = true
+              if (releaseRef.current) clearTimeout(releaseRef.current)
+              releaseRef.current = null
+              touchingRef.current = true
             }}
+            // A swipe glides on (onMomentumScrollBegin comes at once); a
+            // drag that stops lets go here.
             onScrollEndDrag={() => {
-              dragEndRef.current = setTimeout(() => { draggingRef.current = false }, 1500)
+              if (releaseRef.current) clearTimeout(releaseRef.current)
+              releaseRef.current = setTimeout(releaseList, 120)
             }}
+            onMomentumScrollBegin={() => {
+              if (releaseRef.current) clearTimeout(releaseRef.current)
+              releaseRef.current = null
+              touchingRef.current = true
+            }}
+            // Only the end of a glide from the person's swipe: a scroll
+            // made in code ends with this too.
+            onMomentumScrollEnd={() => { if (touchingRef.current) releaseList() }}
             onScroll={(event) => {
-              const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
-              const atEnd = contentSize.height - layoutMeasurement.height - contentOffset.y < FOLLOW_SLACK
-              if (atEnd) follow(true)
-              else if (draggingRef.current) follow(false)
+              const y = event.nativeEvent.contentOffset.y
+              follow(followAfterListScroll(followRef.current, { y, lastY: lastYRef.current, gap: listGap(event.nativeEvent), touching: touchingRef.current }))
+              lastYRef.current = y
             }}
             renderItem={({ item }) => item.role === 'user'
               ? (
