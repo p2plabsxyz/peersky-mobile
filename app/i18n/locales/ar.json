@@ -824,7 +824,7 @@
   "Privacy settings": "إعدادات الخصوصية",
   "Private": "خاص",
   "Private Hyper drives": "مساحات Hyper الخاصة",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "تُشفَّر الملفات الخاصة بمفتاح هويتك، لذا يمكن للكمبيوتر فتحها أيضًا. انقل هويتك من الكمبيوتر عبر «ربط جهاز»، ثم ارفع الملف مرة أخرى. للاحتفاظ بملف على هذا الهاتف فقط، اختر «هذا الجهاز فقط».",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "تُشفَّر الملفات الخاصة بمفتاح هويتك، لذا يمكن للكمبيوتر فتحها أيضًا. انقل هويتك من الكمبيوتر عبر «ربط جهاز»، ثم ارفع الملف مرة أخرى.",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "الملفات الخاصة مشفّرة، لذا لا تستطيع فتحها إلا أجهزتك المرتبطة، وتظهر عليها تلقائيًا. أما «هذا الجهاز فقط» فيحتفظ بالملف هنا ولا يزامنه أبدًا.",
   "Private from the start": "خاص منذ البداية",
   "Private search": "بحث خاص",

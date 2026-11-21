@@ -824,7 +824,7 @@
   "Privacy settings": "隱私權設定",
   "Private": "私人",
   "Private Hyper drives": "私密 Hyper 網路硬碟",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "私人檔案會以你的身分金鑰加密，因此你的電腦也能開啟。請先在「連結裝置」中轉移你的身分，然後重新上傳。如果只想把檔案留在這支手機上，請選擇「僅限此裝置」。",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "私人檔案會以你的身分金鑰加密，因此你的電腦也能開啟。請先在「連結裝置」中轉移你的身分，然後重新上傳。",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "私人檔案會加密，因此只有你已連結的裝置能開啟，而且會自動顯示在這些裝置上。「僅限此裝置」只會把檔案留在這裡，絕不會同步。",
   "Private from the start": "從一開始就是私人的",
   "Private search": "無痕搜尋",

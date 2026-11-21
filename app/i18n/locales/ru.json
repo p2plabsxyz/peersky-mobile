@@ -824,7 +824,7 @@
   "Privacy settings": "Настройки конфиденциальности",
   "Private": "Приватно",
   "Private Hyper drives": "Личные диски Hyper",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "Приватные файлы шифруются вашим личным ключом, поэтому их может открыть и ваш компьютер. Перенесите идентификационные данные с компьютера в разделе «Привязка устройства», затем загрузите файл снова. Чтобы хранить файл только на этом телефоне, выберите «Только на этом устройстве».",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "Приватные файлы шифруются вашим личным ключом, поэтому их может открыть и ваш компьютер. Перенесите идентификационные данные с компьютера в разделе «Привязка устройства», затем загрузите файл снова.",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "Приватные файлы зашифрованы, поэтому открыть их могут только ваши привязанные устройства, и там они появляются сами. Вариант «Только на этом устройстве» хранит файл здесь и никогда его не синхронизирует.",
   "Private from the start": "Приватно с самого начала",
   "Private search": "Приватный поиск",

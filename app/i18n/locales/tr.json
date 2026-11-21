@@ -824,7 +824,7 @@
   "Privacy settings": "Gizlilik ayarları",
   "Private": "Özel",
   "Private Hyper drives": "Özel Hyper sürücüleri",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "Özel dosyalar kimliğinizin anahtarıyla şifrelenir, böylece bilgisayarınız da onları açabilir. Kimliğinizi “Cihaz bağla” bölümünden aktarın, ardından yeniden yükleyin. Bir dosyayı yalnızca bu telefonda tutmak için “Yalnızca bu cihaz” seçeneğini seçin.",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "Özel dosyalar kimliğinizin anahtarıyla şifrelenir, böylece bilgisayarınız da onları açabilir. Kimliğinizi “Cihaz bağla” bölümünden aktarın, ardından yeniden yükleyin.",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "Özel dosyalar şifrelidir; böylece onları yalnızca bağlı cihazlarınız açabilir ve dosyalar orada kendiliğinden görünür. “Yalnızca bu cihaz” bir dosyayı burada tutar ve asla eşitlemez.",
   "Private from the start": "Baştan özel",
   "Private search": "Gizli arama",

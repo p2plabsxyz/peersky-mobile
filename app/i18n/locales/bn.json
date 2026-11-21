@@ -824,7 +824,7 @@
   "Privacy settings": "গোপনীয়তার সেটিংস",
   "Private": "ব্যক্তিগত",
   "Private Hyper drives": "প্রাইভেট Hyper ড্রাইভ",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "ব্যক্তিগত ফাইল আপনার পরিচয়ের কী দিয়ে এনক্রিপ্ট করা হয়, তাই আপনার ডেস্কটপও সেগুলো খুলতে পারে। ‘ডিভাইস লিঙ্ক করুন’-এ আপনার পরিচয় এই ফোনে আনুন, তারপর আবার আপলোড করুন। কোনো ফাইল শুধু এই ফোনে রাখতে চাইলে ‘শুধু এই ডিভাইসে’ বেছে নিন।",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "ব্যক্তিগত ফাইল আপনার পরিচয়ের কী দিয়ে এনক্রিপ্ট করা হয়, তাই আপনার ডেস্কটপও সেগুলো খুলতে পারে। ‘ডিভাইস লিঙ্ক করুন’-এ আপনার পরিচয় এই ফোনে আনুন, তারপর আবার আপলোড করুন।",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "ব্যক্তিগত ফাইল এনক্রিপ্ট করা থাকে, তাই শুধু আপনার লিঙ্ক করা ডিভাইসগুলোই সেগুলো খুলতে পারে, আর সেখানে নিজে থেকেই দেখা যায়। ‘শুধু এই ডিভাইসে’ বেছে নিলে ফাইল এখানেই থাকে, কখনো সিঙ্ক হয় না।",
   "Private from the start": "শুরু থেকেই ব্যক্তিগত",
   "Private search": "প্রাইভেট সার্চ",

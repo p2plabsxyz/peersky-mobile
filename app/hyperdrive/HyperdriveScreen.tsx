@@ -423,8 +423,9 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
   }
 
   // Private files are encrypted with the key your desktop sends along with
-  // your identity, so the desktop can open them too. Without it they would
-  // only ever open on this phone, which is what This device only is for.
+  // your identity, so the desktop can open them too. Before that, the only
+  // ways on are Link Device or Cancel: This device only is its own choice in
+  // the list before, not a stand-in for Private.
   function choosePrivate (source: UploadSource) {
     if (hasLinkedIdentity()) {
       void uploadFile('private', source)
@@ -432,10 +433,9 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
     }
     Alert.alert(
       t('Link PeerSky Desktop first'),
-      t('Private files are encrypted with your identity\'s key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.'),
+      t('Private files are encrypted with your identity\'s key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.'),
       [
         { text: t('Cancel'), style: 'cancel' },
-        { text: t('This device only'), onPress: () => void uploadFile('device', source) },
         { text: t('Link Device'), onPress: onOpenLinkDevice }
       ],
       { cancelable: true }

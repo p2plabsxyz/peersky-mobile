@@ -824,7 +824,7 @@
   "Privacy settings": "गोपनीयताविन्यासाः",
   "Private": "निजम्",
   "Private Hyper drives": "निजानि Hyper-भाण्डाराणि",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "निजसञ्चिकाः भवतः अभिज्ञानस्य कुञ्चिकया गुप्तीक्रियन्ते, येन भवतः सङ्गणकम् अपि ताः उद्घाटयितुं शक्नुयात्। ‘उपकरणयोजनम्’ इत्यत्र भवतः अभिज्ञानम् अत्र आनीय पुनः उपारोपयतु। सञ्चिकां केवलम् अस्यां दूरवाण्यां रक्षितुं ‘केवलम् इदम् उपकरणम्’ इति चिनोतु।",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "निजसञ्चिकाः भवतः अभिज्ञानस्य कुञ्चिकया गुप्तीक्रियन्ते, येन भवतः सङ्गणकम् अपि ताः उद्घाटयितुं शक्नुयात्। ‘उपकरणयोजनम्’ इत्यत्र भवतः अभिज्ञानम् अत्र आनीय पुनः उपारोपयतु।",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "निजसञ्चिकाः गुप्तीकृताः भवन्ति, अतः भवतः योजितानि उपकरणानि एव ताः उद्घाटयितुं शक्नुवन्ति, ताः तत्र स्वयमेव दृश्यन्ते च। ‘केवलम् इदम् उपकरणम्’ सञ्चिकाम् अत्रैव रक्षति, कदापि समन्वयं न करोति।",
   "Private from the start": "आरम्भतः एव निजम्",
   "Private search": "गुप्तम् अन्वेषणम्",

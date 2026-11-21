@@ -824,7 +824,7 @@
   "Privacy settings": "Configuración de privacidad",
   "Private": "Privado",
   "Private Hyper drives": "Unidades Hyper privadas",
-  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again. To keep a file on this phone only, choose This device only.": "Los archivos privados se cifran con la clave de tu identidad, para que tu computadora también pueda abrirlos. Transfiere tu identidad en Vincular dispositivo y vuelve a subir el archivo. Para guardar un archivo solo en este teléfono, elige Solo este dispositivo.",
+  "Private files are encrypted with your identity's key, so your desktop can open them too. Bring your identity over in Link Device, then upload again.": "Los archivos privados se cifran con la clave de tu identidad, para que tu computadora también pueda abrirlos. Transfiere tu identidad en Vincular dispositivo y vuelve a subir el archivo.",
   "Private files are encrypted, so only your linked devices can open them, and they show up there on their own. This device only keeps a file here and never syncs it.": "Los archivos privados están cifrados, así que solo tus dispositivos vinculados pueden abrirlos, y aparecen allí solos. La opción Solo este dispositivo guarda un archivo aquí y nunca lo sincroniza.",
   "Private from the start": "Privado desde el principio",
   "Private search": "Búsqueda privada",
