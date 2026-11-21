@@ -33,9 +33,11 @@ release.
   `app.json` for finding PeerSky devices on the same Wi-Fi. Apple has to grant
   it to the team first ([request it here](https://developer.apple.com/contact/request/networking-multicast)),
   or signing fails.
-- **App Group and the widgets.** The home screen widgets (`targets/widgets`)
-  are their own target, `xyz.p2plabs.peersky.widgets`, and read what the app
-  leaves for them in the App Group `group.xyz.p2plabs.peersky`. Both bundle IDs
+- **App Group, the widgets and the share extension.** The home screen widgets
+  (`targets/widgets`) are their own target, `xyz.p2plabs.peersky.widgets`, and
+  read what the app leaves for them in the App Group `group.xyz.p2plabs.peersky`.
+  The share extension (`targets/share`), `xyz.p2plabs.peersky.share`, leaves
+  files shared from other apps there for the app to take. All three bundle IDs
   need the App Groups capability with that group, under team `PP6D6HB667`
   (`ios.appleTeamId` in `app.json`). A build that lets Xcode change
   provisioning registers them: from Xcode, or with `-allowProvisioningUpdates`

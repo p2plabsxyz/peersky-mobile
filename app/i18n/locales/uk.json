@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} з резервної копії замінять те, що є на цьому телефоні. Щоб завершити, PeerSky перезапуститься.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Готуємо ваші файли...",
+  "PeerSky could not read these files.": "PeerSky не вдалося прочитати ці файли.",
+  "That is too big to send. A file can be up to 4 GB.": "Це завеликий файл для надсилання. Файл може бути до 4 GB.",
+  "There is not enough free space for these files.": "Недостатньо вільного місця для цих файлів.",
+  "There is nothing here PeerSky can send.": "Тут немає нічого, що PeerSky може надіслати.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Файли готові. Відкрийте PeerSky, щоб надіслати їх у PeerChat.",
   "{count} active connections": {
     "one": "{count} активне з'єднання",
     "few": "{count} активні з'єднання",
@@ -2195,5 +2201,23 @@
     "few": "Видалити {count} пісні…",
     "many": "Видалити {count} пісень…",
     "other": "Видалити {count} пісні…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} файл завеликий для надсилання. Файл може бути до 4 GB.",
+    "few": "{count} файли завеликі для надсилання. Файл може бути до 4 GB.",
+    "many": "{count} файлів завеликі для надсилання. Файл може бути до 4 GB.",
+    "other": "{count} файлу завеликі для надсилання. Файл може бути до 4 GB."
+  },
+  "{count} files could not be read.": {
+    "one": "Не вдалося прочитати {count} файл.",
+    "few": "Не вдалося прочитати {count} файли.",
+    "many": "Не вдалося прочитати {count} файлів.",
+    "other": "Не вдалося прочитати {count} файлу."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "Пропущено {count} файл. PeerChat надсилає не більше {max} за раз.",
+    "few": "Пропущено {count} файли. PeerChat надсилає не більше {max} за раз.",
+    "many": "Пропущено {count} файлів. PeerChat надсилає не більше {max} за раз.",
+    "other": "Пропущено {count} файлу. PeerChat надсилає не більше {max} за раз."
   }
 }

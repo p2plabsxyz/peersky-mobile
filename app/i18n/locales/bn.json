@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}। {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "ব্যাকআপের {what} এই ফোনে থাকা ডেটার জায়গা নেবে। শেষ করতে PeerSky আবার চালু হবে।",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "আপনার ফাইলগুলো তৈরি করা হচ্ছে...",
+  "PeerSky could not read these files.": "PeerSky এই ফাইলগুলো পড়তে পারেনি।",
+  "That is too big to send. A file can be up to 4 GB.": "এটি পাঠানোর জন্য খুব বড়। একটি ফাইল সর্বোচ্চ 4 GB হতে পারে।",
+  "There is not enough free space for these files.": "এই ফাইলগুলোর জন্য যথেষ্ট খালি জায়গা নেই।",
+  "There is nothing here PeerSky can send.": "এখানে PeerSky পাঠাতে পারে এমন কিছু নেই।",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "আপনার ফাইলগুলো তৈরি। PeerChat-এ পাঠাতে PeerSky খুলুন।",
   "{count} active connections": {
     "one": "{count}টি সক্রিয় সংযোগ",
     "other": "{count}টি সক্রিয় সংযোগ"
@@ -2069,5 +2075,17 @@
   "Delete {count} Songs…": {
     "one": "{count}টি গান মুছুন…",
     "other": "{count}টি গান মুছুন…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count}টি ফাইল পাঠানোর জন্য খুব বড়। একটি ফাইল সর্বোচ্চ 4 GB হতে পারে।",
+    "other": "{count}টি ফাইল পাঠানোর জন্য খুব বড়। একটি ফাইল সর্বোচ্চ 4 GB হতে পারে।"
+  },
+  "{count} files could not be read.": {
+    "one": "{count}টি ফাইল পড়া যায়নি।",
+    "other": "{count}টি ফাইল পড়া যায়নি।"
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "{count}টি ফাইল বাদ পড়েছে। PeerChat একবারে সর্বোচ্চ {max}টি পাঠায়।",
+    "other": "{count}টি ফাইল বাদ পড়েছে। PeerChat একবারে সর্বোচ্চ {max}টি পাঠায়।"
   }
 }

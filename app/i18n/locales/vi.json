@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} trong bản sao lưu sẽ thay thế những gì đang có trên điện thoại này. PeerSky sẽ khởi động lại để hoàn tất.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Đang chuẩn bị tệp của bạn...",
+  "PeerSky could not read these files.": "PeerSky không đọc được các tệp này.",
+  "That is too big to send. A file can be up to 4 GB.": "Tệp này quá lớn để gửi. Mỗi tệp tối đa 4 GB.",
+  "There is not enough free space for these files.": "Không đủ dung lượng trống cho các tệp này.",
+  "There is nothing here PeerSky can send.": "Ở đây không có gì PeerSky có thể gửi.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Tệp của bạn đã sẵn sàng. Mở PeerSky để gửi chúng trong PeerChat.",
   "{count} active connections": {
     "other": "{count} kết nối đang hoạt động"
   },
@@ -2006,5 +2012,14 @@
   },
   "Delete {count} Songs…": {
     "other": "Xóa {count} bài hát…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "other": "{count} tệp quá lớn để gửi. Mỗi tệp tối đa 4 GB."
+  },
+  "{count} files could not be read.": {
+    "other": "Không đọc được {count} tệp."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "other": "Đã bỏ qua {count} tệp. PeerChat gửi tối đa {max} tệp mỗi lần."
   }
 }

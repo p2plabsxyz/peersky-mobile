@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title} {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} จากข้อมูลสำรองจะแทนที่ข้อมูลในโทรศัพท์นี้ PeerSky จะรีสตาร์ทเพื่อดำเนินการให้เสร็จ",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "กำลังเตรียมไฟล์ของคุณ...",
+  "PeerSky could not read these files.": "PeerSky อ่านไฟล์เหล่านี้ไม่ได้",
+  "That is too big to send. A file can be up to 4 GB.": "ไฟล์นี้ใหญ่เกินกว่าจะส่งได้ ไฟล์หนึ่งมีขนาดได้ถึง 4 GB",
+  "There is not enough free space for these files.": "พื้นที่ว่างไม่พอสำหรับไฟล์เหล่านี้",
+  "There is nothing here PeerSky can send.": "ไม่มีอะไรที่นี่ที่ PeerSky ส่งได้",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "ไฟล์ของคุณพร้อมแล้ว เปิด PeerSky เพื่อส่งใน PeerChat",
   "{count} active connections": {
     "other": "การเชื่อมต่อที่ใช้งานอยู่ {count} รายการ"
   },
@@ -2006,5 +2012,14 @@
   },
   "Delete {count} Songs…": {
     "other": "ลบ {count} เพลง…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "other": "{count} ไฟล์ใหญ่เกินกว่าจะส่งได้ ไฟล์หนึ่งมีขนาดได้ถึง 4 GB"
+  },
+  "{count} files could not be read.": {
+    "other": "อ่าน {count} ไฟล์ไม่ได้"
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "other": "ข้าม {count} ไฟล์ PeerChat ส่งได้ครั้งละไม่เกิน {max} ไฟล์"
   }
 }

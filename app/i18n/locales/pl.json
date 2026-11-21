@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} z kopii zapasowej zastąpią to, co jest na tym telefonie. PeerSky uruchomi się ponownie, aby dokończyć.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Przygotowywanie plików...",
+  "PeerSky could not read these files.": "PeerSky nie może odczytać tych plików.",
+  "That is too big to send. A file can be up to 4 GB.": "To jest za duże, by wysłać. Plik może mieć do 4 GB.",
+  "There is not enough free space for these files.": "Za mało wolnego miejsca na te pliki.",
+  "There is nothing here PeerSky can send.": "Nie ma tu nic, co PeerSky mógłby wysłać.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Pliki są gotowe. Otwórz PeerSky, aby wysłać je w PeerChat.",
   "{count} active connections": {
     "one": "{count} aktywne połączenie",
     "few": "{count} aktywne połączenia",
@@ -2195,5 +2201,23 @@
     "few": "Usuń {count} utwory…",
     "many": "Usuń {count} utworów…",
     "other": "Usuń {count} utworu…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "Za duży, by wysłać: {count} plik. Plik może mieć do 4 GB.",
+    "few": "Za duże, by wysłać: {count} pliki. Plik może mieć do 4 GB.",
+    "many": "Za duże, by wysłać: {count} plików. Plik może mieć do 4 GB.",
+    "other": "Za duże, by wysłać: {count} pliku. Plik może mieć do 4 GB."
+  },
+  "{count} files could not be read.": {
+    "one": "Nie udało się odczytać {count} pliku.",
+    "few": "Nie udało się odczytać {count} plików.",
+    "many": "Nie udało się odczytać {count} plików.",
+    "other": "Nie udało się odczytać {count} pliku."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "Pominięto {count} plik. PeerChat wysyła naraz do {max}.",
+    "few": "Pominięto {count} pliki. PeerChat wysyła naraz do {max}.",
+    "many": "Pominięto {count} plików. PeerChat wysyła naraz do {max}.",
+    "other": "Pominięto {count} pliku. PeerChat wysyła naraz do {max}."
   }
 }

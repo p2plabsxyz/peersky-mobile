@@ -28,4 +28,12 @@ class ShareToOpenActivityTest {
     assertNull(ShareToOpenActivity.sharedLink("ftp://example.com/file"))
     assertNull(ShareToOpenActivity.sharedLink("https://" + "a".repeat(9000)))
   }
+
+  @Test
+  fun takesOnlyFilesAnotherAppHandsOver() {
+    val kept = ShareToOpenActivity.keepFiles(
+      listOf("content" to 1, "file" to 2, null to 3, "CONTENT" to 4, "https" to 5)
+    )
+    assertEquals(listOf(1, 4), kept.map { it.second })
+  }
 }

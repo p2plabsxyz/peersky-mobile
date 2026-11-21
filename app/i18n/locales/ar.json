@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "ستحل {what} من النسخة الاحتياطية محل ما على هذا الهاتف. وستتم إعادة تشغيل PeerSky لإكمال العملية.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "جارٍ تجهيز ملفاتك...",
+  "PeerSky could not read these files.": "تعذّر على PeerSky قراءة هذه الملفات.",
+  "That is too big to send. A file can be up to 4 GB.": "هذا أكبر من أن يُرسل. يمكن أن يصل حجم الملف إلى 4 GB.",
+  "There is not enough free space for these files.": "لا توجد مساحة خالية كافية لهذه الملفات.",
+  "There is nothing here PeerSky can send.": "لا يوجد هنا ما يمكن لـ PeerSky إرساله.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "ملفاتك جاهزة. افتح PeerSky لإرسالها في PeerChat.",
   "{count} active connections": {
     "zero": "الاتصالات النشطة: {count}",
     "one": "الاتصالات النشطة: {count}",
@@ -2321,5 +2327,29 @@
     "few": "حذف {count} أغانٍ…",
     "many": "حذف {count} أغنية…",
     "other": "حذف {count} أغنية…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "zero": "ملفات أكبر من أن تُرسل: {count}. يمكن أن يصل حجم الملف إلى 4 GB.",
+    "one": "ملفات أكبر من أن تُرسل: {count}. يمكن أن يصل حجم الملف إلى 4 GB.",
+    "two": "ملفات أكبر من أن تُرسل: {count}. يمكن أن يصل حجم الملف إلى 4 GB.",
+    "few": "ملفات أكبر من أن تُرسل: {count}. يمكن أن يصل حجم الملف إلى 4 GB.",
+    "many": "ملفات أكبر من أن تُرسل: {count}. يمكن أن يصل حجم الملف إلى 4 GB.",
+    "other": "ملفات أكبر من أن تُرسل: {count}. يمكن أن يصل حجم الملف إلى 4 GB."
+  },
+  "{count} files could not be read.": {
+    "zero": "ملفات تعذّرت قراءتها: {count}.",
+    "one": "ملفات تعذّرت قراءتها: {count}.",
+    "two": "ملفات تعذّرت قراءتها: {count}.",
+    "few": "ملفات تعذّرت قراءتها: {count}.",
+    "many": "ملفات تعذّرت قراءتها: {count}.",
+    "other": "ملفات تعذّرت قراءتها: {count}."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "zero": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
+    "one": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
+    "two": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
+    "few": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
+    "many": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
+    "other": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة."
   }
 }

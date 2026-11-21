@@ -59,6 +59,20 @@ export const WIDGET_TEXT = Object.freeze([
 // so Xcode finds every key it would pull out of the code already there.
 export const WIDGET_NAMES = Object.freeze(['PeerSky', 'PeerTunes'])
 
+// What PeerSky's card in another app's share sheet says, in Swift
+// (targets/share). Each language's words go into
+// targets/share/Localizable.xcstrings, which Xcode builds into the extension.
+export const SHARE_EXTENSION_TEXT = Object.freeze([
+  'Getting your files ready...',
+  'Your files are ready. Open PeerSky to send them in PeerChat.',
+  'There is nothing here PeerSky can send.',
+  'That is too big to send. A file can be up to 4 GB.',
+  'There is not enough free space for these files.',
+  'PeerSky could not read these files.',
+  'Cancel',
+  'Done'
+])
+
 // What Android shows for PeerChat's background connection, by string resource
 // name: the notification that keeps it running, and its channel in Android's
 // notification settings (plugins/templates/PeerChatBackgroundService.kt.template).

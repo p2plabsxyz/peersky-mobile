@@ -22,3 +22,6 @@ assets/content-blocking/*.txt
 assets/content-blocking/manifest.json
 .idea
 .agents/
+
+# Local Expo modules built by Gradle for their own tests.
+/modules/*/android/build/

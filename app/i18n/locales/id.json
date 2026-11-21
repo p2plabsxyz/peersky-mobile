@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} dari cadangan akan menggantikan isi ponsel ini. PeerSky akan dimulai ulang untuk menyelesaikannya.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Menyiapkan file Anda...",
+  "PeerSky could not read these files.": "PeerSky tidak bisa membaca file ini.",
+  "That is too big to send. A file can be up to 4 GB.": "Itu terlalu besar untuk dikirim. Satu file bisa sampai 4 GB.",
+  "There is not enough free space for these files.": "Ruang kosong tidak cukup untuk file ini.",
+  "There is nothing here PeerSky can send.": "Tidak ada yang bisa dikirim PeerSky di sini.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "File Anda sudah siap. Buka PeerSky untuk mengirimnya di PeerChat.",
   "{count} active connections": {
     "other": "{count} koneksi aktif"
   },
@@ -2006,5 +2012,14 @@
   },
   "Delete {count} Songs…": {
     "other": "Hapus {count} Lagu…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "other": "{count} file terlalu besar untuk dikirim. Satu file bisa sampai 4 GB."
+  },
+  "{count} files could not be read.": {
+    "other": "{count} file tidak bisa dibaca."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "other": "{count} file tidak diikutkan. PeerChat mengirim maksimal {max} sekaligus."
   }
 }

@@ -30,6 +30,13 @@ test('a staged folder upload is accepted', () => {
   assert.equal(accepted('file:///data/user/0/xyz.p2plabs.peersky/cache/peersky-upload/d.png'), true)
 })
 
+test('a file another app shared, copied in for PeerChat, is accepted on both platforms', () => {
+  assert.equal(accepted('file:///var/mobile/Containers/Data/Application/X/Library/Caches/peersky-share/0f8fad5b-d9cb-469f-a165-70867728950e/0-Report.pdf'), true)
+  assert.equal(accepted('file:///data/user/0/xyz.p2plabs.peersky/cache/peersky-share/0f8fad5b-d9cb-469f-a165-70867728950e/1-photo.jpg'), true)
+  // Not the App Group the share extension writes to: only the app's own copy.
+  assert.equal(accepted('file:///private/var/mobile/Containers/Shared/AppGroup/X/ShareInbox/0f8fad5b-d9cb-469f-a165-70867728950e/0'), false)
+})
+
 test('a file the app did not copy is refused', () => {
   assert.equal(accepted('file:///data/user/0/xyz.p2plabs.peersky/files/private.txt'), false)
   assert.equal(accepted('file:///etc/passwd'), false)

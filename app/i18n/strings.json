@@ -493,6 +493,7 @@
     "Getting a new code…",
     "Getting it ready to send",
     "Getting your data",
+    "Getting your files ready...",
     "Getting your tabs and bookmarks ready",
     "Go back",
     "Go forward",
@@ -946,6 +947,7 @@
     "PeerSky cannot recover a forgotten passphrase. Write it down.",
     "PeerSky cannot say anything about how this page was loaded.",
     "PeerSky could not reach {site}. Check your connection, then try again.",
+    "PeerSky could not read these files.",
     "PeerSky finds nearby devices over your local network. Check that Wi-Fi is on and that Nearby devices is allowed for PeerSky in Settings, with both devices on the same network.",
     "PeerSky finds nearby devices over your local network. If that was turned down, switch Local Network back on for PeerSky in Settings. Wi-Fi also has to be on, and both devices on the same network.",
     "PeerSky for Mac, Windows and Linux.",
@@ -1380,6 +1382,7 @@
     "That is not a PeerSky code.",
     "That is not a PeerSky code. Open Link Device on the other device and scan the code it shows.",
     "That is the other device's code for receiving, so it does not go here. Once the other device starts sending to this phone, scan the code it shows then. To send from this phone instead, switch to Send from here.",
+    "That is too big to send. A file can be up to 4 GB.",
     "That is your own code",
     "That message is not on this phone.",
     "That picture or video is empty.",
@@ -1433,7 +1436,9 @@
     "Then open this PeerChat link to message me:",
     "There is no code on the clipboard.",
     "There is no tolerance for objectionable content or abusive users. Tapping I understand means you agree to these rules and the {terms}.",
+    "There is not enough free space for these files.",
     "There is not enough storage space for this download.",
+    "There is nothing here PeerSky can send.",
     "There’s no account on a server, but you can delete your profile: in PeerChat settings, tap Delete PeerChat profile. Your name, chats and files are gone from this device, and every room sees you leave. Anything you already sent stays with the people you sent it to.",
     "They play with the network off.",
     "They will not be able to come back to this room. Everyone running PeerChat will stop passing their messages on.",
@@ -1711,6 +1716,7 @@
     "Your desktop shows here once the latest PeerSky is open on it and both are online.",
     "Your device talks to your friends’ devices directly instead of going through a company’s computers. With no server keeping everyone’s chats, there is nothing to hack, leak, sell or switch off. The one catch: both of you need to be online at the same time for a message to arrive.",
     "Your display name",
+    "Your files are ready. Open PeerSky to send them in PeerChat.",
     "Your files, shared straight from this phone.",
     "Your name",
     "Your name, chats and files, gone from this device",
@@ -1854,8 +1860,20 @@
       "other": "{count} files"
     },
     {
+      "one": "{count} file is too big to send. A file can be up to 4 GB.",
+      "other": "{count} files are too big to send. A file can be up to 4 GB."
+    },
+    {
+      "one": "{count} file could not be read.",
+      "other": "{count} files could not be read."
+    },
+    {
       "one": "{count} file uploaded",
       "other": "{count} files uploaded"
+    },
+    {
+      "one": "{count} file was left out. PeerChat sends up to {max} at a time.",
+      "other": "{count} files were left out. PeerChat sends up to {max} at a time."
     },
     {
       "one": "{count} folder",

@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} из резервной копии заменят то, что есть на этом телефоне. Чтобы завершить, PeerSky перезапустится.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Готовим ваши файлы...",
+  "PeerSky could not read these files.": "PeerSky не удалось прочитать эти файлы.",
+  "That is too big to send. A file can be up to 4 GB.": "Это слишком большой файл для отправки. Файл может быть до 4 GB.",
+  "There is not enough free space for these files.": "Недостаточно свободного места для этих файлов.",
+  "There is nothing here PeerSky can send.": "Здесь нет ничего, что PeerSky может отправить.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Файлы готовы. Откройте PeerSky, чтобы отправить их в PeerChat.",
   "{count} active connections": {
     "one": "{count} активное подключение",
     "few": "{count} активных подключения",
@@ -2195,5 +2201,23 @@
     "few": "Удалить {count} песни…",
     "many": "Удалить {count} песен…",
     "other": "Удалить {count} песни…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} файл слишком большой для отправки. Файл может быть до 4 GB.",
+    "few": "{count} файла слишком большие для отправки. Файл может быть до 4 GB.",
+    "many": "{count} файлов слишком большие для отправки. Файл может быть до 4 GB.",
+    "other": "{count} файла слишком большие для отправки. Файл может быть до 4 GB."
+  },
+  "{count} files could not be read.": {
+    "one": "Не удалось прочитать {count} файл.",
+    "few": "Не удалось прочитать {count} файла.",
+    "many": "Не удалось прочитать {count} файлов.",
+    "other": "Не удалось прочитать {count} файла."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "Пропущен {count} файл. PeerChat отправляет не больше {max} за раз.",
+    "few": "Пропущено {count} файла. PeerChat отправляет не больше {max} за раз.",
+    "many": "Пропущено {count} файлов. PeerChat отправляет не больше {max} за раз.",
+    "other": "Пропущено {count} файла. PeerChat отправляет не больше {max} за раз."
   }
 }

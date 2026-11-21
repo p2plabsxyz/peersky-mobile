@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "백업의 {what} 데이터가 이 휴대폰에 있는 데이터를 대체해요. 마무리하려고 PeerSky가 다시 시작돼요.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "파일을 준비하고 있어요...",
+  "PeerSky could not read these files.": "PeerSky가 이 파일들을 읽지 못했어요.",
+  "That is too big to send. A file can be up to 4 GB.": "너무 커서 보낼 수 없어요. 파일은 최대 4 GB까지예요.",
+  "There is not enough free space for these files.": "이 파일들을 위한 여유 공간이 부족해요.",
+  "There is nothing here PeerSky can send.": "여기에는 PeerSky가 보낼 수 있는 것이 없어요.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "파일이 준비됐어요. PeerSky를 열어 PeerChat에서 보내세요.",
   "{count} active connections": {
     "other": "활성 연결 {count}개"
   },
@@ -2006,5 +2012,14 @@
   },
   "Delete {count} Songs…": {
     "other": "{count}곡 삭제…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "other": "파일 {count}개가 너무 커서 보낼 수 없어요. 파일은 최대 4 GB까지예요."
+  },
+  "{count} files could not be read.": {
+    "other": "파일 {count}개를 읽지 못했어요."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "other": "파일 {count}개는 빠졌어요. PeerChat은 한 번에 최대 {max}개까지 보내요."
   }
 }

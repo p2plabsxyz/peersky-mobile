@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} uit de back-up vervangen wat er op deze telefoon staat. PeerSky start opnieuw om af te ronden.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Je bestanden worden klaargezet...",
+  "PeerSky could not read these files.": "PeerSky kon deze bestanden niet lezen.",
+  "That is too big to send. A file can be up to 4 GB.": "Dat is te groot om te versturen. Een bestand mag tot 4 GB zijn.",
+  "There is not enough free space for these files.": "Er is niet genoeg vrije ruimte voor deze bestanden.",
+  "There is nothing here PeerSky can send.": "Hier is niets wat PeerSky kan versturen.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Je bestanden staan klaar. Open PeerSky om ze in PeerChat te versturen.",
   "{count} active connections": {
     "one": "{count} actieve verbinding",
     "other": "{count} actieve verbindingen"
@@ -2069,5 +2075,17 @@
   "Delete {count} Songs…": {
     "one": "{count} nummer verwijderen…",
     "other": "{count} nummers verwijderen…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} bestand is te groot om te versturen. Een bestand mag tot 4 GB zijn.",
+    "other": "{count} bestanden zijn te groot om te versturen. Een bestand mag tot 4 GB zijn."
+  },
+  "{count} files could not be read.": {
+    "one": "{count} bestand kon niet worden gelezen.",
+    "other": "{count} bestanden konden niet worden gelezen."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "{count} bestand is weggelaten. PeerChat verstuurt er maximaal {max} tegelijk.",
+    "other": "{count} bestanden zijn weggelaten. PeerChat verstuurt er maximaal {max} tegelijk."
   }
 }

@@ -14,7 +14,10 @@ const PICKER_CACHE_DIRECTORIES = [
   // app/media/chat-picture-copies.ts).
   'imagemanipulator',
   // Where a picked folder's contents are staged before upload.
-  'peersky-upload'
+  'peersky-upload',
+  // Files another app shared to PeerSky, copied in for PeerChat to send
+  // (modules/peersky-share-inbox).
+  'peersky-share'
 ]
 
 const PICKER_CACHE_PATH = new RegExp(

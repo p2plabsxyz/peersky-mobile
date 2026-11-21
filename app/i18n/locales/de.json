@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "Was auf diesem Telefon ist, wird durch {what} aus dem Backup ersetzt. PeerSky startet zum Abschluss neu.",
   "{zoom}%": "{zoom} %",
+  "Getting your files ready...": "Deine Dateien werden vorbereitet...",
+  "PeerSky could not read these files.": "PeerSky konnte diese Dateien nicht lesen.",
+  "That is too big to send. A file can be up to 4 GB.": "Das ist zu groß zum Senden. Eine Datei darf bis zu 4 GB groß sein.",
+  "There is not enough free space for these files.": "Für diese Dateien ist nicht genug Speicherplatz frei.",
+  "There is nothing here PeerSky can send.": "Hier ist nichts, was PeerSky senden kann.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Deine Dateien sind bereit. Öffne PeerSky, um sie in PeerChat zu senden.",
   "{count} active connections": {
     "one": "{count} aktive Verbindung",
     "other": "{count} aktive Verbindungen"
@@ -2069,5 +2075,17 @@
   "Delete {count} Songs…": {
     "one": "{count} Song löschen…",
     "other": "{count} Songs löschen…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} Datei ist zu groß zum Senden. Eine Datei darf bis zu 4 GB groß sein.",
+    "other": "{count} Dateien sind zu groß zum Senden. Eine Datei darf bis zu 4 GB groß sein."
+  },
+  "{count} files could not be read.": {
+    "one": "{count} Datei konnte nicht gelesen werden.",
+    "other": "{count} Dateien konnten nicht gelesen werden."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "{count} Datei wurde weggelassen. PeerChat sendet bis zu {max} auf einmal.",
+    "other": "{count} Dateien wurden weggelassen. PeerChat sendet bis zu {max} auf einmal."
   }
 }

@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} yedekten alınıp bu telefondakilerin yerine geçecek. PeerSky bitirmek için yeniden başlar.",
   "{zoom}%": "%{zoom}",
+  "Getting your files ready...": "Dosyalarınız hazırlanıyor...",
+  "PeerSky could not read these files.": "PeerSky bu dosyaları okuyamadı.",
+  "That is too big to send. A file can be up to 4 GB.": "Bu, gönderilemeyecek kadar büyük. Bir dosya en fazla 4 GB olabilir.",
+  "There is not enough free space for these files.": "Bu dosyalar için yeterli boş alan yok.",
+  "There is nothing here PeerSky can send.": "Burada PeerSky’ın gönderebileceği bir şey yok.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Dosyalarınız hazır. PeerChat’te göndermek için PeerSky’ı açın.",
   "{count} active connections": {
     "one": "{count} etkin bağlantı",
     "other": "{count} etkin bağlantı"
@@ -2069,5 +2075,17 @@
   "Delete {count} Songs…": {
     "one": "{count} şarkıyı sil…",
     "other": "{count} şarkıyı sil…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} dosya gönderilemeyecek kadar büyük. Bir dosya en fazla 4 GB olabilir.",
+    "other": "{count} dosya gönderilemeyecek kadar büyük. Bir dosya en fazla 4 GB olabilir."
+  },
+  "{count} files could not be read.": {
+    "one": "{count} dosya okunamadı.",
+    "other": "{count} dosya okunamadı."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "{count} dosya dışarıda bırakıldı. PeerChat tek seferde en fazla {max} dosya gönderir.",
+    "other": "{count} dosya dışarıda bırakıldı. PeerChat tek seferde en fazla {max} dosya gönderir."
   }
 }

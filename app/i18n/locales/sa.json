@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}। {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "रक्षाप्रतेः {what} इत्येतत् अस्यां दूरवाण्यां विद्यमानस्य स्थानं ग्रहीष्यति। समापनाय PeerSky पुनः आरप्स्यते।",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "भवतः सञ्चिकाः सज्जीक्रियन्ते...",
+  "PeerSky could not read these files.": "PeerSky एताः सञ्चिकाः पठितुं न अशक्नोत्।",
+  "That is too big to send. A file can be up to 4 GB.": "एतत् प्रेषणाय अतिबृहत् अस्ति। एका सञ्चिका 4 GB पर्यन्तं भवितुम् अर्हति।",
+  "There is not enough free space for these files.": "एतासां सञ्चिकानां कृते पर्याप्तं रिक्तस्थानं नास्ति।",
+  "There is nothing here PeerSky can send.": "अत्र PeerSky यत् प्रेषयितुं शक्नोति तादृशं किमपि नास्ति।",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "भवतः सञ्चिकाः सज्जाः। ताः PeerChat मध्ये प्रेषयितुं PeerSky उद्घाटयतु।",
   "{count} active connections": {
     "one": "{count} सक्रियः संयोगः",
     "two": "{count} सक्रियौ संयोगौ",
@@ -2132,5 +2138,20 @@
     "one": "{count} गीतं विलोपयतु…",
     "two": "{count} गीते विलोपयतु…",
     "other": "{count} गीतानि विलोपयतु…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} सञ्चिका प्रेषणाय अतिबृहती अस्ति। एका सञ्चिका 4 GB पर्यन्तं भवितुम् अर्हति।",
+    "two": "{count} सञ्चिके प्रेषणाय अतिबृहत्यौ स्तः। एका सञ्चिका 4 GB पर्यन्तं भवितुम् अर्हति।",
+    "other": "{count} सञ्चिकाः प्रेषणाय अतिबृहत्यः सन्ति। एका सञ्चिका 4 GB पर्यन्तं भवितुम् अर्हति।"
+  },
+  "{count} files could not be read.": {
+    "one": "{count} सञ्चिका पठितुं न शक्ता।",
+    "two": "{count} सञ्चिके पठितुं न शक्ते।",
+    "other": "{count} सञ्चिकाः पठितुं न शक्ताः।"
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "{count} सञ्चिका त्यक्ता। PeerChat एकवारम् अधिकतमं {max} प्रेषयति।",
+    "two": "{count} सञ्चिके त्यक्ते। PeerChat एकवारम् अधिकतमं {max} प्रेषयति।",
+    "other": "{count} सञ्चिकाः त्यक्ताः। PeerChat एकवारम् अधिकतमं {max} प्रेषयति।"
   }
 }

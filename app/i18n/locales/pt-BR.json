@@ -1479,6 +1479,12 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "Os seguintes itens do backup vão substituir o que há neste celular: {what}. O PeerSky reinicia para terminar.",
   "{zoom}%": "{zoom}%",
+  "Getting your files ready...": "Preparando seus arquivos...",
+  "PeerSky could not read these files.": "O PeerSky não conseguiu ler estes arquivos.",
+  "That is too big to send. A file can be up to 4 GB.": "É grande demais para enviar. Um arquivo pode ter até 4 GB.",
+  "There is not enough free space for these files.": "Não há espaço livre suficiente para estes arquivos.",
+  "There is nothing here PeerSky can send.": "Não há nada aqui que o PeerSky possa enviar.",
+  "Your files are ready. Open PeerSky to send them in PeerChat.": "Seus arquivos estão prontos. Abra o PeerSky para enviá-los no PeerChat.",
   "{count} active connections": {
     "one": "{count} conexão ativa",
     "other": "{count} conexões ativas"
@@ -2069,5 +2075,17 @@
   "Delete {count} Songs…": {
     "one": "Excluir {count} música…",
     "other": "Excluir {count} músicas…"
+  },
+  "{count} files are too big to send. A file can be up to 4 GB.": {
+    "one": "{count} arquivo é grande demais para enviar. Um arquivo pode ter até 4 GB.",
+    "other": "{count} arquivos são grandes demais para enviar. Um arquivo pode ter até 4 GB."
+  },
+  "{count} files could not be read.": {
+    "one": "Não foi possível ler {count} arquivo.",
+    "other": "Não foi possível ler {count} arquivos."
+  },
+  "{count} files were left out. PeerChat sends up to {max} at a time.": {
+    "one": "{count} arquivo ficou de fora. O PeerChat envia até {max} por vez.",
+    "other": "{count} arquivos ficaram de fora. O PeerChat envia até {max} por vez."
   }
 }
