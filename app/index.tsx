@@ -279,6 +279,8 @@ import { canUseNetworkForOfflineHyper } from './hyperdrive/offline-network.mjs'
 import { isMeteredNetwork } from './linked-devices.mjs'
 import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen'
 import { settleIncomingUrl, subscribeToIncomingUrls } from './incoming-links'
+import { discardSharedFiles, takeSharedFiles, type SharedBatch } from './share-inbox'
+import { isShareInboxUrl } from './peerchat/shared-files.mjs'
 import { parseHomeShortcut } from './home-shortcuts.mjs'
 import { idlePeerTunesWidget, updateBrowserWidget } from './widgets'
 import {
@@ -853,6 +855,9 @@ export default function App () {
   const [activeTab, setActiveTab] = useState<RuntimeTab>('hyper')
   const [requestedPeerChatRoomKey, setRequestedPeerChatRoomKey] = useState<string | null>(null)
   const [requestedPeerChatPeerId, setRequestedPeerChatPeerId] = useState<string | null>(null)
+  // Files another app shared to PeerSky, waiting for PeerChat's send screen.
+  const [peerChatShare, setPeerChatShare] = useState<SharedBatch | null>(null)
+  const peerChatShareRef = useRef<SharedBatch | null>(null)
   const peerChatNotifications = usePeerChatNotifications({
     isPeerChatVisible: browserSource.kind === 'app' && activeTab === 'peerchat',
     isRuntimeReady: Boolean(identityStoragePath),
@@ -1271,11 +1276,51 @@ export default function App () {
     return () => subscription.remove()
   }, [])
 
+  // Files shared from another app arrive with peersky://share-inbox, which
+  // wakes the app, and are taken whenever it comes to the front as well: on
+  // iOS the share extension cannot always open the app, and then they wait
+  // until it is opened. They go to PeerChat's send screen, the way a
+  // notification opens PeerChat, and a newer share takes the place of one
+  // not sent yet.
+  const checkSharedFiles = useCallback(() => {
+    void takeSharedFiles().then((batch) => {
+      if (!batch) return
+      if (peerChatShareRef.current) discardSharedFiles(peerChatShareRef.current)
+      peerChatShareRef.current = batch
+      setPeerChatShare(batch)
+      setPendingIncomingUrl('peersky://p2p/peerchat/')
+    }).catch((error) => {
+      console.warn('Unable to take shared files:', error)
+    })
+  }, [])
+
+  const takePeerChatShare = useCallback((batch: SharedBatch) => {
+    if (peerChatShareRef.current !== batch) return
+    peerChatShareRef.current = null
+    setPeerChatShare(null)
+  }, [])
+
+  useEffect(() => {
+    checkSharedFiles()
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') checkSharedFiles()
+    })
+    return () => subscription.remove()
+  }, [checkSharedFiles])
+
   // The pictures and files PeerChat opened to show them go before the phone
   // locks (peerchat/attachment-cache.ts).
   useEffect(() => watchPeerChatAttachmentCache(), [])
 
   useEffect(() => subscribeToIncomingUrls((url) => {
+    // Files shared from another app (see checkSharedFiles). The link itself
+    // holds nothing.
+    if (isShareInboxUrl(url)) {
+      settleIncomingUrl(url)
+      checkSharedFiles()
+      return
+    }
+
     // A quick action from the app icon, or a tap on a widget. It waits for
     // last time's tabs and goes on top of them. Counted as something done in
     // the app, it opened the app without them.
@@ -6070,6 +6115,8 @@ export default function App () {
                   soundsEnabled={peerChatNotifications.soundsEnabled}
                   tabId={browserTabsState.activeTabId}
                   onRoomTitleChange={showPeerChatRoomTitle}
+                  sharedFiles={peerChatShare}
+                  onSharedFilesTaken={takePeerChatShare}
                 />
                 )
               : activeTab === 'peertunes'

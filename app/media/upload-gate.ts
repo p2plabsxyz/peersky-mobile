@@ -357,6 +357,18 @@ function nameFromUri (uri: string, mimeType?: string) {
   return `${fromPath || 'photo'}.${extension.split('+')[0]}`
 }
 
+/**
+ * The same gate for files that came some other way than a picker: what
+ * another app shared to PeerSky (app/peerchat/shared-files.mjs). The batch is
+ * bounded and screened whole, and one refusal throws before any of it goes.
+ */
+export async function screenUploads (assets: UploadAsset[]): Promise<UploadAsset[]> {
+  if (isTooManyFiles(assets.length)) {
+    throw new Error(describeTooManyFiles(assets.length, MAX_UPLOAD_BATCH))
+  }
+  return await screenAssets(assets)
+}
+
 async function screenAssets (assets: UploadAsset[]): Promise<UploadAsset[]> {
   const screened = await Promise.all(assets.map(async (asset) => ({
     fileName: asset.name,

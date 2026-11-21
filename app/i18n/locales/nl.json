@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} uit de back-up vervangen wat er op deze telefoon staat. PeerSky start opnieuw om af te ronden.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "Versturen naar {name} lukte niet: {reason}",
   "Getting your files ready...": "Je bestanden worden klaargezet...",
+  "No chats to send to yet.": "Nog geen chats om naar te versturen.",
   "PeerSky could not read these files.": "PeerSky kon deze bestanden niet lezen.",
+  "Send to": "Versturen naar",
   "That is too big to send. A file can be up to 4 GB.": "Dat is te groot om te versturen. Een bestand mag tot 4 GB zijn.",
   "There is not enough free space for these files.": "Er is niet genoeg vrije ruimte voor deze bestanden.",
   "There is nothing here PeerSky can send.": "Hier is niets wat PeerSky kan versturen.",
@@ -2087,5 +2090,13 @@
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "one": "{count} bestand is weggelaten. PeerChat verstuurt er maximaal {max} tegelijk.",
     "other": "{count} bestanden zijn weggelaten. PeerChat verstuurt er maximaal {max} tegelijk."
+  },
+  "Send to {count} chats": {
+    "one": "Versturen naar {count} chat",
+    "other": "Versturen naar {count} chats"
+  },
+  "Sent to {count} chats": {
+    "one": "Verstuurd naar {count} chat",
+    "other": "Verstuurd naar {count} chats"
   }
 }

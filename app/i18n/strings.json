@@ -315,6 +315,7 @@
     "Could not open the backup",
     "Could not publish",
     "Could not send",
+    "Could not send to {name}: {reason}",
     "Could not sync",
     "Cover Your Tracks, from the Electronic Frontier Foundation, shows what trackers can see when you visit a page.",
     "Create",
@@ -718,6 +719,7 @@
     "No bookmarks yet",
     "No browsing history yet.",
     "No camera available.",
+    "No chats to send to yet.",
     "No connection information",
     "No date",
     "No dates found, so these are in name order.",
@@ -1226,6 +1228,7 @@
     "Send request",
     "Send this phone to the other one?",
     "Send this report to {email} from any email app.",
+    "Send to",
     "Send to PeerSky Desktop?",
     "Send to Your Devices",
     "Send to your devices",
@@ -2068,8 +2071,16 @@
       "other": "Seen {count} min ago"
     },
     {
+      "one": "Send to {count} chat",
+      "other": "Send to {count} chats"
+    },
+    {
       "one": "Sent {count} file",
       "other": "Sent {count} files"
+    },
+    {
+      "one": "Sent to {count} chat",
+      "other": "Sent to {count} chats"
     },
     {
       "one": "Spam limit: {count} messages / 10 seconds",

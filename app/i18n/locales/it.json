@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "Questi elementi del backup sostituiranno quello che c’è su questo telefono: {what}. PeerSky si riavvia per finire.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "Impossibile inviare a {name}: {reason}",
   "Getting your files ready...": "Preparazione dei tuoi file...",
+  "No chats to send to yet.": "Ancora nessuna chat a cui inviare.",
   "PeerSky could not read these files.": "PeerSky non è riuscito a leggere questi file.",
+  "Send to": "Invia a",
   "That is too big to send. A file can be up to 4 GB.": "È troppo grande per essere inviato. Un file può arrivare a 4 GB.",
   "There is not enough free space for these files.": "Non c’è abbastanza spazio libero per questi file.",
   "There is nothing here PeerSky can send.": "Qui non c’è niente che PeerSky possa inviare.",
@@ -2087,5 +2090,13 @@
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "one": "{count} file è stato escluso. PeerChat ne invia fino a {max} alla volta.",
     "other": "{count} file sono stati esclusi. PeerChat ne invia fino a {max} alla volta."
+  },
+  "Send to {count} chats": {
+    "one": "Invia a {count} chat",
+    "other": "Invia a {count} chat"
+  },
+  "Sent to {count} chats": {
+    "one": "Inviato a {count} chat",
+    "other": "Inviato a {count} chat"
   }
 }

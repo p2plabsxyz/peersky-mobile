@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} з резервної копії замінять те, що є на цьому телефоні. Щоб завершити, PeerSky перезапуститься.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "Не вдалося надіслати в {name}: {reason}",
   "Getting your files ready...": "Готуємо ваші файли...",
+  "No chats to send to yet.": "Поки немає чатів для надсилання.",
   "PeerSky could not read these files.": "PeerSky не вдалося прочитати ці файли.",
+  "Send to": "Надіслати в",
   "That is too big to send. A file can be up to 4 GB.": "Це завеликий файл для надсилання. Файл може бути до 4 GB.",
   "There is not enough free space for these files.": "Недостатньо вільного місця для цих файлів.",
   "There is nothing here PeerSky can send.": "Тут немає нічого, що PeerSky може надіслати.",
@@ -2219,5 +2222,17 @@
     "few": "Пропущено {count} файли. PeerChat надсилає не більше {max} за раз.",
     "many": "Пропущено {count} файлів. PeerChat надсилає не більше {max} за раз.",
     "other": "Пропущено {count} файлу. PeerChat надсилає не більше {max} за раз."
+  },
+  "Send to {count} chats": {
+    "one": "Надіслати в {count} чат",
+    "few": "Надіслати в {count} чати",
+    "many": "Надіслати в {count} чатів",
+    "other": "Надіслати в {count} чату"
+  },
+  "Sent to {count} chats": {
+    "one": "Надіслано в {count} чат",
+    "few": "Надіслано в {count} чати",
+    "many": "Надіслано в {count} чатів",
+    "other": "Надіслано в {count} чату"
   }
 }

@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}。{description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "バックアップの{what}で、このスマートフォンの内容が置き換えられます。完了するためにPeerSkyが再起動します。",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "{name} に送信できませんでした: {reason}",
   "Getting your files ready...": "ファイルを準備しています...",
+  "No chats to send to yet.": "送信できるチャットはまだありません。",
   "PeerSky could not read these files.": "PeerSky はこれらのファイルを読み込めませんでした。",
+  "Send to": "送信先",
   "That is too big to send. A file can be up to 4 GB.": "大きすぎて送信できません。ファイルは4 GBまでです。",
   "There is not enough free space for these files.": "これらのファイルに必要な空き容量がありません。",
   "There is nothing here PeerSky can send.": "ここには PeerSky で送信できるものがありません。",
@@ -2021,5 +2024,11 @@
   },
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "other": "{count}個のファイルは含まれませんでした。PeerChat で一度に送信できるのは{max}個までです。"
+  },
+  "Send to {count} chats": {
+    "other": "{count}件のチャットに送信"
+  },
+  "Sent to {count} chats": {
+    "other": "{count}件のチャットに送信しました"
   }
 }

@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}। {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "रक्षाप्रतेः {what} इत्येतत् अस्यां दूरवाण्यां विद्यमानस्य स्थानं ग्रहीष्यति। समापनाय PeerSky पुनः आरप्स्यते।",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "{name} प्रति प्रेषयितुं न शक्तम्: {reason}",
   "Getting your files ready...": "भवतः सञ्चिकाः सज्जीक्रियन्ते...",
+  "No chats to send to yet.": "प्रेषणाय अद्यापि वार्तालापः नास्ति।",
   "PeerSky could not read these files.": "PeerSky एताः सञ्चिकाः पठितुं न अशक्नोत्।",
+  "Send to": "कस्मै प्रेषयेत्",
   "That is too big to send. A file can be up to 4 GB.": "एतत् प्रेषणाय अतिबृहत् अस्ति। एका सञ्चिका 4 GB पर्यन्तं भवितुम् अर्हति।",
   "There is not enough free space for these files.": "एतासां सञ्चिकानां कृते पर्याप्तं रिक्तस्थानं नास्ति।",
   "There is nothing here PeerSky can send.": "अत्र PeerSky यत् प्रेषयितुं शक्नोति तादृशं किमपि नास्ति।",
@@ -2153,5 +2156,15 @@
     "one": "{count} सञ्चिका त्यक्ता। PeerChat एकवारम् अधिकतमं {max} प्रेषयति।",
     "two": "{count} सञ्चिके त्यक्ते। PeerChat एकवारम् अधिकतमं {max} प्रेषयति।",
     "other": "{count} सञ्चिकाः त्यक्ताः। PeerChat एकवारम् अधिकतमं {max} प्रेषयति।"
+  },
+  "Send to {count} chats": {
+    "one": "{count} वार्तालापाय प्रेषयतु",
+    "two": "{count} वार्तालापाभ्यां प्रेषयतु",
+    "other": "{count} वार्तालापेभ्यः प्रेषयतु"
+  },
+  "Sent to {count} chats": {
+    "one": "{count} वार्तालापाय प्रेषितम्",
+    "two": "{count} वार्तालापाभ्यां प्रेषितम्",
+    "other": "{count} वार्तालापेभ्यः प्रेषितम्"
   }
 }

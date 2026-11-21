@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "ستحل {what} من النسخة الاحتياطية محل ما على هذا الهاتف. وستتم إعادة تشغيل PeerSky لإكمال العملية.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "تعذّر الإرسال إلى {name}: {reason}",
   "Getting your files ready...": "جارٍ تجهيز ملفاتك...",
+  "No chats to send to yet.": "لا توجد دردشات للإرسال إليها بعد.",
   "PeerSky could not read these files.": "تعذّر على PeerSky قراءة هذه الملفات.",
+  "Send to": "إرسال إلى",
   "That is too big to send. A file can be up to 4 GB.": "هذا أكبر من أن يُرسل. يمكن أن يصل حجم الملف إلى 4 GB.",
   "There is not enough free space for these files.": "لا توجد مساحة خالية كافية لهذه الملفات.",
   "There is nothing here PeerSky can send.": "لا يوجد هنا ما يمكن لـ PeerSky إرساله.",
@@ -2351,5 +2354,21 @@
     "few": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
     "many": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة.",
     "other": "ملفات تُركت: {count}. يرسل PeerChat حتى {max} في كل مرة."
+  },
+  "Send to {count} chats": {
+    "zero": "إرسال إلى {count} دردشة",
+    "one": "إرسال إلى {count} دردشة",
+    "two": "إرسال إلى {count} دردشة",
+    "few": "إرسال إلى {count} دردشات",
+    "many": "إرسال إلى {count} دردشة",
+    "other": "إرسال إلى {count} دردشة"
+  },
+  "Sent to {count} chats": {
+    "zero": "تم الإرسال إلى {count} دردشة",
+    "one": "تم الإرسال إلى {count} دردشة",
+    "two": "تم الإرسال إلى {count} دردشة",
+    "few": "تم الإرسال إلى {count} دردشات",
+    "many": "تم الإرسال إلى {count} دردشة",
+    "other": "تم الإرسال إلى {count} دردشة"
   }
 }

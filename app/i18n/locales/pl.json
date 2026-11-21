@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} z kopii zapasowej zastąpią to, co jest na tym telefonie. PeerSky uruchomi się ponownie, aby dokończyć.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "Nie udało się wysłać do {name}: {reason}",
   "Getting your files ready...": "Przygotowywanie plików...",
+  "No chats to send to yet.": "Nie ma jeszcze czatów, do których można wysłać.",
   "PeerSky could not read these files.": "PeerSky nie może odczytać tych plików.",
+  "Send to": "Wyślij do",
   "That is too big to send. A file can be up to 4 GB.": "To jest za duże, by wysłać. Plik może mieć do 4 GB.",
   "There is not enough free space for these files.": "Za mało wolnego miejsca na te pliki.",
   "There is nothing here PeerSky can send.": "Nie ma tu nic, co PeerSky mógłby wysłać.",
@@ -2219,5 +2222,17 @@
     "few": "Pominięto {count} pliki. PeerChat wysyła naraz do {max}.",
     "many": "Pominięto {count} plików. PeerChat wysyła naraz do {max}.",
     "other": "Pominięto {count} pliku. PeerChat wysyła naraz do {max}."
+  },
+  "Send to {count} chats": {
+    "one": "Wyślij do {count} czatu",
+    "few": "Wyślij do {count} czatów",
+    "many": "Wyślij do {count} czatów",
+    "other": "Wyślij do {count} czatu"
+  },
+  "Sent to {count} chats": {
+    "one": "Wysłano do {count} czatu",
+    "few": "Wysłano do {count} czatów",
+    "many": "Wysłano do {count} czatów",
+    "other": "Wysłano do {count} czatu"
   }
 }

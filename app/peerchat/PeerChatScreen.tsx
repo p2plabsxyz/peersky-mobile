@@ -81,6 +81,9 @@ import {
   MAX_PEERCHAT_AVATAR_FILE_BYTES
 } from './avatar.mjs'
 import { describeForwarding, forwardGapMs, forwardItems, isForwardable } from './forwarding.mjs'
+import { needsSharedScreening, sendSharedFiles, shareTargets } from './shared-files.mjs'
+import { PeerChatShareScreen, type PeerChatShareProgress } from './PeerChatShareScreen'
+import { discardSharedFiles, type SharedBatch } from '../share-inbox'
 import { groupPeerChatMessages } from './message-groups.mjs'
 import { fitPeerChatMedia } from './media-fit.mjs'
 import { canSavePeerChatMedia, peerChatMediaType } from './media-save.mjs'
@@ -148,7 +151,7 @@ import {
 import { PRE_JOINED_PEERCHAT_ROOM_KEY } from '../../backend/peerchat/rooms.mjs'
 import { mentionQueryStart, personName } from '../../backend/peerchat/mentions.mjs'
 import { QrCodeView } from '../settings/QrCodeView'
-import { pickUploads, screenUploadBytes } from '../media/upload-gate'
+import { pickUploads, screenUploadBytes, screenUploads } from '../media/upload-gate'
 import type { UploadAsset, UploadSource } from '../media/upload-gate'
 import { deleteChatPictureCopies, prepareChatPictures } from '../media/chat-picture-copies'
 import { scanMedia } from '../media/NsfwScanner'
@@ -416,6 +419,11 @@ type PeerChatScreenProps = {
   tabId?: string | null
   // The open chat's name, for the tab's title, or null on the list.
   onRoomTitleChange?: (title: string | null) => void
+  // Files another app shared to PeerSky, for the send screen. Shown once
+  // PeerChat is set up; taken off the browser's hands when they are sent or
+  // cancelled, which also removes the copies.
+  sharedFiles?: SharedBatch | null
+  onSharedFilesTaken?: (batch: SharedBatch) => void
 }
 
 const POLL_INTERVAL_MS = 1500
@@ -534,7 +542,9 @@ export function PeerChatScreen ({
   requestedPeerId,
   onRequestedPeerHandled,
   tabId = null,
-  onRoomTitleChange
+  onRoomTitleChange,
+  sharedFiles = null,
+  onSharedFilesTaken
 }: PeerChatScreenProps) {
   const colors = isDark ? darkColors : lightColors
   const callRpcRef = useRef(onCallRpc)
@@ -643,6 +653,11 @@ export function PeerChatScreen ({
   // forwarded a moment apart. Errors have their own line.
   const [chatNote, setChatNote] = useState<string | null>(null)
   const chatNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Shared files going out, and how far they have got. They stay on the send
+  // screen until every one has gone.
+  const [sharing, setSharing] = useState<{ batch: SharedBatch, progress: PeerChatShareProgress | null } | null>(null)
+  const shareStopRef = useRef(false)
+  const cancelShareRef = useRef<(() => boolean) | null>(null)
   // The message request being accepted, until its chat opens.
   const [acceptingRoomKey, setAcceptingRoomKey] = useState<string | null>(null)
   // The request being accepted, kept on screen with its spinner until the chat
@@ -753,6 +768,16 @@ export function PeerChatScreen ({
   // Nothing sent from here would be passed on, so the composer says so rather
   // than letting messages go nowhere.
   const isRemovedFromRoom = activeRoom?.removedByCreator === true
+  // Files another app shared, once PeerChat is set up: the rules agreed to and
+  // a name chosen. Until then the usual welcome comes first, and they wait.
+  const shownShare = sharing?.batch ||
+    (sharedFiles && isIntroReady && !showIntro && isInitialized && profile?.username ? sharedFiles : null)
+  cancelShareRef.current = shownShare
+    ? () => {
+        cancelShare()
+        return true
+      }
+    : null
 
   useEffect(() => {
     callRpcRef.current = onCallRpc
@@ -843,6 +868,9 @@ export function PeerChatScreen ({
   // Leaving a chat is a back step of its own. The browser owns the gesture and
   // the Android button, so it is handed a way to take that step first.
   const leaveActiveRoom = useCallback(() => {
+    // The send screen for shared files is a step of its own, over the list or
+    // a chat, and back cancels it.
+    if (cancelShareRef.current?.()) return true
     if (!activeRoomRef.current) return false
     setReplyTarget(null)
     setIsSearching(false)
@@ -857,8 +885,8 @@ export function PeerChatScreen ({
   }, [leaveActiveRoom, registerGoBack])
 
   useEffect(() => {
-    onRoomOpenChange?.(Boolean(activeRoom))
-  }, [activeRoom, onRoomOpenChange])
+    onRoomOpenChange?.(Boolean(activeRoom) || Boolean(shownShare))
+  }, [activeRoom, onRoomOpenChange, shownShare])
 
   // A tab on a chat is named after it, so two PeerChat tabs can be told apart.
   useEffect(() => {
@@ -2251,23 +2279,114 @@ export function PeerChatScreen ({
       onStatus(assets.length === 1
         ? t('Uploading {name}', { name: asset.name })
         : t('Uploading {number} of {count}: {name}', { number: index + 1, count: assets.length, name: asset.name }))
-      const upload = await withUploadTimeout(callRpc(RPC_PEERCHAT_ATTACHMENT_UPLOAD, {
-        roomKey: activeRoom.roomKey,
-        fileUri: asset.uri,
-        byteLength: asset.size
-      }), asset.name, asset.size)
-      if (!upload.ok || !upload.item) throw new Error(upload.error || t('Unable to upload attachment.'))
-
-      const response = await callRpc(RPC_PEERCHAT_SEND, {
-        roomKey: activeRoom.roomKey,
-        message: upload.item.url,
-        fileName: asset.name,
-        fileSize: upload.item.byteLength ?? asset.size,
-        fileEnc: true,
-        ...(upload.item.fileKey && { fileKey: upload.item.fileKey })
-      })
-      if (!response.ok) throw new Error(response.error || t('Unable to send attachment.'))
+      await sendAttachmentTo(activeRoom.roomKey, asset)
     }
+  }
+
+  // One file into one chat: sealed for it, then sent as a message there.
+  async function sendAttachmentTo (roomKey: string, asset: UploadAsset) {
+    const upload = await withUploadTimeout(callRpc(RPC_PEERCHAT_ATTACHMENT_UPLOAD, {
+      roomKey,
+      fileUri: asset.uri,
+      byteLength: asset.size
+    }), asset.name, asset.size)
+    if (!upload.ok || !upload.item) throw new Error(upload.error || t('Unable to upload attachment.'))
+
+    const response = await callRpc(RPC_PEERCHAT_SEND, {
+      roomKey,
+      message: upload.item.url,
+      fileName: asset.name,
+      fileSize: upload.item.byteLength ?? asset.size,
+      fileEnc: true,
+      ...(upload.item.fileKey && { fileKey: upload.item.fileKey })
+    })
+    if (!response.ok) throw new Error(response.error || t('Unable to send attachment.'))
+  }
+
+  /**
+   * Files another app shared, sent into every chat picked, the way a file
+   * picked in that chat goes: screened first when a group is among them,
+   * photos as clean copies, and a moment apart under each chat's spam limit.
+   * The copies go once it is over, sent, stopped or refused.
+   */
+  function sendSharedFilesTo (roomKeys: string[]) {
+    const batch = sharedFiles
+    if (!batch || sharing || actionInFlightRef.current) return
+    const picked = new Set(roomKeys)
+    const targets = shareTargets(rooms, blockedPeers.map((blocked) => blocked.peerId))
+      .filter((room: PeerChatRoom) => picked.has(room.roomKey)) as PeerChatRoom[]
+    if (!targets.length || !batch.files.length) return
+    onSharedFilesTaken?.(batch)
+    shareStopRef.current = false
+    setSharing({ batch, progress: null })
+    void runAction(async () => {
+      let copies: string[] = []
+      let result: Awaited<ReturnType<typeof sendSharedFiles>> | null = null
+      try {
+        let assets: UploadAsset[] = batch.files.map((file) => ({ uri: file.uri, name: file.name, size: file.size, mimeType: file.mimeType }))
+        if (needsSharedScreening(targets)) {
+          onStatus(assets.length === 1
+            ? t('Checking {name}', { name: assets[0].name })
+            : tp({ one: 'Checking {count} file', other: 'Checking {count} files' }, assets.length))
+          assets = await screenUploads(assets)
+        }
+        // Photos go as clean copies, as one picked from the photo library
+        // does: no location from their EXIF, and no HEIC a desktop cannot
+        // show. See app/media/chat-picture.mjs.
+        const prepared = await prepareChatPictures(assets, 'library')
+        copies = prepared.copies
+        result = await sendSharedFiles({
+          files: prepared.assets,
+          targets,
+          send: (asset: UploadAsset, target: PeerChatRoom) => sendAttachmentTo(target.roomKey, asset),
+          gapFor: (target: PeerChatRoom) => forwardGapMs(target.moderation?.spamRateLimit),
+          sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+          now: () => Date.now(),
+          onProgress: ({ file, number, total }: { file: UploadAsset, number: number, total: number }) => {
+            if (mountedRef.current) setSharing((current) => current && { ...current, progress: { number, total, name: file.name } })
+            onStatus(t('Uploading {number} of {count}: {name}', { number, count: total, name: file.name }))
+          },
+          isCancelled: () => shareStopRef.current || !mountedRef.current
+        })
+      } finally {
+        deleteChatPictureCopies(copies)
+        discardSharedFiles(batch)
+        if (mountedRef.current) setSharing(null)
+      }
+      const outcome = result
+      if (!mountedRef.current || !outcome) return
+      const reached = targets.filter((target) => !outcome.failed.has(target.roomKey))
+      if (outcome.sent > 0 && soundsEnabled) playPeerChatSound('send', require('../../assets/sounds/peerchat/send.mp3'))
+      // One chat opens, as a forward does; several leave the list in view.
+      if (targets.length === 1 && reached.length === 1) openRoom(reached[0])
+      else showChatList()
+      versionRef.current = -1
+      void refreshRoom(true)
+      const failures = targets.filter((target) => outcome.failed.has(target.roomKey)).map((target) => {
+        const cause = outcome.failed.get(target.roomKey)
+        return t('Could not send to {name}: {reason}', {
+          name: target.name,
+          reason: cause instanceof Error ? cause.message : String(cause)
+        })
+      })
+      if (failures.length) throw new Error(failures.join(' '))
+      if (outcome.cancelled) return
+      onStatus(targets.length === 1
+        ? tp({ one: 'Sent {count} file', other: 'Sent {count} files' }, batch.files.length)
+        : tp({ one: 'Sent to {count} chat', other: 'Sent to {count} chats' }, targets.length))
+    })
+  }
+
+  // Cancel before anything goes leaves nothing behind. While they go out, it
+  // stops after the one going, and what went stays in the chat.
+  function cancelShare () {
+    if (sharing) {
+      shareStopRef.current = true
+      return
+    }
+    if (!sharedFiles) return
+    onSharedFilesTaken?.(sharedFiles)
+    discardSharedFiles(sharedFiles)
   }
 
   /**
@@ -2853,6 +2972,21 @@ export function PeerChatScreen ({
             : <Text style={styles.introContinueText}>{t('Continue')}</Text>}
         </Pressable>
       </KeyboardAvoidingView>
+    )
+  }
+
+  if (shownShare) {
+    return (
+      <PeerChatShareScreen
+        batch={shownShare}
+        busy={isBusy && !sharing}
+        colors={colors}
+        onCancel={cancelShare}
+        onSend={sendSharedFilesTo}
+        progress={sharing?.progress ?? null}
+        sending={Boolean(sharing)}
+        targets={shareTargets(rooms, blockedPeers.map((blocked) => blocked.peerId)) as PeerChatRoom[]}
+      />
     )
   }
 

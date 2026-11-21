@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} yedekten alınıp bu telefondakilerin yerine geçecek. PeerSky bitirmek için yeniden başlar.",
   "{zoom}%": "%{zoom}",
+  "Could not send to {name}: {reason}": "Gönderilemedi ({name}): {reason}",
   "Getting your files ready...": "Dosyalarınız hazırlanıyor...",
+  "No chats to send to yet.": "Henüz gönderilecek sohbet yok.",
   "PeerSky could not read these files.": "PeerSky bu dosyaları okuyamadı.",
+  "Send to": "Şuna gönder",
   "That is too big to send. A file can be up to 4 GB.": "Bu, gönderilemeyecek kadar büyük. Bir dosya en fazla 4 GB olabilir.",
   "There is not enough free space for these files.": "Bu dosyalar için yeterli boş alan yok.",
   "There is nothing here PeerSky can send.": "Burada PeerSky’ın gönderebileceği bir şey yok.",
@@ -2087,5 +2090,13 @@
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "one": "{count} dosya dışarıda bırakıldı. PeerChat tek seferde en fazla {max} dosya gönderir.",
     "other": "{count} dosya dışarıda bırakıldı. PeerChat tek seferde en fazla {max} dosya gönderir."
+  },
+  "Send to {count} chats": {
+    "one": "{count} sohbete gönder",
+    "other": "{count} sohbete gönder"
+  },
+  "Sent to {count} chats": {
+    "one": "{count} sohbete gönderildi",
+    "other": "{count} sohbete gönderildi"
   }
 }

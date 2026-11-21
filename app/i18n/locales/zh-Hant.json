@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}。{description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "備份中的{what}將取代這支手機上的內容。PeerSky 會重新啟動以完成作業。",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "無法傳送給 {name}：{reason}",
   "Getting your files ready...": "正在準備你的檔案...",
+  "No chats to send to yet.": "還沒有可傳送的聊天。",
   "PeerSky could not read these files.": "PeerSky 無法讀取這些檔案。",
+  "Send to": "傳送給",
   "That is too big to send. A file can be up to 4 GB.": "檔案太大，無法傳送。單一檔案最大 4 GB。",
   "There is not enough free space for these files.": "可用空間不足，無法存放這些檔案。",
   "There is nothing here PeerSky can send.": "這裡沒有 PeerSky 可以傳送的內容。",
@@ -2021,5 +2024,11 @@
   },
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "other": "{count} 個檔案未包含在內。PeerChat 一次最多傳送 {max} 個。"
+  },
+  "Send to {count} chats": {
+    "other": "傳送給 {count} 個聊天"
+  },
+  "Sent to {count} chats": {
+    "other": "已傳送給 {count} 個聊天"
   }
 }

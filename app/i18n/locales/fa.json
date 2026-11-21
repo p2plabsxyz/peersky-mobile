@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "{what} از نسخه پشتیبان جای محتوای این گوشی را می‌گیرد. PeerSky برای تمام کردن کار دوباره راه‌اندازی می‌شود.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "فرستادن به {name} ممکن نشد: {reason}",
   "Getting your files ready...": "در حال آماده کردن فایل‌های شما...",
+  "No chats to send to yet.": "هنوز گفتگویی برای فرستادن نیست.",
   "PeerSky could not read these files.": "PeerSky نتوانست این فایل‌ها را بخواند.",
+  "Send to": "فرستادن به",
   "That is too big to send. A file can be up to 4 GB.": "این برای فرستادن خیلی بزرگ است. هر فایل می‌تواند تا 4 GB باشد.",
   "There is not enough free space for these files.": "فضای خالی کافی برای این فایل‌ها نیست.",
   "There is nothing here PeerSky can send.": "اینجا چیزی نیست که PeerSky بتواند بفرستد.",
@@ -2087,5 +2090,13 @@
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "one": "{count} فایل کنار گذاشته شد. PeerChat هر بار حداکثر {max} فایل می‌فرستد.",
     "other": "{count} فایل کنار گذاشته شد. PeerChat هر بار حداکثر {max} فایل می‌فرستد."
+  },
+  "Send to {count} chats": {
+    "one": "فرستادن به {count} گفتگو",
+    "other": "فرستادن به {count} گفتگو"
+  },
+  "Sent to {count} chats": {
+    "one": "به {count} گفتگو فرستاده شد",
+    "other": "به {count} گفتگو فرستاده شد"
   }
 }

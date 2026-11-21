@@ -1479,8 +1479,11 @@
   "{title}. {description}": "{title}. {description}",
   "{what} from the backup will replace what is on this phone. PeerSky restarts to finish.": "백업의 {what} 데이터가 이 휴대폰에 있는 데이터를 대체해요. 마무리하려고 PeerSky가 다시 시작돼요.",
   "{zoom}%": "{zoom}%",
+  "Could not send to {name}: {reason}": "{name}에 보내지 못했어요: {reason}",
   "Getting your files ready...": "파일을 준비하고 있어요...",
+  "No chats to send to yet.": "아직 보낼 채팅이 없어요.",
   "PeerSky could not read these files.": "PeerSky가 이 파일들을 읽지 못했어요.",
+  "Send to": "보낼 곳",
   "That is too big to send. A file can be up to 4 GB.": "너무 커서 보낼 수 없어요. 파일은 최대 4 GB까지예요.",
   "There is not enough free space for these files.": "이 파일들을 위한 여유 공간이 부족해요.",
   "There is nothing here PeerSky can send.": "여기에는 PeerSky가 보낼 수 있는 것이 없어요.",
@@ -2021,5 +2024,11 @@
   },
   "{count} files were left out. PeerChat sends up to {max} at a time.": {
     "other": "파일 {count}개는 빠졌어요. PeerChat은 한 번에 최대 {max}개까지 보내요."
+  },
+  "Send to {count} chats": {
+    "other": "채팅 {count}개에 보내기"
+  },
+  "Sent to {count} chats": {
+    "other": "채팅 {count}개에 보냈어요"
   }
 }

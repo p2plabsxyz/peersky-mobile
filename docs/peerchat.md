@@ -42,6 +42,17 @@ and transport formats as PeerSky Desktop.
 - Forward messages, pictures, videos and files to another chat, each marked
   Forwarded. Several go a moment apart, under that chat's spam limit, and a
   picture or video forwarded into a group is screened like one sent there.
+- Send files from other apps: pick PeerSky in another app's share sheet with
+  up to 10 files of any type, and PeerChat opens on a Send to screen that lists
+  them (a thumbnail for pictures) and the chats to pick, one or several. Every
+  file goes into each chat picked the way an attached one does: screened when
+  a group is among them, photos as clean copies, a moment apart under each
+  chat's spam limit. If PeerChat is not set up yet, the rules and the name
+  come first. On iOS the share extension (`targets/share`) copies the files
+  into the App Group and opens the app; on Android the share activity hands
+  them to the app, which copies them in (`modules/peersky-share-inbox`). The
+  copies are removed once sent or cancelled, and at the next start if the app
+  was closed in between.
 - Start direct-message conversations through an explicit accept or decline flow.
 - Take pages from the browser's Send to Your Devices into your chat with
   yourself. With no such chat yet, one is started with another of your devices
