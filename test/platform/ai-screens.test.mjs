@@ -100,7 +100,7 @@ describe('the chat screen', () => {
     assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
-    assert.match(chat, /const context = aiSystemText\(\{ ask: askMode, memory: keep \? await getAIMemory\(\)\.context\(\[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\) : '' \}\)/)
+    assert.match(chat, /const context = aiSystemText\(\{ ask: askMode, voice, memory: keep \? await getAIMemory\(\)\.context\(\[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\) : '' \}\)/)
     assert.match(chat, /getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: chatId,/)
   })
 
@@ -215,7 +215,7 @@ describe('the chat screen', () => {
   test('starts on Automatic, which sends no model, and lists it first among the models', () => {
     // A model that is gone, or none picked: Automatic.
     assert.match(chat, /const selectedModelId = pickAIModel\(models, modelId\)/)
-    assert.match(chat, /void ask\(history, answer\.id, selectedModel\?\.id, search, files\)/)
+    assert.match(chat, /void ask\(history, answer\.id, selectedModel\?\.id, search, files, \{ voice \}\)/)
     assert.doesNotMatch(chat, /!selectedModel\) return/)
     assert.match(chat, /const modelTitle = selectedModel \? aiModelLabel\(selectedModel\) : t\('Automatic'\)/)
     const sheet = chat.slice(chat.indexOf("t('Models')"), chat.indexOf('{models.map((model) =>'))

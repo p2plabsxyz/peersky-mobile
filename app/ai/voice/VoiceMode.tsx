@@ -22,9 +22,9 @@ import { MODAL_ORIENTATIONS } from '../../modal-orientations'
 import { describeAIModelError, formatAIModelSize } from '../../settings/ai-state.mjs'
 import type { AICallRpc } from '../ai-types'
 import { readAIDeviceState } from '../device-state'
-import { missingForVoice, sttPackFor, voiceSetupPlan, voiceSetupProgress } from './speech-text.mjs'
+import { keepSpeechToText, missingForVoice, sttPackFor, voiceSetupPlan, voiceSetupProgress } from './speech-text.mjs'
 import { createVoiceLoop } from './voice-loop.mjs'
-import { transcribeFile, voiceBuildInfo, voiceNative, voicePackFolder, warmSpeechToText } from './voice-native'
+import { releaseSpeechToText, transcribeFile, voiceBuildInfo, voiceNative, voicePackFolder, warmSpeechToText } from './voice-native'
 import { readVoicePacks, readVoiceSettings } from './voice-settings'
 import MicIcon from '../../../assets/icons/mic.svg'
 import MicOffIcon from '../../../assets/icons/mic-off.svg'
@@ -139,12 +139,22 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
       }
       const settings = readVoiceSettings()
       const stt = sttPackFor(packs || [], settings.stt)
+      const keep = keepSpeechToText((await readAIDeviceState())?.total)
+      if (cancelled) return
       warmSpeechToText(stt)
       const loop = createVoiceLoop({
         native: voiceNative,
         voiceDir: voicePackFolder('supertonic-3'),
         sid: settings.voice,
-        transcribe: (path: string) => transcribeFile(stt, path, 'auto'),
+        // On a phone with little memory it is let go while the answer is
+        // made and spoken (keepSpeechToText).
+        transcribe: async (path: string) => {
+          try {
+            return await transcribeFile(stt, path, 'auto')
+          } finally {
+            if (!keep) void releaseSpeechToText()
+          }
+        },
         ask: (words: string, tap: VoiceTap) => hooks.current.ask(words, tap),
         stopAnswer: () => hooks.current.stopAnswer(),
         whenIdle: () => hooks.current.whenIdle(),
@@ -162,10 +172,22 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
       cancelled = true
       loopRef.current?.close()
       loopRef.current = null
+      // Speech to text goes with voice mode: it stayed loaded beside the
+      // model that answers until PeerSky quit, memory a 4 GB phone needs.
+      void releaseSpeechToText()
       level.setValue(0)
       void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {})
     }
   }, [visible, call, level, attempt])
+
+  // Short of memory, the phone gets speech to text back at once; the next
+  // thing said loads it again. The model that answers is let go too
+  // (ai-engine-host.ts), so nothing is left for iOS to stop PeerSky for.
+  useEffect(() => {
+    if (!visible) return
+    const subscription = AppState.addEventListener('memoryWarning', () => { void releaseSpeechToText() })
+    return () => subscription.remove()
+  }, [visible])
 
   // The download, read every second while it runs: voice mode starts when
   // every part is in and checked.

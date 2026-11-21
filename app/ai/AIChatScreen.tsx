@@ -40,6 +40,7 @@ import {
   AI_AUTOMATIC,
   AI_MAX_PROMPT_CHARS,
   AI_READ_WAIT_MS,
+  AI_VOICE_MAX_TOKENS,
   aiIconHosts,
   aiNeedsDetails,
   aiStartTitle,
@@ -552,7 +553,12 @@ export function AIChatScreen ({
   // model: the id picked, or undefined for Automatic, which the backend
   // asks the mesh for as model 'auto'. search: the web first. With it off,
   // a question that clearly needs the web turns it on (autoSearch).
-  async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = []) {
+  // voice: asked in voice mode, where the answer is read aloud. It is
+  // short, with thinking off, and searched only when it clearly needs the
+  // web, as with the globe off: a search first kept a phone busy long
+  // before the first word was said.
+  async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = [], { voice = false } = {}) {
+    if (voice) search = false
     const question = history[history.length - 1]?.content || ''
     const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '' }
     runRef.current = run
@@ -589,7 +595,7 @@ export function AIChatScreen ({
       // Only the memory that bears on this question (ai-memory.mjs
       // aiMemoryContextFor): a reply to AI Chat's own question goes with
       // the ask it answers.
-      const context = aiSystemText({ ask: askMode, memory: keep ? await getAIMemory().context([about, question].filter(Boolean).join('\n')) : '' })
+      const context = aiSystemText({ ask: askMode, voice, memory: keep ? await getAIMemory().context([about, question].filter(Boolean).join('\n')) : '' })
       const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
       // the model reads at once (the desktop's limits, attachments.mjs).
@@ -612,7 +618,8 @@ export function AIChatScreen ({
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
         ...(files.length > 0 || askMode === 'first' ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
-        ...(about ? { about } : {})
+        ...(about ? { about } : {}),
+        ...(voice ? { maxTokens: AI_VOICE_MAX_TOKENS, think: false } : {})
       })
       if (run.stopped) {
         // Stopped before the backend said which stream it made.
@@ -711,7 +718,7 @@ export function AIChatScreen ({
   }
 
   // The answer's id once it is asked, else ''.
-  function sendQuestion (question: string, search: boolean, files: Attachment[] = [], { askFirst = false } = {}) {
+  function sendQuestion (question: string, search: boolean, files: Attachment[] = [], { askFirst = false, voice = false } = {}) {
     if ((!question && files.length === 0) || runRef.current || models.length === 0) return ''
     const user = {
       ...createAIUserMessage(question),
@@ -727,7 +734,7 @@ export function AIChatScreen ({
     follow(true)
     savedAtRef.current = Date.now()
     saveChat()
-    void ask(history, answer.id, selectedModel?.id, search, files)
+    void ask(history, answer.id, selectedModel?.id, search, files, { voice })
     return answer.id
   }
 
@@ -801,7 +808,7 @@ export function AIChatScreen ({
 
   // Voice mode asks as a typed question goes, and hears the answer.
   function voiceAsk (words: string, tap: VoiceTap) {
-    const id = sendQuestion(words.slice(0, AI_MAX_PROMPT_CHARS), webSearch)
+    const id = sendQuestion(words.slice(0, AI_MAX_PROMPT_CHARS), webSearch, [], { voice: true })
     if (!id) return Promise.reject(new Error('An answer is on its way'))
     voiceTapRef.current = { answerId: id, tap }
     return Promise.resolve()

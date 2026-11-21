@@ -494,14 +494,21 @@ export function aiNeedsDetails (question) {
 export const AI_ASK_FIRST = 'The person has not said what you need to know to answer this well. Reply with one short, friendly question asking for it (for example where they are, when, how many people, their budget, or their level or taste), and nothing else. Do not answer yet.'
 export const AI_ANSWER_NOW = 'The person has answered your question. Give the answer for exactly those details now. Do not ask anything more.'
 
+// What the model is told for a question asked in voice mode, where the
+// answer is read aloud as it comes, and how long that answer may be: a
+// spoken reply is a few sentences, and a long one kept the phone busy and
+// the person waiting.
+export const AI_VOICE = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in one to three short sentences of plain speech. No lists, headings, tables, code or links.'
+export const AI_VOICE_MAX_TOKENS = 256
+
 /**
- * What goes before a chat as its one system message: the note for a
- * personal ask (ask: 'first' or 'answer'), then what memory keeps. '' for
- * none.
+ * What goes before a chat as its one system message: the note for voice
+ * mode (voice), the note for a personal ask (ask: 'first' or 'answer'),
+ * then what memory keeps. '' for none.
  */
-export function aiSystemText ({ ask = '', memory = '' } = {}) {
+export function aiSystemText ({ ask = '', memory = '', voice = false } = {}) {
   const note = ask === 'first' ? AI_ASK_FIRST : ask === 'answer' ? AI_ANSWER_NOW : ''
-  return [note, String(memory || '').trim()].filter(Boolean).join('\n\n')
+  return [voice === true ? AI_VOICE : '', note, String(memory || '').trim()].filter(Boolean).join('\n\n')
 }
 
 /**

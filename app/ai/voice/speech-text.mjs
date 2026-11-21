@@ -241,6 +241,17 @@ export function recommendedStt (totalMemory) {
 }
 
 /**
+ * Whether speech to text stays loaded between turns. On a phone with less
+ * than 6 GB it is let go after each thing said and loaded again for the
+ * next (a moment, from a file just read): the model that answers and the
+ * voice run while it waits, and together they came near what iOS lets
+ * PeerSky have on a 4 GB iPhone.
+ */
+export function keepSpeechToText (totalMemory) {
+  return Number.isFinite(totalMemory) && totalMemory >= 5.5 * 1024 ** 3
+}
+
+/**
  * What voice mode needs that is not on this phone yet, from the voice
  * models' status and the build: [] when it can start. Kinds: 'engine' when
  * this build cannot speak, 'stt', 'tts'.

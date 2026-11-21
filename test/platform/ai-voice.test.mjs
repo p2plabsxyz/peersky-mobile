@@ -6,6 +6,7 @@ import {
   SentenceFeed,
   cleanForSpeech,
   heardWords,
+  keepSpeechToText,
   missingForVoice,
   recommendedStt,
   speechLang,
@@ -17,6 +18,7 @@ import {
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
 import { createVoiceLoop, INTERRUPT_MS } from '../../app/ai/voice/voice-loop.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
+import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -207,6 +209,50 @@ describe('voice mode', () => {
     assert.equal(await loop.start(), false)
     assert.equal(views.at(-1).state, 'error')
     assert.equal(views.at(-1).error, 'permission')
+  })
+})
+
+// A 4 GB iPhone with Qwen3.5 0.8B: PeerSky closed during voice mode and the
+// answers took long to start. Speech to text stayed loaded beside the model
+// until PeerSky quit, and each spoken question was searched on the web first
+// with the globe on and answered at full length.
+describe('voice mode on a phone with little memory', () => {
+  test('speech to text goes when voice mode closes, and when the phone runs short of memory', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    const cleanup = view.slice(view.indexOf('    return () => {\n      cancelled = true'), view.indexOf('}, [visible, call, level, attempt])'))
+    assert.match(cleanup, /loopRef\.current\?\.close\(\)[\s\S]*void releaseSpeechToText\(\)/)
+    assert.match(view, /AppState\.addEventListener\('memoryWarning', \(\) => \{ void releaseSpeechToText\(\) \}\)/)
+    const native = await read('app/ai/voice/voice-native.ts')
+    // Let go after what is in line, never under a transcription or a load.
+    assert.match(native, /export function releaseSpeechToText \(\): Promise<void> \{\n\s+return onQueue\(letGo\)/)
+    assert.match(native, /export function warmSpeechToText \(pack: string\) \{\n\s+void onQueue\(\(\) => contextFor\(pack\)\)/)
+    assert.match(native, /return onQueue\(async \(\) => \{\n\s+const started = Date\.now\(\)\n\s+const ctx = await contextFor\(pack\)/)
+    assert.doesNotMatch(native, /let loading/)
+  })
+
+  test('on a phone with less than 6 GB, speech to text is let go while the answer is made and spoken', async () => {
+    const GB = 1024 ** 3
+    // iPhone 13 mini: 4 GB, reported a little under.
+    assert.equal(keepSpeechToText(3.7 * GB), false)
+    assert.equal(keepSpeechToText(undefined), false)
+    assert.equal(keepSpeechToText(5.6 * GB), true)
+    assert.equal(keepSpeechToText(8 * GB), true)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /const keep = keepSpeechToText\(\(await readAIDeviceState\(\)\)\?\.total\)/)
+    assert.match(view, /return await transcribeFile\(stt, path, 'auto'\)\n\s+\} finally \{\n\s+if \(!keep\) void releaseSpeechToText\(\)/)
+  })
+
+  test('a spoken question gets a short spoken answer, thinking off, searched only when it clearly needs the web', async () => {
+    assert.equal(AI_VOICE_MAX_TOKENS, 256)
+    assert.match(AI_VOICE, /one to three short sentences/)
+    assert.equal(aiSystemText({ voice: true }), AI_VOICE)
+    assert.equal(aiSystemText({ voice: true, ask: 'first', memory: 'x' }).split('\n\n')[0], AI_VOICE)
+    assert.doesNotMatch(aiSystemText({ ask: 'first' }), /talking with you out loud/)
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{ voice: true \}\)/)
+    assert.match(chat, /if \(voice\) search = false/)
+    assert.match(chat, /aiSystemText\(\{ ask: askMode, voice, memory:/)
+    assert.match(chat, /\.\.\.\(voice \? \{ maxTokens: AI_VOICE_MAX_TOKENS, think: false \} : \{\}\)/)
   })
 })
 
