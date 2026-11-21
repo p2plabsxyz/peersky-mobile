@@ -15,6 +15,7 @@ import {
   updateDocumentState
 } from './document.mjs'
 import { P2PMD_LOOPBACK_HOST } from './constants.mjs'
+import { createP2pmdAiEdit } from './ai-edit.mjs'
 import { createP2pmdAiText } from './ai-text.mjs'
 import { createPeerActivityStore, createPeerPresenceStore } from './peers.mjs'
 import { hasSlideBreaks } from './preview.mjs'
@@ -761,6 +762,8 @@ export function getP2pmdEditorPage () {
   const embeddedIeeeBrowserScript = ieeeBrowserScript.replace(/<\/script/gi, '<\\/script')
   // Create with AI: the same rules the tests run (ai-text.mjs).
   const embeddedAiText = createP2pmdAiText.toString().replace(/<\/script/gi, '<\\/script')
+  // An edit kept to the part it is about, as the desktop does it (ai-edit.mjs).
+  const embeddedAiEdit = createP2pmdAiEdit.toString().replace(/<\/script/gi, '<\\/script')
   const embeddedYjsScript = yjsBrowserScript.replace(/<\/script/gi, '<\\/script')
 
   return `<!doctype html>
@@ -2673,6 +2676,14 @@ export function getP2pmdEditorPage () {
       // draws them. The editor does not wrap lines, so a caret's line gives
       // its height, and the text before it on that line how far along it is.
       let peerCaretsFrame = 0
+      // Where Create with AI is putting an edit in, or null.
+      const AI_CARET_COLOR = '#8b5cf6'
+      let aiCaretOffset = null
+      function setAiCaret(offset) {
+        aiCaretOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : null
+        schedulePeerCarets()
+      }
+
       function schedulePeerCarets() {
         if (peerCaretsFrame || !peerCarets) return
         peerCaretsFrame = requestAnimationFrame(() => {
@@ -2685,6 +2696,12 @@ export function getP2pmdEditorPage () {
         const peers = viewMode === 'edit' && input.clientWidth > 0
           ? latestPeerList.filter((peer) => peer && peer.clientId && peer.clientId !== clientId && Number(peer.cursorLine) >= 1)
           : []
+        // Create with AI's own caret, where it puts an edit in, as on the desktop.
+        if (aiCaretOffset !== null && viewMode === 'edit' && input.clientWidth > 0) {
+          const before = input.value.slice(0, Math.min(aiCaretOffset, input.value.length))
+          const lineStart = before.lastIndexOf(newline) + 1
+          peers.push({ clientId: 'create-with-ai', name: 'AI', color: AI_CARET_COLOR, cursorLine: before.split(newline).length, cursorColumn: before.length - lineStart + 1 })
+        }
         if (peers.length === 0) {
           peerCarets.replaceChildren()
           return
@@ -4489,6 +4506,7 @@ export function getP2pmdEditorPage () {
       // note go to the app (callNativeBridge), which sends them to the model
       // on this phone or in the mesh and adds what memory keeps, when it is on.
       const aiText = (${embeddedAiText})()
+      const aiEdit = (${embeddedAiEdit})(aiText)
       const aiBackdrop = document.getElementById('ai-backdrop')
       const aiOpen = document.getElementById('ai-open')
       const aiClose = document.getElementById('ai-close')
@@ -4597,6 +4615,17 @@ export function getP2pmdEditorPage () {
         return new Promise((resolve) => setTimeout(resolve, ms))
       }
 
+      // Text selected in the note a moment ago is what an edit is about. An
+      // old selection, left from something else, is not.
+      let aiSelectedAt = 0
+      document.addEventListener('selectionchange', () => {
+        if (document.activeElement === input) aiSelectedAt = input.selectionStart !== input.selectionEnd ? Date.now() : 0
+      })
+      function freshAiSelection() {
+        if (!aiSelectedAt || Date.now() - aiSelectedAt > 180000 || input.selectionStart === input.selectionEnd) return {}
+        return { selStart: input.selectionStart, selEnd: input.selectionEnd }
+      }
+
       // A guest's note takes changes once the host answers: a few seconds
       // after the page loads.
       async function aiNoteEditable() {
@@ -4622,14 +4651,21 @@ export function getP2pmdEditorPage () {
         const answer = aiWritten(job, false)
         if (answer.trim()) {
           const words = aiText.countWords(answer)
-          setAiStatus((job.meta.mode === 'question' ? 'Answering... ' : 'Writing... ') + words + (words === 1 ? ' word' : ' words'))
+          const verb = job.meta.mode === 'question' ? 'Answering... ' : job.meta.scope ? 'Editing ' + job.meta.scope.label + '... ' : 'Writing... '
+          setAiStatus(verb + words + (words === 1 ? ' word' : ' words'))
           if (job.meta.mode === 'question') showAiAnswer(answer, 'Answer')
         } else {
           setAiStatus(thinking || job.text ? 'Thinking...' : 'Starting...')
         }
       }
 
+      // Set for the run Update starts from news in AI memory: that edit is
+      // about the memory, so the memory goes with it.
+      let aiFromNews = false
+
       async function runAi() {
+        const fromNews = aiFromNews
+        aiFromNews = false
         const prompt = aiPrompt.value.trim()
         if (!prompt) {
           setAiStatus('Type what you want first.')
@@ -4640,6 +4676,23 @@ export function getP2pmdEditorPage () {
         const draft = input.value
         const mode = aiText.chooseMode(prompt, draft)
         const slides = aiText.wantsSlides(prompt) || (mode === 'edit' && aiText.hasSlideMarks(draft))
+        const meta = { mode, slides, sourceHash: aiText.noteHash(draft) }
+        let messages = aiText.buildMessages(mode, prompt, draft, { slides })
+        let maxTokens = 4096
+        if (mode === 'edit') {
+          // An edit is kept to the part of the note it is about: the model
+          // writes that part again, and only what differs goes in.
+          const scope = aiEdit.editScope(draft, prompt, freshAiSelection())
+          const part = draft.slice(scope.start, scope.end)
+          if (scope.kind !== 'note') {
+            messages = aiEdit.editMessages(prompt, part, '', { heading: scope.kind === 'heading', slides: slides ? aiText.EDIT_SLIDES : '' })
+            maxTokens = aiEdit.editTokens(part)
+          }
+          meta.scope = { kind: scope.kind, start: scope.start, end: scope.end, label: scope.label }
+          meta.part = part
+          meta.lead = draft.slice(Math.max(0, scope.start - 40), scope.start)
+          meta.keepTail = !aiEdit.asksForLess(prompt)
+        }
         const run = ++aiFollow
         aiStarting = true
         aiLastUndo = null
@@ -4654,9 +4707,13 @@ export function getP2pmdEditorPage () {
             prompt,
             // What the page needs to put the answer in, when it is done,
             // whether this page or a later one.
-            meta: { mode, slides, sourceHash: aiText.noteHash(draft) },
-            messages: aiText.buildMessages(mode, prompt, draft, { slides }),
-            maxTokens: 4096,
+            meta,
+            messages,
+            maxTokens,
+            // An edit goes without memory: it is about the words in the
+            // note, and a small model wrote the memory into it. Not an
+            // update from news in memory, which is about that memory.
+            memory: mode !== 'edit' || fromNews,
             temperature: 0.6
           })
           if (started.error) throw Object.assign(new Error(started.error), { settings: started.settings === true })
@@ -4740,6 +4797,12 @@ export function getP2pmdEditorPage () {
           settle()
           return
         }
+        if (mode === 'edit' && job.meta.scope) {
+          let raw = aiText.stripThink(job.text).trim()
+          if (!job.meta.slides) raw = aiText.withoutSlideMarks(raw)
+          await finishAiEdit(job, raw)
+          return
+        }
         let output = aiWritten(job, true).trim()
         if (mode !== 'question' && !job.meta.slides) output = aiText.withoutSlideMarks(output)
         if (!output) {
@@ -4789,6 +4852,166 @@ export function getP2pmdEditorPage () {
         // A note written or changed from memory says which memory it had,
         // so newer memory about it can be offered later.
         if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote, memoryAt: job.memoryAt }).catch(() => {})
+      }
+
+      // An edit that came whole: only what differs goes into the note, one
+      // change at a time at its place in the note as it is by then, with the
+      // AI's caret there. What someone else changed meanwhile stays.
+      async function finishAiEdit(job, raw) {
+        const { scope, part, lead, keepTail } = job.meta
+        const settle = () => callNativeBridge('ai-settle', { jobId: job.id }).catch(() => {})
+        const notInNote = (text, status) => {
+          showAiAnswer(text, 'Not in the note')
+          setAiStatus(status, { error: true })
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          aiRetry.hidden = false
+          settle()
+        }
+        const plan = aiEdit.planEdit(part, raw, { note: input.value, kind: scope.kind, keepTail })
+        if (plan.reject === 'empty') {
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          setAiStatus('The model gave no answer. Try again.', { error: true })
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        if (plan.reject) {
+          notInNote(raw, 'The model wrote more than ' + scope.label + ', so nothing went into the note. The text is below.')
+          return
+        }
+        if (!plan.hunks.length) {
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          setAiStatus(scope.kind === 'note'
+            ? 'The model changed nothing in the note. Say which part to change, or select the text first, and try again.'
+            : 'The model changed nothing in ' + scope.label + '. Try again, or say it another way.')
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        const hunks = aiEdit.hunksFor(part, scope, plan.hunks, lead)
+        // The note as it is to be, to tell later whether the edit went in.
+        let expected = input.value
+        let shift = 0
+        for (const hunk of hunks) {
+          const done = expected === null ? null : aiEdit.applyHunk(expected, hunk, shift)
+          if (!done) {
+            expected = null
+            break
+          }
+          shift = done.start - hunk.at + hunk.after.length - hunk.before.length
+          expected = done.text
+        }
+        await aiNoteEditable()
+        const claim = await callNativeBridge('ai-claim', { jobId: job.id, resultHash: expected === null ? '' : aiText.noteHash(expected) })
+        if (claim.gone || claim.running) {
+          setAiStatus('')
+          return
+        }
+        const now = aiText.noteHash(input.value)
+        let result = null
+        if (!claim.first && claim.claim && claim.claim.resultHash && claim.claim.resultHash === now) {
+          // In the note already: the page that put it in went before it said so.
+          result = { applied: [], missed: 0, count: hunks.length }
+        } else if (!claim.first && now !== job.meta.sourceHash) {
+          // A page that went may have put some of it in: never twice.
+          notInNote(plan.text, 'The page went while this edit went in, so it may be in the note in part. The text is below.')
+          return
+        } else if (input.readOnly) {
+          notInNote(plan.text, 'The host is away, so the note was not changed. The text is below.')
+          return
+        } else {
+          // Out of the way while the changes go in, then back to say so.
+          aiBackdrop.hidden = true
+          const done = await applyAiEdit(hunks)
+          result = { ...done, count: done.applied.length }
+          await aiNoteSynced()
+          aiBackdrop.hidden = false
+        }
+        if (!result.count) {
+          notInNote(plan.text, 'The note changed there while this was written, so it was not put in. The text is below.')
+          return
+        }
+        let said = 'Done. ' + aiEdit.editSummary(result.count, scope.label)
+        if (result.missed) said += ' ' + result.missed + ' more could not be placed: the note changed there meanwhile.'
+        if (plan.cut) said += ' The answer stopped short, so the end of that part stays as it was.'
+        setAiStatus(said)
+        if (result.applied.length) {
+          aiLastUndo = { edit: result.applied }
+          aiUndo.hidden = false
+        }
+        clearAiPrompt()
+        settle()
+        if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
+      }
+
+      // One change into the note, the way typing goes in, without the
+      // keyboard coming up: the person's own caret and place stay.
+      function applyAiChange(start, end, text) {
+        const selStart = input.selectionStart
+        const selEnd = input.selectionEnd
+        const top = input.scrollTop
+        const delta = text.length - (end - start)
+        const moved = (at) => (at <= start ? at : at >= end ? at + delta : start + text.length)
+        input.value = input.value.slice(0, start) + text + input.value.slice(end)
+        input.setSelectionRange(start + text.length, start + text.length)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.setSelectionRange(moved(selStart), moved(selEnd))
+        input.scrollTop = top
+        if (!preview.hidden) renderPreview()
+      }
+
+      // The editor scrolled to a place in the note, unless it is in sight or
+      // the person is writing.
+      function revealAiPlace(offset) {
+        if (document.activeElement === input) return
+        const lineHeight = parseFloat(getComputedStyle(input).lineHeight) || 20
+        const top = (input.value.slice(0, offset).split(newline).length - 1) * lineHeight
+        if (top >= input.scrollTop + 24 && top <= input.scrollTop + input.clientHeight - 72) return
+        input.scrollTop = Math.max(0, top - input.clientHeight / 3)
+      }
+
+      async function applyAiEdit(hunks) {
+        const applied = []
+        let missed = 0
+        let shift = 0
+        const pause = hunks.length > 8 ? 110 : 360
+        for (const hunk of hunks) {
+          const place = input.readOnly ? null : aiEdit.placeHunk(input.value, hunk, hunk.at + shift)
+          if (!place) {
+            missed++
+            continue
+          }
+          revealAiPlace(place.start)
+          setAiCaret(place.start)
+          await aiSleep(pause)
+          // Again: the note may have changed in that moment.
+          const now = input.readOnly ? null : aiEdit.placeHunk(input.value, hunk, place.start)
+          if (!now) {
+            missed++
+            continue
+          }
+          applyAiChange(now.start, now.end, hunk.after)
+          shift = now.start - hunk.at + hunk.after.length - hunk.before.length
+          applied.push({ start: now.start, before: hunk.before, after: hunk.after, lead: hunk.lead })
+          setAiCaret(now.start + hunk.after.length)
+          await aiSleep(pause)
+        }
+        setAiCaret(null)
+        return { applied, missed }
+      }
+
+      // An edit taken back: each change swapped for what it replaced, where
+      // it still is. False, and nothing touched, when the note changed there.
+      function undoAiEdit(applied) {
+        const now = input.value
+        const { text, missed } = aiEdit.undoHunks(now, applied)
+        if (missed) return false
+        let head = 0
+        while (head < now.length && head < text.length && now[head] === text[head]) head++
+        let tail = 0
+        while (tail < now.length - head && tail < text.length - head && now[now.length - 1 - tail] === text[text.length - 1 - tail]) tail++
+        if (now !== text) applyAiChange(head, now.length - tail, text.slice(head, text.length - tail))
+        return true
       }
 
       function stopAi() {
@@ -4898,7 +5121,10 @@ export function getP2pmdEditorPage () {
         aiNews.hidden = true
         if (aiJob) return
         aiPrompt.value = 'Update this note with what my AI memory says about ' + aiNewsTopic + '. Keep everything else as it is.'
-        openAiPanel().then(() => runAi())
+        openAiPanel().then(() => {
+          aiFromNews = true
+          runAi()
+        })
       })
       aiNewsDismiss.addEventListener('click', () => {
         aiNews.hidden = true
@@ -4930,7 +5156,18 @@ export function getP2pmdEditorPage () {
         if (!aiJob && !aiStarting) runAi()
       })
       aiUndo.addEventListener('click', () => {
-        if (!aiLastUndo) return
+        if (!aiLastUndo || aiJob || aiStarting) return
+        if (input.readOnly) {
+          setAiStatus('The host is away, so the note cannot change right now.', { error: true })
+          return
+        }
+        if (aiLastUndo.edit) {
+          const undone = undoAiEdit(aiLastUndo.edit)
+          aiLastUndo = null
+          aiUndo.hidden = true
+          setAiStatus(undone ? 'The edit was taken back.' : 'The note changed there since, so this cannot be taken back.')
+          return
+        }
         if (input.value !== aiLastUndo.after) {
           setAiStatus('The note changed since, so it cannot go back.')
           aiUndo.hidden = true

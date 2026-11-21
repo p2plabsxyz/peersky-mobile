@@ -248,5 +248,5 @@ export function createP2pmdAiText () {
     ]
   }
 
-  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, noteHash, buildMessages }
+  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, noteHash, buildMessages, EDIT_SLIDES }
 }
