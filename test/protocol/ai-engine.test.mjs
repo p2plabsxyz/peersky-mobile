@@ -1,0 +1,455 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { after, before, describe, it } from 'node:test'
+import createTestnet from 'hyperdht/testnet.js'
+import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/ai-mesh'
+import { cleanDeviceState, createAppEngineHost, lendingState, modelBudget, PHONE_RUN, PhoneEngine, phoneNeed, phonePlan as planForPhone } from '../../backend/ai/engine.mjs'
+import { createAIMeshClient } from '../../backend/ai/mesh.mjs'
+
+// The phone's engine (backend/ai/engine.mjs): llama.cpp runs in the app,
+// and the backend asks it to over the app's IPC. Here the app is a fake that
+// streams scripted words, and a computer's Mesh on a local hyperdht testnet
+// uses the phone's model the way PeerSky Desktop would.
+
+const PORT = 25501
+const GiB = 1024 ** 3
+const MiB = 1024 ** 2
+const MODEL_ID = 'a1'.repeat(32)
+
+function phoneModel () {
+  return { id: MODEL_ID, name: 'Qwen3.5 0.8B', quant: 'Q4_K_M', bytes: 300 * MiB, arch: 'qwen35', layers: 8, ctx: 8192, kv: 8 * 1024, params: 752393024 }
+}
+
+function phonePlan () {
+  const layers = 8
+  return {
+    arch: 'qwen35',
+    name: 'Qwen3.5 0.8B',
+    quant: 'Q4_K_M',
+    parameters: 752393024,
+    contextLength: 8192,
+    embeddingLength: 1024,
+    vocabSize: 1000,
+    blockCount: layers,
+    layerBytes: new Array(layers).fill(32 * MiB),
+    inputBytes: 16 * MiB,
+    outputBytes: 16 * MiB,
+    otherBytes: 0,
+    totalBytes: 300 * MiB,
+    kvBytesPerToken: new Array(layers).fill(1024),
+    complete: true,
+    splitCount: 1,
+    chatTemplate: true
+  }
+}
+
+// The model store as the mesh uses it (models.mjs), with one model in it.
+class FakeStore extends EventEmitter {
+  constructor (entries = [phoneModel()]) {
+    super()
+    this.entries = entries
+  }
+
+  async ready () {}
+  async loadPlans () {}
+  list () { return this.entries }
+  has (id) { return this.entries.some((entry) => entry.id === id) }
+  path (id) { return this.has(id) ? `/models/${id}/model.gguf` : null }
+  plan (id) { return this.has(id) ? phonePlan() : null }
+  downloads () { return [] }
+  cancel () { return false }
+  async remove () { return false }
+  async close () {}
+}
+
+// The app's side of RPC_APP_AI_ENGINE (app/ai/ai-engine-host.ts), scripted:
+// each run gives its words over two reads.
+function fakeApp ({ available = true, words = ['Hello ', 'from the phone'] } = {}) {
+  const calls = []
+  const runs = new Map()
+  const host = {
+    async info () {
+      return available ? { available: true, build: 10256 } : { available: false }
+    },
+    async call (payload) {
+      calls.push(payload)
+      switch (payload.op) {
+        case 'run':
+          runs.set(payload.id, { payload, sent: 0, stopped: false })
+          return { ok: true }
+        case 'read': {
+          const run = runs.get(payload.id)
+          if (!run) return { ok: false, code: 'ERR_NOT_FOUND', error: 'No such run' }
+          if (run.stopped) return { ok: true, next: payload.from, done: true, error: { code: 'ERR_ABORTED', message: 'Stopped' } }
+          await new Promise((resolve) => setTimeout(resolve, 10))
+          const word = words[run.sent] || ''
+          run.sent++
+          const done = run.sent >= words.length
+          return {
+            ok: true,
+            started: true,
+            loaded: { model: run.payload.model.id, bytes: run.payload.model.bytes },
+            content: word,
+            reasoning: run.sent === 1 ? 'Thinking.' : '',
+            next: payload.from + word.length + (run.sent === 1 ? 9 : 0),
+            done,
+            ...(done ? { result: { finish_reason: 'stop', usage: { prompt_tokens: 5, completion_tokens: words.length, total_tokens: 5 + words.length } } } : {})
+          }
+        }
+        case 'stop': {
+          const run = runs.get(payload.id)
+          if (run) run.stopped = true
+          return { ok: true }
+        }
+        case 'release':
+          return { ok: true }
+        default:
+          return { ok: false, code: 'ERR_BAD_REQUEST' }
+      }
+    }
+  }
+  return { host, calls, runs }
+}
+
+async function collect (iterator) {
+  const deltas = []
+  for (;;) {
+    const { value, done } = await iterator.next()
+    if (done) return { deltas, final: value }
+    deltas.push(value.delta)
+  }
+}
+
+async function until (check, { timeout = 20000, every = 25, what = 'condition' } = {}) {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    const value = await check()
+    if (value) return value
+    await new Promise((resolve) => setTimeout(resolve, every))
+  }
+  throw new Error(`Timed out waiting for ${what}`)
+}
+
+describe('how much a phone gives a model', () => {
+  it('takes under half of the memory, less what iOS says the app may still take', () => {
+    // 45% of an iPhone, half of an Android phone.
+    assert.equal(modelBudget({ platform: 'ios-arm64', total: 8 * GiB }), Math.floor(8 * GiB * 0.45))
+    assert.equal(modelBudget({ platform: 'android-arm64', total: 8 * GiB }), 4 * GiB)
+    // What iOS lets the app take still, less room for the rest of the app,
+    // with the model loaded now counted as room for itself.
+    assert.equal(modelBudget({ platform: 'ios-arm64', total: 8 * GiB, available: 2 * GiB }), 2 * GiB - 512 * MiB)
+    assert.equal(modelBudget({ platform: 'ios-arm64', total: 8 * GiB, available: 1 * GiB, loaded: 1 * GiB }), 2 * GiB - 512 * MiB)
+    assert.equal(modelBudget({ platform: 'ios-arm64', total: 8 * GiB, available: 256 * MiB }), 0)
+    // The simulator says nothing of what is left: the share alone.
+    assert.equal(modelBudget({ platform: 'ios-x64-simulator', total: 16 * GiB, available: 0 }), Math.floor(16 * GiB * 0.45))
+    assert.equal(modelBudget({}), 0)
+  })
+})
+
+describe('when a phone lends its model', () => {
+  const on = { lend: true, onlyCharging: true }
+  const ready = { engine: true, models: 1, foreground: true }
+  it('lends only with the engine, a model, the app open, not hot, not in Low Power Mode, and charging', () => {
+    assert.deepEqual(lendingState({ settings: on, device: { charging: true, thermal: 'nominal' }, ...ready }), { lending: true, reason: '' })
+    assert.equal(lendingState({ settings: { lend: false }, device: { charging: true }, ...ready }).reason, 'off')
+    assert.equal(lendingState({ settings: on, device: { charging: true }, ...ready, engine: false }).reason, 'no-engine')
+    assert.equal(lendingState({ settings: on, device: { charging: true }, ...ready, models: 0 }).reason, 'no-model')
+    assert.equal(lendingState({ settings: on, device: { charging: true }, ...ready, foreground: false }).reason, 'background')
+    assert.equal(lendingState({ settings: on, device: { charging: true, thermal: 'serious' }, ...ready }).reason, 'hot')
+    assert.equal(lendingState({ settings: on, device: { charging: true, thermal: 'critical' }, ...ready }).reason, 'hot')
+    assert.equal(lendingState({ settings: on, device: { charging: true, lowPower: true }, ...ready }).reason, 'low-power')
+    assert.equal(lendingState({ settings: on, device: { charging: false }, ...ready }).reason, 'battery')
+    // Unknown charging counts as on battery.
+    assert.equal(lendingState({ settings: on, device: {}, ...ready }).reason, 'battery')
+    // On battery too, when the person said so.
+    assert.equal(lendingState({ settings: { lend: true, onlyCharging: false }, device: { charging: false }, ...ready }).lending, true)
+  })
+
+  it('holds what the app says about the phone to known values', () => {
+    assert.deepEqual(cleanDeviceState({ charging: 'yes', lowPower: true, thermal: 'melting', available: -5, total: 6 * GiB }), {
+      charging: null, lowPower: true, thermal: 'nominal', available: 0, total: 6 * GiB
+    })
+    const before = cleanDeviceState({ charging: true, thermal: 'fair', available: GiB })
+    assert.deepEqual(cleanDeviceState({ available: 2.5 }, before), { charging: true, lowPower: false, thermal: 'fair', available: 2, total: 0 })
+  })
+
+  it('asks the app whether llama.cpp is in this build', async () => {
+    const asked = []
+    const host = createAppEngineHost(async (command, payload, options) => {
+      asked.push([command, payload, options])
+      return { ok: true, available: true, build: '10256' }
+    }, 104)
+    assert.deepEqual(await host.info(), { available: true, build: 10256 })
+    assert.deepEqual(asked[0], [104, { op: 'info' }, { timeoutMs: 5000 }])
+    const none = createAppEngineHost(async () => ({ ok: true, available: false }), 104)
+    assert.deepEqual(await none.info(), { available: false })
+  })
+})
+
+describe('the phone engine', () => {
+  async function engineWith (options = {}) {
+    const app = fakeApp(options)
+    const engine = new PhoneEngine({
+      store: new FakeStore(),
+      host: app.host,
+      platform: () => 'ios-arm64',
+      memory: () => ({ total: 6 * GiB, free: 2 * GiB }),
+      logger: { warn () {} }
+    })
+    await engine.open()
+    return { engine, app }
+  }
+
+  it('runs a chat in the app and streams its thinking and words', async () => {
+    const { engine, app } = await engineWith()
+    const instances = []
+    engine.on('instance', (event) => instances.push(event))
+    const { deltas, final } = await collect(engine.run(MODEL_ID, { kind: 'chat', body: { messages: [{ role: 'user', content: 'Hi' }] } }))
+    assert.deepEqual(deltas, [{ reasoning_content: 'Thinking.' }, { content: 'Hello ' }, { content: 'from the phone' }])
+    assert.equal(final.done, true)
+    assert.equal(final.finish_reason, 'stop')
+    assert.equal(final.usage.completion_tokens, 2)
+    const run = app.calls.find((call) => call.op === 'run')
+    assert.deepEqual(run.model, { id: MODEL_ID, path: `/models/${MODEL_ID}/model.gguf`, bytes: 300 * MiB })
+    assert.equal(run.contextLength, 8192)
+    // Loaded now: the mesh hears it, and tells the person's devices.
+    assert.deepEqual(instances, [{ model: MODEL_ID, key: 'local', state: 'ready' }])
+    assert.deepEqual(engine.running(), [{ model: MODEL_ID, key: 'local', state: 'ready', active: 0 }])
+    await engine.release()
+    assert.deepEqual(engine.running(), [])
+    assert.equal(instances.at(-1).state, 'stopped')
+  })
+
+  it('stops the run in the app when the mesh stops it', async () => {
+    const { engine, app } = await engineWith({ words: ['a', 'b', 'c', 'd', 'e', 'f'] })
+    const controller = new AbortController()
+    const iterator = engine.run(MODEL_ID, { kind: 'chat', body: { messages: [{ role: 'user', content: 'Hi' }] } }, { signal: controller.signal })
+    await iterator.next()
+    controller.abort()
+    await assert.rejects(collect(iterator), { code: 'ERR_ABORTED' })
+    await until(() => app.calls.some((call) => call.op === 'stop'), { what: 'the stop' })
+  })
+
+  it('runs whole models only, and nothing without the engine, the app in front or a cool phone', async () => {
+    const { engine } = await engineWith()
+    await assert.rejects(collect(engine.run(MODEL_ID, { kind: 'chat', body: {} }, { layout: { stages: [] } })), { code: 'ERR_BAD_LAYOUT' })
+    await assert.rejects(collect(engine.run('f'.repeat(64), { kind: 'chat', body: {} })), { code: 'ERR_NO_MODEL' })
+    engine.setForeground(false)
+    assert.equal(engine.info(), null)
+    await assert.rejects(collect(engine.run(MODEL_ID, { kind: 'chat', body: {} })), { code: 'ERR_NO_ENGINE' })
+    engine.setForeground(true)
+    engine.setDevice({ thermal: 'critical' })
+    assert.equal(engine.info(), null)
+    assert.equal(engine.memoryPressure(), 'critical')
+    engine.setDevice({ thermal: 'serious' })
+    assert.equal(engine.memoryPressure(), 'warn')
+    engine.setDevice({ thermal: 'nominal' })
+    assert.deepEqual(engine.info(), { name: 'llama.cpp', build: 10256, rpc: null })
+
+    const { engine: none } = await engineWith({ available: false })
+    assert.equal(none.info(), null)
+    assert.deepEqual(none.models(), [])
+    assert.deepEqual((await none.capabilities()).devices, [])
+  })
+
+  it('says what it has and what it lends, as the mesh asks', async () => {
+    const { engine } = await engineWith()
+    engine.setDevice({ total: 8 * GiB, available: 3 * GiB })
+    const caps = await engine.capabilities()
+    assert.equal(caps.platform, 'ios-arm64')
+    assert.equal(caps.memory.total, 8 * GiB)
+    // What it may give a model, and the reserve the SDK keeps beyond the
+    // phone's (phonePlan).
+    assert.equal(caps.memory.usable, 3 * GiB - 512 * MiB + 128 * MiB)
+    assert.equal(caps.memory.lend, caps.memory.usable)
+    assert.equal(caps.compute, 30)
+    assert.deepEqual(engine.models().map((model) => [model.id, model.layers, model.params]), [[MODEL_ID, 8, 752393024]])
+  })
+})
+
+// Qwen3.5 0.8B Q4_K_M as its header reads: 24 blocks, 6 of them with a
+// context cache, 248,320 words, and the embeddings tied to the output.
+function qwenSmallPlan () {
+  return {
+    arch: 'qwen35',
+    vocabSize: 248320,
+    blockCount: 24,
+    layerBytes: new Array(24).fill(Math.round(298 * MiB / 24)),
+    kvBytesPerToken: Array.from({ length: 24 }, (_, i) => (i % 4 === 3 ? 2048 : 0)),
+    inputBytes: 199 * MiB,
+    outputBytes: 199 * MiB + 4096,
+    otherBytes: 0,
+    tiedBytes: 199 * MiB
+  }
+}
+
+describe('how the mesh plans a model on the phone', () => {
+  it('counts what llama.rn takes here, not what a computer would', () => {
+    const plan = qwenSmallPlan()
+    // As a computer runs it: what Settings planned before, and a 4 GB iPhone
+    // was offered nothing.
+    assert.equal(Math.ceil(memoryNeed(plan, { contextLength: 8192 }).total / MiB), 1662)
+    // As the phone runs it: batches of 128, one chat, the embeddings once.
+    assert.equal(Math.ceil(phoneNeed(plan, memoryNeed) / MiB), 971)
+    // The plan the mesh gets comes to the same under the SDK's numbers, with
+    // the reserve the phone adds to what it says it has.
+    const sdk = memoryNeed(planForPhone(plan, DEFAULT_LAYERS), { contextLength: 8192 }).total
+    const extra = DEFAULT_LAYERS.reserve - PHONE_RUN.reserve
+    assert.ok(Math.abs(sdk - extra - phoneNeed(plan, memoryNeed)) < 4096)
+  })
+
+  it('keeps a sliding window for one chat, as the phone runs it', () => {
+    const plan = { ...qwenSmallPlan(), tiedBytes: 0, kvWindow: Array.from({ length: 24 }, (_, i) => (i % 4 === 3 ? null : 512)), kvBytesPerToken: new Array(24).fill(4096) }
+    const sdk = memoryNeed(planForPhone(plan, DEFAULT_LAYERS), { contextLength: 8192 })
+    const phone = memoryNeed(plan, PHONE_RUN)
+    assert.ok(Math.abs(sdk.kv - phone.kv) < 1)
+    // Without it the SDK keeps the window for 4 chats.
+    assert.ok(memoryNeed(plan, { contextLength: 8192 }).kv > phone.kv)
+    assert.equal(planForPhone(null), null)
+  })
+
+  it('runs Qwen3.5 0.8B on a 4 GB iPhone: the mesh finds room for it', async () => {
+    const store = new FakeStore()
+    store.plan = (id) => (store.has(id) ? qwenSmallPlan() : null)
+    const engine = new PhoneEngine({
+      store,
+      host: fakeApp().host,
+      platform: () => 'ios-arm64',
+      memory: () => ({ total: 3.66 * GiB, free: GiB }),
+      layers: DEFAULT_LAYERS,
+      logger: { warn () {} }
+    })
+    await engine.open()
+    // About what a 4 GB iPhone says: 1.75 GiB more the app may take.
+    engine.setDevice({ total: 3.66 * GiB, available: 1.75 * GiB })
+    assert.equal(engine.budget(), 1.25 * GiB)
+    const caps = await engine.capabilities()
+    // What the scheduler compares (the SDK's scheduler.js).
+    const need = memoryNeed(engine.modelPlan(MODEL_ID), { contextLength: 8192 }).total
+    assert.ok(need <= caps.memory.usable)
+    assert.ok(memoryNeed(qwenSmallPlan(), { contextLength: 8192 }).total > caps.memory.usable)
+  })
+})
+
+describe('a computer using the phone\'s model', () => {
+  let testnet = null
+  let computer = null
+  let code = ''
+  const phones = []
+
+  before(async () => {
+    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT })
+    // PeerSky Desktop with no model of its own.
+    computer = new Mesh({ storage: new MemoryStorage(), name: 'Test Laptop', app: 'peersky-desktop', bootstrap: testnet.bootstrap })
+    await computer.ready()
+    code = (await computer.create('Home')).code
+    await computer.private.swarm.flush()
+  })
+
+  after(async () => {
+    for (const phone of phones) await phone.client.close().catch(() => {})
+    await computer?.close()
+    await testnet?.destroy()
+  })
+
+  async function phone (device) {
+    const app = fakeApp()
+    const client = createAIMeshClient({
+      storage: new MemoryStorage(),
+      bootstrap: testnet.bootstrap,
+      memory: () => ({ total: 6 * GiB, free: 2 * GiB }),
+      platform: () => 'ios-arm64',
+      models: () => new FakeStore(),
+      engineHost: () => app.host,
+      changeDelayMs: 50,
+      logger: { warn () {} }
+    })
+    phones.push({ client })
+    assert.equal((await client.enable({ enabled: true, name: 'Test iPhone' })).ok, true)
+    assert.equal((await client.configure({ device })).ok, true)
+    assert.equal((await client.join({ code })).ok, true)
+    return { client, app }
+  }
+
+  it('runs the computer\'s chat on the phone while it is charging', async () => {
+    const { client, app } = await phone({ charging: true, thermal: 'nominal' })
+    const status = await client.status({})
+    assert.deepEqual([status.local.engine, status.local.lending, status.local.reason], [true, true, ''])
+    const peer = await until(() => computer.peers().find((entry) => entry.name === 'Test iPhone' && entry.roles?.delegate && entry.models.length > 0), { what: 'the phone lending its model' })
+    await until(() => Number.isFinite(computer.peers().find((entry) => entry.id === peer.id)?.rtt), { what: 'a round trip to the phone' })
+
+    let text = ''
+    let route = null
+    const events = computer.chat({ model: { id: MODEL_ID }, body: { messages: [{ role: 'user', content: 'Hi' }] } })
+    for (;;) {
+      const { value, done } = await events.next()
+      if (done) {
+        route = value.route
+        break
+      }
+      if (typeof value?.delta?.content === 'string') text += value.delta.content
+    }
+    assert.equal(text, 'Hello from the phone')
+    assert.equal(route.mode, 'delegate')
+    assert.equal(route.executor, peer.id)
+    assert.ok(app.calls.some((call) => call.op === 'run'))
+  })
+
+  it('answers on a 4 GB iPhone with Qwen3.5 0.8B, which a computer\'s plan would not fit', async () => {
+    const app = fakeApp()
+    const store = new FakeStore()
+    store.plan = (id) => (store.has(id) ? qwenSmallPlan() : null)
+    const client = createAIMeshClient({
+      storage: new MemoryStorage(),
+      bootstrap: testnet.bootstrap,
+      memory: () => ({ total: 3.66 * GiB, free: GiB }),
+      platform: () => 'ios-arm64',
+      models: () => store,
+      engineHost: () => app.host,
+      changeDelayMs: 50,
+      logger: { warn () {} }
+    })
+    phones.push({ client })
+    // What the app says first: memory in all, and how much more iOS lets it take.
+    assert.equal((await client.configure({ device: { total: 3.66 * GiB, available: 1.75 * GiB, charging: true } })).ok, true)
+    assert.equal((await client.enable({ enabled: true, name: 'Small iPhone' })).ok, true)
+    assert.equal((await client.status({})).local.budget, 1.25 * GiB)
+    const started = await client.chatStart({ messages: [{ role: 'user', content: 'Hi' }] })
+    assert.equal(started.ok, true, started.error)
+    let text = ''
+    for (let from = 0; ;) {
+      const read = await client.chatRead({ streamId: started.streamId, from, waitMs: 5000 })
+      assert.equal(read.ok, true, read.error)
+      text += read.text
+      from = read.next
+      if (read.done) break
+    }
+    assert.equal(text, 'Hello from the phone')
+  })
+
+  it('lends nothing on battery unless the person allows it, nor when lending is off, and tells the desktop why', async () => {
+    const { client } = await phone({ charging: false })
+    let status = await client.status({})
+    assert.deepEqual([status.local.lending, status.local.reason], [false, 'battery'])
+    const me = status.id
+    await until(() => computer.peers().some((entry) => entry.id === me), { what: 'the phone in the mesh' })
+    assert.equal(computer.peers().find((entry) => entry.id === me).roles?.delegate, false)
+    // The desktop can say "Not lending: on battery".
+    await until(() => computer.peers().find((entry) => entry.id === me)?.why === 'battery', { what: 'the desktop to hear the phone is on battery' })
+
+    assert.deepEqual((await client.configure({ settings: { onlyCharging: false } })).lending, true)
+    await until(() => computer.peers().find((entry) => entry.id === me)?.roles?.delegate === true, { what: 'the phone lending on battery' })
+    assert.equal(computer.peers().find((entry) => entry.id === me).why, null)
+
+    const saving = await client.configure({ device: { charging: false, lowPower: true } })
+    assert.deepEqual([saving.lending, saving.reason], [false, 'low-power'])
+    await until(() => computer.peers().find((entry) => entry.id === me)?.why === 'low-power', { what: 'the desktop to hear about Low Power Mode' })
+
+    const off = await client.configure({ settings: { lend: false } })
+    assert.deepEqual([off.lending, off.reason], [false, 'off'])
+    await until(() => computer.peers().find((entry) => entry.id === me)?.roles?.delegate === false, { what: 'the phone to stop lending' })
+    await until(() => computer.peers().find((entry) => entry.id === me)?.why === 'off', { what: 'the desktop to hear lending is off' })
+    status = await client.status({})
+    assert.equal(status.local.settings.publicServe, false)
+  })
+})

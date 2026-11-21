@@ -1,0 +1,376 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import http from 'node:http'
+import { describe, it } from 'node:test'
+import { makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, pinnedLookup, publicAddresses, shownStep } from '../../backend/ai/search.mjs'
+import { createIconCache } from '../../backend/ai/favicons.mjs'
+import { createMapCache } from '../../backend/ai/maps.mjs'
+
+// The network side of AI Chat's web search on the phone (backend/ai/
+// search.mjs), with the rules PeerSky Desktop's src/llm/search.js has: what
+// it opens, what it refuses, how much it reads. The network is a fake that
+// answers from a small table, as Bare's http modules would.
+
+const PUBLIC = { address: '93.184.215.14', family: 4 }
+
+function fakeLookup (table = {}) {
+  const asked = []
+  async function lookup (host) {
+    asked.push(host)
+    if (table[host] instanceof Error) throw table[host]
+    return table[host] || [PUBLIC]
+  }
+  lookup.asked = asked
+  return lookup
+}
+
+// routes: url -> { status, headers, chunks, redirect, hang }. Each request
+// is kept, with its options and what was written.
+function fakeNetwork (routes) {
+  const made = []
+  const request = (protocol) => (options, onresponse) => {
+    const req = new EventEmitter()
+    req.options = options
+    req.written = []
+    req.destroyed = false
+    made.push(req)
+    const url = `${protocol}//${options.host}${options.path}`
+    req.url = url
+    req.write = (data) => req.written.push(Buffer.from(data).toString())
+    req.destroy = () => { req.destroyed = true }
+    req.end = () => setImmediate(() => {
+      const route = routes[url]
+      if (!route) return req.emit('error', new Error(`ENOTFOUND ${url}`))
+      if (route.hang) return
+      const res = new EventEmitter()
+      res.statusCode = route.status || (route.redirect ? 302 : 200)
+      res.headers = route.redirect ? { location: route.redirect } : (route.headers || { 'content-type': 'text/html; charset=utf-8' })
+      onresponse(res)
+      for (const chunk of route.chunks || []) {
+        if (req.destroyed) return
+        res.emit('data', Buffer.from(chunk))
+      }
+      if (!req.destroyed) res.emit('end')
+    })
+    return req
+  }
+  return { network: { http: { request: request('http:') }, https: { request: request('https:') } }, made }
+}
+
+async function codeOf (promise) {
+  try {
+    await promise
+  } catch (error) {
+    return error.code
+  }
+  return null
+}
+
+describe('AI Chat web search on the phone: fetching pages', () => {
+  it('opens a public page with no cookies, to the addresses it checked, and reads its text', async () => {
+    const { network, made } = fakeNetwork({ 'https://example.com/a?b=1': { chunks: ['<p>Hello ', 'there</p>'] } })
+    const lookup = fakeLookup()
+    const fetchText = makeSearchFetch({ network, lookup, locale: 'de-DE', userAgent: 'PeerSky/1.1.0' })
+    const out = await fetchText('https://example.com/a?b=1', { headers: { Cookie: 'sid=1', 'X-Other': 'y' } })
+    assert.deepEqual(out, { status: 200, url: 'https://example.com/a?b=1', type: 'text/html; charset=utf-8', text: '<p>Hello there</p>' })
+    const [req] = made
+    assert.equal(req.options.method, 'GET')
+    assert.equal(req.options.host, 'example.com')
+    assert.equal(req.options.port, 443)
+    assert.equal(req.options.path, '/a?b=1')
+    // A connection of its own, never one kept for another site.
+    assert.equal(req.options.agent, false)
+    assert.deepEqual(req.options.headers, {
+      host: 'example.com',
+      accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
+      'accept-language': 'de-DE,en;q=0.8',
+      'accept-encoding': 'identity',
+      'user-agent': 'PeerSky/1.1.0'
+    })
+    // The connection asks the pinned lookup, which gives the checked address
+    // and never asks DNS again.
+    assert.deepEqual(lookup.asked, ['example.com'])
+    await new Promise((resolve) => req.options.lookup('example.com', { all: true }, (error, list) => {
+      assert.equal(error, null)
+      assert.deepEqual(list, [PUBLIC])
+      resolve()
+    }))
+    assert.deepEqual(lookup.asked, ['example.com'])
+  })
+
+  it('posts a search form with its body, its length and its type only', async () => {
+    const { network, made } = fakeNetwork({ 'https://html.duckduckgo.com/html/': { chunks: ['results'] } })
+    const fetchText = makeSearchFetch({ network, lookup: fakeLookup() })
+    const out = await fetchText('https://html.duckduckgo.com/html/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'q=x&kl=' })
+    assert.equal(out.text, 'results')
+    assert.deepEqual(made[0].written, ['q=x&kl='])
+    assert.equal(made[0].options.method, 'POST')
+    assert.equal(made[0].options.headers['content-type'], 'application/x-www-form-urlencoded')
+    assert.equal(made[0].options.headers['content-length'], '7')
+  })
+
+  it('refuses the local network, other ports and names that resolve to it, before any request', async () => {
+    const { network, made } = fakeNetwork({})
+    const lookup = fakeLookup({
+      'rebind.example.com': [PUBLIC, { address: '192.168.1.1', family: 4 }],
+      'six.example.com': [{ address: 'fd00::1', family: 6 }],
+      'gone.example.com': new Error('ENOTFOUND')
+    })
+    const fetchText = makeSearchFetch({ network, lookup })
+    for (const url of [
+      'http://127.0.0.1/', 'http://localhost:11435/v1/models', 'http://192.168.1.1/', 'http://[::1]/', 'http://169.254.169.254/latest/meta-data',
+      'https://example.com:8443/', 'https://user:pw@example.com/', 'file:///etc/hosts', 'http://router/', 'http://printer.local/',
+      'https://rebind.example.com/', 'https://six.example.com/', 'https://gone.example.com/'
+    ]) {
+      assert.equal(await codeOf(fetchText(url)), 'ERR_NOT_PUBLIC', url)
+    }
+    assert.equal(made.length, 0)
+  })
+
+  it('follows a redirect to a public page, and refuses one to the local network', async () => {
+    const { network, made } = fakeNetwork({
+      'https://example.com/old': { redirect: '/new' },
+      'https://example.com/new': { chunks: ['moved here'] },
+      'https://evil.example.com/': { redirect: 'http://169.254.169.254/latest/meta-data' },
+      'https://sneaky.example.com/': { redirect: 'https://inside.example.com/' }
+    })
+    const lookup = fakeLookup({ 'inside.example.com': [{ address: '10.0.0.7', family: 4 }] })
+    const fetchText = makeSearchFetch({ network, lookup })
+    const moved = await fetchText('https://example.com/old')
+    assert.equal(moved.url, 'https://example.com/new')
+    assert.equal(moved.text, 'moved here')
+    // The redirect itself was not read on, and its connection closed.
+    assert.equal(made[0].destroyed, true)
+    for (const url of ['https://evil.example.com/', 'https://sneaky.example.com/']) {
+      assert.equal(await codeOf(fetchText(url)), 'ERR_NOT_PUBLIC', url)
+    }
+    // Only the first hop of each went out.
+    assert.deepEqual(made.map((req) => req.url), ['https://example.com/old', 'https://example.com/new', 'https://evil.example.com/', 'https://sneaky.example.com/'])
+  })
+
+  it('asks for a page again with GET after a form is redirected', async () => {
+    const { network, made } = fakeNetwork({
+      'https://example.com/form': { redirect: '/done', status: 303 },
+      'https://example.com/done': { chunks: ['ok'] }
+    })
+    const fetchText = makeSearchFetch({ network, lookup: fakeLookup() })
+    await fetchText('https://example.com/form', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'q=1' })
+    assert.equal(made[1].options.method, 'GET')
+    assert.deepEqual(made[1].written, [])
+    assert.equal(made[1].options.headers['content-length'], undefined)
+  })
+
+  it('stops after three redirects', async () => {
+    const routes = {}
+    for (let i = 0; i < 6; i++) routes[`https://example.com/${i}`] = { redirect: `https://example.com/${i + 1}` }
+    const { network, made } = fakeNetwork(routes)
+    const fetchText = makeSearchFetch({ network, lookup: fakeLookup() })
+    assert.equal(await codeOf(fetchText('https://example.com/0')), 'ERR_TOO_MANY_REDIRECTS')
+    assert.equal(made.length, MAX_REDIRECTS + 1)
+  })
+
+  it('reads a page only up to the size limit, and nothing that is not plain text', async () => {
+    const { network, made } = fakeNetwork({
+      'https://example.com/big': { chunks: ['a'.repeat(600), 'b'.repeat(600), 'c'.repeat(600)] },
+      'https://example.com/file.zip': { headers: { 'content-type': 'application/zip' }, chunks: ['PK...'] },
+      'https://example.com/packed': { headers: { 'content-type': 'text/html', 'content-encoding': 'gzip' }, chunks: ['\x1f\x8b...'] },
+      'https://example.com/old.txt': { headers: { 'content-type': 'text/plain; charset=iso-8859-1' }, chunks: [Buffer.from([0x63, 0x61, 0x66, 0xe9])] }
+    })
+    const fetchText = makeSearchFetch({ network, lookup: fakeLookup(), maxBytes: 1000 })
+    const big = await fetchText('https://example.com/big')
+    assert.equal(big.text, 'a'.repeat(600) + 'b'.repeat(400))
+    assert.equal(made[0].destroyed, true)
+    const zip = await fetchText('https://example.com/file.zip')
+    assert.deepEqual([zip.type, zip.text], ['application/zip', ''])
+    assert.equal((await fetchText('https://example.com/packed')).text, '')
+    assert.equal((await fetchText('https://example.com/old.txt')).text, 'café')
+  })
+
+  it('stops when the search stops, and when its time runs out', async () => {
+    const { network, made } = fakeNetwork({ 'https://example.com/slow': { hang: true } })
+    const fetchText = makeSearchFetch({ network, lookup: fakeLookup() })
+    const controller = new AbortController()
+    const pending = fetchText('https://example.com/slow', { signal: controller.signal })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    controller.abort(Object.assign(new Error('Timed out'), { code: 'ERR_TIMEOUT' }))
+    assert.equal(await codeOf(pending), 'ERR_TIMEOUT')
+    assert.equal(made[0].destroyed, true)
+    // A name that never resolves is given up on too.
+    const stuck = makeSearchFetch({ network, lookup: () => new Promise(() => {}) })
+    const later = new AbortController()
+    const waiting = stuck('https://example.com/slow', { signal: later.signal })
+    later.abort()
+    assert.equal(await codeOf(waiting), 'ERR_ABORTED')
+  })
+
+  it('checks every address a name has, and an address in the link as it is', async () => {
+    assert.deepEqual(await publicAddresses('example.com', { lookup: fakeLookup() }), [PUBLIC])
+    assert.deepEqual(await publicAddresses('[2606:4700:4700::1111]', { lookup: fakeLookup() }), [{ address: '2606:4700:4700::1111', family: 6 }])
+    assert.equal(await publicAddresses('10.1.2.3', { lookup: fakeLookup() }), null)
+    assert.equal(await publicAddresses('mapped.example.com', { lookup: fakeLookup({ 'mapped.example.com': [{ address: '::ffff:127.0.0.1', family: 6 }] }) }), null)
+    assert.equal(await publicAddresses('empty.example.com', { lookup: fakeLookup({ 'empty.example.com': [] }) }), null)
+  })
+
+  // A mobile network with no IPv4 of its own gives a site that has only
+  // IPv4 an address in 64:ff9b::/96 with the real one inside. Turned away,
+  // nothing on such a network could be searched.
+  it('takes a NAT64 answer for a public site, and never one with a private address inside', async () => {
+    assert.equal(nat64Address('64:ff9b::5db8:d822'), '93.184.216.34')
+    assert.equal(nat64Address('64:FF9B::93.184.216.34'), '93.184.216.34')
+    assert.equal(nat64Address('2606:4700:4700::1111'), '')
+    assert.equal(nat64Address('64:ff9b:1::5db8:d822'), '')
+    const nat = (address) => fakeLookup({ 'v4only.example.com': [{ address, family: 6 }] })
+    assert.deepEqual(await publicAddresses('v4only.example.com', { lookup: nat('64:ff9b::5db8:d822') }), [{ address: '64:ff9b::5db8:d822', family: 6 }])
+    assert.equal(await publicAddresses('v4only.example.com', { lookup: nat('64:ff9b::c0a8:102') }), null)
+    assert.equal(await publicAddresses('v4only.example.com', { lookup: nat('64:ff9b::7f00:1') }), null)
+    // Written in a link it is still turned away: only DNS gives one.
+    assert.equal(await publicAddresses('[64:ff9b::5db8:d822]', { lookup: fakeLookup() }), null)
+  })
+
+  it('pins a real connection to the address checked, whatever the name', async () => {
+    const server = http.createServer((req, res) => res.end(`host ${req.headers.host}`))
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const { port } = server.address()
+      const body = await new Promise((resolve, reject) => {
+        const req = http.request({
+          host: 'pinned.example.com',
+          port,
+          path: '/',
+          agent: false,
+          lookup: pinnedLookup([{ address: '127.0.0.1', family: 4 }])
+        }, (res) => {
+          let text = ''
+          res.on('data', (chunk) => { text += chunk })
+          res.on('end', () => resolve(text))
+        })
+        req.on('error', reject)
+        req.end()
+      })
+      assert.equal(body, `host pinned.example.com:${port}`)
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
+    // Asked for one family it does not have, it has nothing to give.
+    await new Promise((resolve) => pinnedLookup([PUBLIC])('example.com', { family: 6, all: true }, (error) => {
+      assert.equal(error.code, 'ENOTFOUND')
+      resolve()
+    }))
+  })
+
+  it('tells AI Chat the steps, the queries and the sources, and nothing else of a page', () => {
+    assert.deepEqual(shownStep({ step: 'reading', sources: [{ n: 1, title: 'A', url: 'https://example.com/a', text: 'page text' }, { n: 2, title: 'B', url: 'http://192.168.1.1/' }] }), {
+      step: 'reading',
+      sources: [{ n: 1, title: 'A', url: 'https://example.com/a' }]
+    })
+    assert.deepEqual(shownStep({ step: 'searched', query: 'x'.repeat(300), count: 4 }), { step: 'searched', query: 'x'.repeat(200), count: 4 })
+    assert.equal(shownStep({ step: 'searching', queries: ['a', 'b', 'c', 'd', 'e', 'f'] }).queries.length, 5)
+  })
+})
+
+// What AI Chat shows beside an answer (a site's icon, a map) comes through
+// makeAssetFetch: the same checks, https only, and only the types and size
+// asked for, whole or not at all.
+describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
+  const PNG = [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]
+  const image = (type, chunks = PNG) => ({ headers: { 'content-type': type }, chunks })
+  const icons = (routes, maxBytes = 32 * 1024) => {
+    const { network, made } = fakeNetwork(routes)
+    return {
+      made,
+      fetchAsset: makeAssetFetch({ network, lookup: fakeLookup({ 'lan.peersky.app': [{ address: '192.168.1.2', family: 4 }] }), userAgent: 'PeerSky/1.1.0', maxBytes, accept: (type) => /^image\//.test(type) && !/svg/.test(type) })
+    }
+  }
+
+  it('reads a picture of an allowed type, whole, with no cookies, to a public address over https only', async () => {
+    const { fetchAsset, made } = icons({ 'https://icons.duckduckgo.com/a.ico': image('image/png') })
+    const out = await fetchAsset('https://icons.duckduckgo.com/a.ico')
+    assert.equal(out.status, 200)
+    assert.equal(out.bytes.length, 32)
+    assert.equal(made[0].options.agent, false)
+    assert.equal(made[0].options.headers['user-agent'], 'PeerSky/1.1.0')
+    assert.equal(Object.keys(made[0].options.headers).some((name) => /cookie/i.test(name)), false)
+    assert.equal(await codeOf(fetchAsset('http://icons.duckduckgo.com/a.ico')), 'ERR_NOT_PUBLIC')
+    assert.equal(await codeOf(fetchAsset('https://lan.peersky.app/a.ico')), 'ERR_NOT_PUBLIC')
+  })
+
+  it('refuses SVG or anything not asked for, and a body past its size rather than a cut one', async () => {
+    const { fetchAsset } = icons({
+      'https://icons.duckduckgo.com/svg.ico': image('image/svg+xml', ['<svg/>']),
+      'https://icons.duckduckgo.com/page.ico': image('text/html', ['<html>']),
+      'https://icons.duckduckgo.com/big.ico': image('image/png', [Buffer.alloc(20000), Buffer.alloc(20000)]),
+      'https://icons.duckduckgo.com/hop.ico': { redirect: 'https://lan.peersky.app/x.ico' }
+    })
+    assert.equal(await codeOf(fetchAsset('https://icons.duckduckgo.com/svg.ico')), 'ERR_TYPE')
+    assert.equal(await codeOf(fetchAsset('https://icons.duckduckgo.com/page.ico')), 'ERR_TYPE')
+    assert.equal(await codeOf(fetchAsset('https://icons.duckduckgo.com/big.ico')), 'ERR_TOO_LARGE')
+    // A redirect is checked as the first address was.
+    assert.equal(await codeOf(fetchAsset('https://icons.duckduckgo.com/hop.ico')), 'ERR_NOT_PUBLIC')
+  })
+
+  it('keeps each site\'s icon, found or not, and asks for it once', async () => {
+    let asked = 0
+    const cache = createIconCache({
+      fetchAsset: async (url) => {
+        asked++
+        return url.includes('example.com') ? { status: 200, type: 'image/png', bytes: Buffer.concat(PNG) } : { status: 404, type: 'text/plain', bytes: Buffer.alloc(0) }
+      },
+      logger: { warn () {} }
+    })
+    const first = await cache.icons(['example.com', 'www.example.com', 'none.example.org'])
+    assert.match(first['example.com'], /^data:image\/png;base64,/)
+    assert.equal(first['none.example.org'], null)
+    await cache.icons(['example.com', 'none.example.org'])
+    assert.equal(asked, 2)
+  })
+
+  it('asks Nominatim at most once a second, and keeps places and tiles', async () => {
+    const times = []
+    const cache = createMapCache({
+      fetchJson: async (url) => {
+        times.push(Date.now())
+        return { status: 200, type: 'application/json', bytes: Buffer.from(JSON.stringify([{ lat: '48.8584', lon: '2.2945', name: url.includes('Eiffel') ? 'Eiffel Tower' : 'Louvre', display_name: 'Paris' }])) }
+      },
+      fetchTile: async () => ({ status: 200, type: 'image/png', bytes: Buffer.concat(PNG) }),
+      interval: 300,
+      logger: { warn () {} }
+    })
+    const [a, b] = await Promise.all([cache.map('Where is the Eiffel Tower?'), cache.map('Where is the Louvre?')])
+    assert.equal(a.place, 'Eiffel Tower')
+    assert.equal(b.place, 'Louvre')
+    assert.equal(times.length, 2)
+    assert.ok(times[1] - times[0] >= 290, `${times[1] - times[0]} ms apart`)
+    assert.ok(a.tiles.length <= 6)
+    await cache.map('Where is the Eiffel Tower?')
+    assert.equal(times.length, 2)
+    assert.equal(await cache.map('Tell me a joke'), null)
+  })
+
+  // On his phone no map showed and nothing said why. A place that could not
+  // be looked up, or whose tiles did not come, still comes back, so the app
+  // shows the place and the way to DuckDuckGo Maps.
+  it('keeps the place when the map cannot be fetched, and asks again next time', async () => {
+    const place = { status: 200, type: 'application/json', bytes: Buffer.from(JSON.stringify([{ lat: '18.5204', lon: '73.8567', name: 'Pune', display_name: 'Pune, Maharashtra, India' }])) }
+    let online = false
+    let asked = 0
+    const cache = createMapCache({
+      fetchJson: async () => {
+        asked++
+        if (!online) throw Object.assign(new Error('offline'), { code: 'ENOTFOUND' })
+        return place
+      },
+      fetchTile: async () => { throw Object.assign(new Error('offline'), { code: 'ENOTFOUND' }) },
+      interval: 0,
+      logger: { warn () {} }
+    })
+    const first = await cache.map('best cafes in Pune')
+    assert.deepEqual([first.failed, first.place, first.query, first.tiles.length], ['place', 'Pune', 'cafes near Pune', 0])
+    online = true
+    const second = await cache.map('best cafes in Pune')
+    assert.equal(asked, 2)
+    assert.deepEqual([second.failed, second.name, second.tiles.length], ['tiles', 'Pune, Maharashtra, India', 0])
+    // A place OpenStreetMap does not know is no place: nothing to show.
+    const none = createMapCache({ fetchJson: async () => ({ status: 200, type: 'application/json', bytes: Buffer.from('[]') }), fetchTile: async () => null, interval: 0, logger: { warn () {} } })
+    assert.equal(await none.map('Where is Xyzzyville?'), null)
+  })
+})

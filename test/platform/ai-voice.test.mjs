@@ -1,0 +1,415 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { describe, test } from 'node:test'
+
+import {
+  SentenceFeed,
+  cleanForSpeech,
+  heardWords,
+  missingForVoice,
+  recommendedStt,
+  speechLang,
+  spokenSentence,
+  sttPackFor,
+  voiceSetupPlan,
+  voiceSetupProgress
+} from '../../app/ai/voice/speech-text.mjs'
+import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
+import { createVoiceLoop, INTERRUPT_MS } from '../../app/ai/voice/voice-loop.mjs'
+import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+
+const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+describe('voice mode words', () => {
+  test('an answer streams out a sentence at a time, the first one soon, code left out', () => {
+    const feed = new SentenceFeed()
+    assert.deepEqual(feed.push('Paris is the capital'), [])
+    assert.deepEqual(feed.push(' of France. It is on the Seine'), ['Paris is the capital of France.'])
+    assert.deepEqual(feed.push('.\n```js\nconsole.log(1)\n```\nDone'), ['It is on the Seine.'])
+    assert.deepEqual(feed.flush(), ['Done'])
+  })
+
+  test('what is read aloud has no Markdown, links or emoji, and English numbers in words', () => {
+    assert.equal(cleanForSpeech('**Bold** and [a link](https://example.com) 🎉'), 'Bold and a link')
+    assert.equal(spokenSentence('It costs $5 at 10:30.', 'en'), 'It costs five dollars at ten thirty.')
+    assert.equal(spokenSentence('```\ncode\n```', 'en'), '')
+    // A web answer's source marks are not read out.
+    assert.equal(spokenSentence('Paris is the capital [1]. (Source: [2], [3])', 'en'), 'Paris is the capital.')
+  })
+
+  test('the voice reads text in the language its script says, else the one heard, else English', () => {
+    assert.equal(speechLang('Привет'), 'ru')
+    assert.equal(speechLang('नमस्ते'), 'hi')
+    assert.equal(speechLang('Bonjour', 'fr'), 'fr')
+    // A language the voice does not speak falls back to English.
+    assert.equal(speechLang('Hola', 'zz'), 'en')
+  })
+
+  test('a cough or a blank written down is not a question', () => {
+    assert.equal(heardWords('[BLANK_AUDIO]'), '')
+    assert.equal(heardWords('(coughs) *music*'), '')
+    assert.equal(heardWords(' What time is it? '), 'What time is it?')
+  })
+
+  test('says what is missing, and picks whisper base unless the phone has room for small', () => {
+    assert.deepEqual(missingForVoice({ packs: [], speech: false }), ['engine'])
+    assert.deepEqual(missingForVoice({ packs: [{ kind: 'stt', installed: true }], speech: true }), ['tts'])
+    assert.deepEqual(missingForVoice({ packs: [{ kind: 'stt', installed: true }, { kind: 'tts', installed: true }], speech: true }), [])
+    assert.equal(recommendedStt(4 * 1024 ** 3), 'whisper-base')
+    assert.equal(recommendedStt(8 * 1024 ** 3), 'whisper-small')
+    const packs = [{ id: 'whisper-small', kind: 'stt', installed: true }, { id: 'whisper-base', kind: 'stt', installed: true }]
+    assert.equal(sttPackFor(packs, 'whisper-small'), 'whisper-small')
+    assert.equal(sttPackFor(packs, ''), 'whisper-base')
+    assert.equal(sttPackFor([{ id: 'whisper-base', kind: 'stt', installed: false }], ''), '')
+  })
+})
+
+// The voice module as voice mode sees it, with every call written down.
+function fakeNative () {
+  const listeners = {}
+  const calls = []
+  const native = {
+    calls,
+    emit (name, body) { for (const fn of listeners[name] || []) fn(body) },
+    addListener (name, fn) {
+      ;(listeners[name] ||= []).push(fn)
+      return { remove: () => { listeners[name] = listeners[name].filter((other) => other !== fn) } }
+    },
+    listeners: (name) => (listeners[name] || []).length,
+    async start (options) { calls.push(['start', options]) },
+    async stop () { calls.push(['stop']) },
+    setMuted (on) { calls.push(['mute', on]) },
+    async loadVoice (dir) { calls.push(['load', dir]); return { sampleRate: 44100 } },
+    async unloadVoice () { calls.push(['unload']) },
+    async speak ({ text, lang }) {
+      calls.push(['speak', text, lang])
+      native.emit('onPlayback', { playing: true })
+      return { stopped: false, samples: 4410, sampleRate: 44100 }
+    },
+    stopSpeaking () { calls.push(['stopSpeaking']) }
+  }
+  return native
+}
+
+function makeLoop (native, overrides = {}) {
+  const views = []
+  const asked = []
+  let tap = null
+  let stops = 0
+  const timers = []
+  const loop = createVoiceLoop({
+    native,
+    voiceDir: '/voice/supertonic-3',
+    sid: 2,
+    transcribe: async () => ({ text: 'What is the capital of France?', language: 'en' }),
+    ask: async (words, given) => { asked.push(words); tap = given },
+    stopAnswer: () => { stops++ },
+    whenIdle: async () => {},
+    onChange: (view) => views.push(view),
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
+    clearTimer: () => {},
+    ...overrides
+  })
+  return { loop, views, asked, timers, tap: () => tap, stops: () => stops }
+}
+
+describe('voice mode', () => {
+  test('listens, writes down what was said, asks it as typed and speaks the answer sentence by sentence', async () => {
+    const native = fakeNative()
+    const { loop, views, asked, tap } = makeLoop(native)
+    assert.equal(await loop.start(), true)
+    assert.deepEqual(native.calls.slice(0, 2), [['load', '/voice/supertonic-3'], ['start', { minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30 }]])
+    assert.equal(loop.state, 'listening')
+
+    native.emit('onSpeaking', { speaking: true })
+    assert.equal(loop.state, 'hearing')
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1800 })
+    await tick()
+    await tick()
+    assert.deepEqual(asked, ['What is the capital of France?'])
+    assert.equal(views.at(-1).heard, 'What is the capital of France?')
+    assert.equal(loop.state, 'thinking')
+
+    tap().update('Paris is the capital of France.')
+    tap().update('Paris is the capital of France. It sits on the Seine')
+    await tick()
+    assert.equal(loop.state, 'speaking')
+    tap().end({ answer: 'Paris is the capital of France. It sits on the Seine.' })
+    await tick()
+    await tick()
+    const spoken = native.calls.filter((call) => call[0] === 'speak').map((call) => call[1])
+    assert.deepEqual(spoken, ['Paris is the capital of France.', 'It sits on the Seine.'])
+    // Back to listening once the last piece has played.
+    native.emit('onPlayback', { playing: false })
+    assert.equal(loop.state, 'listening')
+  })
+
+  test('talking over the answer stops it and listens again', async () => {
+    const native = fakeNative()
+    const { loop, timers, tap, stops } = makeLoop(native)
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1000 })
+    await tick()
+    await tick()
+    tap().update('A long answer begins here. ')
+    await tick()
+    assert.equal(loop.state, 'speaking')
+    native.emit('onSpeaking', { speaking: true })
+    const timer = timers.find((entry) => entry.ms === INTERRUPT_MS)
+    assert.ok(timer, 'waits a moment to be sure it is talk')
+    timer.fn()
+    assert.ok(native.calls.some((call) => call[0] === 'stopSpeaking'))
+    assert.equal(stops(), 1)
+    assert.equal(loop.speaking, false)
+  })
+
+  test('a short noise is not a question, and muted it hears nothing', async () => {
+    const native = fakeNative()
+    const { loop, asked } = makeLoop(native)
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/click.wav', ms: 120 })
+    loop.setMuted(true)
+    assert.deepEqual(native.calls.at(-1), ['mute', true])
+    assert.equal(loop.state, 'muted')
+    native.emit('onSegment', { path: '/tmp/heard.wav', ms: 1500 })
+    await tick()
+    await tick()
+    assert.deepEqual(asked, [])
+  })
+
+  test('closing lets the microphone and the voice go, and so does the app going to the background', async () => {
+    const native = fakeNative()
+    const { loop } = makeLoop(native)
+    await loop.start()
+    loop.close()
+    assert.ok(native.calls.some((call) => call[0] === 'stop'))
+    assert.ok(native.calls.some((call) => call[0] === 'unload'))
+    assert.equal(native.listeners('onSegment'), 0)
+
+    const again = fakeNative()
+    const second = makeLoop(again)
+    await second.loop.start()
+    again.emit('onStopped', { reason: 'background' })
+    await tick()
+    assert.equal(second.loop.isOpen, false)
+    assert.ok(again.calls.some((call) => call[0] === 'stop'))
+  })
+
+  test('a microphone PeerSky may not use is said plainly', async () => {
+    const native = fakeNative()
+    native.start = async () => { throw Object.assign(new Error('no'), { code: 'ERR_NO_PERMISSION' }) }
+    const { loop, views } = makeLoop(native)
+    assert.equal(await loop.start(), false)
+    assert.equal(views.at(-1).state, 'error')
+    assert.equal(views.at(-1).error, 'permission')
+  })
+})
+
+describe('voice mode on the phone', () => {
+  test('the screen opens from AI Chat, with Mute, Stop and End, captions and Reduce Motion', async () => {
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /<VoiceMode\n\s+visible=\{voiceVisible\}/)
+    assert.match(chat, /accessibilityLabel=\{t\('Talk with AI Chat'\)\}/)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /AccessibilityInfo\.isReduceMotionEnabled\(\)/)
+    assert.match(view, /label=\{view\.muted \? t\('Unmute'\) : t\('Mute'\)\}/)
+    assert.match(view, /label=\{t\('Stop'\)\}/)
+    assert.match(view, /label=\{t\('End'\)\}/)
+    assert.match(view, /accessibilityLiveRegion='polite'/)
+    // Behind another app voice mode closes, and the microphone with it.
+    assert.match(view, /if \(state === 'background'\) hooks\.current\.onClose\(\)/)
+  })
+
+  test('the microphone text says it is for AI Chat too, in every language', async () => {
+    const app = JSON.parse(await read('app.json'))
+    assert.match(app.expo.ios.infoPlist.NSMicrophoneUsageDescription, /AI Chat in voice mode/)
+    for (const code of ['de', 'ja', 'ar', 'hi', 'zh-Hans']) {
+      const text = JSON.parse(await read(`app/i18n/native/${code}.json`)).ios.NSMicrophoneUsageDescription
+      // In the language itself, naming AI Chat as the app does.
+      assert.match(text, /AI Chat/, code)
+      assert.doesNotMatch(text, /in voice mode/, code)
+    }
+  })
+
+  test('the voice module ships Silero voice detection, and the engines are pinned by SHA-256', async () => {
+    const podspec = await read('modules/peersky-voice/PeerSkyVoice.podspec')
+    assert.match(podspec, /silero_vad\.onnx/)
+    const gradle = await read('modules/peersky-voice/android/build.gradle')
+    assert.match(gradle, /assets\.srcDirs \+= \['\.\.\/assets'\]/)
+    const ios = await read('scripts/build-voice-ios.sh')
+    assert.match(ios, /SHERPA_SHA256=24ecc0fccf6344c2556e7c229c849e9f61bf9456b915615197d85f35e3f177e7/)
+    assert.match(ios, /ORT_SHA256=2c2299acbb461d26d4bac4bc85985d40e7c7177ed6072703ae0846d88b0b4599/)
+    const android = await read('scripts/fetch-voice-android.mjs')
+    assert.match(android, /a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7/)
+    const ignore = await read('.gitignore')
+    assert.match(ignore, /^\/modules\/peersky-voice\/ios\/Frameworks\/$/m)
+    assert.match(ignore, /^\/modules\/peersky-voice\/android\/libs\/$/m)
+    // The microphone stops when the app leaves the screen, on both phones.
+    assert.match(await read('modules/peersky-voice/ios/PeerSkyVoiceModule.swift'), /OnAppEntersBackground \{\n\s+self\.voice\.stop\(reason: "background"\)/)
+    assert.match(await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/PeerSkyVoiceModule.kt'), /OnActivityEntersBackground \{\n\s+engine\?\.stop\("background"\)/)
+  })
+})
+
+describe('local models take longer', () => {
+  test('says so under Thinking after 10 seconds with no words, and not once words come', () => {
+    const waiting = { content: '', status: 'waiting', search: null, pictureStep: null }
+    assert.equal(SLOW_ANSWER_MS, 10000)
+    assert.equal(isSlowAnswer(waiting, 1000, 1000 + 9999), false)
+    assert.equal(isSlowAnswer(waiting, 1000, 1000 + 10000), true)
+    // Thinking out loud with no answer yet still counts.
+    assert.equal(isSlowAnswer({ ...waiting, status: 'streaming' }, 1000, 20000), true)
+    assert.equal(isSlowAnswer({ ...waiting, status: 'streaming', content: 'Paris' }, 1000, 20000), false)
+    // The web search and a picture show their own steps.
+    assert.equal(isSlowAnswer({ ...waiting, search: { step: 'reading' } }, 1000, 20000), false)
+    assert.equal(isSlowAnswer({ ...waiting, pictureStep: { phase: 'steps' } }, 1000, 20000), false)
+    assert.equal(isSlowAnswer({ ...waiting, status: 'done' }, 1000, 20000), false)
+  })
+
+  test('AI Chat says under Thinking that local models can take longer', async () => {
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /t\('Local models run on your devices, so this can take a little longer\. Thanks for waiting\.'\)/)
+  })
+})
+
+test('the Android app leaves out the sherpa-onnx libraries nothing loads, once', async () => {
+  const { addVoiceExcludes } = require('../../plugins/with-voice-libs.js')
+  const once = addVoiceExcludes('android {\n}\n')
+  assert.match(once, /excludes \+= '\*\*\/libsherpa-onnx-c-api\.so'/)
+  assert.match(once, /excludes \+= '\*\*\/libsherpa-onnx-cxx-api\.so'/)
+  assert.equal(addVoiceExcludes(once), once)
+  assert.ok(JSON.parse(await read('app.json')).expo.plugins.includes('./plugins/with-voice-libs'))
+})
+
+// The packs as the backend lists them (backend/ai/voice.mjs).
+const PACKS = [
+  { id: 'whisper-base', kind: 'stt', name: 'Whisper base', bytes: 59707625, installed: false, download: null },
+  { id: 'whisper-small', kind: 'stt', name: 'Whisper small', bytes: 190085487, installed: false, download: null },
+  { id: 'supertonic-3', kind: 'tts', name: 'Supertonic 3', bytes: 145295768, installed: false, download: null }
+]
+const withInstalled = (...ids) => PACKS.map((pack) => ({ ...pack, installed: ids.includes(pack.id) }))
+
+describe('getting a voice on the voice screen', () => {
+  test('offers only what is missing: with speech to text here, only the voice', () => {
+    const plan = voiceSetupPlan({ packs: withInstalled('whisper-small'), totalMemory: 4 * 1024 ** 3 })
+    assert.deepEqual(plan.missing, ['tts'])
+    assert.deepEqual(plan.get.map((pack) => pack.id), ['supertonic-3'])
+    assert.equal(plan.bytes, 145295768)
+    const only = voiceSetupPlan({ packs: withInstalled('supertonic-3'), totalMemory: 4 * 1024 ** 3 })
+    assert.deepEqual(only.missing, ['stt'])
+    assert.deepEqual(only.get.map((pack) => pack.id), ['whisper-base'])
+  })
+
+  test('with nothing here, the speech to text model for the phone\'s memory and the default voice, with their size', () => {
+    const small = voiceSetupPlan({ packs: PACKS, totalMemory: 4 * 1024 ** 3 })
+    assert.deepEqual(small.get.map((pack) => pack.id), ['whisper-base', 'supertonic-3'])
+    assert.equal(small.bytes, 59707625 + 145295768)
+    const big = voiceSetupPlan({ packs: PACKS, totalMemory: 8 * 1024 ** 3 })
+    assert.deepEqual(big.get.map((pack) => pack.id), ['whisper-small', 'supertonic-3'])
+    // Voice detection ships with the app: it is never something to get.
+    assert.equal([...small.get, ...big.get].some((pack) => /vad|silero|detect/i.test(`${pack.id} ${pack.kind} ${pack.name}`)), false)
+    assert.deepEqual(voiceSetupPlan({ packs: withInstalled('whisper-base', 'supertonic-3') }), { missing: [], get: [], bytes: 0 })
+  })
+
+  test('follows the download across its parts, to done or to why it failed', () => {
+    const ids = ['whisper-base', 'supertonic-3']
+    const half = PACKS.map((pack) => pack.id === 'whisper-base'
+      ? { ...pack, installed: true }
+      : pack.id === 'supertonic-3' ? { ...pack, download: { state: 'downloading', received: 43144567, total: 145295768 } } : pack)
+    assert.deepEqual(voiceSetupProgress(half, ids), { percent: 50, done: false, failed: '', checking: false })
+    assert.equal(voiceSetupProgress(withInstalled(...ids), ids).done, true)
+    const failed = PACKS.map((pack) => pack.id === 'supertonic-3' ? { ...pack, download: { state: 'failed', received: 0, total: 1, error: 'ERR_NO_SPACE' } } : pack)
+    assert.equal(voiceSetupProgress(failed, ids).failed, 'ERR_NO_SPACE')
+    assert.equal(voiceSetupProgress(PACKS, []).done, false)
+  })
+
+  test('the screen says exactly what is missing, downloads with one button and then starts', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /if \(stt && tts\) return t\('Get speech to text and a voice for answers'\)\n\s+if \(tts\) return t\('Get a voice for answers'\)\n\s+return t\('Get speech to text'\)/)
+    assert.match(view, /t\('Download voice \(\{size\}\)', \{ size: formatAIModelSize\(plan\.bytes\) \}\)/)
+    assert.match(view, /call\(RPC_AI_MEDIA, \{ op: 'voice-download', id \}\)/)
+    assert.match(view, /call\(RPC_AI_MEDIA, \{ op: 'voice-cancel', id \}\)/)
+    assert.match(view, /t\('Downloading, \{percent\}%', \{ percent: download\.percent \}\)/)
+    // Done: voice mode starts again, by itself.
+    assert.match(view, /\} else if \(progress\.done\) \{\n\s+setDownload\(null\)\n\s+setAttempt\(\(count\) => count \+ 1\)/)
+    assert.match(view, /\}, \[visible, call, level, attempt\]\)/)
+    // The old line that sent everyone to Settings is gone.
+    assert.doesNotMatch(view, /Get them in Settings/)
+  })
+})
+
+describe('voice detection ships with the app', () => {
+  test('nothing lists it, asks for it or says to download it', async () => {
+    const strings = JSON.parse(await read('app/i18n/strings.json')).strings
+    assert.deepEqual(strings.filter((text) => /voice detection|stop talking/i.test(text)), [])
+    const settings = await read('app/settings/AIVoice.tsx')
+    assert.doesNotMatch(settings, /Voice detection comes with PeerSky/)
+    // Words on screen are whole sentences PeerSky wrote, never put together
+    // from a model's name or description.
+    for (const file of ['app/ai/voice/VoiceMode.tsx', 'app/settings/AIVoice.tsx', 'app/ai/voice/voice-loop.mjs']) {
+      const source = await read(file)
+      assert.doesNotMatch(source, /`[^`]*Download \$\{/, file)
+      assert.doesNotMatch(source, /\.(why|title|description)\b[^\n]*toLowerCase/, file)
+    }
+  })
+
+  test('a build without it says voice mode is not in this build, and the phone finds it in the app itself', async () => {
+    const native = fakeNative()
+    native.start = async () => { throw Object.assign(new Error('missing'), { code: 'ERR_NO_VAD' }) }
+    const { loop, views } = makeLoop(native)
+    assert.equal(await loop.start(), false)
+    assert.equal(views.at(-1).error, 'engine')
+
+    const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
+    // The app's own bundle first: where a phone and the simulator both keep it.
+    assert.match(swift, /let homes = \[Bundle\.main, Bundle\(for: VoiceEngine\.self\)\]/)
+    assert.match(swift, /home\.url\(forResource: "PeerSkyVoice", withExtension: "bundle"\)/)
+    const module = await read('modules/peersky-voice/ios/PeerSkyVoiceModule.swift')
+    assert.match(module, /"vad": VoiceEngine\.hasSpeech && VoiceEngine\.vadModelPath\(\) != nil/)
+    assert.match(module, /throw VoiceException\(error\.code, error\.message\)/)
+    const podspec = await read('modules/peersky-voice/PeerSkyVoice.podspec')
+    assert.match(podspec, /s\.resource_bundles = \{ 'PeerSkyVoice' => \['assets\/silero_vad\.onnx'\] \}/)
+    const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
+    assert.match(kotlin, /const val VAD_ASSET = "silero_vad\.onnx"/)
+    assert.match(kotlin, /throw VoiceFailure\("ERR_NO_VAD"/)
+    assert.match(await read('app/ai/voice/voice-native.ts'), /speech: info\?\.speech === true && info\?\.vad === true/)
+  })
+})
+
+describe('the voice engine in builds', () => {
+  test('the Android release fetches the checked engine before it builds, and checks the APK has it', async () => {
+    const release = await read('.github/workflows/release-apk.yml')
+    const fetch = release.indexOf('run: node scripts/fetch-voice-android.mjs')
+    assert.ok(fetch > 0)
+    assert.ok(fetch < release.indexOf('npx expo prebuild --platform android'))
+    assert.ok(fetch < release.indexOf('./gradlew :app:assembleRelease'))
+    for (const entry of ['lib/arm64-v8a/libsherpa-onnx-jni.so', 'lib/arm64-v8a/libonnxruntime.so', 'assets/silero_vad.onnx']) assert.ok(release.includes(entry), entry)
+    // A file that is not the pinned one stops the job.
+    const script = await read('scripts/fetch-voice-android.mjs')
+    assert.match(script, /if \(got !== want\) \{\n\s+rmSync\(part, \{ force: true \}\)\n\s+throw new Error/)
+    assert.match(script, /process\.exit\(1\)/)
+  })
+
+  test('CI compiles both apps with the engine in place', async () => {
+    const ci = await read('.github/workflows/ci.yml')
+    assert.ok(ci.indexOf('run: node scripts/fetch-voice-android.mjs') < ci.indexOf('npx expo prebuild --platform android'))
+    const build = ci.indexOf('run: scripts/build-voice-ios.sh')
+    assert.ok(build > 0 && build < ci.indexOf('npx expo prebuild --platform ios'))
+    assert.match(ci, /path: modules\/peersky-voice\/ios\/Frameworks\n\s+key: voice-ios-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('scripts\/build-voice-ios\.sh'\) \}\}/)
+  })
+
+  test('the licenses page names who holds the copyright of what the voice engine is built with', async () => {
+    const notices = parseThirdPartyNotices(await read('assets/licenses/third-party-notices.txt'))
+    const item = (name) => notices.sections.flatMap((section) => section.data).find((entry) => entry.name === name)
+    // OpenFst's own COPYING line, as its license asks.
+    assert.match(item('OpenFst').text, /^Copyright 2005-2026 \w+ LLC\.$/m)
+    assert.match(item('OpenFst').text, /Apache License/)
+    assert.match(item('simple-sentencepiece').text, /^Copyright 2024 Wei Kang/)
+    assert.match(item('Darts-clone').text, /Copyright \(c\) 2008-2014, Susumu Yata/)
+    assert.match(item('ThreadPool').text, /Copyright \(c\) 2012 Jakob Progsch/)
+  })
+})

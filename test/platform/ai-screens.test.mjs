@@ -1,0 +1,456 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import { describe, test } from 'node:test'
+
+const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
+
+const index = await read('app/index.tsx')
+const chat = await read('app/ai/AIChatScreen.tsx')
+const settings = await read('app/settings/AI.tsx')
+const settingsScreen = await read('app/settings/SettingsScreen.tsx')
+const setting = await read('app/ai/ai-setting.ts')
+const models = await read('app/settings/AIModels.tsx')
+const homeSearch = await read('app/ai/AIHomeSearch.tsx')
+const markdown = await read('app/ai/AIMarkdown.tsx')
+const sourcesView = await read('app/ai/AISources.tsx')
+
+describe('the AI app in the browser', () => {
+  test('opens as an internal app, one conversation per tab', () => {
+    const screen = index.slice(index.indexOf(': activeTab === \'ai\''), index.indexOf(': activeTab === \'peertunes\''))
+    assert.match(screen, /<AIChatScreen/)
+    assert.match(screen, /key=\{browserTabsState\.activeTabId\}/)
+    assert.match(screen, /revision=\{aiRevision\}/)
+    assert.match(screen, /onCallRpc=\{\(command, data = \{\}\) => callRpc\(command, data\)\}/)
+    assert.match(screen, /tabId=\{browserTabsState\.activeTabId\}/)
+    // Its empty state opens Settings > AI, and back leaves it again.
+    assert.match(screen, /setBrowserSettingsInitialPage\('ai'\)\s+setBrowserSettingsCloseOnBack\(true\)\s+setBrowserSettingsVisible\(true\)/)
+  })
+
+  test('hears from the backend when the mesh changes', () => {
+    assert.match(index, /if \(request\.command === RPC_APP_AI_CHANGED\) \{\s+setAiRevision\(\(value\) => value \+ 1\)/)
+    assert.match(index, /aiRevision=\{aiRevision\}\n\s+forceDarkWebsites=/)
+  })
+
+  test('lifts its composer over the keyboard, as PeerChat does', () => {
+    assert.match(index, /\(browserSource\.kind === 'app' && \(activeTab === 'peerchat' \|\| activeTab === 'ai'\)\)\n/)
+    assert.match(index, /onTouchStart=\{\n\s+\(browserSource\.kind === 'app' && \(activeTab === 'peerchat' \|\| activeTab === 'ai'\)\) \|\|\n\s+\(browserSource\.kind === 'home' && homeSearchFocused\)\n\s+\? undefined\n\s+: Keyboard\.dismiss\n\s+\}/)
+  })
+
+  // The search bar in the middle of the home screen takes the AI app's
+  // place while AI is on. With AI off, the home screen shows no AI at all:
+  // no tile, no bar.
+  test('puts a search bar on the home screen while AI is on, and no AI at all while it is off', () => {
+    assert.match(index, /const aiSettingOn = useMemo\(\(\) => isAISettingOn\(\), \[aiRevision, browserSettingsVisible\]\)/)
+    assert.match(index, /const homeShortcuts = BROWSER_HOME_SHORTCUTS\.filter\(\(app\) => app\.id !== 'ai'\)\n/)
+    assert.match(index, /\{homeShortcuts\.map\(\(app\) => \(/)
+    assert.match(index, /\{aiSettingOn && \(\n\s+<AIHomeSearch\n\s+palette=\{browserChrome\}\n\s+isDark=\{browserIsDark\}\n\s+onAsk=\{askAIFromHome\}/)
+    // A question opens AI Chat in this tab and goes with the web search on.
+    const ask = index.slice(index.indexOf('function askAIFromHome'), index.indexOf('function openBrowserUrlInNewTab'))
+    assert.match(ask, /setAiPendingQuestion\(\{ id: Date\.now\(\), text, tabId: browserTabsStateRef\.current\.activeTabId \}\)/)
+    assert.match(ask, /void loadBrowserUrl\(getRuntimeAppUrl\('ai'\)\)/)
+    assert.match(ask, /markWelcomeSeen\(getAppWelcomeFile\('ai'\)\)/)
+    assert.match(index, /pendingQuestion=\{aiPendingQuestion\}/)
+    assert.match(chat, /if \(availability !== 'ready' \|\| !sendQuestion\(question, true\)\) setComposer\(question\)/)
+    assert.match(chat, /pendingQuestion\.tabId !== tabId/)
+  })
+
+  test('turns AI on again at start when it was on, since the backend forgets', () => {
+    assert.match(index, /if \(!identityStoragePath\) return\n\s+void restoreAISetting\(/)
+    assert.match(setting, /if \(!isAISettingOn\(\)\) return/)
+    // The device name desktops list, and the version for the mesh's app field.
+    assert.match(setting, /name: aiDeviceName\(Constants\.deviceName\)/)
+    assert.match(setting, /version/)
+  })
+})
+
+describe('the chat screen', () => {
+  test('reads an answer by long poll, from where the last read ended', () => {
+    assert.match(chat, /const messages = buildAIChatMessages\(history\)/)
+    assert.match(chat, /call\(RPC_AI_CHAT_START, \{\s+messages: context \? \[\{ role: 'system', content: context \}, \.\.\.messages\] : messages,\s+model,/)
+    assert.match(chat, /call\(RPC_AI_CHAT_READ, \{ streamId: run\.streamId, from, waitMs: AI_READ_WAIT_MS, searchVersion \}\)/)
+    assert.match(chat, /from = result\.next/)
+  })
+
+  test('stops the answer on Stop and on leaving the screen', () => {
+    const stop = chat.slice(chat.indexOf('function stop ()'), chat.indexOf('function startNewChat'))
+    assert.match(stop, /call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)/)
+    const cleanup = chat.slice(chat.indexOf('mountedRef.current = false'), chat.indexOf('}, [conversationKey])', chat.indexOf('mountedRef.current = false')))
+    assert.match(cleanup, /RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}/)
+    assert.match(cleanup, /stopAIAnswer\(messagesRef\.current, run\.answerId\)/)
+    // A stop that comes before the backend named its stream still stops it.
+    assert.match(chat, /if \(run\.stopped\) \{[\s\S]{0,200}RPC_AI_CHAT_CANCEL, \{ streamId: reply\.streamId \}/)
+  })
+
+  test('keeps the screen on while an answer comes', () => {
+    assert.match(chat, /if \(!answering\) return\n\s+void activateKeepAwakeAsync\(KEEP_AWAKE_TAG\)/)
+    assert.match(chat, /deactivateKeepAwake\(KEEP_AWAKE_TAG\)/)
+  })
+
+  test('reads the status on a change and every few seconds while on screen', () => {
+    assert.match(chat, /\}, \[refreshStatus, revision\]\)/)
+    assert.match(chat, /const STATUS_REFRESH_MS = 5000/)
+    assert.match(chat, /if \(AppState\.currentState === 'active'\) start\(\)/)
+  })
+
+  test('keeps past chats only while memory is on, never an incognito one, and through the locked file only', () => {
+    assert.doesNotMatch(chat, /expo-file-system|RPC_PRIVATE_APP_FILE/)
+    assert.match(chat, /const chatStore = createAIChatStore\(\)/)
+    const save = chat.slice(chat.indexOf('const saveChat = useCallback'), chat.indexOf('const refreshingRef'))
+    assert.match(save, /if \(!isAIMemoryOn\(\) \|\| isIncognitoChat\(id\) \|\| messagesRef\.current\.length === 0\) return/)
+    assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
+    // An incognito chat neither reads nor writes memory.
+    assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
+    assert.match(chat, /const context = aiSystemText\(\{ ask: askMode, memory: keep \? await getAIMemory\(\)\.context\(\) : '' \}\)/)
+    assert.match(chat, /getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: chatId,/)
+  })
+
+  test('lists past chats in a sheet: open one to carry on, delete one with what memory kept', () => {
+    assert.match(chat, /accessibilityLabel=\{t\('Past chats'\)\}/)
+    assert.match(chat, /visible=\{historyVisible\}/)
+    assert.match(chat, /onPress=\{\(\) => void openChat\(chat\.id\)\}/)
+    assert.match(chat, /resetChat\(\{ id: chat\.id, messages: restoreAIMessages\(chat\.messages\) as AIMessage\[\], model: chat\.model \}\)/)
+    // Each chat in a box of its own.
+    assert.match(chat, /style=\{\[styles\.historyRow, \{ borderColor: current \? colors\.accent : colors\.border \}/)
+    assert.match(chat, /historyRow: \{ alignItems: 'center', borderRadius: 12, borderWidth: 1,/)
+    const remove = chat.slice(chat.indexOf('function confirmDelete'), chat.indexOf('function toggleThinking'))
+    assert.match(remove, /t\('Delete this chat\?'\)/)
+    assert.match(remove, /await getAIChatHistory\(\)\.remove\(chat\.id\)\n\s+await getAIMemory\(\)\.removeSession\('ai-chat', chat\.id\)/)
+    // With memory off it says how to keep them.
+    assert.match(chat, /t\('Turn on Remember prompts and answers in Settings > Local AI to keep your chats here\.'\)/)
+  })
+
+  test('the ghost is only in a new, empty chat', () => {
+    const header = chat.slice(chat.indexOf("accessibilityLabel={t('Past chats')}"), chat.indexOf("accessibilityLabel={t('New chat')}"))
+    assert.match(header, /\{empty && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)
+    assert.match(chat, /const empty = messages\.length === 0/)
+    const toggle = chat.slice(chat.indexOf('function toggleIncognito'), chat.indexOf('async function openHistory'))
+    assert.match(toggle, /if \(messagesRef\.current\.length > 0\) return/)
+  })
+
+  test('a new chat shows the logo, four things to ask and where chats go, as the desktop\'s does', () => {
+    const start = chat.slice(chat.indexOf('{empty\n'), chat.indexOf('<FlatList\n'))
+    // Only where chats go under the suggestions: the line about cloud AI
+    // went, and the note while an answer is slow says it when it matters.
+    assert.doesNotMatch(chat, /take longer than with cloud AI/)
+    assert.equal((start.match(/styles\.privacyLine/g) || []).length, 1)
+    assert.match(start, /<AIChatLogo width=\{60\} height=\{60\} \/>/)
+    assert.match(start, /aiStartTitle\(\{ incognito, web: webSearch \}\)/)
+    assert.match(start, /suggestions\.map\(/)
+    assert.match(start, /aiTrustLine\(\{ incognito, web: webSearch, publicMesh \}\)/)
+    assert.match(chat, /const \[suggestions\] = useState\(\(\) => pickAISuggestions\(4\)\)/)
+  })
+
+  test('shows the model an answer used and where it ran, and its reasoning folded away', () => {
+    assert.match(chat, /where=\{\[item\.model, describeAIRoute\(item\.route, devices\)\]\.filter\(Boolean\)\.join\(' · '\)\}/)
+    assert.match(chat, /thinkingOpen \? t\('Hide thinking'\) : t\('Show thinking'\)/)
+    assert.match(chat, /describeAIError\(message\.error, message\.reason\)/)
+  })
+
+  test('says why nothing could run a question, by the mesh\'s finer cause when there is one', () => {
+    assert.match(chat, /failAIAnswer\(current, answerId, reply\?\.code, aiNoRouteReason\(reply\)\)/)
+  })
+
+  test('searches the web first while the globe is on, as it is to start with and as it was left', () => {
+    assert.match(chat, /const \[webSearch, setWebSearch\] = useState\(\(\) => readAISettings\(\)\.web\)/)
+    assert.match(chat, /saveAISettings\(\{ \.\.\.readAISettings\(\), web: on \}\)/)
+    assert.match(chat, /accessibilityLabel=\{t\('Search the web'\)\}\n\s+accessibilityRole='switch'\n\s+accessibilityState=\{\{ checked: webSearch \}\}/)
+    // A question with files is about them, and never searched.
+    assert.match(chat, /\.\.\.\(files\.length > 0 \|\| askMode === 'first' \? \{\} : search \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
+    assert.match(chat, /\(webSearch \? t\('Search or chat'\) : t\('Message'\)\)/)
+  })
+
+  // With it off, the backend searches a question that clearly needs the
+  // web, and the globe goes on where the person sees it, and stays on.
+  test('turns the globe on, visibly and kept, when a question it was off for needed the web', () => {
+    const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
+    assert.match(read, /if \(run\.auto && result\.message\.search\) \{\n\s+run\.auto = false\n\s+setWeb\(true\)/)
+    assert.match(chat, /auto: !search && files\.length === 0, question/)
+  })
+
+  test('a picture or audio asked of a text model is answered by PeerSky, with the way to Settings', () => {
+    // A picture goes to one of the person's desktops when one makes them
+    // (askForPicture); audio, and a picture none can make, get PeerSky's words.
+    assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'image'\) \{\n\s+await askForPicture\(run, question\)/)
+    assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'audio'\)/)
+    assert.match(chat, /content: describeAIGenerate\(\)/)
+    assert.match(chat, /describeAIGenerate\(\) \+ '\\n\\n' \+ t\('A computer with PeerSky and a picture model can make pictures for this phone\.'\)/)
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /\{message\.generate && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onOpenSettings\}>/)
+  })
+
+  test('Thinking names the model that answers, while it waits and while it thinks', () => {
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /aiThinkingLabel\(message\.model, \{ live: true \}\)/)
+    assert.match(bubble, /\{searchStep \|\| aiThinkingLabel\(message\.model, \{ live: true \}\)\}/)
+    assert.doesNotMatch(bubble, /t\('Thinking'\)/)
+  })
+
+  test('shows each step, the sources as cards with their sites\' icons, and each [n] as a link to its page', () => {
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /<SourceCards colors=\{colors\} icons=\{icons\} sources=\{sources\} onOpenUrl=\{onOpenUrl\} \/>/)
+    assert.match(bubble, /<AIMarkdown\n\s+colors=\{markdownColors\}\n\s+sources=\{sources\}\n\s+streaming=\{streaming\}/)
+    // The Markdown as it comes, its marks never shown, each [n] a link.
+    assert.match(markdown, /parseBlocks\(streaming \? streamingMarkdown\(text\) : text\)/)
+    assert.match(markdown, /citationParts\(node\.text, \(n: number\) => bySource\.has\(n\)\)/)
+    assert.match(markdown, /onPress=\{\(\) => onOpenUrl\(source\.url\)\}/)
+    // The icons come from the backend, as data addresses, never from a page.
+    assert.match(chat, /call\(RPC_AI_WEB, \{ op: 'icons', hosts \}\)/)
+    assert.match(chat, /\/\^data:image\\\/\(png\|jpeg\|gif\|webp\|bmp\|x-icon\);base64,\//)
+    assert.match(sourcesView, /<Image accessibilityIgnoresInvertColors source=\{\{ uri: icon \}\} style=\{styles\.icon\} \/>/)
+    assert.match(bubble, /\{searchNote\}/)
+    // A source opens in a tab of its own, so the chat stays.
+    assert.match(index, /onOpenUrl=\{\(targetUrl\) => openBrowserUrlInNewTab\(targetUrl\)\}\n\s+focusRequest=\{aiFocusRequest\}\n\s+pendingQuestion=/)
+  })
+
+  test('shows the privacy line before the first prompt', () => {
+    assert.match(chat, /t\('Prompts run on this phone or on the devices in your mesh\.'\)/)
+  })
+
+  test('says under an answer when another device carried it on', () => {
+    assert.match(chat, /moved=\{describeAIRecovery\(item\.recovered, devices\)\}/)
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /\{moved !== '' && \(\n\s+<Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{moved\}<\/Text>/)
+  })
+
+  test('starts on Automatic, which sends no model, and lists it first among the models', () => {
+    // A model that is gone, or none picked: Automatic.
+    assert.match(chat, /const selectedModelId = pickAIModel\(models, modelId\)/)
+    assert.match(chat, /void ask\(history, answer\.id, selectedModel\?\.id, search, files\)/)
+    assert.doesNotMatch(chat, /!selectedModel\) return/)
+    assert.match(chat, /const modelTitle = selectedModel \? aiModelLabel\(selectedModel\) : t\('Automatic'\)/)
+    const sheet = chat.slice(chat.indexOf("t('Models')"), chat.indexOf('{models.map((model) =>'))
+    assert.match(sheet, /onPress=\{\(\) => chooseModel\(AI_AUTOMATIC\)\}/)
+    assert.match(sheet, /t\('Automatic'\)/)
+    assert.match(sheet, /t\('Picks a model for each question'\)/)
+    // The model it was planned on shows until the route says which ran.
+    assert.match(chat, /setAIAnswerModel\(current, answerId, reply\.model\)/)
+  })
+
+  test('lists the models in a sheet laid out as PeerChat\'s', () => {
+    const sheet = chat.slice(chat.indexOf('<Modal'), chat.indexOf("t('Models')"))
+    assert.match(sheet, /statusBarTranslucent/)
+    assert.match(sheet, /visible=\{pickerVisible\}/)
+    assert.match(sheet, /<SafeAreaView edges=\{\['bottom', 'left', 'right'\]\}/)
+  })
+
+  test('says when no device lends its models, and when an answer hit the length limit', () => {
+    assert.match(chat, /case 'not-lending':\n\s+return \{\n\s+title: t\('No device is lending its models'\)/)
+    assert.match(chat, /message\.status === 'done' && message\.finish === 'length'/)
+  })
+
+  test('tries to turn AI on again when Try again is pressed', () => {
+    const again = chat.slice(chat.indexOf('function tryAgain'), chat.indexOf('}', chat.indexOf('function tryAgain')))
+    assert.match(again, /retriedRef\.current = false\n\s+void refreshStatus\(\)/)
+    assert.equal((chat.match(/availability === 'error' \? tryAgain : onOpenSettings/g) || []).length, 2)
+  })
+})
+
+describe('Settings > Local AI', () => {
+  test('is a page of its own in Settings, called Local AI', () => {
+    assert.match(settingsScreen, /\| 'ai'\n/)
+    assert.match(settingsScreen, /id: 'ai',\n {4}title: msg\('Local AI'\),/)
+    assert.match(settingsScreen, /<AISettings\s+aiRevision=\{props\.aiRevision\}\s+onCallRpc=\{props\.onCallRpc\}\s+onOpenUrl=\{openUrl\}/)
+  })
+
+  test('scans with the camera the way Link Device does, and pastes as well', () => {
+    assert.match(settings, /const \[permission, requestPermission\] = useCameraPermissions\(\)/)
+    assert.match(settings, /barcodeScannerSettings=\{\{ barcodeTypes: \['qr'\] \}\}/)
+    assert.match(settings, /if \(scanHandledRef\.current\) return\n\s+scanHandledRef\.current = true/)
+    assert.match(settings, /<SafeAreaProvider initialMetrics=\{initialWindowMetrics\}>/)
+    assert.match(settings, /await join\(await Clipboard\.getString\(\)\)/)
+  })
+
+  test('only an aimesh1 code goes to the backend', () => {
+    const join = settings.slice(settings.indexOf('async function join ('), settings.indexOf('function confirmLeave'))
+    assert.ok(join.indexOf('parseAIMeshCode(text)') < join.indexOf('RPC_AI_JOIN'))
+    assert.match(join, /call\(RPC_AI_JOIN, \{ code: parsed\.code \}\)/)
+  })
+
+  test('asks before leaving', () => {
+    assert.match(settings, /Alert\.alert\(\s+t\('Leave this mesh\?'\)/)
+    assert.match(settings, /\{ text: t\('Leave'\), style: 'destructive', onPress: \(\) => \{ void leave\(mesh\) \} \}/)
+  })
+
+  test('keeps the switch where the person put it', () => {
+    const enable = settings.slice(settings.indexOf('async function setEnabled'), settings.indexOf('async function openScanner'))
+    assert.match(enable, /if \(!enabled\) saveAISetting\(false\)/)
+    assert.match(enable, /if \(reply\?\.ok && enabled\) \{\s+saveAISetting\(true\)\s+await sendAIConfig\(call\)/)
+    assert.match(enable, /call\(RPC_AI_ENABLE, aiEnablePayload\(enabled\)\)/)
+  })
+
+  test('says where prompts go, and reads the status every few seconds while open', () => {
+    assert.match(settings, /t\('Prompts run on this phone or on the devices in your mesh\.'\)/)
+    assert.match(settings, /const STATUS_REFRESH_MS = 5000/)
+    assert.match(settings, /\}, \[aiRevision, refresh\]\)/)
+  })
+})
+
+test('the app never loads the AI mesh SDK itself: the backend runs it', async () => {
+  const root = new URL('../../app/', import.meta.url)
+  const files = (await readdir(root, { recursive: true })).filter((name) => /\.(?:ts|tsx|mjs)$/.test(name) && name !== 'app.bundle.mjs')
+  for (const name of files) {
+    assert.doesNotMatch(await readFile(new URL(name, root), 'utf8'), /(?:from|import\(|require\()\s*['"]@p2plabs\/ai-mesh/, name)
+  }
+})
+
+describe('Settings > Local AI, as on the desktop', () => {
+  // No logo picture in Settings: the plain robot of the home bar, and the
+  // row says what it opens.
+  test('opens Local AI Chat by that name, with the plain robot', () => {
+    assert.match(settings, /icon=\{RobotIcon\}\n\s+title=\{t\('Open Local AI Chat'\)\}\n\s+onPress=\{\(\) => onOpenUrl\(AI_APP_URL\)\}/)
+    assert.match(settings, /const AI_APP_URL = getRuntimeAppUrl\('ai'\)/)
+    assert.doesNotMatch(settings, /Open the AI app|AIChatLogo|ai-chat\.svg/)
+    assert.doesNotMatch(models, /AIChatLogo|ai-chat\.svg/)
+    assert.match(models, /<RobotIcon width=\{20\} height=\{20\} color=\{muted\} \/>/)
+  })
+
+  // Lines he asked to go, so the page is clearer, and room under headings.
+  test('leaves out the lines about checking files and where new chats start', () => {
+    assert.doesNotMatch(models, /PeerSky checks each file before it uses it|New chats in AI Chat start with the one checked/)
+    assert.match(models, /subhead: \{ fontSize: 12, fontWeight: '800', letterSpacing: 0\.3, paddingBottom: 8,/)
+  })
+
+  test('folds the public mesh away until it is opened, with the desktop\'s two labels', () => {
+    assert.match(settings, /const \[publicOpen, setPublicOpen\] = useState\(false\)/)
+    assert.match(settings, /accessibilityState=\{\{ expanded: publicOpen \}\}/)
+    const open = settings.slice(settings.indexOf('{publicOpen && ('), settings.indexOf("<SettingsSection title={t('Memory')}>"))
+    assert.match(open, /title=\{t\('Use public devices when mine can\\'t'\)\}/)
+    assert.match(open, /title=\{t\('Run requests for others'\)\}/)
+    assert.doesNotMatch(settings, /Use strangers\\' devices when mine can|Run prompts for strangers/)
+  })
+
+  test('finds models on Hugging Face as you type, GGUF only, and downloads only one that fits', () => {
+    assert.match(models, /call\(RPC_AI_MODEL_FIND, \{ op: 'search', query: text \}\)/)
+    assert.match(models, /call\(RPC_AI_MODEL_FIND, \{ op: 'files', repo \}\)/)
+    assert.match(models, /placeholder=\{t\('Model name, such as qwen or gemma'\)\}/)
+    assert.match(models, /disabled=\{!file\.fits \|\| repo\.gated \|\| budget <= 0\}/)
+    assert.match(models, /t\('Recommended for this phone'\)/)
+    assert.match(models, /<SmallButton label=\{t\('Stop'\)\} onPress=\{\(\) => onCancel\(model\.id\)\} \/>/)
+    assert.match(settings, /call\(RPC_AI_MODEL_DOWNLOAD, 'id' in target \? \{ id: target\.id \} : \{ repo: target\.repo, file: target\.file \}\)/)
+  })
+
+  test('picks the model new chats start with, Automatic unless one is checked', () => {
+    assert.match(models, /title=\{t\('Automatic'\)\}/)
+    assert.match(models, /onPress=\{\(\) => onChoose\(model\.id\)\}/)
+    assert.match(settings, /const next = \{ \.\.\.readAISettings\(\), model: id \}/)
+    assert.match(chat, /modelId: readAISettings\(\)\.model/)
+  })
+
+  test('Clear AI memory takes the past chats too', () => {
+    assert.match(settings, /void getAIMemory\(\)\.clear\(\)\n\s+void getAIChatHistory\(\)\.clear\(\)/)
+  })
+})
+
+describe('Settings > Local AI\'s models', () => {
+  // He could not see where to type: the box was a grey fill on a white page.
+  test('draws the search box with a border you can see, in light and dark', () => {
+    assert.match(models, /search: \{ backgroundColor: '#f7f9fc', borderColor: '#c3cddb', borderRadius: 10, borderWidth: 1,/)
+    assert.match(models, /search: \{ backgroundColor: BROWSER_PALETTES\.dark\.button, borderColor: '#52525b',/)
+  })
+
+  // What the phone says it can give a model, so a phone offered nothing
+  // shows why.
+  test('says how much memory the phone can give a model now', () => {
+    assert.match(models, /\{budget > 0 && \(\n\s+<Text style=\{\[styles\.note, \{ color: muted \}\]\}>\{t\('This phone has \{size\} of memory for a model now\.', \{ size: formatAIModelSize\(budget\) \}\)\}<\/Text>/)
+  })
+})
+
+describe('round 11: what his iPhone showed', () => {
+  test('a settings button in AI Chat opens Settings > Local AI', () => {
+    const header = chat.slice(chat.indexOf("accessibilityLabel={t('New chat')}"), chat.indexOf('{empty\n'))
+    assert.match(header, /accessibilityLabel=\{t\('Local AI settings'\)\}\n\s+accessibilityRole='button'\n\s+hitSlop=\{6\}\n[^\n]+\n\s+onPress=\{onOpenSettings\}\n\s+>\n\s+<GearIcon/)
+  })
+
+  // Upside down, the list was pulled along as the answer under it grew.
+  test('the messages follow an answer only while the list is at its end', () => {
+    const list = chat.slice(chat.indexOf('<FlatList\n'), chat.indexOf("{notice !== '' && ("))
+    assert.doesNotMatch(list, /\binverted\b/)
+    assert.match(list, /data=\{messages\}/)
+    assert.match(list, /onContentSizeChange=\{\(\) => \{ if \(followRef\.current\) scrollToEnd\(\) \}\}/)
+    // Only the person's own scrolling leaves the end: a map arriving made
+    // the answer taller at once, and that was taken for scrolling up.
+    assert.match(list, /const atEnd = contentSize\.height - layoutMeasurement\.height - contentOffset\.y < FOLLOW_SLACK\n\s+if \(atEnd\) follow\(true\)\n\s+else if \(draggingRef\.current\) follow\(false\)/)
+    assert.match(list, /onScrollBeginDrag=\{\(\) => \{\n\s+if \(dragEndRef\.current\) clearTimeout\(dragEndRef\.current\)\n\s+draggingRef\.current = true/)
+    // Scrolled up, a button leads back to the newest.
+    assert.match(list, /\{away && \(\n\s+<Pressable\n\s+accessibilityLabel=\{t\('Go to the latest'\)\}/)
+    // A new question is read from its end again.
+    const send = chat.slice(chat.indexOf('function sendQuestion'), chat.indexOf('async function send ()'))
+    assert.match(send, /follow\(true\)/)
+  })
+
+  // Stopped, or cut off by leaving: what was written stays, quietly marked,
+  // with Try again, and it is saved while it comes.
+  test('a stopped answer keeps its words, says Stopped quietly and offers Try again', () => {
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /\{message\.status === 'stopped' && \(\n(?:\s+\/\/[^\n]*\n)+\s+<View style=\{styles\.stoppedRow\}>\n\s+<Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    assert.doesNotMatch(chat, /⚠/)
+    assert.match(chat, /if \(Date\.now\(\) - savedAtRef\.current > SAVE_WHILE_ANSWERING_MS\) \{\n\s+savedAtRef\.current = Date\.now\(\)\n\s+saveChat\(\)/)
+    assert.match(chat, /if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+  })
+
+  test('a map that did not load still shows its place, and a map is saved with its chat', () => {
+    const find = chat.slice(chat.indexOf('async function findMap'), chat.indexOf('async function ask ('))
+    assert.match(find, /map = reply\?\.ok \? shapeAIMap\(reply\.map\) : null/)
+    assert.match(find, /updateMessages\([^\n]+\{ \.\.\.message, map \}[^\n]+\n\s+saveChat\(\)/)
+    // Opened again, a chat asks OpenStreetMap for nothing.
+    const open = chat.slice(chat.indexOf('async function openChat'), chat.indexOf('function confirmDelete'))
+    assert.doesNotMatch(open, /findMap|RPC_AI_WEB/)
+    assert.match(sourcesView, /map\.failed \? t\('The map could not be loaded from OpenStreetMap\. Tap to open it in DuckDuckGo Maps\.'\) : t\('Tap to open it in DuckDuckGo Maps\.'\)/)
+    assert.match(sourcesView, /onPress=\{\(\) => onOpenUrl\(aiMapLink\(map\.query\)\)\}/)
+  })
+
+  test('a personal ask is asked about first, unsearched, and answered in the turn after', () => {
+    const ask = chat.slice(chat.indexOf('async function ask ('), chat.indexOf('async function askForPicture'))
+    assert.match(ask, /: before\?\.asked === true\n\s+\? 'answer'\n\s+: asker\?\.ask === true \|\| aiNeedsDetails\(question\) \? 'first' : ''/)
+    assert.match(ask, /if \(askMode === 'first'\) \{\n\s+run\.auto = false\n\s+search = false/)
+    assert.match(chat, /sendQuestion\(suggestion\.prompt, webSearch, \[\], \{ askFirst: suggestion\.ask \}\)/)
+    // The turn that answers it carries the first ask (about), and only
+    // that turn: its reply may name a place, searched and mapped as one.
+    assert.match(ask, /const about = askMode === 'answer' \? \(history\[history\.length - 3\]\?\.content \|\| ''\)\.slice\(0, AI_MAX_PROMPT_CHARS\) : ''\n\s+run\.reply = about !== ''/)
+    assert.match(ask, /\.\.\.\(about \? \{ about \} : \{\}\)/)
+    assert.match(chat, /op: 'map', question, locale: getLanguage\(\), \.\.\.\(answersWhere \? \{ reply: true \} : \{\}\)/)
+  })
+
+  test('with no model yet, AI Chat lists the ones that fit this phone, a tap from downloading', async () => {
+    assert.match(chat, /\{firstModels\.length > 0 && \(\n\s+<AIFirstModels call=\{call\} colors=\{colors\} models=\{firstModels\} onChanged=\{\(\) => \{ void refreshStatus\(\) \}\} \/>/)
+    assert.match(chat, /const firstModels = notReady && availability !== 'off' && availability !== 'error' && status\?\.local\?\.engine === true/)
+    const first = await read('app/ai/AIFirstModels.tsx')
+    assert.match(first, /call\(RPC_AI_MODEL_DOWNLOAD, \{ id: model\.id \}\)/)
+    assert.match(first, /t\('Download over mobile data\?'\)/)
+    assert.match(first, /aiDownloadPercent\(job\)/)
+    assert.match(first, /setInterval\(onChanged, 1000\)/)
+  })
+
+  // iOS put a pending autocorrection back into the box just after it was
+  // emptied: "where is pune" was sent and "Where is Pune" sat there again.
+  test('the message box stays empty after a message is sent', () => {
+    assert.match(chat, /function clearComposer \(\) \{\n\s+sentAtRef\.current = Date\.now\(\)\n\s+setComposer\(''\)\n\s+composerRef\.current\?\.clear\(\)/)
+    assert.match(chat, /if \(text !== '' && Date\.now\(\) - sentAtRef\.current < SENT_ECHO_MS\) \{\n\s+composerRef\.current\?\.clear\(\)\n\s+return/)
+    assert.match(chat, /if \(sendQuestion\(question, webSearch\)\) clearComposer\(\)/)
+  })
+
+  test('a tap on the Local AI widget puts the cursor in the message box, once', () => {
+    assert.match(chat, /if \(focusRequest <= focusHandled \|\| !status\) return\n\s+focusHandled = focusRequest/)
+    // The focus is not cancelled when the status is read again, which
+    // happens as PeerSky comes to the front: the tap did nothing then.
+    const focus = chat.slice(chat.indexOf('if (focusRequest <= focusHandled'), chat.indexOf('}, [focusRequest, status])'))
+    assert.match(focus, /setTimeout\(\(\) => \{ if \(mountedRef\.current\) composerRef\.current\?\.focus\(\) \}, 350\)/)
+    assert.doesNotMatch(focus, /clearTimeout/)
+    assert.match(chat, /<TextInput\n\s+ref=\{composerRef\}\n\s+accessibilityLabel=\{t\('Message'\)\}/)
+  })
+})
+
+describe('the home screen\'s search bar', () => {
+  // He did not want the colored logo or the blue line: the plain robot of
+  // Settings, a light bar and a soft shadow, in light and dark.
+  test('a light bar with the plain robot, a soft shadow and no line around it', () => {
+    assert.match(homeSearch, /import RobotIcon from '\.\.\/\.\.\/assets\/icons\/bootstrap\/robot\.svg'/)
+    assert.match(homeSearch, /<RobotIcon width=\{22\} height=\{22\} color=\{palette\.mutedText\} \/>/)
+    assert.doesNotMatch(homeSearch, /AIChatLogo|ai-chat\.svg/)
+    assert.doesNotMatch(homeSearch, /borderWidth|borderColor/)
+    assert.match(homeSearch, /light: \{ backgroundColor: '#ffffff', shadowColor: '#1f2a44', shadowOpacity: 0\.12 \}/)
+    assert.match(homeSearch, /dark: \{ backgroundColor: '#323236', shadowColor: '#000000', shadowOpacity: 0\.4 \}/)
+    assert.match(homeSearch, /<View style=\{\[styles\.bar, isDark \? BAR\.dark : BAR\.light\]\}>/)
+    assert.match(homeSearch, /placeholder=\{t\('Search or chat with local AI'\)\}/)
+  })
+})

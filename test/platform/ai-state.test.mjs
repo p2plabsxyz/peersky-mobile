@@ -1,0 +1,568 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, test } from 'node:test'
+import z32 from 'z32'
+
+import { registerCatalogs, setLanguage } from '../../app/i18n/i18n.mjs'
+import {
+  AI_DEFAULT_DEVICE_NAME,
+  aiChatAvailability,
+  aiDeviceLabel,
+  aiDeviceName,
+  aiModelLabel,
+  aiNoRouteReason,
+  aiStatusStep,
+  describeAIDeviceConnection,
+  describeAIDeviceModels,
+  describeAIError,
+  describeAIMeshCodeProblem,
+  describeAIModelDevices,
+  describeAIRecovery,
+  describeAIRoute,
+  failedAIStart,
+  formatAIModelSize,
+  isAIStopCode,
+  parseAIMeshCode,
+  shapeAIStatus,
+  aiFirstModels,
+  aiModelSections,
+  backendAISettings,
+  DEFAULT_AI_PHONE_SETTINGS,
+  describeAIModelError,
+  formatAIDownloads,
+  parseAISettings,
+  shapeAILocal,
+  shapeAIModelFiles,
+  shapeAIModelSearch
+} from '../../app/settings/ai-state.mjs'
+
+// A code the way @p2plabs/ai-mesh writes one: 'aimesh1', then the 32-byte
+// secret and a 2-byte checksum in z32. The checksum is the backend's to check.
+function meshCode () {
+  return 'aimesh1' + z32.encode(randomBytes(34))
+}
+
+// This phone's own part, when the backend says nothing of it.
+const EMPTY_LOCAL = Object.freeze({
+  engine: false,
+  budget: 0,
+  models: [],
+  lending: false,
+  reason: '',
+  settings: { lend: true, onlyCharging: true, publicUse: false, publicServe: false }
+})
+const STUDIO = 'a'.repeat(64)
+const LAPTOP = 'b'.repeat(64)
+const PHONE = 'c'.repeat(64)
+const STRANGER = 'd'.repeat(64)
+const QWEN = '1'.repeat(64)
+const LLAMA = '2'.repeat(64)
+
+describe('mesh codes', () => {
+  test('a code from the desktop is taken as it is', () => {
+    const code = meshCode()
+    assert.equal(code.length, 62)
+    assert.deepEqual(parseAIMeshCode(code), { kind: 'code', code })
+  })
+
+  test('spaces, line breaks and capitals from a chat or a read-out code do not matter', () => {
+    const code = meshCode()
+    const spaced = `  ${code.slice(0, 20)} ${code.slice(20, 40)}\n${code.slice(40)}\t `
+    assert.deepEqual(parseAIMeshCode(spaced), { kind: 'code', code })
+    assert.deepEqual(parseAIMeshCode(code.toUpperCase()), { kind: 'code', code })
+    assert.deepEqual(parseAIMeshCode(`\n${code.slice(0, 31).toUpperCase()}${code.slice(31)}\r\n`), { kind: 'code', code })
+    // A no-break space, and the invisible characters a chat app puts into a
+    // long word to wrap it: soft hyphen, zero-width space and joiners, word
+    // joiner, byte order mark. The desktop drops the same ones.
+    const wrapped = `\u00a0${code.slice(0, 10)}\u00ad${code.slice(10, 20)}\u200b${code.slice(20, 30)}\u200c${code.slice(30, 40)}\u200d${code.slice(40, 50)}\u2060${code.slice(50)}\ufeff`
+    assert.deepEqual(parseAIMeshCode(wrapped), { kind: 'code', code })
+    // Other invisible characters are not dropped: they make a code that is
+    // not the one shown.
+    assert.equal(parseAIMeshCode(code.slice(0, 30) + '\u202e' + code.slice(30)).kind, 'incomplete')
+  })
+
+  test('only aimesh1 codes, and a cut or mistyped one is told apart', () => {
+    const code = meshCode()
+    assert.equal(parseAIMeshCode('').kind, 'empty')
+    assert.equal(parseAIMeshCode('   \n ').kind, 'empty')
+    assert.equal(parseAIMeshCode(null).kind, 'empty')
+    assert.equal(parseAIMeshCode(42).kind, 'empty')
+    // Other PeerSky codes, links and text are not mesh codes at all.
+    for (const other of [
+      'peersky-identity:abc?nonce=00&deviceType=mobile',
+      'https://example.com/aimesh1',
+      'hyper://' + 'a'.repeat(52),
+      `join ${code}`,
+      code.slice(1)
+    ]) {
+      assert.equal(parseAIMeshCode(other).kind, 'invalid', other)
+    }
+    // The prefix with a body one letter short or long, or with a letter z32
+    // does not have (0, l, v, 2), is one copied wrong.
+    assert.equal(parseAIMeshCode(code.slice(0, -1)).kind, 'incomplete')
+    assert.equal(parseAIMeshCode(code + 'y').kind, 'incomplete')
+    assert.equal(parseAIMeshCode('aimesh1').kind, 'incomplete')
+    for (const letter of ['0', 'l', 'v', '2']) {
+      assert.equal(parseAIMeshCode(code.slice(0, -1) + letter).kind, 'incomplete', letter)
+    }
+    // Something huge on the clipboard is not read through.
+    assert.equal(parseAIMeshCode(code + ' '.repeat(2000)).kind, 'invalid')
+  })
+
+  test('each turned down code says why', () => {
+    assert.equal(describeAIMeshCodeProblem('empty'), 'There is no code on the clipboard.')
+    assert.match(describeAIMeshCodeProblem('incomplete'), /typo or is cut short/)
+    assert.match(describeAIMeshCodeProblem('invalid'), /^That is not an AI mesh code\./)
+  })
+
+  test('codes the mesh itself makes pass, when the SDK is installed', async (t) => {
+    const sdk = await import('@p2plabs/ai-mesh').catch(() => null)
+    if (!sdk?.encodeInvite) {
+      t.skip('@p2plabs/ai-mesh is not installed')
+      return
+    }
+    for (let i = 0; i < 20; i++) {
+      const code = sdk.encodeInvite(randomBytes(32))
+      assert.deepEqual(parseAIMeshCode(code), { kind: 'code', code })
+      assert.equal(sdk.decodeInvite(parseAIMeshCode(code).code).byteLength, 32)
+      // Pasted from a chat, the phone and the SDK read the same code.
+      const pasted = ` ${code.slice(0, 20)}\u200b${code.slice(20, 40).toUpperCase()}\u00ad\n${code.slice(40)} `
+      assert.deepEqual(parseAIMeshCode(pasted), { kind: 'code', code })
+      assert.equal(sdk.encodeInvite(sdk.decodeInvite(pasted)), code)
+    }
+  })
+})
+
+describe('the phone in the mesh', () => {
+  test('goes by the phone\'s name, or Phone', () => {
+    assert.equal(aiDeviceName('Akhilesh’s iPhone'), 'Akhilesh’s iPhone')
+    assert.equal(aiDeviceName('  Pixel   8 \n'), 'Pixel 8')
+    assert.equal(aiDeviceName(''), AI_DEFAULT_DEVICE_NAME)
+    assert.equal(aiDeviceName(undefined), 'Phone')
+    assert.equal(aiDeviceName('\u0000\u0007'), 'Phone')
+    assert.equal(aiDeviceName('x'.repeat(100)).length, 64)
+  })
+})
+
+describe('status', () => {
+  test('a status with nothing in it still has lists to draw', () => {
+    for (const raw of [{}, { ok: true }, { ok: true, meshes: 'x', peers: 7, models: null }]) {
+      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    }
+    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    // The router's failure envelope.
+    assert.deepEqual(shapeAIStatus({ ok: false, error: 'Locked', code: 'SEAL_KEY_MISSING' }), {
+      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL
+    })
+    assert.equal(shapeAIStatus({ ok: false, error: 'Unsupported command: 85' }).code, 'FAILED')
+  })
+
+  test('a full status keeps what the screens show and drops the rest', () => {
+    const status = shapeAIStatus({
+      ok: true,
+      enabled: true,
+      meshes: [{ id: 'f'.repeat(64), name: 'Home', joinedAt: 1, linked: false }, { id: 'f'.repeat(64) }, { name: 'no id' }],
+      peers: [
+        { id: STUDIO, scope: 'private', name: 'Studio Mac', app: 'peersky-desktop/1.1.0', lan: true, rtt: 4, roles: { delegate: true, stage: true }, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0' }] },
+        { id: LAPTOP, scope: 'private', name: '', lan: false, roles: null, models: [] },
+        { id: PHONE, scope: 'private', name: 'Pixel 8', app: 'peersky-mobile/1.1.0', lan: true, roles: { delegate: false, stage: false } },
+        { id: STRANGER, scope: 'public', name: 'Somebody', models: [{ id: LLAMA, name: 'Llama' }] },
+        { id: STUDIO, scope: 'private', name: 'Twice' },
+        { id: 'not a key!', name: 'Broken' }
+      ],
+      models: [
+        { id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: 'qwen3.5-0.8b:q4_0', bytes: 563036064, layers: 24, quant: 'Q4_0', local: false, peers: [{ id: STUDIO, name: 'Studio Mac', scope: 'private' }] },
+        // Only a stranger has this one.
+        { id: LLAMA, name: 'Llama', peers: [{ id: STRANGER, name: '', scope: 'public' }] },
+        { id: QWEN, name: 'Again' },
+        { id: '3'.repeat(64), name: 'No size', bytes: -5 }
+      ]
+    })
+
+    assert.equal(status.ok, true)
+    assert.equal(status.enabled, true)
+    assert.deepEqual(status.meshes, [{ id: 'f'.repeat(64), name: 'Home' }])
+    assert.deepEqual(status.devices, [
+      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: '' }] },
+      { id: LAPTOP, name: '', lan: false, phone: false, lending: false, models: [] },
+      { id: PHONE, name: 'Pixel 8', lan: true, phone: true, lending: false, models: [] }
+    ])
+    assert.deepEqual(status.models, [
+      { id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: 'qwen3.5-0.8b:q4_0', quant: 'Q4_0', bytes: 563036064, local: false, devices: [{ id: STUDIO, name: 'Studio Mac' }] },
+      { id: '3'.repeat(64), name: 'No size', alias: '', quant: '', bytes: 0, local: false, devices: [] }
+    ])
+  })
+
+  test('names from other devices are one plain line', () => {
+    const status = shapeAIStatus({
+      ok: true,
+      peers: [
+        { id: STUDIO, name: 'Studio\nMac\u0000' },
+        // Direction marks could make one name read as another.
+        { id: LAPTOP, name: '\u202eMacBook\u2066 Air\u200b' },
+        { id: PHONE, name: '😀'.repeat(70) }
+      ]
+    })
+    assert.equal(status.devices[0].name, 'Studio Mac')
+    assert.equal(status.devices[1].name, 'MacBook Air')
+    // Cut by character, never through the middle of an emoji.
+    assert.equal(Array.from(status.devices[2].name).length, 64)
+    assert.ok(Array.from(status.devices[2].name).every((character) => character === '😀'))
+  })
+
+  test('AI on here and off in the backend is turned on again, and a start that failed shows until asked again', () => {
+    const off = shapeAIStatus({ ok: true, enabled: false })
+    const on = shapeAIStatus({ ok: true, enabled: true, meshes: [{ id: 'f'.repeat(64) }] })
+    const unread = shapeAIStatus({ ok: false, code: 'ERR_FAILED' })
+    // Off here: shown as the backend says, on or not.
+    assert.equal(aiStatusStep(off, { on: false }), 'show')
+    assert.equal(aiStatusStep(on, { on: false }), 'show')
+    assert.equal(aiStatusStep(off), 'show')
+    // On in both, or nothing read: nothing to do.
+    assert.equal(aiStatusStep(on, { on: true, failure: 'SEAL_KEY_MISSING' }), 'show')
+    assert.equal(aiStatusStep(unread, { on: true }), 'show')
+    assert.equal(aiStatusStep(null, { on: true }), 'show')
+    // A backend that started again without the app hears it again.
+    assert.equal(aiStatusStep(off, { on: true }), 'start')
+    // After a start that failed, only when asked: a visit, or Try again.
+    assert.equal(aiStatusStep(off, { on: true, failure: 'SEAL_KEY_MISSING' }), 'failed')
+    assert.equal(aiStatusStep(off, { on: true, failure: 'SEAL_KEY_MISSING', retry: true }), 'start')
+
+    // The switch stays on and the screens say why.
+    const failed = failedAIStart(off, 'SEAL_KEY_MISSING')
+    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    assert.equal(aiChatAvailability(failed), 'error')
+    assert.match(describeAIError(failed.code), /secure storage/)
+    assert.equal(failedAIStart(off, 'not a code!').code, 'FAILED')
+    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+  })
+
+  test('the AI app knows what it can do with it', () => {
+    const base = { ok: true, code: '', enabled: true, meshes: [{ id: 'm', name: '' }], devices: [], models: [] }
+    assert.equal(aiChatAvailability(null), 'loading')
+    assert.equal(aiChatAvailability({ ...base, ok: false }), 'error')
+    assert.equal(aiChatAvailability({ ...base, enabled: false }), 'off')
+    assert.equal(aiChatAvailability({ ...base, meshes: [] }), 'no-mesh')
+    // A model on this phone answers with no mesh at all.
+    assert.equal(aiChatAvailability({ ...base, meshes: [], models: [{ id: QWEN, local: true }] }), 'ready')
+    assert.equal(aiChatAvailability(base), 'waiting')
+    assert.equal(aiChatAvailability({ ...base, devices: [{ id: STUDIO, lending: true, models: [] }] }), 'no-models')
+    assert.equal(aiChatAvailability({ ...base, devices: [{ id: STUDIO, lending: true, models: [] }], models: [{ id: QWEN }] }), 'ready')
+    // Devices with models, none of them lending: a laptop on battery, say.
+    const laptop = { id: LAPTOP, lending: false, models: [{ id: QWEN, name: 'Qwen' }] }
+    assert.equal(aiChatAvailability({ ...base, devices: [laptop] }), 'not-lending')
+    assert.equal(aiChatAvailability({ ...base, devices: [laptop, { id: PHONE, lending: false, models: [] }] }), 'not-lending')
+    assert.equal(aiChatAvailability({ ...base, devices: [laptop], models: [{ id: LLAMA }] }), 'ready')
+    assert.equal(aiChatAvailability(shapeAIStatus({
+      enabled: true,
+      meshes: [{ id: 'f'.repeat(64) }],
+      peers: [{ id: LAPTOP, name: 'Laptop', roles: { delegate: false }, models: [{ id: QWEN, name: 'Qwen' }] }]
+    })), 'not-lending')
+    assert.equal(aiChatAvailability(shapeAIStatus({ enabled: true, meshes: [{ id: 'f'.repeat(64) }] })), 'waiting')
+  })
+})
+
+describe('devices and models in words', () => {
+  test('a device by its name, or by the start of its key', () => {
+    assert.equal(aiDeviceLabel({ id: STUDIO, name: 'Studio Mac' }), 'Studio Mac')
+    assert.equal(aiDeviceLabel({ id: LAPTOP, name: '' }), 'Device bbbbbb')
+    assert.equal(aiDeviceLabel({}), 'Device')
+    assert.equal(describeAIDeviceConnection({ lan: true }), 'Online on Wi-Fi')
+    assert.equal(describeAIDeviceConnection({ lan: false }), 'Online')
+  })
+
+  test('what a device runs and where a model is', () => {
+    assert.equal(describeAIDeviceModels({ models: [] }), 'No models yet')
+    assert.equal(describeAIDeviceModels({ models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0' }, { id: LLAMA, name: '', alias: 'llama3.2:q4_k_m' }] }), 'Qwen3.5-0.8B-Q4_0, llama3.2:q4_k_m')
+    assert.equal(describeAIDeviceModels({ lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0' }] }), 'Qwen3.5-0.8B-Q4_0')
+    // It has a model, and lends nothing now: a laptop on battery, say.
+    assert.equal(describeAIDeviceModels({ lending: false, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0' }] }), 'Not lending its models right now')
+    assert.equal(describeAIDeviceModels({ lending: false, models: [] }), 'No models yet')
+    assert.equal(aiModelLabel({ id: QWEN, name: '', alias: '' }), '111111111111')
+    assert.equal(describeAIModelDevices({ devices: [] }), '')
+    assert.equal(describeAIModelDevices({ devices: [{ id: STUDIO, name: 'Studio Mac' }] }), 'On Studio Mac')
+    assert.equal(describeAIModelDevices({ devices: [{ id: STUDIO, name: 'Studio Mac' }, { id: LAPTOP, name: '' }] }), 'On Studio Mac and 1 more')
+    assert.equal(describeAIModelDevices({ devices: [{ id: LAPTOP, name: '' }, { id: STUDIO }, { id: PHONE }] }), 'On Device bbbbbb and 2 more')
+    assert.equal(formatAIModelSize(563036064), '537 MB')
+    assert.equal(formatAIModelSize(4.7 * 1024 ** 3), '4.7 GB')
+    assert.equal(formatAIModelSize(0), '')
+    assert.equal(formatAIModelSize(undefined), '')
+  })
+})
+
+describe('where an answer ran', () => {
+  const devices = [{ id: STUDIO, name: 'Studio Mac' }, { id: LAPTOP, name: '' }]
+
+  test('on one device, by the name this phone knows it by', () => {
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: STUDIO, executorName: 'Studio', local: false, stages: [{ id: STUDIO }] }, devices), 'On Studio Mac')
+    // A device not listed yet goes by the name in the route.
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: 'e'.repeat(64), executorName: 'Office PC', stages: [] }, devices), 'On Office PC')
+    // The mesh names a device with no name "Device" and its key, in English.
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: LAPTOP, executorName: 'Device bbbbbb' }, devices), 'On Device bbbbbb')
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: 'e'.repeat(64) }, []), 'On Device eeeeee')
+  })
+
+  test('split across devices', () => {
+    const stages = [{ id: STUDIO, layers: 12 }, { id: LAPTOP, layers: 8 }, { id: PHONE, layers: 4 }]
+    assert.equal(describeAIRoute({ mode: 'pipeline', executor: STUDIO, executorName: 'Studio Mac', stages }, devices), 'On Studio Mac, split across 3 devices')
+    // A pipeline of one is just that device.
+    assert.equal(describeAIRoute({ mode: 'pipeline', executor: STUDIO, stages: [{ id: STUDIO }] }, devices), 'On Studio Mac')
+    // The final route says how the device that ran it did: here it was the
+    // head of a pipeline of its own.
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: STUDIO, stages: [{ id: STUDIO }], served: { mode: 'pipeline', stages: 2 } }, devices), 'On Studio Mac, split across 2 devices')
+    assert.equal(describeAIRoute({ mode: 'delegate', served: { mode: 'pipeline', stages: [{}, {}, {}, {}] } }, []), 'Split across 4 devices')
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: STUDIO, served: { mode: 'delegate', stages: 1 } }, devices), 'On Studio Mac')
+    // What it did beats what this phone planned.
+    assert.equal(describeAIRoute({ mode: 'pipeline', executor: STUDIO, stages, served: { mode: 'delegate', stages: 1 } }, devices), 'On Studio Mac')
+    assert.equal(describeAIRoute({ mode: 'pipeline', executor: STUDIO, stages, served: { mode: 'pipeline', stages: 2 } }, devices), 'On Studio Mac, split across 2 devices')
+    // A served with no mode says nothing, and the plan stands.
+    assert.equal(describeAIRoute({ mode: 'pipeline', executor: STUDIO, stages, served: { stages: 1 } }, devices), 'On Studio Mac, split across 3 devices')
+  })
+
+  test('a device that reads experts from its disk says so', () => {
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: STUDIO, stages: [{ id: STUDIO }], storage: true }, devices), 'On Studio Mac, from disk')
+    const stages = [{ id: LAPTOP, layers: 12 }, { id: STUDIO, layers: 12 }]
+    assert.equal(describeAIRoute({ mode: 'pipeline', executor: STUDIO, stages, storage: true }, devices), 'On Studio Mac, split across 2 devices, from disk')
+    // Only true counts, and a route with nowhere to name stays empty.
+    assert.equal(describeAIRoute({ mode: 'delegate', executor: STUDIO, storage: 'yes' }, devices), 'On Studio Mac')
+    assert.equal(describeAIRoute({ storage: true }, devices), '')
+  })
+
+  test('nothing to say without a route', () => {
+    assert.equal(describeAIRoute(null), '')
+    assert.equal(describeAIRoute(undefined, devices), '')
+    assert.equal(describeAIRoute('Studio'), '')
+    assert.equal(describeAIRoute({}), '')
+  })
+})
+
+describe('errors', () => {
+  test('the mesh\'s codes and the backend\'s are put into words', () => {
+    const cases = [
+      ['ERR_BAD_CODE', /typo or is cut short/],
+      ['BAD_CODE', /typo or is cut short/],
+      ['ERR_NO_ROUTE', /^No device in your mesh can run this model right now\.$/],
+      ['ERR_NO_ROUTE', /^Your devices do not have enough memory for this model\.$/, 'not-enough-memory'],
+      ['ERR_NO_ROUTE', /^No device in your mesh has this model now\.$/, 'unknown-model'],
+      ['ERR_NO_ROUTE', /^No device in your mesh can run this model right now\.$/, 'no-executor'],
+      ['ERR_NO_MODEL', /^No device in your mesh has this model now\.$/],
+      ['ERR_NOT_CONNECTED', /went offline/],
+      ['ERR_PEER_GONE', /went offline/],
+      ['ERR_TIMEOUT', /stopped responding/],
+      ['ERR_BUSY', /busy/],
+      ['TOO_MANY_STREAMS', /busy/],
+      ['ERR_NOT_SERVING', /^That device is not lending its models right now\.$/],
+      ['ERR_CONTEXT', /^This is too long for the model\. Try a shorter message or start a new chat\.$/],
+      ['ERR_TOO_LARGE', /too long for the model/],
+      ['ERR_FRAME_TOO_LARGE', /too long for the model/],
+      // The answer grew past what the mesh lets one hold, not the question.
+      ['ERR_TOO_LONG', /^The answer got too long, so it was stopped\.$/],
+      ['ERR_ENGINE_CRASHED', /^The model could not finish this answer\. Try again\.$/],
+      ['ERR_ENGINE_START', /could not finish/],
+      ['ERR_NO_ENGINE', /could not finish/],
+      ['ERR_STAGE_FAILED', /could not finish/],
+      // A device lending its memory to the answer went away or crashed.
+      ['ERR_STAGE_ENDED', /could not finish/],
+      ['ERR_STAGE_CRASHED', /could not finish/],
+      ['ERR_NO_TRANSPORT', /could not finish/],
+      ['ERR_BAD_LAYOUT', /could not finish/],
+      // The desktop running it could not set up the split it planned.
+      ['ERR_BAD_PLAN', /could not finish/],
+      ['ERR_BAD_ROUTE', /could not finish/],
+      ['ERR_NOT_READY', /could not finish/],
+      ['ERR_MODEL', /could not finish/],
+      ['ERR_GGUF', /could not finish/],
+      ['ERR_GGUF_NEED_MORE', /could not finish/],
+      ['ERR_CLOSED', /^The answer was cut off\. Try again\.$/],
+      ['ERR_NOT_FOUND', /cut off/],
+      ['ERR_LEFT', /cut off/],
+      ['ERR_AI_DISABLED', /^Turn on AI in Settings first\.$/],
+      ['NO_MESH', /^Join your mesh first\.$/],
+      ['ERR_TOO_MANY_MESHES', /^This phone is in too many meshes\. Leave one first\.$/],
+      ['SEAL_KEY_MISSING', /secure storage/],
+      ['err_no_route', /can run this model/]
+    ]
+    for (const [code, expected, reason] of cases) assert.match(describeAIError(code, reason), expected, code)
+  })
+
+  test('no route says why, by the finer cause when the backend sends one', () => {
+    const cases = [
+      [{ reason: 'not-enough-memory', cause: 'memory' }, 'Your devices do not have enough memory for this model.'],
+      [{ reason: 'not-enough-memory', cause: 'latency', bound: 2000 }, 'Your devices with this model are too slow to reach from here.'],
+      [{ reason: 'not-enough-memory', cause: 'stage-latency', bound: 25 }, 'Your devices could split this model, but the connection between them is too slow.'],
+      [{ reason: 'not-enough-memory', cause: 'no-lenders' }, 'This model is too big for one device, and no other device lends its memory.'],
+      [{ reason: 'not-enough-memory', cause: 'engine' }, 'Update PeerSky Desktop on all your computers to split this model.'],
+      // No device can lead a split: no more to say than that nothing can run it.
+      [{ reason: 'not-enough-memory', cause: 'no-head' }, 'No device in your mesh can run this model right now.'],
+      // A cause not known here leaves the reason to speak.
+      [{ reason: 'not-enough-memory', cause: 'something-new' }, 'Your devices do not have enough memory for this model.'],
+      [{ reason: 'unknown-model' }, 'No device in your mesh has this model now.'],
+      [{ reason: 'no-executor', cause: 7 }, 'No device in your mesh can run this model right now.'],
+      [{}, 'No device in your mesh can run this model right now.'],
+      [null, 'No device in your mesh can run this model right now.']
+    ]
+    for (const [reply, expected] of cases) {
+      assert.equal(describeAIError('ERR_NO_ROUTE', aiNoRouteReason(reply)), expected, JSON.stringify(reply))
+    }
+    // A cause is read for no route only.
+    assert.equal(describeAIError('ERR_TIMEOUT', 'latency'), 'The device answering stopped responding.')
+  })
+
+  test('a stop is not a failure, and anything unknown is said plainly', () => {
+    assert.equal(describeAIError('ERR_ABORTED'), 'Stopped')
+    assert.equal(isAIStopCode('ERR_ABORTED'), true)
+    assert.equal(isAIStopCode('CANCELLED'), true)
+    assert.equal(isAIStopCode('ERR_TIMEOUT'), false)
+    // A request the backend turned down is a mistake here, not the person's.
+    for (const code of ['ERR_SOMETHING_NEW', 'ERR_BAD_REQUEST', 'FAILED', '', undefined, null, 7, 'not a code!', 'x'.repeat(100)]) {
+      assert.equal(describeAIError(code), 'Something went wrong', String(code))
+    }
+  })
+
+  // A code that comes up here is put into words, or is one of these: a
+  // request this phone got wrong, or a failure with nothing more to say.
+  const SAID_PLAINLY = new Set(['ERR_BAD_REQUEST', 'ERR_FAILED', 'ERR_MESH'])
+  const codesIn = (text) => [...text.matchAll(/'(ERR_[A-Z0-9_]+)'/g)].map((match) => match[1])
+  const unsaid = (codes) => [...new Set(codes)]
+    .filter((code) => !SAID_PLAINLY.has(code) && describeAIError(code) === 'Something went wrong')
+    .sort()
+
+  test('every code the backend answers with is put into words', () => {
+    const folder = new URL('../../backend/ai/', import.meta.url)
+    const codes = ['SEALED_FILE_LOCKED', 'SEAL_KEY_MISSING']
+    for (const name of readdirSync(folder).filter((file) => file.endsWith('.mjs'))) {
+      codes.push(...codesIn(readFileSync(new URL(name, folder), 'utf8')))
+    }
+    assert.ok(codes.includes('ERR_TOO_MANY_STREAMS'))
+    assert.deepEqual(unsaid(codes), [])
+  })
+
+  // The mesh this phone runs fails an answer with its own codes, and passes
+  // on the code a desktop sent back: the mesh's, or its engine's.
+  test('every code the mesh can tell this phone is put into words', (t) => {
+    const sdk = new URL('../../node_modules/@p2plabs/ai-mesh/', import.meta.url)
+    const files = []
+    try {
+      for (const name of readdirSync(new URL('lib/', sdk)).filter((file) => file.endsWith('.js'))) files.push(new URL(`lib/${name}`, sdk))
+      files.push(new URL('lib/node/llama/engine.js', sdk))
+    } catch {
+      t.skip('@p2plabs/ai-mesh is not installed')
+      return
+    }
+    const codes = files.flatMap((file) => codesIn(readFileSync(file, 'utf8')))
+    assert.ok(codes.includes('ERR_TOO_LONG') && codes.includes('ERR_ENGINE_CRASHED'))
+    assert.deepEqual(unsaid(codes), [])
+  })
+})
+
+describe('in the language picked', () => {
+  test('routes and errors come from the catalog', () => {
+    const catalog = (code) => JSON.parse(readFileSync(new URL(`../../app/i18n/locales/${code}.json`, import.meta.url), 'utf8'))
+    registerCatalogs({ de: () => catalog('de'), ru: () => catalog('ru') })
+    try {
+      setLanguage('de')
+      const german = catalog('de')
+      assert.equal(describeAIError('ERR_NO_ROUTE'), german['No device in your mesh can run this model right now.'])
+      assert.equal(describeAIRoute({ mode: 'delegate', executor: STUDIO }, [{ id: STUDIO, name: 'Studio Mac' }]), german['On {device}'].replace('{device}', 'Studio Mac'))
+      assert.equal(describeAIRoute({ mode: 'pipeline', stages: [1, 2, 3] }), german['Split across {count} devices'].other.replace('{count}', '3'))
+      assert.notEqual(describeAIError('ERR_NO_ROUTE'), 'No device in your mesh can run this model right now.')
+      // An answer another device carried on.
+      assert.equal(describeAIRecovery([{ to: STUDIO, toName: 'Studio' }], [{ id: STUDIO, name: 'Studio Mac' }]), german['Continued on {device}'].replace('{device}', 'Studio Mac'))
+      assert.equal(german['Continued on {device}'], 'Auf {device} fortgesetzt')
+
+      setLanguage('ru')
+      const russian = catalog('ru')
+      assert.equal(describeAIRoute({ mode: 'pipeline', stages: [1, 2, 3, 4, 5] }), russian['Split across {count} devices'].many.replace('{count}', '5'))
+      assert.equal(describeAIRoute({ mode: 'pipeline', stages: [1, 2] }), russian['Split across {count} devices'].few.replace('{count}', '2'))
+    } finally {
+      setLanguage('en')
+    }
+  })
+})
+
+describe('Settings > Local AI keeps', () => {
+  test('memory on and the globe on for a new install, and Automatic for new chats', () => {
+    assert.deepEqual(parseAISettings(''), { lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: true, web: true, model: '' })
+    assert.equal(DEFAULT_AI_PHONE_SETTINGS.memory, true)
+    assert.equal(parseAISettings('{not json').memory, true)
+  })
+
+  test('the person\'s own choice, memory off included', () => {
+    const saved = parseAISettings(JSON.stringify({ lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, web: false, model: 'a'.repeat(64) }))
+    assert.deepEqual(saved, { lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, web: false, model: 'a'.repeat(64) })
+    // A file from before memory was on to start with says off, and stays off.
+    assert.equal(parseAISettings(JSON.stringify({ lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: false })).memory, false)
+    // Only a model id: anything else is Automatic.
+    assert.equal(parseAISettings(JSON.stringify({ model: '../x' })).model, '')
+    assert.equal(parseAISettings(JSON.stringify({ memory: 'yes' })).memory, true)
+    // The backend hears only what it uses.
+    assert.deepEqual(backendAISettings(saved), { lend: false, onlyCharging: false, publicUse: true, publicServe: false })
+  })
+})
+
+describe('models in Settings > Local AI', () => {
+  const id = (c) => c.repeat(64)
+  const local = shapeAILocal({
+    engine: true,
+    budget: 3 * 1024 ** 3,
+    models: [
+      { id: id('a'), name: 'Qwen3.5 0.8B', quant: 'Q4_K_M', bytes: 1, fits: true, recommended: false, downloaded: true },
+      { id: id('b'), name: 'Qwen3.5 2B', quant: 'Q4_K_M', bytes: 2, fits: true, recommended: true, downloaded: false },
+      { id: id('c'), name: 'Qwen3.5 4B', quant: 'Q4_K_M', bytes: 3, fits: false, recommended: false, downloaded: false },
+      { id: id('d'), name: 'Gemma 1B', quant: 'Q4_0', bytes: 4, fits: true, downloaded: false, repo: 'example/Gemma-GGUF', download: { state: 'downloading', received: 1, total: 4 } },
+      { id: id('e'), name: 'Odd', quant: 'Q8_0', bytes: 5, fits: true, downloaded: true, repo: '../../etc' }
+    ]
+  })
+
+  test('on the phone, coming in, and the recommended ones that fit and are not there yet', () => {
+    assert.equal(local.budget, 3 * 1024 ** 3)
+    const sections = aiModelSections(local)
+    assert.deepEqual(sections.onPhone.map((model) => model.name), ['Qwen3.5 0.8B', 'Odd'])
+    assert.deepEqual(sections.coming.map((model) => model.name), ['Gemma 1B'])
+    assert.deepEqual(sections.recommended.map((model) => model.name), ['Qwen3.5 2B'])
+    assert.equal(local.models[3].repo, 'example/Gemma-GGUF')
+    // A repo that is not one is left out.
+    assert.equal(local.models[4].repo, '')
+  })
+
+  // AI Chat with no model yet offers the ones that fit, the best first.
+  test('a phone with no model is offered three that fit, best fit first, and none once it has one', () => {
+    assert.deepEqual(aiFirstModels(local), [])
+    const fresh = shapeAILocal({
+      engine: true,
+      budget: 2 * 1024 ** 3,
+      models: [
+        { id: id('1'), name: 'Gemma 3 270M', quant: 'Q4_K_M', bytes: 10, fits: true, recommended: false, downloaded: false },
+        { id: id('2'), name: 'SmolLM2 360M', quant: 'Q4_K_M', bytes: 20, fits: true, recommended: false, downloaded: false },
+        { id: id('3'), name: 'Qwen3.5 0.8B', quant: 'Q4_K_M', bytes: 30, fits: true, recommended: false, downloaded: false },
+        { id: id('4'), name: 'Gemma 3 1B', quant: 'Q4_K_M', bytes: 40, fits: true, recommended: false, downloaded: false },
+        { id: id('5'), name: 'Qwen3.5 2B', quant: 'Q4_K_M', bytes: 50, fits: true, recommended: true, downloaded: false },
+        { id: id('6'), name: 'Qwen3.5 4B', quant: 'Q4_K_M', bytes: 60, fits: false, recommended: false, downloaded: false }
+      ]
+    })
+    assert.deepEqual(aiFirstModels(fresh).map((model) => model.name), ['Qwen3.5 2B', 'Gemma 3 1B', 'Qwen3.5 0.8B'])
+    // One coming in leads the list, with its progress.
+    const coming = { ...fresh, models: fresh.models.map((model) => model.name === 'Qwen3.5 0.8B' ? { ...model, download: { id: model.id, state: 'downloading', received: 3, total: 30 } } : model) }
+    assert.deepEqual(aiFirstModels(coming).map((model) => model.name), ['Qwen3.5 0.8B', 'Qwen3.5 2B', 'Gemma 3 1B'])
+    assert.deepEqual(aiFirstModels(null), [])
+  })
+
+  test('a search of Hugging Face, and the models in one repo, checked', () => {
+    assert.deepEqual(shapeAIModelSearch({ results: [{ repo: 'unsloth/Qwen3.5-0.8B-GGUF', downloads: 344011 }, { repo: 'x' }, { repo: '../a/b' }, { repo: 'a/b', gated: true }] }), [
+      { repo: 'unsloth/Qwen3.5-0.8B-GGUF', downloads: 344011, gated: false },
+      { repo: 'a/b', downloads: 0, gated: true }
+    ])
+    const files = shapeAIModelFiles({ gated: false, files: [{ id: id('f'), file: 'Qwen3.5-0.8B-Q4_0.gguf', name: 'Qwen3.5 0.8B', quant: 'Q4_0', bytes: 563036064, fits: true }, { id: 'nope', file: 'x.gguf' }, { id: id('9'), file: 'x.bin' }] })
+    assert.deepEqual(files.files.map((file) => [file.quant, file.fits, file.downloaded]), [['Q4_0', true, false]])
+    assert.equal(formatAIDownloads(344011), '344K downloads')
+    assert.equal(formatAIDownloads(1), '1 download')
+    assert.equal(formatAIDownloads(2500000), '2.5M downloads')
+  })
+
+  test('says why a model from Hugging Face cannot come', () => {
+    assert.match(describeAIModelError('ERR_GATED'), /Hugging Face login/)
+    assert.match(describeAIError('ERR_GATED'), /Hugging Face login/)
+  })
+})

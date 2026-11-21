@@ -78,8 +78,40 @@ import {
   RPC_HYPERDRIVE_VIEWER_START,
   RPC_CHAT_SEAL_KEY,
   RPC_PRIVATE_APP_FILE_READ,
-  RPC_PRIVATE_APP_FILE_WRITE
+  RPC_PRIVATE_APP_FILE_WRITE,
+  RPC_AI_STATUS,
+  RPC_AI_ENABLE,
+  RPC_AI_JOIN,
+  RPC_AI_LEAVE,
+  RPC_AI_CHAT_START,
+  RPC_AI_CHAT_READ,
+  RPC_AI_CHAT_CANCEL,
+  RPC_AI_MODEL_DOWNLOAD,
+  RPC_AI_MODEL_CANCEL,
+  RPC_AI_MODEL_REMOVE,
+  RPC_AI_CONFIGURE,
+  RPC_AI_MODEL_FIND,
+  RPC_AI_WEB,
+  RPC_AI_MEDIA
 } from './commands.mjs'
+import {
+  cancelAIChat,
+  cancelAIModel,
+  configureAIMesh,
+  downloadAIModel,
+  enableAIMesh,
+  findAIModels,
+  followAIMeshNetwork,
+  getAIMedia,
+  getAIMeshStatus,
+  getAIWebExtras,
+  joinAIMesh,
+  leaveAIMesh,
+  readAIChat,
+  removeAIModel,
+  setAIMeshInBackground,
+  startAIChat
+} from '../ai/mesh.mjs'
 import { setChatSealKey, waitForChatSealKey } from '../hyper/sealed-file.mjs'
 import { readPrivateAppFile, sealChatFilesAtRest, writePrivateAppFile } from '../hyper/private-app-files.mjs'
 import {
@@ -234,6 +266,8 @@ export async function routeRpcRequest (req) {
       // The app asks after a network change and on coming back to the front,
       // which is when this person's devices are worth looking for again too.
       refreshDeviceSync()
+      // The AI mesh has a swarm and a LAN instance of its own. Never fails.
+      followAIMeshNetwork()
       replyJson(req, { ok: true, ...(await refreshHyperNetworking()) })
       return
     }
@@ -560,6 +594,9 @@ export async function routeRpcRequest (req) {
     if (req.command === RPC_PEERCHAT_PRESENCE) {
       setPeerChatIdle(parseJsonMessage(req.data).idle === true)
       replyJson(req, { ok: true })
+      // The app's word for being behind another app or back in front: the
+      // AI mesh leaves the network a while after it goes (ai/mesh.mjs).
+      setAIMeshInBackground(parseJsonMessage(req.data).idle === true)
       return
     }
 
@@ -738,6 +775,86 @@ export async function routeRpcRequest (req) {
 
     if (req.command === RPC_HYPERDRIVE_VIEWER_DOWNLOAD) {
       replyJson(req, await createHyperdriveViewerDownload(parseJsonMessage(req.data)))
+      return
+    }
+
+    // The AI mesh (ai/mesh.mjs). Each reply is { ok, ... } or { ok: false,
+    // code, error }, with a code the app translates.
+    if (req.command === RPC_AI_STATUS) {
+      replyJson(req, await getAIMeshStatus(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_ENABLE) {
+      replyJson(req, await enableAIMesh(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_JOIN) {
+      replyJson(req, await joinAIMesh(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_LEAVE) {
+      replyJson(req, await leaveAIMesh(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_CHAT_START) {
+      replyJson(req, await startAIChat(parseJsonMessage(req.data)))
+      return
+    }
+
+    // A long poll: it waits up to waitMs for more of the reply.
+    if (req.command === RPC_AI_CHAT_READ) {
+      replyJson(req, await readAIChat(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_CHAT_CANCEL) {
+      replyJson(req, await cancelAIChat(parseJsonMessage(req.data)))
+      return
+    }
+
+    // The models this phone runs itself (ai/models.mjs). A download answers
+    // as it starts; the status says how far it got.
+    if (req.command === RPC_AI_MODEL_DOWNLOAD) {
+      replyJson(req, await downloadAIModel(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_MODEL_CANCEL) {
+      replyJson(req, await cancelAIModel(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_MODEL_REMOVE) {
+      replyJson(req, await removeAIModel(parseJsonMessage(req.data)))
+      return
+    }
+
+    // Lending settings, and the phone's charging, heat and memory.
+    if (req.command === RPC_AI_CONFIGURE) {
+      replyJson(req, await configureAIMesh(parseJsonMessage(req.data)))
+      return
+    }
+
+    // Models on Hugging Face, for Settings > Local AI.
+    if (req.command === RPC_AI_MODEL_FIND) {
+      replyJson(req, await findAIModels(parseJsonMessage(req.data)))
+      return
+    }
+
+    // Sites' icons and maps beside AI Chat's answers.
+    if (req.command === RPC_AI_WEB) {
+      replyJson(req, await getAIWebExtras(parseJsonMessage(req.data)))
+      return
+    }
+
+    // AI Chat's voice models and the pictures desktops make for it. A
+    // picture read is a long poll, as a chat read is.
+    if (req.command === RPC_AI_MEDIA) {
+      replyJson(req, await getAIMedia(parseJsonMessage(req.data)))
       return
     }
 

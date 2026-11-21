@@ -29,7 +29,7 @@
         "NSCameraUsageDescription": "PeerSky uses the camera to scan QR codes when you link a device or open a shared room or drive, to take photos you send in PeerChat or set as a group picture, and when a website you visit requests it and you allow access.",
         "NSLocalNetworkUsageDescription": "PeerSky uses your local network to discover and connect to nearby PeerSky devices.",
         "NSLocationWhenInUseUsageDescription": "PeerSky uses your location only when a website you visit requests it and you allow access.",
-        "NSMicrophoneUsageDescription": "PeerSky uses the microphone only when a website you visit requests it and you allow access.",
+        "NSMicrophoneUsageDescription": "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.",
         "UIBackgroundModes": [
           "audio"
         ],
@@ -181,6 +181,7 @@
       "./plugins/with-ios-pod-deployment-target",
       "./plugins/with-ios-prebuilt-deps-guard",
       "./plugins/with-android-16kb-libs",
+      "./plugins/with-voice-libs",
       "./plugins/with-one-ndk",
       "./plugins/with-android-app-category",
       "./plugins/with-android-loopback-cleartext",
@@ -224,6 +225,13 @@
         {
           "faceIDPermission": false,
           "configureAndroidBackup": false
+        }
+      ],
+      [
+        "llama.rn",
+        {
+          "enableEntitlements": false,
+          "forceCxx20": false
         }
       ]
     ],

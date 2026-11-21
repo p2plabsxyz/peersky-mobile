@@ -58,18 +58,10 @@ let widgetApps = [
 struct BrowserWidgetView: View {
   let entry: BrowserEntry
   @Environment(\.widgetFamily) private var family
-  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     content
-      .containerBackground(for: .widget) {
-        // The start page's own wallpaper, a little washed so the bar and the
-        // labels read on any part of it.
-        ZStack {
-          Image("Wallpaper").resizable().scaledToFill()
-          colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.08)
-        }
-      }
+      .containerBackground(for: .widget) { WidgetWallpaper() }
   }
 
   @ViewBuilder
@@ -107,7 +99,11 @@ private struct SmallSearch: View {
       Spacer(minLength: 0)
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass")
-        Text("Search")
+        Text("Web search")
+          // One line in every language: a longer word gets smaller, never
+          // a second line in the pill.
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
         Spacer(minLength: 0)
       }
       .font(.system(size: 15, weight: .semibold))
@@ -241,9 +237,22 @@ private struct BookmarkRow: View {
   }
 }
 
+/// The start page's own wallpaper, a little washed so the bar and the labels
+/// read on any part of it. Behind the Local AI widget too (LocalAIWidget.swift).
+struct WidgetWallpaper: View {
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    ZStack {
+      Image("Wallpaper").resizable().scaledToFill()
+      colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.08)
+    }
+  }
+}
+
 /// The bar and the rows: nearly opaque, so they read on any part of the
 /// wallpaper.
-private struct WidgetPill: ViewModifier {
+struct WidgetPill: ViewModifier {
   let cornerRadius: CGFloat?
   @Environment(\.colorScheme) private var colorScheme
 
@@ -259,7 +268,7 @@ private struct WidgetPill: ViewModifier {
   }
 }
 
-private extension View {
+extension View {
   func widgetPill(cornerRadius: CGFloat? = nil) -> some View {
     modifier(WidgetPill(cornerRadius: cornerRadius))
   }

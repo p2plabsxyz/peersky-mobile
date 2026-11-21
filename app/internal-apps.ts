@@ -9,13 +9,15 @@ import {
   getRuntimeAppUrl as getRuntimeAppRegistryUrl
 } from './internal-apps-registry.mjs'
 
-export type RuntimeTab = 'hyper' | 'holesail' | 'p2pmd' | 'peerchat' | 'peertunes'
+export type RuntimeTab = 'hyper' | 'holesail' | 'p2pmd' | 'peerchat' | 'peertunes' | 'ai'
 
 const INTERNAL_APP_ICONS: Partial<Record<RuntimeTab, ImageSourcePropType>> = {
   hyper: require('../assets/images/hyperdrive.png'),
   p2pmd: require('../assets/images/p2pmd.png'),
   peerchat: require('../assets/images/peerchat.png'),
-  peertunes: require('../assets/images/peertunes.png')
+  peertunes: require('../assets/images/peertunes.png'),
+  // PeerSky's robot (assets/icons/bootstrap/robot.svg) on the same tile.
+  ai: require('../assets/images/ai.png')
 }
 
 // The tile, not the bare bird. This one sits in the tab strip and on the home
@@ -33,6 +35,8 @@ type InternalAppEntry = {
   url: string
   icon: string
   devOnly?: boolean
+  // False for an app the home screen widget leaves out.
+  widget?: boolean
 }
 
 function withIcon (app: InternalAppEntry) {

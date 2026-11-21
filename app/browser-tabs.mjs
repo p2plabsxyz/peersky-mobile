@@ -6,7 +6,7 @@ import {
   MAX_BROWSER_URL_LENGTH
 } from './browser-shell.mjs'
 import { t } from './i18n/i18n.mjs'
-import { getRuntimeAppFromUrl, getRuntimeAppUrl } from './internal-apps-registry.mjs'
+import { getRuntimeAppFromUrl, getRuntimeAppUrl, isLegacyAppUrl } from './internal-apps-registry.mjs'
 import { parsePeerChatDirectInvite, parsePeerChatInvite } from './peerchat/peerchat-invite.mjs'
 
 export const MAX_BROWSER_TABS = 50
@@ -276,7 +276,13 @@ function restorePersistedEntry (entry) {
   }
 
   const source = restorePersistedSource(entry.source, entry.url)
-  return { url: withoutPeerChatInvite(entry.url, source), source }
+  return { url: withAppAddressNow(withoutPeerChatInvite(entry.url, source), source), source }
+}
+
+// A tab saved while its app had another address (AI Chat was
+// peersky://p2p/ai/) shows the address the app has now.
+function withAppAddressNow (url, source) {
+  return source.kind === 'app' && isLegacyAppUrl(url) ? getRuntimeAppUrl(source.app) : url
 }
 
 // A PeerChat invite used to stay in the tab's address once it was opened, room

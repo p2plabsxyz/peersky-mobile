@@ -169,3 +169,40 @@ test('every RPC command, app to backend and back, has a number of its own', asyn
     assert.match(router, new RegExp(`req[.]command === ${name}`))
   }
 })
+
+test('the AI mesh commands have numbers of their own and each reaches its handler', async () => {
+  const commands = await import('../../backend/rpc/commands.mjs')
+  assert.deepEqual([
+    commands.RPC_AI_STATUS,
+    commands.RPC_AI_ENABLE,
+    commands.RPC_AI_JOIN,
+    commands.RPC_AI_LEAVE,
+    commands.RPC_AI_CHAT_START,
+    commands.RPC_AI_CHAT_READ,
+    commands.RPC_AI_CHAT_CANCEL
+  ], [85, 86, 87, 88, 89, 90, 91])
+  assert.equal(commands.RPC_APP_AI_CHANGED, 103)
+
+  const router = await readFile(new URL('../../backend/rpc/router.mjs', import.meta.url), 'utf8')
+  for (const [name, handler] of [
+    ['RPC_AI_STATUS', 'getAIMeshStatus'],
+    ['RPC_AI_ENABLE', 'enableAIMesh'],
+    ['RPC_AI_JOIN', 'joinAIMesh'],
+    ['RPC_AI_LEAVE', 'leaveAIMesh'],
+    ['RPC_AI_CHAT_START', 'startAIChat'],
+    ['RPC_AI_CHAT_READ', 'readAIChat'],
+    ['RPC_AI_CHAT_CANCEL', 'cancelAIChat']
+  ]) {
+    assert.match(router, new RegExp(`req[.]command === ${name}[)] [{]\\s+replyJson[(]req, await ${handler}[(]parseJsonMessage[(]req[.]data[)][)][)]`), name)
+  }
+  // A network change moves the mesh's LAN discovery too.
+  const refresh = router.slice(router.indexOf('req.command === RPC_HYPER_REFRESH'), router.indexOf('req.command === RPC_DEVICE_SYNC_STATUS'))
+  assert.match(refresh, /followAIMeshNetwork[(][)]/)
+
+  // Closed with the backend's networking and at exit, like device sync.
+  const runtime = await readFile(new URL('../../backend/hyper/runtime.mjs', import.meta.url), 'utf8')
+  const close = runtime.slice(runtime.indexOf('export async function closeHyperRuntime'), runtime.indexOf('function startDeviceSync'))
+  assert.match(close, /await closeAIMesh[(][)]/)
+  const main = await readFile(new URL('../../backend/main.mjs', import.meta.url), 'utf8')
+  assert.match(main.slice(main.indexOf("Bare.on('beforeExit'")), /await closeAIMesh[(][)]/)
+})

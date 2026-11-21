@@ -1,16 +1,18 @@
 /* global BareKit, Bare */
 
+import b4a from 'b4a'
 import RPC from 'bare-rpc'
 import { stopHolesail } from './holesail/session.mjs'
 import { stopHyperAssetServer } from './hyper/fetch.mjs'
 import { closeHyperOfflineDownloads } from './hyper/offline-manager.mjs'
+import { closeAIMesh } from './ai/mesh.mjs'
 import { closeHyperRuntime } from './hyper/runtime.mjs'
 import { recoverInterruptedP2pReset } from './hyper/storage.mjs'
 import { disconnectP2pmdRoom } from './p2pmd/room.mjs'
 import { closePeerChatService } from './peerchat/runtime.mjs'
 import { stopPeerTunesServer } from './peertunes/server.mjs'
 import { stopHyperdriveViewerServer } from './hyperdrive-viewer/server.mjs'
-import { setAppNotifier } from './rpc/notify.mjs'
+import { setAppCaller, setAppNotifier } from './rpc/notify.mjs'
 import { routeRpcRequest } from './rpc/router.mjs'
 import { recoverLinkDeviceStorage } from './backup/link-device.mjs'
 import { setChatSealKey, setLocalSealKey } from './hyper/sealed-file.mjs'
@@ -55,6 +57,15 @@ function createRpc () {
     request.reply().catch(() => {})
   })
 
+  // A call the app answers with JSON, for the phone's AI engine.
+  setAppCaller(async (command, payload) => {
+    const request = rpc.request(command)
+    request.send(JSON.stringify(payload))
+    const reply = await request.reply()
+    if (!reply) return null
+    return JSON.parse(typeof reply === 'string' ? reply : b4a.toString(reply))
+  })
+
   return rpc
 }
 
@@ -87,6 +98,12 @@ Bare.on('beforeExit', async () => {
     await stopHyperdriveViewerServer()
   } catch (error) {
     console.error('[hyperdrive viewer] Failed to stop the loopback server on beforeExit:', error)
+  }
+
+  try {
+    await closeAIMesh()
+  } catch (error) {
+    console.error('[AI mesh] Failed to close on beforeExit:', error)
   }
 
   try {

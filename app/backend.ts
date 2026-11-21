@@ -45,6 +45,7 @@ let stopNetworkWatch: (() => void) | null = null
 let chatKeyTold: ChatSealKeyState | null = null
 let chatKeySyncing: Promise<{ key: string, state: ChatSealKeyState }> | null = null
 const requestListeners = new Set<(request: BackendRequest) => void>()
+const callHandlers = new Map<number, BackendCallHandler>()
 
 /** Where the backend keeps its stores. */
 export function getBackendStoragePath () {
@@ -100,6 +101,13 @@ async function startOnce (allowNetwork: boolean) {
     // The backend pushes here when PeerChat changes, so a new message shows
     // the moment it lands instead of waiting for the next poll.
     const nextRpc = new RPC(next.IPC, (request) => {
+      // A call the backend waits on, such as the phone's AI engine: the
+      // reply carries what the handler gives.
+      const handler = callHandlers.get(request.command)
+      if (handler) {
+        void answerBackendCall(request, handler)
+        return
+      }
       for (const listener of requestListeners) {
         try {
           listener(request)
@@ -165,6 +173,40 @@ export function syncChatSealKey (): Promise<{ key: string, state: ChatSealKeySta
 export function onBackendRequest (listener: (request: BackendRequest) => void) {
   requestListeners.add(listener)
   return () => { requestListeners.delete(listener) }
+}
+
+export type BackendCallHandler = (payload: Record<string, unknown>) => Promise<object> | object
+
+/**
+ * A call from the backend that waits for an answer: the handler's object
+ * goes back as JSON. A handler that throws answers { ok: false, code }.
+ */
+export function onBackendCall (command: number, handler: BackendCallHandler) {
+  callHandlers.set(command, handler)
+  return () => {
+    if (callHandlers.get(command) === handler) callHandlers.delete(command)
+  }
+}
+
+async function answerBackendCall (request: { data: unknown, reply: (data: string) => void }, handler: BackendCallHandler) {
+  let reply: object
+  try {
+    const text = typeof request.data === 'string'
+      ? request.data
+      : request.data ? b4a.toString(request.data as Uint8Array) : '{}'
+    const payload = JSON.parse(text || '{}')
+    reply = await handler(payload && typeof payload === 'object' ? payload : {})
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code
+    reply = {
+      ok: false,
+      code: typeof code === 'string' && /^ERR_[A-Z0-9_]+$/.test(code) ? code : 'ERR_FAILED',
+      error: error instanceof Error ? error.message : 'It did not work'
+    }
+  }
+  try {
+    request.reply(JSON.stringify(reply))
+  } catch {}
 }
 
 /**

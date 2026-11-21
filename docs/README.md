@@ -13,6 +13,7 @@
 
 ## The built-in apps
 
+- [AI](ai-mesh.md): joining the AI mesh a desktop made, and chatting with the models its devices run.
 - [P2PMD](p2pmd.md): collaborative notes and slides.
 - [PeerChat](peerchat.md): rooms, direct messages and moderation.
 - [PeerChat moderation data](../backend/peerchat/MODERATION_DATA.md): where the word lists and the domain blocklist come from.
@@ -75,7 +76,7 @@
     - PeerSky in the share sheet: a link shared from another app opens in it
     - Add to Home Screen, which puts a page on the home screen with its own icon
   - [x] iPhone
-    - Home screen widgets: PeerSky, with search, the P2P apps and your bookmarks, and PeerTunes, with what is playing
+    - Home screen widgets: PeerSky, with web search, the P2P apps and your bookmarks; Local AI, the bar that opens AI Chat ready for a question; and PeerTunes, with what is playing
     - Quick actions on the app icon: Paste and Go, New Tab, New Incognito Tab and App Icon
 
 - [x] Customization (Settings > Appearance):

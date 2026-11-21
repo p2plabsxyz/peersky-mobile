@@ -1,0 +1,160 @@
+// What app/settings/ai-state.mjs and app/ai/ai-chat.mjs hand the screens.
+
+export type AIModelName = { id: string, name: string, alias: string }
+
+export type AIDevice = {
+  id: string
+  name: string
+  // Reached over the local network rather than the internet.
+  lan: boolean
+  // A phone, which uses the mesh and runs no models of its own.
+  phone: boolean
+  // Runs chats for the other devices. A computer with models may not:
+  // lending turned off, or a laptop on battery.
+  lending: boolean
+  models: AIModelName[]
+}
+
+export type AIModel = {
+  id: string
+  name: string
+  alias: string
+  quant: string
+  bytes: number
+  // On this phone.
+  local: boolean
+  // The devices that have it.
+  devices: Array<{ id: string, name: string }>
+}
+
+// A model this phone can download, has, or is downloading.
+export type AIPhoneModel = {
+  id: string
+  name: string
+  quant: string
+  bytes: number
+  fits: boolean
+  recommended: boolean
+  downloaded: boolean
+  download: { state: 'downloading' | 'checking' | 'failed', received: number, total: number, error: string } | null
+  // Found on Hugging Face rather than recommended: the repo, else ''.
+  repo: string
+}
+
+export type AIPhoneSettings = {
+  lend: boolean
+  onlyCharging: boolean
+  publicUse: boolean
+  publicServe: boolean
+  // AI Chat and P2PMD keep prompts and answers (ai-memory.mjs).
+  memory: boolean
+  // AI Chat's globe: search the web first.
+  web: boolean
+  // The model AI Chat starts new chats with, '' for Automatic.
+  model: string
+}
+
+// This phone's own part: whether it runs models, which, and whether it lends.
+export type AILocal = {
+  engine: boolean
+  // The memory the phone may give a model now.
+  budget: number
+  models: AIPhoneModel[]
+  lending: boolean
+  reason: string
+  settings: Omit<AIPhoneSettings, 'memory' | 'model' | 'web'>
+}
+
+export type AIMesh = { id: string, name: string }
+
+export type AIStatus = {
+  ok: boolean
+  code: string
+  enabled: boolean
+  meshes: AIMesh[]
+  devices: AIDevice[]
+  models: AIModel[]
+  local: AILocal
+}
+
+export type AIAvailability = 'loading' | 'error' | 'off' | 'no-mesh' | 'waiting' | 'not-lending' | 'no-models' | 'ready'
+
+export type AIRoute = {
+  mode?: string
+  executor?: string
+  executorName?: string
+  local?: boolean
+  stages?: unknown
+  // The device reads a mixture of experts' experts from its disk.
+  storage?: boolean
+  served?: { mode?: string, stages?: unknown }
+  // With Automatic, the model the mesh picked for the question and why.
+  choice?: { model?: { name?: string, alias?: string } | null }
+}
+
+// A device that carried an answer on after the one running it stopped.
+export type AIMove = { to: string, toName: string }
+
+// A page the web search read, numbered as the answer cites it.
+export type AISource = { n: number, url: string, host: string, title: string }
+
+// AI Chat's web search before an answer (ai-chat.mjs shapeAISearch): the
+// step it is on, and why it found nothing when it did not.
+export type AISearch = {
+  step: 'queries' | 'searching' | 'searched' | 'reading' | 'answering' | 'done'
+  queries: string[]
+  sources: AISource[]
+  searched: boolean
+  reason: '' | 'blocked' | 'offline' | 'no-results'
+  version: number
+}
+
+export type AIMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  reasoning: string
+  status: 'waiting' | 'streaming' | 'done' | 'stopped' | 'error'
+  route: AIRoute | null
+  // The name of the model that answers, once the backend or its route says.
+  model: string
+  recovered: AIMove[]
+  // The backend's code when an answer failed, put into words on screen, and
+  // why there was no route when it says.
+  error: string
+  reason: string
+  // How a finished answer ended: 'stop', or 'length' at the model's limit.
+  finish: string
+  search: AISearch | null
+  // A small map of the place a question was about, when there is one.
+  map?: AIMap | null
+  // A question for a picture or audio, which a text model cannot make:
+  // answered by PeerSky, not sent to the model.
+  generate?: '' | 'image' | 'audio'
+}
+
+// A map beside an answer (backend/ai/maps.mjs): a window of width by
+// height, the tiles placed in it as data addresses (some only partly in
+// it), and the pin in its middle. query is what DuckDuckGo Maps opens.
+export type AIMap = {
+  query: string
+  place: string
+  name: string
+  width: number
+  height: number
+  pin: { left: number, top: number }
+  // None when the map did not load (failed), or in an older saved chat,
+  // which keeps the place without its pictures: the place and the link
+  // still show.
+  tiles: Array<{ left: number, top: number, data: string }>
+  failed?: boolean
+}
+
+export type AIRpcReply = {
+  ok?: boolean
+  code?: string
+  error?: unknown
+  [key: string]: any
+}
+
+export type AICallRpc = (command: number, data?: object) => Promise<AIRpcReply>

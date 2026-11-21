@@ -1,0 +1,43 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'xyz.p2plabs.peersky'
+version = '1.0.0'
+
+// sherpa-onnx 2.0.1 (Apache-2.0), the official AAR from its GitHub release,
+// put in libs/ by scripts/fetch-voice-android.mjs, which checks its SHA-256.
+// Without it the module still builds; spoken answers and voice detection
+// then say they are not in this build. The app leaves the AAR's C and C++
+// API libraries out (plugins/with-voice-libs.js).
+def sherpaAar = file('libs/sherpa-onnx-2.0.1.aar')
+
+android {
+  namespace "xyz.p2plabs.peersky.voice"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    buildConfigField "boolean", "HAS_SHERPA", sherpaAar.exists() ? "true" : "false"
+  }
+  buildFeatures {
+    buildConfig true
+  }
+  sourceSets {
+    main {
+      // Silero voice detection ships with the app (644 KB).
+      assets.srcDirs += ['../assets']
+      if (sherpaAar.exists()) {
+        java.srcDirs += ['src/sherpa/java']
+      } else {
+        java.srcDirs += ['src/nosherpa/java']
+      }
+    }
+  }
+}
+
+dependencies {
+  if (sherpaAar.exists()) {
+    implementation files(sherpaAar)
+  }
+}

@@ -16,11 +16,12 @@ import {
 } from './sealed-file.mjs'
 
 // The app's own files that hold chats or notes: what was typed in each chat
-// and not sent, with the chat each tab is on, and the recent notes with their
-// keys. The app reads and writes them through here, where the chat key is
-// (sealed-file.mjs), and a file from before it is locked the first time it is
-// read.
-export const PRIVATE_APP_FILES = Object.freeze(['peerchat-ui-state.json', 'p2pmd-room-history.json'])
+// and not sent, with the chat each tab is on, the recent notes with their
+// keys, what AI Chat and P2PMD remember when memory is on, AI Chat's past
+// chats, and which notes AI wrote from memory. The app reads
+// and writes them through here, where the chat key is (sealed-file.mjs), and
+// a file from before it is locked the first time it is read.
+export const PRIVATE_APP_FILES = Object.freeze(['peerchat-ui-state.json', 'p2pmd-room-history.json', 'ai-memory.json', 'ai-chats.json', 'p2pmd-ai-notes.json'])
 const MAX_PRIVATE_APP_FILE_BYTES = 2 * 1024 * 1024
 
 function filePathFor (name, documentsPath) {

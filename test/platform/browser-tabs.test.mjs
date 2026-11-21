@@ -201,6 +201,27 @@ describe('browser tab state helpers', () => {
     assert.deepEqual(restored.tabs[0].history[0].source, { kind: 'app', app: 'peerchat' })
   })
 
+  // AI Chat's address was peersky://p2p/ai/ until 1.1.0. A tab saved with
+  // it opens AI Chat still, and shows the address it has now.
+  test('an AI Chat tab saved with its old address comes back with the new one', () => {
+    const restored = restoreBrowserTabsState(JSON.stringify({
+      version: 1,
+      activeTabId: 'tab-1',
+      viewMode: 'grid',
+      tabs: [{
+        id: 'tab-1',
+        title: 'AI Chat',
+        historyIndex: 1,
+        history: [
+          { url: 'peersky://p2p/ai/', source: { kind: 'app', app: 'ai' } },
+          { url: 'peersky://p2p/local-ai/', source: { kind: 'app', app: 'ai' } }
+        ]
+      }]
+    }))
+    assert.deepEqual(restored.tabs[0].history.map((entry) => entry.url), ['peersky://p2p/local-ai/', 'peersky://p2p/local-ai/'])
+    assert.deepEqual(restored.tabs[0].history[0].source, { kind: 'app', app: 'ai' })
+  })
+
   // A tab left on the Holesail check in a debug build must not reopen the
   // development tool in a release build. It restores as a plain address.
   test('a Holesail tab does not reopen the dev tool in a release build', () => {

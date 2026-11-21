@@ -1,0 +1,267 @@
+// AI Chat's past chats, so they can be opened again, carried on and
+// deleted, as PeerSky Desktop lists them beside its chats. They are kept
+// while memory is on in Settings > Local AI, as the desktop lists its
+// history only then, and never for an incognito chat. The file is one of
+// the app's private files, locked with the chat key (backend/hyper/
+// private-app-files.mjs), so a locked phone shows none of it, and Clear all
+// P2P data and Clear AI memory take it with them.
+
+import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
+import { aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
+
+export const AI_CHATS_FILE = 'ai-chats.json'
+export const MAX_SAVED_CHATS = 50
+// A chat keeps its newest messages, and each message this much of itself.
+export const MAX_SAVED_MESSAGES = 120
+export const MAX_SAVED_CHARS = 24000
+const MAX_TITLE = 80
+const MAX_SOURCES = 12
+// The backend takes a private file of up to 2 MiB; the JSON stays well under.
+const MAX_CHATS_JSON = 1536 * 1024
+// An incognito chat's id starts with this, and nothing keyed by it is kept.
+export const INCOGNITO_CHAT = 'incognito-'
+const CHAT_ID = /^[0-9a-z-]{1,64}$/i
+const STATUSES = new Set(['done', 'stopped', 'error'])
+
+let lastId = 0
+
+/** A new chat's id, which memory keeps its prompts under too. */
+export function createAIChatId ({ incognito = false, now = Date.now } = {}) {
+  lastId += 1
+  const id = `${now().toString(36)}-${lastId.toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  return incognito ? `${INCOGNITO_CHAT}${id}` : id
+}
+
+export function isIncognitoChat (id) {
+  return typeof id === 'string' && id.startsWith(INCOGNITO_CHAT)
+}
+
+function cleanString (value, max) {
+  return typeof value === 'string' ? value.slice(0, max) : ''
+}
+
+// A source as a saved answer keeps it: its number, title and address.
+function cleanSource (source) {
+  const n = source?.n
+  const url = aiSourceUrl(source?.url)
+  if (!Number.isSafeInteger(n) || n < 1 || n > 99 || !url) return null
+  let host = ''
+  try {
+    host = new URL(url).hostname.replace(/^www\./, '')
+  } catch {}
+  return { n, url, host, title: cleanString(source.title, 300) || host }
+}
+
+/**
+ * A message as a saved chat keeps it: what was asked and answered, the model
+ * that answered, how it ended, the sources of a web search, and its map.
+ * Thinking, routes and errors in words are not kept.
+ */
+export function savedAIMessage (message) {
+  if (!message || (message.role !== 'user' && message.role !== 'assistant')) return null
+  const content = cleanString(message.content, MAX_SAVED_CHARS)
+  // On screen they are the search's; saved, the message's own.
+  const listed = Array.isArray(message.search?.sources) ? message.search.sources : message.sources
+  const sources = message.role === 'assistant' && Array.isArray(listed)
+    ? listed.map(cleanSource).filter(Boolean).slice(0, MAX_SOURCES)
+    : []
+  const status = STATUSES.has(message.status) ? message.status : 'stopped'
+  if (!content.trim() && message.role === 'user') return null
+  const out = { role: message.role, content }
+  if (message.role === 'assistant') {
+    out.status = status
+    const model = cleanString(message.model, 128)
+    if (model) out.model = model
+    if (sources.length > 0) out.sources = sources
+    // A map with its pictures, so it shows again without asking for it
+    // again; one that did not load, its place.
+    const map = savedAIMap(message.map)
+    if (map) {
+      out.map = map.tiles.length > 0
+        ? { query: map.query, place: map.place, name: map.name, width: map.width, height: map.height, pin: map.pin, tiles: map.tiles }
+        : { query: map.query, place: map.place, name: map.name }
+    }
+    if (status === 'error' && typeof message.error === 'string' && /^[A-Z0-9_]{1,64}$/.test(message.error)) out.error = message.error
+  }
+  return out
+}
+
+/** A chat's title: its first question, on one line. */
+export function aiChatTitle (messages) {
+  const first = (Array.isArray(messages) ? messages : []).find((message) => message?.role === 'user' && typeof message.content === 'string' && message.content.trim())
+  const line = first ? first.content.replace(/\s+/g, ' ').trim() : ''
+  return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line
+}
+
+function cleanChat (chat) {
+  if (!chat || typeof chat !== 'object' || typeof chat.id !== 'string' || !CHAT_ID.test(chat.id) || isIncognitoChat(chat.id)) return null
+  const messages = (Array.isArray(chat.messages) ? chat.messages : []).map(savedAIMessage).filter(Boolean).slice(-MAX_SAVED_MESSAGES)
+  if (!messages.some((message) => message.role === 'user')) return null
+  const updatedAt = Number.isSafeInteger(chat.updatedAt) && chat.updatedAt > 0 ? chat.updatedAt : 0
+  return {
+    id: chat.id,
+    title: cleanString(chat.title, MAX_TITLE) || aiChatTitle(messages),
+    updatedAt,
+    model: typeof chat.model === 'string' && /^[0-9a-f]{64}$/.test(chat.model) ? chat.model : '',
+    messages
+  }
+}
+
+/** The chats in a file's text, each one checked, newest first. */
+export function parseAIChats (text) {
+  let raw = null
+  try {
+    raw = typeof text === 'string' && text ? JSON.parse(text) : null
+  } catch {}
+  const seen = new Set()
+  const chats = []
+  for (const chat of Array.isArray(raw?.chats) ? raw.chats : []) {
+    const clean = cleanChat(chat)
+    if (!clean || seen.has(clean.id)) continue
+    seen.add(clean.id)
+    chats.push(clean)
+  }
+  return chats.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_SAVED_CHATS)
+}
+
+// Maps are pictures, far larger than the words: the newest keep theirs up
+// to this many characters in all, and older ones keep their place, which
+// still opens in DuckDuckGo Maps. No chat is let go to make room for a map.
+export const MAX_MAP_CHARS = 640 * 1024
+
+function withMapsWithin (chats, max = MAX_MAP_CHARS) {
+  let used = 0
+  return chats.map((chat) => {
+    const messages = chat.messages.slice()
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const map = messages[i].map
+      if (!map?.tiles) continue
+      const size = map.tiles.reduce((sum, tile) => sum + tile.data.length, 0)
+      if (used + size <= max) used += size
+      else messages[i] = { ...messages[i], map: { query: map.query, place: map.place, name: map.name } }
+    }
+    return { ...chat, messages }
+  })
+}
+
+/** The file's text, the oldest chats let go until it fits. */
+export function serializeAIChats (chats) {
+  let kept = withMapsWithin(chats.slice(0, MAX_SAVED_CHATS))
+  let text = JSON.stringify({ version: 1, chats: kept })
+  while (text.length > MAX_CHATS_JSON && kept.length > 1) {
+    kept = kept.slice(0, Math.max(1, kept.length - Math.ceil(kept.length / 10)))
+    text = JSON.stringify({ version: 1, chats: kept })
+  }
+  return text
+}
+
+/**
+ * The chats with this one saved first, as it is now. An incognito chat, or
+ * one with nothing asked yet, changes nothing.
+ */
+export function saveAIChat (chats, { id, messages, model = '' }, now = Date.now()) {
+  const clean = cleanChat({ id, messages, model, updatedAt: now })
+  if (!clean) return chats
+  return [clean, ...chats.filter((chat) => chat.id !== id)].slice(0, MAX_SAVED_CHATS)
+}
+
+export function removeAIChat (chats, id) {
+  return chats.filter((chat) => chat.id !== id)
+}
+
+/**
+ * A saved chat's messages as the screen holds them again, to read on from.
+ * A web search's sources come back as a finished search.
+ */
+export function restoreAIMessages (saved) {
+  return (Array.isArray(saved) ? saved : []).map(savedAIMessage).filter(Boolean).map((message) => {
+    if (message.role === 'user') return createAIUserMessage(message.content)
+    const answer = createAIAnswerMessage()
+    return {
+      ...answer,
+      content: message.content,
+      status: message.status,
+      model: message.model || '',
+      error: message.error || (message.status === 'error' ? 'FAILED' : ''),
+      ...(message.map ? { map: savedAIMap(message.map) } : {}),
+      search: message.sources
+        ? { step: 'done', queries: [], sources: message.sources, searched: true, reason: '', version: 0 }
+        : null
+    }
+  })
+}
+
+/** What the list of past chats shows of each: no messages, only counts. */
+export function aiChatSummaries (chats) {
+  return chats.map((chat) => ({
+    id: chat.id,
+    title: chat.title,
+    updatedAt: chat.updatedAt,
+    count: chat.messages.length
+  }))
+}
+
+/**
+ * The past chats over the backend's private file calls. call(command,
+ * payload) is the app's RPC. Writes go one after another; a read is kept
+ * after the first.
+ */
+export function createAIChatHistory (call) {
+  let chats = null
+  let task = Promise.resolve()
+
+  async function load () {
+    if (chats) return chats
+    const reply = await call(RPC_PRIVATE_APP_FILE_READ, { name: AI_CHATS_FILE })
+    if (!reply?.ok) throw new Error(reply?.error || 'Could not read the chats')
+    chats = parseAIChats(reply.text)
+    return chats
+  }
+
+  function save (next) {
+    task = task.then(async () => {
+      const reply = await call(RPC_PRIVATE_APP_FILE_WRITE, { name: AI_CHATS_FILE, text: serializeAIChats(next) })
+      if (!reply?.ok) throw new Error(reply?.error || 'Could not save the chats')
+    }).catch((error) => {
+      // What is in memory now may not be on disk: read it again next time.
+      chats = null
+      console.warn('[AI chats]', error?.message || error)
+    })
+    return task
+  }
+
+  return {
+    async list () {
+      try {
+        return aiChatSummaries(await load())
+      } catch {
+        return null
+      }
+    },
+    async get (id) {
+      try {
+        return (await load()).find((chat) => chat.id === id) || null
+      } catch {
+        return null
+      }
+    },
+    async save (chat) {
+      try {
+        const next = saveAIChat(await load(), chat)
+        chats = next
+        await save(next)
+      } catch {}
+    },
+    async remove (id) {
+      try {
+        const next = removeAIChat(await load(), id)
+        chats = next
+        await save(next)
+      } catch {}
+    },
+    async clear () {
+      chats = []
+      await save([])
+    }
+  }
+}

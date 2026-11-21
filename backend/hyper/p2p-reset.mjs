@@ -44,6 +44,18 @@ export const P2P_IDENTITY_ENTRIES = Object.freeze([
   'p2pmd-profile.json',
   'p2pmd-room-history.json',
   'hyperdrive-recents.json',
+  // The AI mesh's node keys, the meshes it joined with their secrets, and
+  // how the other devices answered (backend/ai/storage.mjs). Left behind,
+  // the phone was the same device in the same meshes after a clear, its
+  // files locked with a key whose check goes below.
+  'ai-mesh',
+  // What AI Chat and P2PMD remembered of the prompts and answers, when
+  // memory is on (app/ai/ai-memory.mjs), as the desktop clears its llm.json,
+  // AI Chat's past chats (app/ai/ai-chats.mjs), and which notes AI wrote
+  // from memory (app/ai/p2pmd-ai.ts).
+  'ai-memory.json',
+  'ai-chats.json',
+  'p2pmd-ai-notes.json',
   // The checks that say a seal key and a chat key were made here. Nothing
   // they locked is left, so a phone whose key was lost may make a new one
   // (app/privacy/local-seal-key-state.mjs).

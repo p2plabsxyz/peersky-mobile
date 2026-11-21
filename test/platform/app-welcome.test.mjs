@@ -50,3 +50,27 @@ test('Hyperdrive shows its welcome once, before its screen', async () => {
   assert.match(app, /\? activeTab === 'hyper' && showHyperdriveWelcome\s+\? \(\s+<AppWelcome\s+content=\{HYPERDRIVE_WELCOME\}/)
   assert.match(app, /markWelcomeSeen\(getAppWelcomeFile\('hyperdrive'\)\)\s+setShowHyperdriveWelcome\(false\)/)
 })
+
+test('AI Chat says what it is, as the desktop\'s welcome does, then leads to Settings > Local AI', async () => {
+  const welcomes = await read('app/app-welcomes.tsx')
+  const ai = welcomes.slice(welcomes.indexOf('export const AI_WELCOME'), welcomes.indexOf('export const P2PMD_WELCOME'))
+  assert.equal(ai.match(/\bid: '/g).length, 4)
+  assert.match(ai, /icon: require\('\.\.\/assets\/images\/ai\.png'\)/)
+  // The desktop's AI Chat welcome, in a phone's words.
+  assert.match(ai, /title: 'AI Chat'/)
+  assert.match(ai, /lead: msg\('Chat with AI models that run on your own devices\.'\)/)
+  for (const title of ['Private and yours', 'Models on your devices', 'Answers from the web', 'Get a model']) assert.match(ai, new RegExp(`title: msg\\('${title}'\\)`))
+  assert.match(ai, /A VPN app on this phone hides your IP address from DuckDuckGo and the sites\./)
+  assert.match(ai, /Settings > Local AI/)
+  assert.match(ai, /action: msg\('Start chatting'\)/)
+  assert.doesNotMatch(ai, /llama|GGUF|Hyperswarm|DHT|LLM/)
+
+  const app = await read('app/index.tsx')
+  assert.match(app, /useState\(\(\) => !hasSeenWelcome\(getAppWelcomeFile\('ai'\)\)\)/)
+  // Before the AI app's own screen, wherever it was opened from.
+  assert.match(app, /: activeTab === 'ai' && showAiWelcome\s+\? \(\s+<AppWelcome\s+content=\{AI_WELCOME\}/)
+  const done = app.slice(app.indexOf('content={AI_WELCOME}'), app.indexOf(': activeTab === \'ai\'\n'))
+  assert.match(done, /markWelcomeSeen\(getAppWelcomeFile\('ai'\)\)\s+setShowAiWelcome\(false\)/)
+  // On to Settings > AI unless AI is set up already.
+  assert.match(done, /if \(!isAISettingOn\(\)\) \{\s+setBrowserSettingsInitialPage\('ai'\)\s+setBrowserSettingsCloseOnBack\(true\)\s+setBrowserSettingsVisible\(true\)/)
+})

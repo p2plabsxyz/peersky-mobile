@@ -5,6 +5,7 @@ import WidgetKit
 struct PeerSkyWidgets: WidgetBundle {
   var body: some Widget {
     PeerSkyBrowserWidget()
+    PeerSkyLocalAIWidget()
     PeerTunesWidget()
     PrivateSearchLockScreenWidget()
     BurnLockScreenWidget()
@@ -18,6 +19,9 @@ struct PeerSkyWidgets: WidgetBundle {
 /// reads in app/home-shortcuts.mjs.
 enum WidgetLinks {
   static let search = URL(string: "peersky://shortcut/search")!
+  // AI Chat with its message box ready, or Settings > Local AI while AI is
+  // off: the app decides (app/index.tsx).
+  static let localAI = URL(string: "peersky://shortcut/local-ai")!
   // The lock screen buttons, each done as soon as the app opens.
   static let privateSearch = URL(string: "peersky://shortcut/private-search")!
   static let burn = URL(string: "peersky://shortcut/burn")!

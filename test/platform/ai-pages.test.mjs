@@ -1,0 +1,601 @@
+import assert from 'node:assert/strict'
+import { randomFillSync } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { describe, test } from 'node:test'
+import vm from 'node:vm'
+
+import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
+import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
+import {
+  addAIMemory,
+  aiMemoryContext,
+  aiMemoryHistory,
+  aiMemoryNews,
+  aiMemoryNewest,
+  createAIMemory,
+  MAX_MEMORY_ENTRIES,
+  parseAIMemory,
+  removeAIMemorySession,
+  serializeAIMemory
+} from '../../app/ai/ai-memory.mjs'
+import {
+  AI_CHATS_FILE,
+  aiChatTitle,
+  createAIChatHistory,
+  createAIChatId,
+  isIncognitoChat,
+  MAX_MAP_CHARS,
+  MAX_SAVED_CHATS,
+  parseAIChats,
+  restoreAIMessages,
+  saveAIChat,
+  savedAIMessage,
+  serializeAIChats
+} from '../../app/ai/ai-chats.mjs'
+import { createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
+import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
+import { createDeltaTracker, isModelPath, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
+import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions } from '../../app/ai/page-ai.mjs'
+import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
+
+// What the phone's AI takes from pages and gives llama.cpp: window.llm on
+// hyper:// pages, Create with AI in P2PMD, the memory both share, and the
+// parameters a chat from the mesh runs with.
+
+const codeOf = (fn) => {
+  try {
+    fn()
+  } catch (error) {
+    return error.code || error.message
+  }
+  return null
+}
+
+describe('what llama.rn is asked for', () => {
+  test('a chat with its messages, thinking as asked, and the sampling it named', () => {
+    const params = llamaParams('chat', {
+      messages: [
+        { role: 'system', content: 'Be brief.' },
+        { role: 'user', content: [{ type: 'text', text: 'Hi' }, { type: 'text', text: 'there' }] },
+        { role: 'assistant', content: 'Hello', reasoning_content: 'Greet back.' },
+        { role: 'other', content: 'x' }
+      ],
+      chat_template_kwargs: { enable_thinking: false },
+      max_tokens: 100000,
+      temperature: 0.2,
+      top_p: 0.9,
+      frequency_penalty: 0.5,
+      seed: 7,
+      stop: ['END', '', 5],
+      response_format: { type: 'json_object' }
+    }, { contextLength: 8192 })
+    assert.deepEqual(params.messages, [
+      { role: 'system', content: 'Be brief.' },
+      { role: 'user', content: 'Hi\nthere' },
+      { role: 'assistant', content: 'Hello', reasoning_content: 'Greet back.' },
+      { role: 'user', content: 'x' }
+    ])
+    assert.equal(params.jinja, true)
+    assert.equal(params.reasoning_format, 'auto')
+    assert.equal(params.enable_thinking, false)
+    assert.deepEqual(params.chat_template_kwargs, { enable_thinking: false })
+    // Never more than the context holds.
+    assert.equal(params.n_predict, 8192)
+    assert.deepEqual([params.temperature, params.top_p, params.penalty_freq, params.seed], [0.2, 0.9, 0.5, 7])
+    assert.deepEqual(params.stop, ['END'])
+    assert.deepEqual(params.response_format, { type: 'json_object' })
+    assert.equal(llamaParams('chat', { messages: [{ role: 'user', content: 'x' }] }).n_predict, 2048)
+  })
+
+  test('text only, and a completion needs its prompt', () => {
+    assert.equal(codeOf(() => llamaParams('chat', { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } }] }] })), 'ERR_BAD_REQUEST')
+    assert.equal(codeOf(() => llamaParams('chat', { messages: [] })), 'ERR_BAD_REQUEST')
+    assert.equal(codeOf(() => llamaParams('completion', {})), 'ERR_BAD_REQUEST')
+    assert.equal(llamaParams('completion', { prompt: 'Once' }).prompt, 'Once')
+  })
+
+  test('gives each read only what came since the last one', () => {
+    const parsed = createDeltaTracker()
+    assert.deepEqual(parsed.push({ token: 'He', content: 'He' }), { content: 'He', reasoning: '' })
+    assert.deepEqual(parsed.push({ token: 'llo', content: 'Hello', reasoning_content: 'Hmm' }), { content: 'llo', reasoning: 'Hmm' })
+    // Once parsed text comes, raw tokens are not added again.
+    assert.deepEqual(parsed.push({ token: '!' }), { content: '', reasoning: '' })
+    assert.deepEqual(parsed.finish({ content: 'Hello!', reasoning_content: 'Hmm' }), { content: '!', reasoning: '' })
+    const raw = createDeltaTracker()
+    assert.deepEqual(raw.push({ token: 'a' }), { content: 'a', reasoning: '' })
+    assert.deepEqual(raw.push({ token: 'b' }), { content: 'b', reasoning: '' })
+  })
+
+  test('ends with how it finished, as the mesh reads an engine', () => {
+    const out = llamaResult({ tokens_evaluated: 12, tokens_predicted: 30, stopped_limit: true, timings: { prompt_n: 12, predicted_per_second: 41.237 } })
+    assert.equal(out.finish_reason, 'length')
+    assert.deepEqual(out.usage, { prompt_tokens: 12, completion_tokens: 30, total_tokens: 42 })
+    assert.equal(out.timings.predicted_per_second, 41.24)
+    const call = llamaResult({ tool_calls: [{ id: 'c1', function: { name: 'look', arguments: '{"q":1}' } }, { function: {} }] })
+    assert.equal(call.finish_reason, 'tool_calls')
+    assert.deepEqual(call.tool_calls, [{ id: 'c1', type: 'function', function: { name: 'look', arguments: '{"q":1}' } }])
+  })
+
+  test('loads only a .gguf in the folder models are downloaded to', () => {
+    const folder = '/var/mobile/Documents/ai-models'
+    assert.equal(isModelPath(`${folder}/abc/Qwen.gguf`, folder), true)
+    assert.equal(isModelPath(`${folder}/../secret.gguf`, folder), false)
+    assert.equal(isModelPath(`${folder}/abc/notes.txt`, folder), false)
+    assert.equal(isModelPath('/tmp/Qwen.gguf', folder), false)
+    assert.equal(isModelPath(`${folder}//x.gguf`, folder), false)
+  })
+})
+
+describe('AI memory, shared by AI Chat and P2PMD', () => {
+  const at = (minute) => new Date(Date.UTC(2026, 10, 17, 9, minute))
+
+  test('keeps prompts and answers, checked, and the newest as context', () => {
+    let entries = parseAIMemory('')
+    entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: 'tab-1', prompt: 'What is P2P?', answer: 'Devices talk directly.', model: 'Qwen3.5 0.8B' }, at(1))
+    entries = addAIMemory(entries, { appId: 'p2pmd', prompt: 'Write a list', answer: '- one' }, at(2))
+    // An app that is not one of the two, or an empty answer, is not kept.
+    assert.equal(addAIMemory(entries, { appId: 'site', prompt: 'x', answer: 'y' }, at(3)), entries)
+    assert.equal(addAIMemory(entries, { appId: 'p2pmd', prompt: 'x', answer: ' ' }, at(3)), entries)
+    assert.equal(entries.length, 4)
+    const context = aiMemoryContext(entries)
+    assert.match(context, /The user's recent activity across PeerSky apps/)
+    assert.match(context, /\[ai-chat 2026-11-17T09:01\] user: What is P2P\?/)
+    assert.match(context, /\[p2pmd 2026-11-17T09:02\] assistant: - one/)
+    assert.equal(aiMemoryContext([]), '')
+    assert.deepEqual(aiMemoryHistory(entries, 'p2pmd').map((item) => [item.prompt, item.answer, item.index]), [['Write a list', '- one', 2]])
+  })
+
+  test('reads back only what it wrote, and stays under its size', () => {
+    const entries = [
+      { appId: 'ai-chat', role: 'user', content: 'ok', ts: '2026-11-17T09:00:00.000Z' },
+      { appId: 'ai-chat', role: 'tool', content: 'no', ts: '2026-11-17T09:00:00.000Z' },
+      { appId: 'ai-chat', role: 'user', content: 'no time' },
+      'junk'
+    ]
+    const text = JSON.stringify({ entries })
+    assert.deepEqual(parseAIMemory(text).map((entry) => entry.content), ['ok'])
+    assert.deepEqual(parseAIMemory('{not json'), [])
+    let many = []
+    for (let i = 0; i < MAX_MEMORY_ENTRIES; i++) many = addAIMemory(many, { appId: 'ai-chat', prompt: 'q'.repeat(8000), answer: 'a'.repeat(8000) }, at(i % 60))
+    assert.equal(many.length, MAX_MEMORY_ENTRIES)
+    assert.ok(serializeAIMemory(many).length <= 1536 * 1024)
+  })
+
+  test('lives in the private file the chat key locks, written one change at a time', async () => {
+    const files = new Map()
+    const calls = []
+    const call = async (command, payload) => {
+      calls.push(command)
+      if (command === RPC_PRIVATE_APP_FILE_READ) return { ok: true, text: files.get(payload.name) || '' }
+      if (command === RPC_PRIVATE_APP_FILE_WRITE) {
+        files.set(payload.name, payload.text)
+        return { ok: true }
+      }
+      return { ok: false }
+    }
+    const memory = createAIMemory(call)
+    await memory.add({ appId: 'ai-chat', prompt: 'Hi', answer: 'Hello' })
+    await memory.add({ appId: 'p2pmd', prompt: 'Draft', answer: 'A draft' })
+    assert.deepEqual([...files.keys()], ['ai-memory.json'])
+    assert.equal(JSON.parse(files.get('ai-memory.json')).entries.length, 4)
+    const [first] = await memory.history('p2pmd')
+    await memory.remove('p2pmd', first.index)
+    assert.deepEqual(await memory.history('p2pmd'), [])
+    // One read, then from memory.
+    assert.equal(calls.filter((command) => command === RPC_PRIVATE_APP_FILE_READ).length, 1)
+    await memory.clear()
+    assert.deepEqual(JSON.parse(files.get('ai-memory.json')).entries, [])
+  })
+})
+
+describe('what a page may send the AI', () => {
+  test('roles and text, a developer message as a system one, and no pictures', () => {
+    assert.deepEqual(pageChatMessages([
+      { role: 'developer', content: 'Rules' },
+      { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] },
+      { role: 'assistant', content: null }
+    ]), [{ role: 'system', content: 'Rules' }, { role: 'user', content: 'a\nb' }, { role: 'assistant', content: '' }])
+    assert.throws(() => pageChatMessages([{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'x' } }] }]), /text only/)
+    assert.throws(() => pageChatMessages([]), /needs messages/)
+    assert.throws(() => pageChatMessages([{ role: 'tool', content: 'x' }]), /role/)
+    assert.throws(() => pageChatMessages(new Array(201).fill({ role: 'user', content: 'x' })), /too many/)
+    assert.throws(() => pageChatMessages([{ role: 'user', content: 'x'.repeat(120001) }]), /too long/)
+  })
+
+  test('a longer or cooler answer within bounds', () => {
+    assert.deepEqual(pageChatOptions({ max_tokens: 100000, temperature: 9 }), { maxTokens: MAX_PAGE_TOKENS, temperature: 2 })
+    assert.deepEqual(pageChatOptions({ maxTokens: 50, temperature: -1 }), { maxTokens: 50, temperature: 0 })
+    assert.deepEqual(pageChatOptions({ maxTokens: 1.5, temperature: 'hot' }), {})
+    assert.equal(describeAIUnavailable('off'), 'Turn on AI in Settings first.')
+    assert.equal(describeAIUnavailable('no-models'), 'No models yet')
+  })
+})
+
+describe('window.llm on hyper:// pages', () => {
+  test('only hyper:// pages, and the example pages the desktop allows, may ask', () => {
+    assert.equal(llmAccessFor('hyper://abc123/index.html'), 'ask')
+    assert.equal(llmAccessFor('https://agregore.mauve.moe/examples/llm.html'), 'ask')
+    for (const url of ['https://example.com/', 'http://agregore.mauve.moe/', 'peersky://p2p/ai/', 'hyper://', 'file:///x.html', '', null]) {
+      assert.equal(llmAccessFor(url), 'none', String(url))
+    }
+  })
+
+  test('takes a call only with the tab\'s token, a known step and the page\'s own id', () => {
+    const token = 't'.repeat(32)
+    const page = 'ab'.repeat(16)
+    const good = { type: LLM_BRIDGE_MESSAGE, token, op: 'start', id: 1, page, data: { kind: 'chat' } }
+    assert.deepEqual(readLlmBridgeMessage(JSON.stringify(good), { token }), { kind: 'call', op: 'start', id: 1, page, data: { kind: 'chat' } })
+    for (const bad of [
+      { ...good, token: 'x' }, { ...good, op: 'eval' }, { ...good, id: 0 }, { ...good, id: 1.5 }, { ...good, page: 'short' }, { ...good, type: 'other' }
+    ]) assert.deepEqual(readLlmBridgeMessage(JSON.stringify(bad), { token }), { kind: 'ignore' })
+    assert.deepEqual(readLlmBridgeMessage('{', { token }), { kind: 'ignore' })
+    assert.deepEqual(readLlmBridgeMessage(JSON.stringify(good), { token: '' }), { kind: 'ignore' })
+  })
+
+  test('hands an answer back without letting it end the script', () => {
+    const script = createLlmBridgeSettleScript('tok', 3, { text: '</script><b>' + String.fromCharCode(0x2028) })
+    assert.doesNotMatch(script, /<\/script/)
+    assert.equal(script.includes(String.fromCharCode(0x2028)), false)
+    assert.match(script, /__peerskyLlmBridge\.settle\("tok", 3, /)
+  })
+
+  function pageWith (url) {
+    const posted = []
+    const window = {}
+    const context = vm.createContext({
+      window,
+      document: { baseURI: url },
+      location: new URL(url),
+      crypto: { getRandomValues: (bytes) => randomFillSync(bytes) },
+      Object,
+      JSON,
+      Map,
+      Promise,
+      Symbol,
+      Uint8Array,
+      Array,
+      String,
+      Error
+    })
+    window.ReactNativeWebView = { postMessage: (data) => posted.push(JSON.parse(data)) }
+    context.window = window
+    return { context, window, posted }
+  }
+
+  test('gives a hyper:// page window.llm, and keeps the token out of its reach', async () => {
+    const token = 'k'.repeat(32)
+    const { context, window, posted } = pageWith('hyper://abc123/index.html')
+    vm.runInContext(createLlmBridgeScript(token), context)
+    assert.equal(typeof window.llm.chat, 'function')
+    assert.equal(JSON.stringify(Object.keys(window)).includes(token), false)
+    const supported = window.llm.isSupported()
+    assert.equal(posted.length, 1)
+    assert.deepEqual([posted[0].type, posted[0].token, posted[0].op], [LLM_BRIDGE_MESSAGE, token, 'supported'])
+    assert.match(posted[0].page, /^[0-9a-f]{32}$/)
+    // The app's answer, with the token; a page's own call to settle without
+    // it does nothing.
+    window.__peerskyLlmBridge.settle('wrong', posted[0].id, { supported: true })
+    vm.runInContext(createLlmBridgeSettleScript(token, posted[0].id, { supported: true }), context)
+    assert.equal(await supported, true)
+
+    // Another load of the page has an id of its own.
+    const again = pageWith('hyper://abc123/index.html')
+    vm.runInContext(createLlmBridgeScript(token), again.context)
+    again.window.llm.isSupported()
+    assert.notEqual(again.posted[0].page, posted[0].page)
+
+    // A web page gets nothing.
+    const web = pageWith('https://example.com/')
+    vm.runInContext(createLlmBridgeScript(token), web.context)
+    assert.equal(web.window.llm, undefined)
+  })
+
+  // Pages such as Agregore's llm-chat example append chunk.content with no
+  // check, so a chunk without a content string would print "undefined".
+  // Reads with nothing new, or only reasoning, never reach a page as such.
+  test('streams only chunks that carry a content string, and the whole answer as a promise', async () => {
+    const token = 't'.repeat(32)
+    const reads = [
+      { text: '', reasoning: '', next: 0, done: false },
+      { text: '', reasoning: 'Thinking it over', next: 0, done: false },
+      { text: 'Par', reasoning: '', next: 3, done: false },
+      { text: '', reasoning: '', next: 3, done: false },
+      { text: 'is', reasoning: '', next: 5, done: true }
+    ]
+    const run = async (consume) => {
+      const { context, window, posted } = pageWith('https://agregore.mauve.moe/docs/examples/llm-chat.html')
+      vm.runInContext(createLlmBridgeScript(token), context)
+      let answered = 0
+      let read = 0
+      const answer = setInterval(() => {
+        while (answered < posted.length) {
+          const call = posted[answered++]
+          const reply = call.op === 'start' ? { stream: 's1' } : call.op === 'read' ? reads[read++] : {}
+          vm.runInContext(createLlmBridgeSettleScript(token, call.id, reply), context)
+        }
+      }, 1)
+      try {
+        return await consume(window.llm)
+      } finally {
+        clearInterval(answer)
+      }
+    }
+    const chunks = await run(async (llm) => {
+      const out = []
+      for await (const chunk of llm.chat({ messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Capital of France?' }] })) out.push(chunk)
+      return out
+    })
+    assert.ok(chunks.length > 0)
+    for (const chunk of chunks) assert.equal(typeof chunk.content, 'string', JSON.stringify(chunk))
+    assert.equal(chunks.map((chunk) => chunk.content).join(''), 'Paris')
+    assert.doesNotMatch(chunks.map((chunk) => chunk.content).join(''), /undefined|null/)
+    const whole = await run((llm) => llm.chat({ messages: [{ role: 'user', content: 'Capital of France?' }] }))
+    assert.equal(whole.content, 'Paris')
+    const text = await run((llm) => llm.complete('The capital of France is'))
+    assert.equal(text, 'Paris')
+  })
+
+  test('asks the person every time the page loads, Allow or Don\'t allow, before a prompt goes', async () => {
+    const host = await readFile(new URL('../../app/ai/llm-page-host.ts', import.meta.url), 'utf8')
+    assert.match(host, /t\('Let this page use AI\?'\)/)
+    assert.match(host, /\{ text: t\('Don\\'t allow'\), style: 'cancel', onPress: \(\) => resolve\(false\) \}/)
+    assert.match(host, /\{ text: t\('Allow'\), onPress: \(\) => resolve\(true\) \}/)
+    // The answer is kept for this load only: a new page id starts over.
+    assert.match(host, /if \(!load \|\| load\.page !== page\) \{/)
+    // Nothing reaches the model before the person allowed it.
+    const start = host.slice(host.indexOf("if (op === 'start')"), host.indexOf("if (load.decision !== 'allow')"))
+    assert.ok(start.indexOf('decide(tabId, load') < start.indexOf('startPageChat('))
+    // A tab in the background cannot ask.
+    assert.match(host, /if \(!isActiveTab\(tabId\)\) throw new Error/)
+  })
+})
+
+describe('Create with AI in P2PMD', () => {
+  const ai = createP2pmdAiText()
+
+  test('writes a new note, rewrites one, or answers about it', () => {
+    assert.equal(ai.chooseMode('A packing list for a hike', ''), 'new')
+    assert.equal(ai.chooseMode('Add a table of costs', '# Trip'), 'edit')
+    assert.equal(ai.chooseMode('What is the title?', '# Trip'), 'question')
+    assert.equal(ai.chooseMode('Is this too long?', '# Trip'), 'question')
+    const [system, user] = ai.buildMessages('edit', 'Add a table', '# Trip', { slides: false })
+    assert.equal(system.role, 'system')
+    assert.match(system.content, /Return ONLY the complete updated document/)
+    assert.equal(user.content, 'Edit instruction: Add a table\n\nDocument:\n# Trip')
+    assert.match(ai.buildMessages('new', 'Slides about P2P', '', { slides: true })[0].content, /presentation slides/)
+  })
+
+  test('keeps the thinking and stray slide marks out of the note', () => {
+    assert.equal(ai.stripThink('<think>plan</think>\n# Note'), '# Note')
+    assert.equal(ai.stripThink('<think>still thinking'), '')
+    assert.equal(ai.withoutSlideMarks('Intro\n---\nNext'), '## Intro\nNext')
+    assert.equal(ai.withoutSlideMarks('# A\n\n---\n\nB'), '# A\n\n***\n\nB')
+    assert.equal(ai.withoutSlideMarks('```\n---\n```'), '```\n--- \n```')
+    assert.equal(ai.countWords('one two  three'), 3)
+  })
+
+  test('the editor runs this very code, keeps history only with memory on, and shows local times', async () => {
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    assert.match(server, /const embeddedAiText = createP2pmdAiText\.toString\(\)/)
+    assert.match(server, /if \(aiMemoryOn\) callNativeBridge\('ai-save', \{ prompt, answer: output, wrote, memoryAt: started\.memoryAt \|\| '' \}\)/)
+    assert.match(server, /when\.toLocaleString\(\[\], \{ dateStyle: 'medium', timeStyle: 'short' \}\)/)
+    const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
+    assert.match(p2pmd, /case 'ai-history':\n\s+if \(!isAIMemoryOn\(\)\) return \{ ok: true, off: true, items: \[\] \}/)
+  })
+
+  test('the panel has a settings button, and a stopped run keeps what it wrote, with Try again', async () => {
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    assert.match(server, /<button id="ai-gear" class="ai-close ai-gear" type="button" aria-label="Local AI settings">/)
+    assert.match(server, /aiGear\.addEventListener\('click', \(\) => \{\n\s+callNativeBridge\('ai-settings', \{\}\)/)
+    const stop = server.slice(server.indexOf('function stopAi()'), server.indexOf('async function showAiHistory()'))
+    assert.match(stop, /showAiStopped\(job\.prompt, job\.text\)/)
+    assert.doesNotMatch(stop, /setAiStatus\('Stopped'\)/)
+    assert.doesNotMatch(server, /⚠/)
+    // Kept as it comes, so a reload in the middle finds it when the panel
+    // opens again.
+    assert.match(server, /job\.text = text\n\s+keepAiPartial\(prompt, text\)/)
+    assert.match(server, /const cut = readAiPartial\(\)\n\s+if \(cut\) \{\n\s+clearAiPartial\(\)\n\s+showAiStopped\(cut\.prompt, cut\.text\)/)
+    assert.match(server, /aiRetry\.addEventListener\('click', \(\) => \{\n\s+if \(!aiJob\) runAi\(\)/)
+  })
+})
+
+// A private file store, as the backend's RPC_PRIVATE_APP_FILE_* answer.
+function privateFiles () {
+  const files = new Map()
+  const calls = []
+  const call = async (command, payload) => {
+    calls.push(command)
+    if (command === RPC_PRIVATE_APP_FILE_READ) return { ok: true, text: files.get(payload.name) || '' }
+    if (command === RPC_PRIVATE_APP_FILE_WRITE) {
+      files.set(payload.name, payload.text)
+      return { ok: true }
+    }
+    return { ok: false }
+  }
+  return { files, calls, call }
+}
+
+const minute = (i) => new Date(Date.UTC(2026, 10, 17, 9, i))
+
+describe('AI Chat\'s past chats', () => {
+  const chatOf = (id, question, answerText = 'An answer') => ({
+    id,
+    messages: [createAIUserMessage(question), { ...createAIAnswerMessage(), content: answerText, status: 'done', model: 'Qwen3.5 0.8B' }]
+  })
+
+  test('kept newest first, each with its title, and never an incognito one', () => {
+    let chats = []
+    chats = saveAIChat(chats, chatOf(createAIChatId(), 'What is a\nmesh?'), 1000)
+    chats = saveAIChat(chats, chatOf('second', 'Second question'), 2000)
+    assert.deepEqual(chats.map((chat) => chat.title), ['Second question', 'What is a mesh?'])
+    // Saved again, it goes to the top as it is now.
+    chats = saveAIChat(chats, { id: chats[1].id, messages: [...chatOf('x', 'What is a mesh?').messages, createAIUserMessage('More')] }, 3000)
+    assert.equal(chats[0].messages.length, 3)
+    const hidden = createAIChatId({ incognito: true })
+    assert.equal(isIncognitoChat(hidden), true)
+    assert.equal(saveAIChat(chats, chatOf(hidden, 'Secret')), chats)
+    // A chat with no question yet is not kept.
+    assert.equal(saveAIChat(chats, { id: 'empty', messages: [] }), chats)
+    assert.equal(aiChatTitle([createAIUserMessage('x'.repeat(200))]).length, 80)
+  })
+
+  test('keeps what was asked and answered and the sources, not thinking or routes', () => {
+    const answer = {
+      ...createAIAnswerMessage(),
+      content: 'Fast [1].',
+      reasoning: 'secret thoughts',
+      status: 'done',
+      route: { executor: 'a'.repeat(64) },
+      search: { step: 'done', sources: [{ n: 1, url: 'https://example.com/a', title: 'A' }, { n: 2, url: 'javascript:alert(1)', title: 'B' }] }
+    }
+    const saved = savedAIMessage(answer)
+    assert.deepEqual(saved, { role: 'assistant', content: 'Fast [1].', status: 'done', sources: [{ n: 1, url: 'https://example.com/a', host: 'example.com', title: 'A' }] })
+    const [restored] = restoreAIMessages([saved])
+    assert.equal(restored.content, 'Fast [1].')
+    assert.equal(restored.search.step, 'done')
+    assert.equal(restored.search.sources.length, 1)
+    assert.equal(restored.reasoning, '')
+  })
+
+  // A chat opened again lost its map. It is kept now, pictures and all, so
+  // it shows again without asking OpenStreetMap again.
+  test('keeps a map with its chat, and the place of one that did not load', () => {
+    const png = 'data:image/png;base64,' + 'A'.repeat(64)
+    const map = { query: 'cafes near Pune', place: 'Pune', name: 'Pune, Maharashtra, India', width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [{ left: 0, top: 0, data: png }] }
+    const answer = { ...createAIAnswerMessage(), content: 'Cafes.', status: 'done', map }
+    const saved = savedAIMessage(answer)
+    assert.deepEqual(saved.map, map)
+    const [restored] = restoreAIMessages(parseAIChats(serializeAIChats(saveAIChat([], { id: 'maps', messages: [createAIUserMessage('best cafes in Pune'), answer] })))[0].messages).slice(-1)
+    assert.deepEqual([restored.map.query, restored.map.tiles.length, restored.map.tiles[0].data, restored.map.failed], ['cafes near Pune', 1, png, false])
+    // One that did not load keeps its place and its link.
+    const failed = savedAIMessage({ ...answer, map: { ...map, tiles: [], failed: true } })
+    assert.deepEqual(failed.map, { query: 'cafes near Pune', place: 'Pune', name: 'Pune, Maharashtra, India' })
+    assert.equal(restoreAIMessages([failed])[0].map.tiles.length, 0)
+    assert.equal(restoreAIMessages([savedAIMessage({ ...answer, map: null })])[0].map, undefined)
+    // Anything that is not a picture of a map tile is not kept as one.
+    assert.equal(savedAIMessage({ ...answer, map: { ...map, tiles: [{ left: 0, top: 0, data: 'data:text/html;base64,AAAAAAAAAAAAAAAAAAAA' }] } }).map.tiles, undefined)
+  })
+
+  // Maps are pictures: the newest keep theirs, older ones their place, and
+  // no chat is let go to make room for a map.
+  test('keeps the pictures of the newest maps only, and every chat', () => {
+    const big = 'data:image/png;base64,' + 'A'.repeat(300000)
+    const mapOf = (place) => ({ query: place, place, name: place, width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [{ left: 0, top: 0, data: big }] })
+    let chats = []
+    for (let i = 0; i < 4; i++) {
+      chats = saveAIChat(chats, { id: `chat-${i}`, messages: [createAIUserMessage(`Where is place ${i}?`), { ...createAIAnswerMessage(), content: 'Here.', status: 'done', map: mapOf(`Place ${i}`) }] }, 1000 + i)
+    }
+    const text = serializeAIChats(chats)
+    assert.ok(text.length < MAX_MAP_CHARS + 100000)
+    const back = parseAIChats(text)
+    assert.equal(back.length, 4)
+    assert.deepEqual(back.map((chat) => [chat.id, Array.isArray(chat.messages[1].map.tiles)]), [['chat-3', true], ['chat-2', true], ['chat-1', false], ['chat-0', false]])
+    assert.equal(back[3].messages[1].map.query, 'Place 0')
+  })
+
+  // Closed in the middle of an answer: what was written is there, stopped.
+  test('an answer still coming is saved as stopped, with what it had written', () => {
+    const saved = savedAIMessage({ ...createAIAnswerMessage(), content: 'Half an ans', status: 'streaming', model: 'Qwen3.5 0.8B' })
+    assert.deepEqual(saved, { role: 'assistant', content: 'Half an ans', status: 'stopped', model: 'Qwen3.5 0.8B' })
+    assert.equal(restoreAIMessages([saved])[0].status, 'stopped')
+  })
+
+  test('reads back only what it wrote, and stays under its size', () => {
+    assert.deepEqual(parseAIChats('{not json'), [])
+    assert.deepEqual(parseAIChats(JSON.stringify({ chats: [{ id: '../x', messages: [] }, 'junk'] })), [])
+    let chats = []
+    for (let i = 0; i < MAX_SAVED_CHATS + 10; i++) chats = saveAIChat(chats, chatOf(`chat-${i}`, `q${i}`, 'a'.repeat(20000)), i + 1)
+    assert.equal(chats.length, MAX_SAVED_CHATS)
+    assert.ok(serializeAIChats(chats).length <= 1536 * 1024)
+    assert.equal(parseAIChats(serializeAIChats(chats))[0].id, chats[0].id)
+  })
+
+  test('lives in the private file the chat key locks; a deleted chat takes its memory with it', async () => {
+    const { files, call } = privateFiles()
+    const history = createAIChatHistory(call)
+    const memory = createAIMemory(call)
+    await history.save(chatOf('one', 'First'))
+    await history.save(chatOf('two', 'Second'))
+    await memory.add({ appId: 'ai-chat', sessionId: 'one', prompt: 'First', answer: 'An answer' })
+    await memory.add({ appId: 'ai-chat', sessionId: 'two', prompt: 'Second', answer: 'An answer' })
+    assert.deepEqual([...files.keys()].sort(), ['ai-chats.json', 'ai-memory.json'])
+    assert.equal(AI_CHATS_FILE, 'ai-chats.json')
+    assert.deepEqual((await history.list()).map((chat) => [chat.id, chat.count]), [['two', 2], ['one', 2]])
+    assert.equal((await history.get('one')).messages[0].content, 'First')
+    await history.remove('one')
+    await memory.removeSession('ai-chat', 'one')
+    assert.deepEqual((await history.list()).map((chat) => chat.id), ['two'])
+    assert.deepEqual(JSON.parse(files.get('ai-memory.json')).entries.map((entry) => entry.sessionId), ['two', 'two'])
+    await history.clear()
+    assert.deepEqual(await history.list(), [])
+  })
+
+  test('a session is removed from memory alone, and only that app\'s', () => {
+    let entries = []
+    entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: 's1', prompt: 'a', answer: 'b' }, minute(1))
+    entries = addAIMemory(entries, { appId: 'p2pmd', sessionId: 's1', prompt: 'c', answer: 'd' }, minute(2))
+    assert.deepEqual(removeAIMemorySession(entries, 'ai-chat', 's1').map((entry) => entry.appId), ['p2pmd', 'p2pmd'])
+    assert.equal(aiMemoryNewest(entries), minute(2).toISOString())
+  })
+})
+
+describe('AI memory has something new about a note', () => {
+  let entries = []
+  entries = addAIMemory(entries, { appId: 'ai-chat', prompt: 'What is the weather like in Kyoto in April?', answer: 'Kyoto in April has cherry blossoms and mild weather.' }, minute(1))
+  entries = addAIMemory(entries, { appId: 'ai-chat', prompt: 'Recipe for pancakes', answer: 'Flour, eggs, milk.' }, minute(2))
+  entries = addAIMemory(entries, { appId: 'p2pmd', prompt: 'Write my Japan trip plan', answer: '# Japan trip\n- Tokyo\n- Kyoto temples' }, minute(3))
+  const since = aiMemoryNewest(entries)
+  const note = '# Japan trip\n- Tokyo\n- Kyoto temples\n\nWe stay in Kyoto for the temples.'
+  const later = addAIMemory(addAIMemory(entries,
+    { appId: 'ai-chat', prompt: 'Best temples in Kyoto?', answer: 'Kinkaku-ji and Fushimi Inari are the best known temples in Kyoto.' }, minute(4)),
+  { appId: 'ai-chat', prompt: 'How to fix a bike chain', answer: 'Use a chain tool.' }, minute(5))
+
+  test('newer memory sharing the note\'s distinctive words is news, with its topic in the note\'s words', () => {
+    assert.deepEqual(aiMemoryNews(later, { since, text: note }), { topic: 'Kyoto and temples', count: 1 })
+    // A capital only at the start of a line is not the word's own.
+    const list = addAIMemory(entries, { appId: 'ai-chat', prompt: 'Which cheese goes best with crackers?', answer: 'Brie goes well with crackers.' }, minute(4))
+    assert.equal(aiMemoryNews(list, { since, text: '* Cheese or crackers\n* Pickles' }).topic, 'cheese and crackers')
+  })
+
+  test('nothing newer, nothing shared, or only common words: no news', () => {
+    assert.equal(aiMemoryNews(entries, { since, text: note }), null)
+    assert.equal(aiMemoryNews(later, { since, text: '# Shopping list\n- apples\n- bread' }), null)
+    assert.equal(aiMemoryNews(later, { since: aiMemoryNewest(later), text: note }), null)
+    assert.equal(aiMemoryNews(later, { since, text: 'Kyoto' }), null)
+    assert.equal(aiMemoryNews(later, { since, text: 'about these things that would really make sense' }), null)
+    assert.equal(aiMemoryNews(later, { since: '', text: note }), null)
+  })
+
+  test('which notes AI wrote from memory: by a hash, the newest 200, and a dismissal moves on', async () => {
+    const id = 'a'.repeat(64)
+    let notes = noteWrittenWithMemory(new Map(), id, { used: minute(3).toISOString(), since: minute(4).toISOString() }, 1)
+    assert.equal(notes.get(id).since, minute(4).toISOString())
+    assert.equal(noteWrittenWithMemory(notes, 'not-a-hash', { since: minute(4).toISOString() }), notes)
+    notes = noteNewsDismissed(notes, id, minute(9).toISOString(), 2)
+    assert.equal(notes.get(id).since, minute(9).toISOString())
+    assert.deepEqual(parseP2pmdAINotes(serializeP2pmdAINotes(notes)), notes)
+    let many = new Map()
+    for (let i = 0; i < 260; i++) many = noteWrittenWithMemory(many, i.toString(16).padStart(64, '0'), { since: minute(1).toISOString() }, i)
+    assert.equal(many.size, 200)
+    const { files, call } = privateFiles()
+    const store = createP2pmdAINotes(call)
+    await store.written(id, { used: '', since: minute(4).toISOString() })
+    assert.deepEqual([...files.keys()], [P2PMD_AI_NOTES_FILE])
+    assert.doesNotMatch(files.get(P2PMD_AI_NOTES_FILE), /room|key/i)
+    await store.dismissed(id, minute(6).toISOString())
+    assert.equal((await store.get(id)).since, minute(6).toISOString())
+  })
+
+  test('the editor asks quietly, Update and Dismiss, and the app asks nothing with memory off', async () => {
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    assert.match(server, /'Your AI memory has something new about ' \+ news\.topic \+ '\. Update this\?'/)
+    assert.match(server, /<button id="ai-news-update" type="button">Update<\/button>/)
+    assert.match(server, /<button id="ai-news-dismiss" type="button">Dismiss<\/button>/)
+    assert.match(server, /callNativeBridge\('ai-memory-dismiss', \{\}\)/)
+    const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
+    assert.match(p2pmd, /case 'ai-memory-news': \{\n\s+if \(!isAIMemoryOn\(\) \|\| !noteKey/)
+    // Kept only for a note AI wrote with memory in its context.
+    assert.match(p2pmd, /if \(payload\.wrote === true && typeof payload\.memoryAt === 'string' && noteKey\)/)
+    assert.match(p2pmd, /return \{ ok: true, streamId: reply\.streamId, \.\.\.\(memoryAt \? \{ memoryAt \} : \{\}\) \}/)
+  })
+})

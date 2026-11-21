@@ -498,6 +498,7 @@ describe('internal app route registry', () => {
       'peersky://p2p/p2pmd/',
       'peersky://p2p/peerchat/',
       'peersky://p2p/peertunes/',
+      'peersky://p2p/local-ai/',
       'peersky://holesail/'
     ])
 

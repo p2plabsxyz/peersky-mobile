@@ -24,6 +24,7 @@ import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { RPC_HYPER_LAN_STATUS } from '../../backend/rpc/commands.mjs'
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { LinkDeviceSettings } from './LinkDevice'
+import { AISettings } from './AI'
 import { Appearance } from './Appearance'
 import { ToolbarButtonSettings } from './ToolbarButton'
 import { Accessibility } from './Accessibility'
@@ -62,6 +63,7 @@ import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 import UniversalAccessIcon from '../../assets/icons/bootstrap/universal-access-circle.svg'
 import DisplayIcon from '../../assets/icons/bootstrap/display.svg'
 import DatabaseIcon from '../../assets/icons/bootstrap/database.svg'
+import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
 import { LAN_PERMISSION_HELP, LAN_PERMISSION_TITLE, offerPermissionSettings } from '../permission-prompt'
 
 export type SettingsPage =
@@ -74,6 +76,7 @@ export type SettingsPage =
   | 'p2p-storage'
   | 'permissions'
   | 'link-device'
+  | 'ai'
   | 'lan-discovery'
   | 'about'
   | 'licenses'
@@ -166,6 +169,8 @@ type SettingsScreenProps = {
   appLogoColor: string
   // Bumped when a linked device comes or goes, so Link Device lists it.
   deviceSyncRevision: number
+  // Bumped when a device in the AI mesh comes or goes, or its models change.
+  aiRevision?: number
   forceDarkWebsites: boolean
   initialPage?: SettingsPage
   // 'system', or the code of the language picked in PeerSky.
@@ -289,6 +294,12 @@ const SETTINGS_PAGES: Array<{
     icon: LinkIcon
   },
   {
+    id: 'ai',
+    title: msg('Local AI'),
+    description: msg('Chat with models on this phone and your other devices'),
+    icon: RobotIcon
+  },
+  {
     id: 'lan-discovery',
     // Not "LAN Discovery Test": what it is for is using PeerSky with no
     // internet, and a screen called Test reads as something unfinished.
@@ -407,6 +418,13 @@ export function SettingsScreen(props: SettingsScreenProps) {
             deviceSyncRevision={props.deviceSyncRevision}
             onCallRpc={props.onCallRpc}
             onRestartRequired={props.onRestartRequired}
+            onOpenUrl={openUrl}
+          />
+        )}
+        {page === 'ai' && (
+          <AISettings
+            aiRevision={props.aiRevision}
+            onCallRpc={props.onCallRpc}
             onOpenUrl={openUrl}
           />
         )}
@@ -598,7 +616,8 @@ function SettingsSubpage({
       </View>
       {scrollable
         ? (
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+          // A tap on a list under a search box lands while the keyboard is up.
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps='handled'>
             {children}
           </ScrollView>
           )

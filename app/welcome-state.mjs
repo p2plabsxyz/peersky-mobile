@@ -12,7 +12,8 @@ export const WELCOME_FILE_NAME = 'welcome-seen'
 // Like the browser's, the markers stay on the phone they were made on.
 export const APP_WELCOME_FILE_NAMES = Object.freeze({
   p2pmd: 'p2pmd-welcome-seen',
-  hyperdrive: 'hyperdrive-welcome-seen'
+  hyperdrive: 'hyperdrive-welcome-seen',
+  ai: 'ai-welcome-seen'
 })
 
 export function hasSeenWelcome (file) {

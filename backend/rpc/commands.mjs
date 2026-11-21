@@ -117,6 +117,40 @@ export const RPC_CHAT_SEAL_KEY = 82
 export const RPC_PRIVATE_APP_FILE_READ = 83
 // { name, text }: the same file written, locked with the chat key.
 export const RPC_PRIVATE_APP_FILE_WRITE = 84
+// The AI mesh (backend/ai/): the phone joins a mesh a desktop made and uses
+// the models its devices run. See backend/ai/README.md.
+// {} -> { ok, enabled, meshes, peers, models }
+export const RPC_AI_STATUS = 85
+// { enabled, name } -> { ok }: start or stop the phone's part of the mesh.
+export const RPC_AI_ENABLE = 86
+// { code } -> { ok, id }: join with the code a desktop shows.
+export const RPC_AI_JOIN = 87
+// { id } -> { ok }
+export const RPC_AI_LEAVE = 88
+// { messages, model, think } -> { ok, streamId }; think: true lets a model
+// that thinks do so first
+export const RPC_AI_CHAT_START = 89
+// { streamId, from, waitMs } -> { ok, text, reasoning, next, done, route, error }
+export const RPC_AI_CHAT_READ = 90
+// { streamId } -> { ok }
+export const RPC_AI_CHAT_CANCEL = 91
+// The models this phone runs itself (backend/ai/models.mjs). 92 and 93 are
+// left for the AI commands above, which move up by two at the 1.1.0 merge.
+// { id } -> { ok }: start downloading one from Hugging Face.
+export const RPC_AI_MODEL_DOWNLOAD = 94
+// { id } -> { ok }: stop a download, keeping what came in.
+export const RPC_AI_MODEL_CANCEL = 95
+// { id } -> { ok }: delete a model from this phone.
+export const RPC_AI_MODEL_REMOVE = 96
+// { settings?, device? } -> { ok, lending, reason }: lending and public mesh
+// settings, and the phone's charging, Low Power Mode, heat and memory.
+export const RPC_AI_CONFIGURE = 97
+// Models on Hugging Face for Settings > Local AI: { op: 'search', query } ->
+// { ok, results }, { op: 'files', repo } -> { ok, repo, gated, files }.
+export const RPC_AI_MODEL_FIND = 98
+// What AI Chat shows beside an answer: { op: 'icons', hosts } -> { ok, icons },
+// { op: 'map', query, locale } -> { ok, map }.
+export const RPC_AI_WEB = 99
 
 // Backend to app pushes. Separate range so they never collide with the
 // app-initiated commands above.
@@ -125,3 +159,15 @@ export const RPC_APP_PEERCHAT_CHANGED = 100
 export const RPC_APP_BACKUP_PROGRESS = 101
 // A linked device came or went, or one of its private drives changed.
 export const RPC_APP_DEVICE_SYNC_CHANGED = 102
+// The AI mesh changed: a device came or went, or the models it can run.
+export const RPC_APP_AI_CHANGED = 103
+// { op, ... } -> { ok, ... }: the phone's engine, llama.rn in the app, which
+// the backend waits on (backend/ai/engine.mjs, app/ai/ai-engine-host.ts).
+export const RPC_APP_AI_ENGINE = 104
+
+// App-initiated again from here on, past the pushes.
+// AI Chat's voice models and pictures (backend/ai/voice.mjs, media.mjs):
+// { op: 'voice-status' } -> { ok, packs }, 'voice-download' | 'voice-cancel'
+// | 'voice-remove' { id }, { op: 'image-start', prompt } -> { ok, jobId },
+// 'image-read' { jobId, version, waitMs }, 'image-cancel' { jobId }.
+export const RPC_AI_MEDIA = 105

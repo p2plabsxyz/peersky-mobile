@@ -3,7 +3,7 @@
     "NSCameraUsageDescription": "PeerSky ใช้กล้องเพื่อสแกนรหัส QR เมื่อเชื่อมโยงอุปกรณ์หรือเปิดห้องหรือไดรฟ์ที่แชร์ไว้ เพื่อถ่ายรูปที่ส่งใน PeerChat หรือตั้งเป็นรูปของกลุ่ม และเมื่อเว็บไซต์ที่เข้าชมขอใช้และคุณอนุญาต",
     "NSLocalNetworkUsageDescription": "PeerSky ใช้เครือข่ายเฉพาะที่เพื่อค้นหาและเชื่อมต่อกับอุปกรณ์ PeerSky ที่อยู่ใกล้เคียง",
     "NSLocationWhenInUseUsageDescription": "PeerSky จะใช้ตำแหน่งของคุณเฉพาะเมื่อเว็บไซต์ที่เข้าชมขอใช้และคุณอนุญาตเท่านั้น",
-    "NSMicrophoneUsageDescription": "PeerSky จะใช้ไมโครโฟนเฉพาะเมื่อเว็บไซต์ที่เข้าชมขอใช้และคุณอนุญาตเท่านั้น",
+    "NSMicrophoneUsageDescription": "PeerSky ใช้ไมโครโฟนเมื่อคุณคุยกับ AI Chat ในโหมดเสียง ซึ่งคำพูดของคุณจะถูกแปลงเป็นข้อความบนโทรศัพท์เครื่องนี้ และเมื่อเว็บไซต์ที่เข้าชมขอใช้และคุณอนุญาต",
     "NSPhotoLibraryAddUsageDescription": "PeerSky จะบันทึกรูปภาพหรือวิดีโอลงในคลังรูปภาพเมื่อเลือก “บันทึกไปยังรูปภาพ”",
     "ShortcutPasteAndGo": "วางและไป",
     "ShortcutNewTab": "แท็บใหม่",

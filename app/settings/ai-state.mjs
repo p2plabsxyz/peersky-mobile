@@ -1,0 +1,744 @@
+// The parts of the AI page and the AI app that are plain logic, kept apart
+// from the screens so they can be tested. The backend runs the mesh
+// (backend/ai/); these read what it reports and say it in the language picked.
+import { t, tp } from '../i18n/i18n.mjs'
+
+// A mesh code is 'aimesh1' and 55 z32 letters: the 32-byte mesh secret and a
+// 2-byte checksum (@p2plabs/ai-mesh lib/secret.js). The checksum needs
+// BLAKE2b, so the backend checks it; here only the shape is.
+export const AI_MESH_CODE_PREFIX = 'aimesh1'
+const AI_MESH_CODE = /^aimesh1[ybndrfg8ejkmcpqxot1uwisza345h769]{55}$/
+// What a chat or a read-out code may add that is not part of it: spaces, line
+// breaks, and the invisible characters some apps put into a long word to wrap
+// it. The SDK's decodeInvite drops the same ones.
+const CODE_FILLER = /[\s\u00ad\u200b-\u200d\u2060]+/g
+// A code with spaces or line breaks from a chat is still short. Anything this
+// long is something else on the clipboard.
+const MAX_CODE_INPUT = 1024
+
+const MAX_DEVICES = 64
+const MAX_MODELS = 128
+const MAX_MESHES = 16
+const MAX_NAME = 64
+const MAX_MODEL_NAME = 128
+
+// What the phone calls itself in the mesh, as desktops list it. The mesh
+// keeps names to 64 characters.
+export const AI_DEFAULT_DEVICE_NAME = 'Phone'
+
+// The marker in Documents that says AI is on (app/ai/ai-setting.ts). The
+// backend forgets it at every start, so the app keeps it and tells it again.
+export const AI_ON_FILE_NAME = 'ai-on'
+// The rest of Settings > AI, kept the same way: lending, the public mesh and
+// memory, as JSON in Documents.
+export const AI_SETTINGS_FILE_NAME = 'ai-settings.json'
+
+// Lending to the person's own devices is on, only while charging. Strangers
+// get nothing unless the person asks. Prompts and answers are remembered on
+// this phone, locked, as AI Chat's past chats need, until the person turns
+// it off: a file saved with memory off keeps it off. model: the model AI
+// Chat starts new chats with, '' for Automatic. web: AI Chat's globe, on
+// until it is turned off, and on again when a question needs the web.
+export const DEFAULT_AI_PHONE_SETTINGS = Object.freeze({
+  lend: true,
+  onlyCharging: true,
+  publicUse: false,
+  publicServe: false,
+  memory: true,
+  web: true,
+  model: ''
+})
+
+const MiB = 1024 * 1024
+// Free memory moves all the time. The backend hears of it only when it
+// moves by this much, or something else changed.
+const DEVICE_MEMORY_STEP = 256 * MiB
+const MODEL_ID = /^[0-9a-f]{64}$/
+const LEND_REASONS = new Set(['off', 'no-engine', 'no-model', 'background', 'hot', 'low-power', 'battery'])
+
+/** The settings file's text as settings, each one checked. */
+export function parseAISettings (text) {
+  let raw = null
+  try {
+    raw = typeof text === 'string' && text ? JSON.parse(text) : null
+  } catch {}
+  const out = { ...DEFAULT_AI_PHONE_SETTINGS }
+  if (!raw || typeof raw !== 'object') return out
+  for (const key of Object.keys(DEFAULT_AI_PHONE_SETTINGS)) {
+    if (typeof DEFAULT_AI_PHONE_SETTINGS[key] === 'boolean' && typeof raw[key] === 'boolean') out[key] = raw[key]
+  }
+  if (typeof raw.model === 'string' && MODEL_ID.test(raw.model)) out.model = raw.model
+  return out
+}
+
+/** What the backend takes of them: memory stays with the app. */
+export function backendAISettings (settings) {
+  const { lend, onlyCharging, publicUse, publicServe } = { ...DEFAULT_AI_PHONE_SETTINGS, ...settings }
+  return { lend, onlyCharging, publicUse, publicServe }
+}
+
+/** Whether the phone changed enough to tell the backend again. */
+export function aiDeviceChanged (before, after) {
+  if (!after) return false
+  if (!before) return true
+  if (before.charging !== after.charging || before.lowPower !== after.lowPower || before.thermal !== after.thermal) return true
+  const step = (value) => Math.floor((Number.isFinite(value) ? value : 0) / DEVICE_MEMORY_STEP)
+  return step(before.available) !== step(after.available) || step(before.total) !== step(after.total)
+}
+
+export function aiDeviceName (name) {
+  const value = cleanText(name, MAX_NAME)
+  return value || AI_DEFAULT_DEVICE_NAME
+}
+
+/**
+ * A scanned or pasted mesh code. Spaces, line breaks and capitals do not
+ * matter, the way the desktop reads them. Kinds: 'code', 'empty', 'invalid'
+ * (not a mesh code at all) or 'incomplete' (one cut short or mistyped).
+ */
+export function parseAIMeshCode (text) {
+  const raw = typeof text === 'string' ? text : ''
+  if (raw.length > MAX_CODE_INPUT) return { kind: 'invalid' }
+  const value = raw.replace(CODE_FILLER, '').toLowerCase()
+  if (!value) return { kind: 'empty' }
+  if (!value.startsWith(AI_MESH_CODE_PREFIX)) return { kind: 'invalid' }
+  if (!AI_MESH_CODE.test(value)) return { kind: 'incomplete' }
+  return { kind: 'code', code: value }
+}
+
+/** Why a code was turned down, before it went anywhere. */
+export function describeAIMeshCodeProblem (kind) {
+  if (kind === 'empty') return t('There is no code on the clipboard.')
+  if (kind === 'incomplete') return describeAIError('BAD_CODE')
+  return t('That is not an AI mesh code. PeerSky Desktop shows one under Settings > AI / LLMs > Add a device.')
+}
+
+/**
+ * RPC_AI_STATUS as the screens use it. Every field is checked, so an older
+ * or newer backend that leaves one out, or sends something odd, still gives
+ * lists to draw. The phone uses the private mesh only, so public peers are
+ * left out.
+ */
+export function shapeAIStatus (raw) {
+  if (!raw || typeof raw !== 'object') return failedStatus('FAILED')
+  if (raw.ok === false) return failedStatus(cleanCode(raw.code) || 'FAILED')
+  // AI is on but the mesh would not start: the reason is in error.
+  if (raw.enabled === true && raw.running === false && raw.error && typeof raw.error === 'object') {
+    return failedStatus(cleanCode(raw.error.code) || 'FAILED', true)
+  }
+
+  const meshes = []
+  const meshIds = new Set()
+  for (const mesh of list(raw.meshes, MAX_MESHES)) {
+    const id = cleanId(mesh?.id)
+    if (!id || meshIds.has(id)) continue
+    meshIds.add(id)
+    meshes.push({ id, name: cleanText(mesh.name, MAX_NAME) })
+  }
+
+  const devices = []
+  const deviceIds = new Set()
+  for (const peer of list(raw.peers, MAX_DEVICES)) {
+    const id = cleanId(peer?.id)
+    if (!id || deviceIds.has(id)) continue
+    if (peer.scope && peer.scope !== 'private') continue
+    deviceIds.add(id)
+    devices.push({
+      id,
+      name: cleanText(peer.name, MAX_NAME),
+      lan: peer.lan === true,
+      // Phones say so in the app they run (backend/ai/), and run no models.
+      phone: typeof peer.app === 'string' && peer.app.startsWith('peersky-mobile'),
+      // Whether it runs chats for the other devices. A computer with models
+      // can still say no: lending turned off, or a laptop on battery.
+      lending: peer.roles !== null && typeof peer.roles === 'object' && peer.roles.delegate === true,
+      models: shapeModelNames(peer.models)
+    })
+  }
+
+  const models = []
+  const modelIds = new Set()
+  for (const model of list(raw.models, MAX_MODELS)) {
+    const id = cleanId(model?.id)
+    if (!id || modelIds.has(id)) continue
+    modelIds.add(id)
+    const peers = []
+    for (const peer of list(model.peers, MAX_DEVICES)) {
+      const peerId = cleanId(peer?.id)
+      if (!peerId || (peer.scope && peer.scope !== 'private')) continue
+      peers.push({ id: peerId, name: cleanText(peer.name, MAX_NAME) })
+    }
+    // A model only public peers have is no use to the phone.
+    if (Array.isArray(model.peers) && model.peers.length > 0 && peers.length === 0) continue
+    models.push({
+      id,
+      name: cleanText(model.name, MAX_MODEL_NAME),
+      alias: cleanText(model.alias, MAX_MODEL_NAME),
+      quant: cleanText(model.quant, 16),
+      bytes: Number.isFinite(model.bytes) && model.bytes > 0 ? model.bytes : 0,
+      // On this phone, as well as on any of the devices.
+      local: model.local === true,
+      devices: peers
+    })
+  }
+
+  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, models, local: shapeAILocal(raw.local) }
+}
+
+function failedStatus (code, enabled = false) {
+  return { ok: false, code, enabled, meshes: [], devices: [], models: [], local: shapeAILocal(null) }
+}
+
+/**
+ * This phone's own part of the status: whether it can run models, the ones
+ * it can hold or has, their downloads, and whether it lends now and why not.
+ */
+export function shapeAILocal (raw) {
+  const local = raw && typeof raw === 'object' ? raw : {}
+  const models = []
+  const seen = new Set()
+  for (const model of list(local.models, 64)) {
+    const id = typeof model?.id === 'string' && MODEL_ID.test(model.id) ? model.id : ''
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const job = model.download && typeof model.download === 'object' ? model.download : null
+    models.push({
+      id,
+      name: cleanText(model.name, MAX_MODEL_NAME),
+      quant: cleanText(model.quant, 16),
+      bytes: Number.isSafeInteger(model.bytes) && model.bytes > 0 ? model.bytes : 0,
+      fits: model.fits === true,
+      recommended: model.recommended === true,
+      downloaded: model.downloaded === true,
+      // Found on Hugging Face rather than recommended: where from.
+      repo: isHFRepoName(model.repo) ? model.repo : '',
+      download: job
+        ? {
+            state: ['downloading', 'checking', 'failed'].includes(job.state) ? job.state : 'downloading',
+            received: Number.isSafeInteger(job.received) && job.received > 0 ? job.received : 0,
+            total: Number.isSafeInteger(job.total) && job.total > 0 ? job.total : 0,
+            error: cleanCode(job.error)
+          }
+        : null
+    })
+  }
+  const settings = local.settings && typeof local.settings === 'object' ? local.settings : {}
+  return {
+    engine: local.engine === true,
+    // The memory the phone may give a model now.
+    budget: Number.isSafeInteger(local.budget) && local.budget > 0 ? local.budget : 0,
+    models,
+    lending: local.lending === true,
+    reason: LEND_REASONS.has(local.reason) ? local.reason : '',
+    settings: {
+      lend: settings.lend !== false,
+      onlyCharging: settings.onlyCharging !== false,
+      publicUse: settings.publicUse === true,
+      publicServe: settings.publicServe === true
+    }
+  }
+}
+
+/** The models Settings > AI offers: those on the phone and those that fit. */
+export function aiPhoneModels (local) {
+  return (local?.models || []).filter((model) => model.downloaded || model.fits || model.download)
+}
+
+const HF_REPO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/
+
+function isHFRepoName (value) {
+  return typeof value === 'string' && HF_REPO.test(value) && !value.includes('..')
+}
+
+/**
+ * Settings > Local AI's model lists: the models on this phone, those coming
+ * in, and the recommended ones it has the memory for and has not got yet.
+ */
+export function aiModelSections (local) {
+  const models = local?.models || []
+  return {
+    onPhone: models.filter((model) => model.downloaded),
+    coming: models.filter((model) => !model.downloaded && model.download),
+    recommended: models.filter((model) => !model.downloaded && !model.download && !model.repo && model.fits)
+  }
+}
+
+/**
+ * What AI Chat offers a phone with no model yet (app/ai/AIFirstModels.tsx):
+ * the ones coming in, then the recommended ones that fit, the best fit
+ * first and the larger before the smaller, three at most. None once the
+ * phone has a model.
+ */
+export function aiFirstModels (local, { max = 3 } = {}) {
+  const models = local?.models || []
+  if (models.some((model) => model.downloaded)) return []
+  const sections = aiModelSections(local)
+  const offered = sections.recommended.slice().sort((a, b) => Number(b.recommended === true) - Number(a.recommended === true) || b.bytes - a.bytes)
+  return [...sections.coming.filter((model) => !model.repo), ...offered].slice(0, max)
+}
+
+/** What a Hugging Face search found, as Settings lists it. */
+export function shapeAIModelSearch (raw) {
+  const results = []
+  const seen = new Set()
+  for (const item of list(raw?.results, 50)) {
+    if (!isHFRepoName(item?.repo) || seen.has(item.repo)) continue
+    seen.add(item.repo)
+    results.push({
+      repo: item.repo,
+      downloads: Number.isSafeInteger(item.downloads) && item.downloads > 0 ? item.downloads : 0,
+      gated: item.gated === true
+    })
+  }
+  return results
+}
+
+/** The models in one Hugging Face repo, as Settings lists them. */
+export function shapeAIModelFiles (raw) {
+  const files = []
+  const seen = new Set()
+  for (const file of list(raw?.files, 64)) {
+    const id = typeof file?.id === 'string' && MODEL_ID.test(file.id) ? file.id : ''
+    if (!id || seen.has(id) || typeof file.file !== 'string' || !/\.gguf$/i.test(file.file)) continue
+    seen.add(id)
+    files.push({
+      id,
+      file: file.file.slice(0, 300),
+      name: cleanText(file.name, MAX_MODEL_NAME),
+      quant: cleanText(file.quant, 16),
+      bytes: Number.isSafeInteger(file.bytes) && file.bytes > 0 ? file.bytes : 0,
+      fits: file.fits === true,
+      downloaded: file.downloaded === true
+    })
+  }
+  return { gated: raw?.gated === true, files }
+}
+
+/** "1.2M downloads", in the language picked. */
+export function formatAIDownloads (count) {
+  const value = Number.isSafeInteger(count) && count > 0 ? count : 0
+  let shown = String(value)
+  if (value >= 1e6) shown = `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1)}M`
+  else if (value >= 1e3) shown = `${(value / 1e3).toFixed(value >= 1e4 ? 0 : 1)}K`
+  return tp({ one: '{shown} download', other: '{shown} downloads' }, value, { shown })
+}
+
+/** How far a download got, from 0 to 100. */
+export function aiDownloadPercent (download) {
+  if (!download || !(download.total > 0)) return 0
+  return Math.min(100, Math.max(0, Math.floor((download.received / download.total) * 100)))
+}
+
+/** Why a model did not download, in words. */
+export function describeAIModelError (code) {
+  switch (bareCode(code)) {
+    case 'NO_SPACE':
+      return t('There is not enough free space on this phone for this model.')
+    case 'CHECKSUM':
+      return t('The file that came in was not the right one, so it was deleted. Try again.')
+    case 'TOO_LARGE':
+      return t('This phone does not have the memory for this model.')
+    case 'NO_ENGINE':
+      return t('This version of PeerSky cannot run models.')
+    case 'GATED':
+      return t('This model needs a Hugging Face login, so PeerSky cannot download it.')
+    case 'NOT_FOUND':
+      return t('Hugging Face no longer has this model.')
+    default:
+      return t('The download stopped. Check the connection and try again.')
+  }
+}
+
+/** Under the lending switch: lending now, or why not. */
+export function describeAILending (local) {
+  if (local?.lending) return t('Your other devices can use the model on this phone now.')
+  switch (local?.reason) {
+    case 'off': return ''
+    case 'no-engine': return t('This version of PeerSky cannot run models.')
+    case 'no-model': return t('Download a model first.')
+    case 'background': return t('Not lending while PeerSky is in the background.')
+    case 'hot': return t('Not lending while the phone is hot.')
+    case 'low-power': return t('Not lending in Low Power Mode or Battery Saver.')
+    case 'battery': return t('Not lending until the phone is charging.')
+    default: return ''
+  }
+}
+
+/**
+ * The backend forgets at every start that AI is on, and the app keeps it
+ * (app/ai/ai-setting.ts). With a status that has AI off while it is on here,
+ * the screens either turn it on again ('start'), or, after a start that
+ * failed, show that failure until they are asked to try again ('failed').
+ * Anything else is shown as it is ('show').
+ */
+export function aiStatusStep (status, { on = false, failure = '', retry = false } = {}) {
+  if (!status?.ok || status.enabled || !on) return 'show'
+  return failure && !retry ? 'failed' : 'start'
+}
+
+/** AI on as the person left it, not running, and why. */
+export function failedAIStart (status, code) {
+  return { ...(status || failedStatus('')), ok: false, enabled: true, code: cleanCode(code) || 'FAILED' }
+}
+
+function shapeModelNames (models) {
+  const out = []
+  const seen = new Set()
+  for (const model of list(models, MAX_MODELS)) {
+    const id = cleanId(model?.id)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push({ id, name: cleanText(model.name, MAX_MODEL_NAME), alias: cleanText(model.alias, MAX_MODEL_NAME) })
+  }
+  return out
+}
+
+/**
+ * What the AI app can do with the status it has: 'loading' until there is
+ * one, then 'error', 'off', 'no-mesh', 'waiting' (no device online),
+ * 'not-lending' (devices have models but none runs chats for others),
+ * 'no-models', or 'ready'.
+ */
+export function aiChatAvailability (status) {
+  if (!status) return 'loading'
+  if (!status.ok) return 'error'
+  if (!status.enabled) return 'off'
+  // A model on this phone answers without any mesh.
+  if (status.models.length > 0) return 'ready'
+  if (status.meshes.length === 0) return 'no-mesh'
+  if (status.devices.length === 0) return 'waiting'
+  if (status.devices.some((device) => device.models?.length > 0 && device.lending === false)) return 'not-lending'
+  return 'no-models'
+}
+
+/** A device as people know it, or by the start of its key if it has no name. */
+export function aiDeviceLabel (device) {
+  if (device?.name) return device.name
+  const id = typeof device?.id === 'string' ? device.id : ''
+  return id ? t('Device {id}', { id: id.slice(0, 6) }) : t('Device')
+}
+
+/** Only connected devices are listed, so this says how. */
+export function describeAIDeviceConnection (device) {
+  return device?.lan ? t('Online on Wi-Fi') : t('Online')
+}
+
+export function aiModelLabel (model) {
+  return model?.name || model?.alias || (typeof model?.id === 'string' ? model.id.slice(0, 12) : '')
+}
+
+/**
+ * The models a device runs, by name, that it has none yet, or that it has
+ * some and runs nothing for this phone now.
+ */
+export function describeAIDeviceModels (device) {
+  const names = (Array.isArray(device?.models) ? device.models : []).map(aiModelLabel).filter(Boolean)
+  if (names.length === 0) return t('No models yet')
+  if (device.lending === false) return t('Not lending its models right now')
+  return names.join(t(', '))
+}
+
+/** Which devices have a model: "On Studio Mac", or "On Studio Mac and 2 more". */
+export function describeAIModelDevices (model) {
+  const devices = Array.isArray(model?.devices) ? model.devices : []
+  if (model?.local === true) return t('On this phone')
+  if (devices.length === 0) return ''
+  const device = aiDeviceLabel(devices[0])
+  if (devices.length === 1) return t('On {device}', { device })
+  return tp({ one: 'On {device} and {count} more', other: 'On {device} and {count} more' }, devices.length - 1, { device })
+}
+
+export function formatAIModelSize (bytes) {
+  const value = Number(bytes)
+  if (!Number.isFinite(value) || value <= 0) return ''
+  if (value < 1024 ** 3) return t('{size} MB', { size: Math.max(1, Math.round(value / 1024 ** 2)) })
+  return t('{size} GB', { size: (value / 1024 ** 3).toFixed(1) })
+}
+
+/**
+ * Where an answer ran, from the route the mesh reports: "On Studio Mac", or
+ * "On Studio Mac, split across 3 devices" when its layers ran on several,
+ * and "On Studio Mac, from disk" when that device read experts from its disk.
+ * The route at the end of an answer says what the device that ran it did
+ * (`served`), which beats what this phone planned at the start.
+ */
+export function describeAIRoute (route, devices = []) {
+  if (!route || typeof route !== 'object') return ''
+  const device = routeDeviceName(route, devices)
+  const served = route.served && typeof route.served === 'object' && typeof route.served.mode === 'string'
+    ? route.served
+    : null
+  const plan = served || route
+  const split = plan.mode === 'pipeline' ? countOf(plan.stages) : 0
+  // This phone ran it with its own model.
+  if (route.local === true && split <= 1) return t('On this phone')
+  let where = device ? t('On {device}', { device }) : ''
+  if (split > 1) {
+    where = device
+      ? tp({ one: 'On {device}, split across {count} device', other: 'On {device}, split across {count} devices' }, split, { device })
+      : tp({ one: 'Split across {count} device', other: 'Split across {count} devices' }, split)
+  }
+  // A mixture of experts too big for the devices' memory: the device that
+  // runs it reads experts from its disk, so the answer comes slowly.
+  return where && route.storage === true ? t('{where}, from disk', { where }) : where
+}
+
+// The name the phone knows a device by, then the one the route carries. The
+// mesh names an unnamed device "Device" and the start of its key, in English.
+function routeDeviceName (route, devices) {
+  return deviceName(route.executor, route.executorName, devices)
+}
+
+function deviceName (rawId, rawName, devices) {
+  const id = cleanId(rawId)
+  const known = id && Array.isArray(devices) ? devices.find((device) => device?.id === id) : null
+  if (known?.name) return known.name
+  const name = cleanText(rawName, MAX_NAME)
+  const unnamed = /^Device ([0-9a-f]{6})$/.exec(name)
+  if (unnamed) return t('Device {id}', { id: unnamed[1] })
+  if (name) return name
+  return id ? t('Device {id}', { id: id.slice(0, 6) }) : ''
+}
+
+/**
+ * The name of the model an answer used, as the mesh gave it: the model the
+ * backend planned on at the start, or the one the route says Automatic
+ * picked (route.choice.model). One line, bounded, like every name here.
+ */
+export function aiAnswerModelName (model) {
+  if (!model || typeof model !== 'object') return ''
+  return cleanText(model.name, MAX_MODEL_NAME) || cleanText(model.alias, MAX_MODEL_NAME)
+}
+
+/**
+ * The model that answers, from a route: the one Automatic picked, or the
+ * one the route ran on. '' until the route says.
+ */
+export function aiRouteModelName (route) {
+  if (!route || typeof route !== 'object') return ''
+  const choice = route.choice && typeof route.choice === 'object' ? aiAnswerModelName(route.choice.model) : ''
+  return choice || aiAnswerModelName(route.model)
+}
+
+/**
+ * Each time the device running an answer stopped and another one carried it
+ * on, as a read reply lists them: who carried it on, and nothing else.
+ */
+export function shapeAIRecovered (value) {
+  return list(value, 4)
+    .filter((moved) => moved && typeof moved === 'object')
+    .map((moved) => ({ to: cleanId(moved.to), toName: cleanText(moved.toName, MAX_NAME) }))
+}
+
+/** Under an answer another device carried on: "Continued on Laptop". */
+export function describeAIRecovery (recovered, devices = []) {
+  const moves = Array.isArray(recovered) ? recovered : []
+  const last = moves[moves.length - 1]
+  const device = last ? deviceName(last.to, last.toName, devices) : ''
+  return device ? t('Continued on {device}', { device }) : ''
+}
+
+function countOf (value) {
+  if (Array.isArray(value)) return value.length
+  return Number.isSafeInteger(value) && value > 0 ? value : 0
+}
+
+/**
+ * The backend answers with a code; the words are ours, in the language
+ * picked. The mesh's own codes start with ERR_ and the phone's may not, so
+ * both are read the same. `reason` says why there was no route, when the
+ * backend says (aiNoRouteReason). The codes are the backend's
+ * (backend/ai/README.md), those of the mesh on this phone (@p2plabs/ai-mesh
+ * lib/), and those a desktop sends back when the answer failed there (its
+ * engine, lib/node/llama/).
+ */
+export function describeAIError (code, reason = '') {
+  switch (bareCode(code)) {
+    case 'BAD_CODE':
+      return t('This code has a typo or is cut short. Copy it again from PeerSky Desktop.')
+    case 'AI_DISABLED':
+      return t('Turn on AI in Settings first.')
+    case 'NO_MESH':
+      return t('Join your mesh first.')
+    case 'TOO_MANY_MESHES':
+      return t('This phone is in too many meshes. Leave one first.')
+    case 'NO_ROUTE':
+      return describeNoRoute(reason)
+    case 'NO_MODEL':
+      return t('No device in your mesh has this model now.')
+    case 'NOT_CONNECTED':
+    case 'PEER_GONE':
+      return t('The device answering went offline.')
+    case 'TIMEOUT':
+      return t('The device answering stopped responding.')
+    case 'BUSY':
+    case 'TOO_MANY_STREAMS':
+      return t('Your devices are busy. Try again in a moment.')
+    case 'NOT_SERVING':
+    case 'NOT_ALLOWED':
+      return t('That device is not lending its models right now.')
+    // The model's context, or the most one request can carry to it.
+    case 'CONTEXT':
+    case 'TOO_LARGE':
+    case 'FRAME_TOO_LARGE':
+      return t('This is too long for the model. Try a shorter message or start a new chat.')
+    // The answer, not the question: the device sent more than one answer may
+    // hold, and the mesh stopped it there.
+    case 'TOO_LONG':
+      return t('The answer got too long, so it was stopped.')
+    // The device running it, or one lending it memory, failed: llama.cpp,
+    // the model file, or the pipeline between them.
+    case 'ENGINE':
+    case 'ENGINE_CRASHED':
+    case 'ENGINE_START':
+    case 'ENGINE_MISMATCH':
+    case 'NO_ENGINE':
+    case 'NO_PARTIAL':
+    case 'NO_TRANSPORT':
+    case 'NOT_READY':
+    case 'BAD_LAYOUT':
+    case 'BAD_PLAN':
+    case 'BAD_ROUTE':
+    case 'MODEL':
+    case 'GGUF':
+    case 'GGUF_NEED_MORE':
+    case 'STAGE_CRASHED':
+    case 'STAGE_ENDED':
+    case 'STAGE_FAILED':
+    case 'STAGE_REFUSED':
+    case 'STAGE_UNREACHABLE':
+    case 'RPC_PROTOCOL':
+    case 'RPC_TIMEOUT':
+    case 'RPC_UNREACHABLE':
+    case 'BAD_OUTPUT':
+      // BAD_OUTPUT: a picture model's output that was not a picture.
+      return t('The model could not finish this answer. Try again.')
+    // A picture asked for with words the model refused.
+    case 'BAD_PROMPT':
+      return t('The model would not make that. Try other words.')
+    // The backend closed the mesh, or let go of the reply, or this phone
+    // left the mesh while it came.
+    case 'CLOSED':
+    case 'NOT_FOUND':
+    case 'LEFT':
+    case 'PROTOCOL':
+      return t('The answer was cut off. Try again.')
+    case 'SEAL_KEY_MISSING':
+    case 'SEALED_FILE_LOCKED':
+      return t('PeerSky could not read its key from this phone\'s secure storage, so AI cannot start.')
+    case 'ABORTED':
+    case 'CANCELLED':
+      return t('Stopped')
+    // A page the web search may not open (backend/ai/search.mjs). The search
+    // skips it and goes on, so this shows only if that ever changes.
+    // Or a site's icon or a map that was not what was asked for.
+    case 'NOT_PUBLIC':
+    case 'TOO_MANY_REDIRECTS':
+    case 'TYPE':
+      return t('The web search could not open a page.')
+    // A model this phone downloads (backend/ai/models.mjs).
+    case 'GATED':
+    case 'CHECKSUM':
+    case 'NO_SPACE':
+    case 'NETWORK':
+    case 'NO_NETWORK':
+    case 'HTTP':
+    case 'INSECURE':
+    case 'RESTART':
+    case 'SIZE':
+      return describeAIModelError(code)
+    default:
+      return t('Something went wrong')
+  }
+}
+
+// The finer causes the mesh finds behind a reason (@p2plabs/ai-mesh
+// lib/mesh.js) that are put into words here. 'no-head': no device that has
+// the model can lead a split, which says no more than no route at all.
+const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine'])
+
+/**
+ * Why a reply says there was no route: the mesh's cause when it is one of
+ * those, or else the scheduler's reason. Either may be missing.
+ */
+export function aiNoRouteReason (reply) {
+  const cause = typeof reply?.cause === 'string' ? reply.cause : ''
+  if (NO_ROUTE_CAUSES.has(cause)) return cause
+  return typeof reply?.reason === 'string' ? reply.reason : ''
+}
+
+function describeNoRoute (reason) {
+  switch (reason) {
+    case 'not-enough-memory':
+    case 'memory':
+      return t('Your devices do not have enough memory for this model.')
+    case 'no-model':
+    case 'unknown-model':
+      return t('No device in your mesh has this model now.')
+    // The phone's round trip to the devices that have it is too long.
+    case 'latency':
+      return t('Your devices with this model are too slow to reach from here.')
+    // The devices could split it, but the round trips between them are too
+    // long for a split.
+    case 'stage-latency':
+      return t('Your devices could split this model, but the connection between them is too slow.')
+    case 'no-lenders':
+      return t('This model is too big for one device, and no other device lends its memory.')
+    // Every device that lends memory runs another llama.cpp build than the
+    // one that would split it.
+    case 'engine':
+      return t('Update PeerSky Desktop on all your computers to split this model.')
+    default:
+      return t('No device in your mesh can run this model right now.')
+  }
+}
+
+/** A stop, by the person or on the way out, rather than a failure. */
+export function isAIStopCode (code) {
+  const value = bareCode(code)
+  return value === 'ABORTED' || value === 'CANCELLED'
+}
+
+function bareCode (code) {
+  return cleanCode(code).replace(/^ERR_/, '')
+}
+
+export function cleanCode (code) {
+  return typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(code) ? code.toUpperCase() : ''
+}
+
+function cleanId (value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) ? value : ''
+}
+
+// Names come from other devices: one line, bounded, with no control,
+// zero-width or direction characters, which could make one name pass for
+// another. The titles of the pages a web search read too (ai-chat.mjs).
+export function cleanText (value, max) {
+  if (typeof value !== 'string') return ''
+  const characters = []
+  for (const character of value) {
+    characters.push(isShownCharacter(character) ? character : ' ')
+    if (characters.length >= max * 4) break
+  }
+  // By character, so an emoji at the end is not cut in half.
+  return Array.from(characters.join('').replace(/\s+/g, ' ').trim()).slice(0, max).join('')
+}
+
+function isShownCharacter (character) {
+  const codePoint = character.codePointAt(0)
+  return !(
+    codePoint < 32 ||
+    (codePoint >= 127 && codePoint <= 159) ||
+    codePoint === 0x061c ||
+    (codePoint >= 0x200b && codePoint <= 0x200f) ||
+    (codePoint >= 0x2028 && codePoint <= 0x202e) ||
+    (codePoint >= 0x2060 && codePoint <= 0x206f) ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff) ||
+    codePoint === 0xfeff
+  )
+}
+
+function list (value, max) {
+  return Array.isArray(value) ? value.slice(0, max) : []
+}

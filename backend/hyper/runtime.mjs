@@ -64,6 +64,7 @@ import {
 } from './device-sync-state.mjs'
 import { notifyApp } from '../rpc/notify.mjs'
 import { RPC_APP_DEVICE_SYNC_CHANGED } from '../rpc/commands.mjs'
+import { closeAIMesh } from '../ai/mesh.mjs'
 
 let sdk = null
 let sdkOpening = null
@@ -628,6 +629,9 @@ export async function closeHyperRuntime () {
   const closingSync = deviceSync
   deviceSync = null
   await closingSync?.close().catch(() => {})
+  // The AI mesh runs a swarm of its own, and goes with the rest. AI stays on:
+  // the next AI request starts it again.
+  await closeAIMesh().catch(() => {})
   try {
     await closeRuntimeCandidates([
       sdk || sdkOpening,

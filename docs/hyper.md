@@ -170,6 +170,10 @@ still needs. The place names the Photos view uses come from
 [GeoNames](https://www.geonames.org) under CC BY 4.0, credited in Settings >
 Licenses.
 
+## window.llm
+
+A `hyper://` page also gets `window.llm`, as on PeerSky Desktop: `isSupported()`, `chat()` and `complete()`, run by the AI on the phone or on the person's devices. The phone asks the person each time the page loads, Allow or Don't allow, before the first prompt goes, and the answer lasts for that load. See [AI mesh](ai-mesh.md#pages-and-p2pmd).
+
 ## What a page can do with hyper://
 
 A page served over `hyper://`, under a drive key or a domain name, or over

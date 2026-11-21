@@ -1,0 +1,441 @@
+import b4a from 'b4a'
+import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, webSearch } from '@p2plabs/ai-mesh/web'
+
+// Whether a question asks for a picture or audio to be made: the SDK's
+// words for it, for AI Chat to answer that a text model cannot. And whether
+// it is about a place, which gets a map and so the web.
+export { askedForPlace, askedToMake }
+
+// Web search for AI Chat: the network side, as PeerSky Desktop's
+// src/llm/search.js has it. The model and the steps are the SDK's
+// (@p2plabs/ai-mesh/web); this fetches what they ask for.
+//
+// A page is read as a stranger would see it: no cookies go out and none are
+// kept. Only public web pages are opened (no local network, no other ports).
+// The name is looked up here and the connection goes to the addresses that
+// were checked, so a name cannot point somewhere else between the check and
+// the connect. Every redirect is checked the same way before it is followed,
+// and a page is read up to 1.5 MB, text only.
+
+export const MAX_PAGE_BYTES = 1536 * 1024
+export const MAX_REDIRECTS = 3
+
+const ACCEPT = 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1'
+const TEXT_TYPE = /^(text\/|application\/xhtml\+xml)/i
+const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+// Headers the SDK may set. Anything else it asks for is left out, a cookie
+// above all.
+const PASSED_HEADERS = new Set(['content-type'])
+// Single-byte charsets Bare can read without TextDecoder, which it lacks.
+const LATIN1 = new Set(['iso-8859-1', 'latin1', 'windows-1252', 'us-ascii', 'ascii', 'cp1252'])
+
+export class SearchFetchError extends Error {
+  constructor (message, code) {
+    super(message)
+    this.name = 'SearchFetchError'
+    this.code = code
+  }
+}
+
+// Why it stopped: the search's own reason (its time ran out), else a stop.
+function stopped (signal) {
+  const reason = signal?.reason
+  return reason instanceof Error && typeof reason.code === 'string' ? reason : new SearchFetchError('Stopped', 'ERR_ABORTED')
+}
+
+// The network modules: Node's own under tests, Bare's on the phone.
+async function loadNetwork () {
+  const builtin = globalThis.process?.getBuiltinModule
+  if (typeof builtin === 'function') {
+    const http = builtin('http')
+    const https = builtin('https')
+    const dns = builtin('dns')
+    if (http && https && dns) return { http, https, dns }
+  }
+  const [http, https, dns] = await Promise.all([import('bare-http1'), import('bare-https'), import('bare-dns')])
+  return { http: http.default || http, https: https.default || https, dns: dns.default || dns }
+}
+
+function dnsLookup (dns) {
+  return (host) => new Promise((resolve, reject) => {
+    dns.lookup(host, { all: true }, (error, addresses) => error ? reject(error) : resolve(addresses))
+  })
+}
+
+// The addresses a host name resolves to, when every one of them is public;
+// null when any is not, or when it does not resolve. An address in the URL
+// itself is checked as it is.
+export async function publicAddresses (hostname, { lookup, signal } = {}) {
+  const host = String(hostname).replace(/^\[|\]$/g, '')
+  if (/^[\d.]+$/.test(host) || host.includes(':')) {
+    return isPublicAddress(host) ? [{ address: host, family: host.includes(':') ? 6 : 4 }] : null
+  }
+  let addresses
+  try {
+    addresses = await whileOpen(lookup(host), signal)
+  } catch (error) {
+    if (signal?.aborted) throw stopped(signal)
+    return null
+  }
+  if (!Array.isArray(addresses) || addresses.length === 0) return null
+  const out = []
+  for (const entry of addresses) {
+    const address = typeof entry === 'string' ? entry : entry?.address
+    if (typeof address !== 'string') return null
+    // A mobile network with no IPv4 of its own answers for a site that has
+    // only IPv4 with that address inside 64:ff9b::/96 (NAT64, RFC 6052). It
+    // is as public as the IPv4 address in it.
+    const inside = nat64Address(address)
+    if (!isPublicAddress(inside || address)) return null
+    out.push({ address, family: address.includes(':') ? 6 : 4 })
+  }
+  return out
+}
+
+/** The IPv4 address inside a NAT64 address (64:ff9b::/96), or ''. */
+export function nat64Address (address) {
+  const match = /^64:ff9b::(?:(\d{1,3}(?:\.\d{1,3}){3})|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i.exec(String(address))
+  if (!match) return ''
+  if (match[1]) return match[1].split('.').every((part) => Number(part) <= 255) ? match[1] : ''
+  const high = parseInt(match[2], 16)
+  const low = parseInt(match[3], 16)
+  return [high >> 8, high & 255, low >> 8, low & 255].join('.')
+}
+
+// A lookup for the connection that answers with the addresses checked, and
+// never asks DNS again. In the form Bare's tcp and Node's net both call.
+export function pinnedLookup (addresses) {
+  return (host, options, callback) => {
+    if (typeof options === 'function') {
+      callback = options
+      options = {}
+    }
+    const family = options?.family === 4 || options?.family === 6 ? options.family : 0
+    const list = family ? addresses.filter((entry) => entry.family === family) : addresses
+    if (list.length === 0) {
+      const error = new Error(`No address found for host "${host}"`)
+      error.code = 'ENOTFOUND'
+      return callback(error)
+    }
+    if (options?.all) return callback(null, list.map((entry) => ({ ...entry })))
+    callback(null, list[0].address, list[0].family)
+  }
+}
+
+// A DNS lookup cannot be stopped, so a stop leaves it behind.
+function whileOpen (promise, signal) {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(stopped(signal))
+  return new Promise((resolve, reject) => {
+    const onabort = () => reject(stopped(signal))
+    signal.addEventListener('abort', onabort, { once: true })
+    promise.then(
+      (value) => { signal.removeEventListener('abort', onabort); resolve(value) },
+      (error) => { signal.removeEventListener('abort', onabort); reject(error) }
+    )
+  })
+}
+
+function header (headers, name) {
+  const value = headers?.[name]
+  return Array.isArray(value) ? String(value[0] ?? '') : (typeof value === 'string' ? value : '')
+}
+
+function charsetOf (type) {
+  const match = /charset\s*=\s*"?([\w.:-]{1,40})/i.exec(type || '')
+  return match ? match[1].toLowerCase() : 'utf-8'
+}
+
+export function decodeText (bytes, type) {
+  const charset = charsetOf(type)
+  if (typeof globalThis.TextDecoder === 'function') {
+    try {
+      return new globalThis.TextDecoder(charset).decode(bytes)
+    } catch {}
+  }
+  return b4a.toString(bytes, LATIN1.has(charset) ? 'latin1' : 'utf8')
+}
+
+/**
+ * fetchText for the SDK's webSearch: resolves with { status, url, type,
+ * text }. network ({ http, https }) and lookup are for tests.
+ */
+export function makeSearchFetch ({
+  network = null,
+  lookup = null,
+  locale = 'en-US',
+  userAgent = 'PeerSky',
+  maxBytes = MAX_PAGE_BYTES
+} = {}) {
+  const language = typeof locale === 'string' && LOCALE.test(locale) ? locale : 'en-US'
+  let loaded = null
+  const modules = () => {
+    if (!loaded) {
+      loaded = (network ? Promise.resolve(network) : loadNetwork()).catch((error) => {
+        loaded = null
+        throw error
+      })
+    }
+    return loaded
+  }
+
+  return async function fetchText (url, { method = 'GET', headers = {}, body, signal } = {}) {
+    let current = String(url)
+    let verb = method === 'POST' ? 'POST' : 'GET'
+    let payload = verb === 'POST' && body !== undefined ? b4a.from(String(body)) : null
+    const extra = {}
+    for (const [name, value] of Object.entries(headers || {})) {
+      if (PASSED_HEADERS.has(name.toLowerCase())) extra[name.toLowerCase()] = String(value)
+    }
+    const net = await modules()
+    const resolve = lookup || dnsLookup(net.dns)
+    for (let hops = 0; ; hops++) {
+      if (signal?.aborted) throw stopped(signal)
+      if (!isPublicHttpUrl(current)) throw new SearchFetchError('Not a public web page', 'ERR_NOT_PUBLIC')
+      const target = new URL(current)
+      const addresses = await publicAddresses(target.hostname, { lookup: resolve, signal })
+      if (!addresses) throw new SearchFetchError('Not a public web page', 'ERR_NOT_PUBLIC')
+      const reply = await request(net, target, {
+        method: verb,
+        headers: {
+          host: target.host,
+          accept: ACCEPT,
+          'accept-language': `${language},en;q=0.8`,
+          // Read as it comes: nothing here unpacks gzip.
+          'accept-encoding': 'identity',
+          'user-agent': userAgent,
+          ...(payload ? { ...extra, 'content-length': String(payload.byteLength) } : {})
+        },
+        body: payload,
+        addresses,
+        signal,
+        maxBytes,
+        accept: isTextType,
+        decode: true
+      })
+      if (!reply.redirect) return { status: reply.status, url: current, type: reply.type, text: reply.text }
+      if (hops + 1 > MAX_REDIRECTS) throw new SearchFetchError('Too many redirects', 'ERR_TOO_MANY_REDIRECTS')
+      let next
+      try {
+        next = new URL(reply.redirect, current).href
+      } catch {
+        throw new SearchFetchError('Bad redirect', 'ERR_NOT_PUBLIC')
+      }
+      // A form sent on is asked for as a page, as browsers do, except
+      // where the status says to send it again.
+      if (reply.status !== 307 && reply.status !== 308) {
+        verb = 'GET'
+        payload = null
+      }
+      current = next
+    }
+  }
+}
+
+/**
+ * A fetch for what AI Chat shows beside an answer: a site's icon, a map's
+ * place and its tiles. The same rules as the pages a search reads: public
+ * addresses only, checked and pinned, every redirect checked, no cookies
+ * either way. Only a body of a type accept(type) allows is read, whole and
+ * at most maxBytes, else it fails. Resolves { status, url, type, bytes }.
+ */
+export function makeAssetFetch ({
+  network = null,
+  lookup = null,
+  userAgent = 'PeerSky',
+  accept,
+  maxBytes,
+  acceptHeader = '*/*'
+} = {}) {
+  if (typeof accept !== 'function') throw new TypeError('makeAssetFetch needs accept')
+  if (!(maxBytes > 0)) throw new TypeError('makeAssetFetch needs maxBytes')
+  let loaded = null
+  const modules = () => {
+    if (!loaded) {
+      loaded = (network ? Promise.resolve(network) : loadNetwork()).catch((error) => {
+        loaded = null
+        throw error
+      })
+    }
+    return loaded
+  }
+  return async function fetchAsset (url, { signal } = {}) {
+    let current = String(url)
+    const net = await modules()
+    const resolve = lookup || dnsLookup(net.dns)
+    for (let hops = 0; ; hops++) {
+      if (signal?.aborted) throw stopped(signal)
+      if (!isPublicHttpUrl(current) || !current.startsWith('https:')) throw new SearchFetchError('Not a public web address', 'ERR_NOT_PUBLIC')
+      const target = new URL(current)
+      const addresses = await publicAddresses(target.hostname, { lookup: resolve, signal })
+      if (!addresses) throw new SearchFetchError('Not a public web address', 'ERR_NOT_PUBLIC')
+      const reply = await request(net, target, {
+        method: 'GET',
+        headers: {
+          host: target.host,
+          accept: acceptHeader,
+          'accept-encoding': 'identity',
+          'user-agent': userAgent
+        },
+        addresses,
+        signal,
+        maxBytes,
+        accept,
+        whole: true
+      })
+      if (!reply.redirect) {
+        if (!reply.bytes) throw new SearchFetchError('Not what was asked for', 'ERR_TYPE')
+        return { status: reply.status, url: current, type: reply.type, bytes: reply.bytes }
+      }
+      if (hops + 1 > MAX_REDIRECTS) throw new SearchFetchError('Too many redirects', 'ERR_TOO_MANY_REDIRECTS')
+      try {
+        current = new URL(reply.redirect, current).href
+      } catch {
+        throw new SearchFetchError('Bad redirect', 'ERR_NOT_PUBLIC')
+      }
+    }
+  }
+}
+
+function isTextType (type) {
+  return TEXT_TYPE.test(type)
+}
+
+// One request, to the addresses checked. Resolves { status, type, text }
+// (decode) or { status, type, bytes }, or { status, redirect } for a
+// redirect, which is not followed here. accept(type) says whether a body of
+// that type is read; one that is not ends unread, with no text or bytes.
+// With whole, a body past maxBytes fails with ERR_TOO_LARGE rather than
+// being cut there.
+function request (net, target, { method, headers, body, addresses, signal, maxBytes, accept, decode = false, whole = false }) {
+  const transport = target.protocol === 'https:' ? net.https : net.http
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let req = null
+    const chunks = []
+    let size = 0
+    let response = null
+    const finish = (fn, value) => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener?.('abort', onabort)
+      fn(value)
+    }
+    const end = () => {
+      try { req?.destroy() } catch {}
+    }
+    const fail = (error) => {
+      finish(reject, error)
+      end()
+    }
+    const done = () => {
+      const type = header(response.headers, 'content-type')
+      const bytes = b4a.concat(chunks, size)
+      finish(resolve, decode ? { status: response.statusCode, type, text: decodeText(bytes, type) } : { status: response.statusCode, type, bytes })
+      end()
+    }
+    const onabort = () => fail(stopped(signal))
+    signal?.addEventListener?.('abort', onabort, { once: true })
+
+    try {
+      req = transport.request({
+        method,
+        host: target.hostname.replace(/^\[|\]$/g, ''),
+        port: target.port ? Number(target.port) : (target.protocol === 'https:' ? 443 : 80),
+        path: `${target.pathname}${target.search}`,
+        headers,
+        // A connection of its own, never one kept from another request, to
+        // the addresses checked above.
+        agent: false,
+        lookup: pinnedLookup(addresses)
+      }, (res) => {
+        response = res
+        const status = res.statusCode || 0
+        const location = header(res.headers, 'location')
+        if (status >= 300 && status < 400 && location) {
+          finish(resolve, { status, redirect: location })
+          end()
+          return
+        }
+        const type = header(res.headers, 'content-type')
+        const encoding = header(res.headers, 'content-encoding').toLowerCase()
+        // Only what was asked for is read, and only as it was sent: anything
+        // else ends here, unread.
+        if (!accept(type) || (encoding && encoding !== 'identity')) {
+          finish(resolve, decode ? { status, type, text: '' } : { status, type, bytes: null })
+          end()
+          return
+        }
+        const length = Number(header(res.headers, 'content-length'))
+        if (whole && Number.isFinite(length) && length > maxBytes) {
+          fail(new SearchFetchError('Too large', 'ERR_TOO_LARGE'))
+          return
+        }
+        res.on('data', (chunk) => {
+          if (settled) return
+          if (whole && size + chunk.byteLength > maxBytes) {
+            fail(new SearchFetchError('Too large', 'ERR_TOO_LARGE'))
+            return
+          }
+          const room = maxBytes - size
+          const piece = chunk.byteLength > room ? chunk.subarray(0, room) : chunk
+          chunks.push(piece)
+          size += piece.byteLength
+          if (size >= maxBytes) done()
+        })
+        res.on('end', () => { if (!settled) done() })
+        // A page that stops partway still gives what came of it.
+        res.on('close', () => { if (!settled) done() })
+        res.on('error', (error) => { if (!settled && size > 0) done(); else fail(error) })
+      })
+      req.on('error', (error) => {
+        if (response && size > 0) done()
+        else fail(error)
+      })
+      if (body) req.write(body)
+      req.end()
+    } catch (error) {
+      fail(error)
+    }
+  })
+}
+
+// What AI Chat hears of a step: the step, the queries, and each source's
+// number, title and address. Nothing else from a page.
+export function shownStep (step) {
+  const out = { step: String(step?.step || '').slice(0, 20) }
+  if (Array.isArray(step?.queries)) out.queries = step.queries.slice(0, 5).map((query) => String(query).slice(0, 200))
+  if (Array.isArray(step?.sources)) {
+    out.sources = step.sources.slice(0, 12).map((source) => ({
+      n: Number.isSafeInteger(source?.n) ? source.n : 0,
+      title: String(source?.title || '').slice(0, 300),
+      url: isPublicHttpUrl(source?.url) ? String(source.url).slice(0, 2048) : ''
+    })).filter((source) => source.n > 0 && source.url)
+  }
+  if (typeof step?.query === 'string') out.query = step.query.slice(0, 200)
+  if (Number.isSafeInteger(step?.count)) out.count = step.count
+  return out
+}
+
+/**
+ * The web search before an answer: resolves with the SDK's { searched,
+ * queries, sources, messages, reason }. strict: the person's globe is off. chatOnce(messages, { maxTokens,
+ * temperature, signal }) gives a whole short reply's text. onStep hears each
+ * step, as shownStep has it.
+ */
+export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, about = '', date = new Date() }) {
+  return webSearch({
+    messages,
+    chat: chatOnce,
+    fetchText,
+    signal,
+    date,
+    // A question the person did not send as a search: searched only when
+    // it needs the web (the SDK's webNeed, then the model).
+    strict,
+    // The ask this turn answers a question about ("Plan a hike trip", then
+    // "Near Pune"): a reply that names a place for going out needs the web.
+    ...(about ? { about } : {}),
+    onStep: (step) => onStep?.(shownStep(step))
+  })
+}

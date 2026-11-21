@@ -6,10 +6,12 @@ enum PeerSkyWidgetStore {
   static let appGroup = "group.xyz.p2plabs.peersky"
   static let browserKind = "PeerSkyBrowser"
   static let peerTunesKind = "PeerTunesNowPlaying"
+  static let localAIKind = "PeerSkyLocalAI"
 
   private static let bookmarksKey = "browserBookmarks"
   private static let nowPlayingKey = "peertunesNowPlaying"
   private static let artworkKey = "peertunesArtwork"
+  private static let localAIKey = "localAI"
 
   struct Bookmark: Codable, Hashable {
     let title: String
@@ -28,6 +30,11 @@ enum PeerSkyWidgetStore {
     var id: String?
   }
 
+  struct LocalAI: Codable {
+    /// AI is on in Settings > Local AI.
+    var on: Bool
+  }
+
   private static var defaults: UserDefaults? {
     UserDefaults(suiteName: appGroup)
   }
@@ -38,6 +45,11 @@ enum PeerSkyWidgetStore {
 
   static func nowPlaying() -> NowPlaying? {
     decode(NowPlaying.self, forKey: nowPlayingKey)
+  }
+
+  /// Whether AI is on in Settings > Local AI. Off until the app has said so.
+  static func localAIOn() -> Bool {
+    decode(LocalAI.self, forKey: localAIKey)?.on ?? false
   }
 
   static func artwork() -> Data? {

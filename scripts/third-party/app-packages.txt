@@ -21,6 +21,7 @@ node_modules/bare-events
 node_modules/bare-rpc
 node_modules/bare-stream
 node_modules/base64-js
+node_modules/buffer
 node_modules/color
 node_modules/color-convert
 node_modules/color-name
@@ -59,8 +60,10 @@ node_modules/expo/node_modules/@expo/cli
 node_modules/fast-deep-equal
 node_modules/fast-fifo
 node_modules/filter-obj
+node_modules/ieee754
 node_modules/invariant
 node_modules/is-arrayish
+node_modules/llama.rn
 node_modules/memoize-one
 node_modules/nanoid
 node_modules/nullthrows
@@ -80,6 +83,7 @@ node_modules/react-native-view-shot
 node_modules/react-native-webview
 node_modules/react-native/node_modules/@react-native/virtualized-lists
 node_modules/regenerator-runtime
+node_modules/safe-buffer
 node_modules/safety-catch
 node_modules/scheduler
 node_modules/simple-swizzle
@@ -94,3 +98,4 @@ node_modules/use-sync-external-store
 node_modules/warn-once
 node_modules/whatwg-fetch
 node_modules/whatwg-url-minimum
+node_modules/whisper.rn

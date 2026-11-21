@@ -4,15 +4,17 @@ import { createRequire } from 'node:module'
 import { describe, test } from 'node:test'
 
 import { parseHomeShortcut, parsePeerTunesWidgetTap } from '../../app/home-shortcuts.mjs'
-import { P2P_APPS } from '../../app/internal-apps-registry.mjs'
+import { WIDGET_APPS } from '../../app/internal-apps-registry.mjs'
 import { createPeerTunesMediaCommandScript } from '../../app/peertunes/peertunes-screen.mjs'
 import {
   BROWSER_WIDGET_KIND,
+  LOCAL_AI_WIDGET_KIND,
   MAX_WIDGET_BOOKMARKS,
   PEERTUNES_WIDGET_KIND,
   WIDGET_APP_GROUP,
   WIDGET_KEYS,
   readArtworkBase64,
+  toLocalAIWidgetState,
   toPeerTunesWidgetState,
   toWidgetBookmarks
 } from '../../app/widget-data.mjs'
@@ -114,17 +116,20 @@ describe('home screen widgets', () => {
     assert.match(store, new RegExp(`bookmarksKey = "${WIDGET_KEYS.bookmarks}"`))
     assert.match(store, new RegExp(`nowPlayingKey = "${WIDGET_KEYS.nowPlaying}"`))
     assert.match(store, new RegExp(`artworkKey = "${WIDGET_KEYS.artwork}"`))
+    assert.match(store, new RegExp(`static let localAIKind = "${LOCAL_AI_WIDGET_KIND}"`))
+    assert.match(store, new RegExp(`localAIKey = "${WIDGET_KEYS.localAI}"`))
 
     // Field for field what JavaScript writes and Swift decodes.
     const fields = (name) => [...store.slice(store.indexOf(`struct ${name}`)).split('}')[0].matchAll(/(?:let|var) (\w+): /g)].map((match) => match[1])
     assert.deepEqual(fields('NowPlaying'), Object.keys(toPeerTunesWidgetState({})))
     assert.deepEqual(fields('Bookmark'), Object.keys(toWidgetBookmarks([{ url: 'https://a.example/', title: 'A' }])[0]))
+    assert.deepEqual(fields('LocalAI'), Object.keys(toLocalAIWidgetState(true)))
   })
 
-  test('show the apps the start page shows, opening through links the app reads', async () => {
+  test('show the start page\'s apps that have a widget image, opening through links the app reads', async () => {
     const apps = [...browserWidget.matchAll(/WidgetApp\(id: "([^"]+)", title: "([^"]+)", image: "([^"]+)", url: "([^"]+)"\)/g)]
       .map(([, id, title, image, url]) => ({ id, title, image, url }))
-    assert.deepEqual(apps.map(({ id, title, url }) => ({ id, title, url })), P2P_APPS.map(({ id, title, url }) => ({ id, title, url })))
+    assert.deepEqual(apps.map(({ id, title, url }) => ({ id, title, url })), WIDGET_APPS.map(({ id, title, url }) => ({ id, title, url })))
 
     const imagesets = await readdir(assets)
     for (const name of ['PeerSkyIcon', 'Wallpaper', ...apps.map((app) => app.image)]) {
@@ -135,6 +140,58 @@ describe('home screen widgets', () => {
     assert.deepEqual(parseHomeShortcut('peersky://shortcut/search'), { name: 'search' })
     assert.match(widgetBundle, /CharacterSet\(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-\._~"\)/)
     assert.match(widgetBundle, /URL\(string: "peersky:\/\/shortcut\/open\?url=\\\(encoded\)"\)/)
+  })
+
+  // His 11-19 ask: a Local AI widget like the search widget, and the small
+  // search widget saying "Web search" now that there are two.
+  test('put Local AI on the home screen beside the search widget, which says Web search', async () => {
+    const widget = await read('targets/widgets/LocalAIWidget.swift')
+    assert.match(widgetBundle, /\n {4}PeerSkyLocalAIWidget\(\)\n/)
+    assert.match(widget, /StaticConfiguration\(kind: PeerSkyWidgetStore\.localAIKind, provider: LocalAIProvider\(\)\)/)
+    assert.match(widget, /\.configurationDisplayName\("Local AI"\)/)
+    assert.match(widget, /\.supportedFamilies\(\[\.systemSmall, \.systemMedium\]\)/)
+    // The start page's bar and its wallpaper.
+    assert.match(widget, /Text\("Search or chat with local AI"\)/)
+    assert.match(widget, /\.containerBackground\(for: \.widget\) \{ WidgetWallpaper\(\) \}/)
+
+    // One link, which the app reads.
+    assert.match(widget, /\.widgetURL\(WidgetLinks\.localAI\)/)
+    const link = widgetBundle.match(/static let localAI = URL\(string: "([^"]+)"\)!/)[1]
+    assert.deepEqual(parseHomeShortcut(link), { name: 'local-ai' })
+
+    // The app's plain robot, copied unchanged and tinted like a symbol: no
+    // colored logo.
+    const copy = await readFile(new URL('RobotIcon.imageset/robot.svg', assets))
+    assert.ok(copy.equals(await readFile(new URL('../../assets/icons/bootstrap/robot.svg', import.meta.url))))
+    const contents = JSON.parse(await readFile(new URL('RobotIcon.imageset/Contents.json', assets), 'utf8'))
+    assert.equal(contents.properties['template-rendering-intent'], 'template')
+    assert.match(widget, /Image\("RobotIcon"\)\n\s+\.renderingMode\(\.template\)/)
+    assert.doesNotMatch(widget, /AIChatLogo|PeerSkyIcon/)
+
+    const small = browserWidget.slice(browserWidget.indexOf('private struct SmallSearch'), browserWidget.indexOf('private struct SearchBar'))
+    // On one line: two words wrapped in the pill.
+    assert.match(small, /Text\("Web search"\)\n(?:\s+\/\/[^\n]*\n)*\s+\.lineLimit\(1\)\n\s+\.minimumScaleFactor\(0\.7\)/)
+    assert.doesNotMatch(browserWidget, /Text\("Search"\)/)
+  })
+
+  // With AI off the widget says so, and the app is told which it is.
+  test('say to turn Local AI on while it is off, as the app last said', async () => {
+    assert.deepEqual(toLocalAIWidgetState(true), { on: true })
+    assert.deepEqual(toLocalAIWidgetState(false), { on: false })
+    assert.deepEqual(toLocalAIWidgetState(undefined), { on: false })
+    // Off until the app has written: AI is off on a new install.
+    assert.match(store, /static func localAIOn\(\) -> Bool \{\s+decode\(LocalAI\.self, forKey: localAIKey\)\?\.on \?\? false/)
+
+    const widget = await read('targets/widgets/LocalAIWidget.swift')
+    assert.match(widget, /LocalAIEntry\(date: \.now, on: PeerSkyWidgetStore\.localAIOn\(\)\)/)
+    // Each its own Text, so each is looked up in the language's catalog.
+    assert.equal((widget.match(/\} else \{\n\s+Text\("Turn on Local AI"\)/g) || []).length, 2)
+    assert.doesNotMatch(widget, /Text\([^"\n]*\?/)
+
+    const widgets = await read('app/widgets.ts')
+    assert.match(widgets, /export function updateLocalAIWidget \(on: boolean\) \{\s+if \(write\(WIDGET_KEYS\.localAI, JSON\.stringify\(toLocalAIWidgetState\(on\)\)\)\) \{\s+reload\(LOCAL_AI_WIDGET_KIND\)/)
+    const app = await read('app/index.tsx')
+    assert.match(app, /useEffect\(\(\) => \{\s+updateLocalAIWidget\(aiSettingOn\)\s+\}, \[aiSettingOn\]\)/)
   })
 
   // DuckDuckGo-style lock screen buttons, each with a link the app reads.

@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 import {
   INTERNAL_APPS,
   P2P_APPS,
+  WIDGET_APPS,
   getRuntimeAppFromUrl,
   getRuntimeAppLaunchSuffix,
   getRuntimeAppTitle,
-  getRuntimeAppUrl
+  getRuntimeAppUrl,
+  isLegacyAppUrl
 } from '../../app/internal-apps-registry.mjs'
 import {
   createPeerTunesPageUrl,
@@ -32,6 +35,59 @@ describe('internal app registry', () => {
     assert.equal(new Set(INTERNAL_APPS.map((item) => item.id)).size, INTERNAL_APPS.length)
   })
 
+  test('registers AI Chat as a p2p app, not in the widget', () => {
+    const app = INTERNAL_APPS.find((item) => item.id === 'ai')
+
+    assert.deepEqual(app, {
+      id: 'ai',
+      title: 'AI Chat',
+      url: 'peersky://p2p/local-ai/',
+      icon: 'AI',
+      widget: false
+    })
+    assert.equal(getRuntimeAppUrl('ai'), 'peersky://p2p/local-ai/')
+    assert.equal(getRuntimeAppTitle('ai'), 'AI Chat')
+    assert.equal(getRuntimeAppFromUrl('peersky://p2p/local-ai'), 'ai')
+    assert.equal(getRuntimeAppFromUrl('PEERSKY://P2P/Local-AI/#x'), 'ai')
+    // The address it had before still opens it, and is known as an old one.
+    assert.equal(getRuntimeAppFromUrl('peersky://p2p/ai'), 'ai')
+    assert.equal(getRuntimeAppFromUrl('PEERSKY://P2P/AI/'), 'ai')
+    assert.equal(isLegacyAppUrl('peersky://p2p/ai/'), true)
+    assert.equal(isLegacyAppUrl('peersky://p2p/local-ai/'), false)
+    assert.equal(getRuntimeAppFromUrl('peersky://p2p/ai-chat/'), null)
+    // The widget draws each app from an image of its own and has room for four.
+    assert.deepEqual(WIDGET_APPS.map((item) => item.id), ['hyper', 'p2pmd', 'peerchat', 'peertunes'])
+  })
+
+  test('AI Chat has a tile of its own beside the others, not letters', async () => {
+    const icons = await readFile(new URL('../../app/internal-apps.ts', import.meta.url), 'utf8')
+    assert.match(icons, /ai: require\('\.\.\/assets\/images\/ai\.png'\)/)
+    // The same size as the tiles it sits with.
+    const png = await readFile(new URL('../../assets/images/ai.png', import.meta.url))
+    assert.equal(png.subarray(1, 4).toString(), 'PNG')
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [500, 500])
+  })
+
+  // PeerSky Desktop's AI Chat logo, the blue chat bubble with eyes, not the
+  // phone's old robot: as it is on the desktop, and on the tile.
+  test('AI Chat shows the desktop\'s logo everywhere it shows', async () => {
+    const logo = await readFile(new URL('../../assets/icons/ai-chat.svg', import.meta.url), 'utf8')
+    assert.match(logo, /stop-color="#34acff"/)
+    assert.match(logo, /stop-color="#2778bf"/)
+    // In AI Chat itself. The home screen's search bar and Settings have the
+    // plain robot.
+    for (const file of ['app/ai/AIChatScreen.tsx']) {
+      const source = await readFile(new URL(`../../${file}`, import.meta.url), 'utf8')
+      assert.match(source, /import AIChatLogo from '\.\.\/\.\.\/assets\/icons\/ai-chat\.svg'/, file)
+    }
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.doesNotMatch(chat, /robot\.svg/)
+    // The tile: the logo on the teal of the other apps' tiles, drawn from
+    // the desktop's ai-chat.svg on P2PMD's tile.
+    const tile = await readFile(new URL('../../assets/images/ai.png', import.meta.url))
+    assert.equal(createHash('sha256').update(tile).digest('hex'), '6dcf2802316a00a69e8f0d181b5196a6e4df5ad20cf49b6c006c60c48af6d60e')
+  })
+
   test('matches app urls with or without a trailing slash, query or fragment', () => {
     assert.equal(getRuntimeAppFromUrl('peersky://p2p/peertunes'), 'peertunes')
     assert.equal(getRuntimeAppFromUrl('peersky://p2p/peertunes/'), 'peertunes')
@@ -48,7 +104,7 @@ describe('internal app registry', () => {
   // purpose, so peersky://p2p never lists it and a release build does not
   // answer its address at all.
   test('keeps Holesail out of the app list and out of release builds', () => {
-    assert.deepEqual(P2P_APPS.map((app) => app.id), ['hyper', 'p2pmd', 'peerchat', 'peertunes'])
+    assert.deepEqual(P2P_APPS.map((app) => app.id), ['hyper', 'p2pmd', 'peerchat', 'peertunes', 'ai'])
     assert.ok(INTERNAL_APPS.some((app) => app.id === 'holesail' && app.devOnly === true))
 
     assert.equal(getRuntimeAppFromUrl('peersky://holesail/'), null)
@@ -62,8 +118,10 @@ describe('internal app registry', () => {
     const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
     const shell = await readFile(new URL('../../app/internal-apps.ts', import.meta.url), 'utf8')
 
-    // peersky://p2p lists P2P sites now; the apps are on the home screen.
+    // peersky://p2p lists P2P sites now; the apps are on the home screen,
+    // with the AI app's tile given up for the search bar while AI is on.
     assert.match(app, /const BROWSER_HOME_SHORTCUTS = P2P_APPS/)
+    assert.match(app, /BROWSER_HOME_SHORTCUTS\.filter\(\(app\) => app\.id !== 'ai'\)/)
     assert.doesNotMatch(app, /INTERNAL_APPS\.map/)
     // Routing follows the build: a debug build still reaches Holesail.
     assert.match(shell, /getRuntimeAppFromRegistryUrl\(targetUrl, \{ devApps: __DEV__ \}\)/)

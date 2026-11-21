@@ -206,7 +206,7 @@ import { BrowserWaitPage } from './BrowserWaitPage'
 import { BrowserSiteInfoSheet } from './BrowserSiteInfoSheet'
 import { APP_WELCOME_FILE_NAMES, hasSeenWelcome, markWelcomeSeen, WELCOME_FILE_NAME } from './welcome-state.mjs'
 import { AppWelcome } from './AppWelcome'
-import { HYPERDRIVE_WELCOME, P2PMD_WELCOME } from './app-welcomes'
+import { AI_WELCOME, HYPERDRIVE_WELCOME, P2PMD_WELCOME } from './app-welcomes'
 import { createFunPeerName } from '../backend/p2pmd/peer-names.mjs'
 import { tapFeedback } from './haptics'
 import {
@@ -262,9 +262,17 @@ import { getFolderViewerRedirect, normalizeViewerUrl, parseViewerUrl, viewerTitl
 import { canUseNetworkForOfflineHyper } from './hyperdrive/offline-network.mjs'
 import { isMeteredNetwork } from './linked-devices.mjs'
 import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen'
+import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
+import { AIHomeSearch } from './ai/AIHomeSearch'
+import { installAIEngineHost } from './ai/ai-engine-host'
+import { cancelPageChats } from './ai/ai-page-chats'
+import { createLlmPageHost } from './ai/llm-page-host'
+import { handleP2pmdAIRequest, P2PMD_AI_OWNER } from './ai/p2pmd-ai'
+import { createLlmBridgeScript, withLlmBridgeScript } from './llm-bridge.mjs'
+import { isAISettingOn, restoreAISetting, watchAIDevice } from './ai/ai-setting'
 import { settleIncomingUrl, subscribeToIncomingUrls } from './incoming-links'
 import { parseHomeShortcut } from './home-shortcuts.mjs'
-import { idlePeerTunesWidget, updateBrowserWidget } from './widgets'
+import { idlePeerTunesWidget, updateBrowserWidget, updateLocalAIWidget } from './widgets'
 import {
   buildPeerChatInviteUrl,
   parsePeerChatDirectInvite,
@@ -352,6 +360,7 @@ import {
   RPC_P2PMD_ROOM_PUBLISH,
   RPC_P2PMD_ROOM_STATUS,
   RPC_P2PMD_TAKE_NOTES,
+  RPC_APP_AI_CHANGED,
   RPC_APP_BACKUP_PROGRESS,
   RPC_APP_DEVICE_SYNC_CHANGED,
   RPC_APP_PEERCHAT_CHANGED,
@@ -540,6 +549,7 @@ export default function App () {
   const [showWelcome, setShowWelcome] = useState(() => !hasSeenWelcome(getWelcomeFile()))
   const [showP2pmdWelcome, setShowP2pmdWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('p2pmd')))
   const [showHyperdriveWelcome, setShowHyperdriveWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('hyperdrive')))
+  const [showAiWelcome, setShowAiWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('ai')))
   const [restartRequired, setRestartRequired] = useState(false)
   const [siteInfoVisible, setSiteInfoVisible] = useState(false)
   const isKeyboardVisible = useKeyboardVisible()
@@ -731,6 +741,9 @@ export default function App () {
   const [pendingHomeShortcutUrl, setPendingHomeShortcutUrl] = useState<string | null>(null)
   // Counts up each time the search widget asks for the cursor in the box.
   const [browserAddressFocusRequest, setBrowserAddressFocusRequest] = useState(0)
+  // The Local AI widget was tapped: AI Chat puts the cursor in its message
+  // box, once for each count.
+  const [aiFocusRequest, setAiFocusRequest] = useState(0)
   const [pendingIncomingUrl, setPendingIncomingUrl] = useState<string | null>(null)
   const [browserCanGoBack, setBrowserCanGoBack] = useState(false)
   const [browserCanGoForward, setBrowserCanGoForward] = useState(false)
@@ -786,6 +799,14 @@ export default function App () {
   // Bumped when the backend says a linked device came or went, or one of its
   // private drives changed, so Hyperdrive and Link Device read again.
   const [deviceSyncRevision, setDeviceSyncRevision] = useState(0)
+  // Bumped when the backend says a device in the AI mesh came or went, or the
+  // models it runs changed, so the AI app and Settings > AI read again.
+  const [aiRevision, setAiRevision] = useState(0)
+  // A question from the home screen's search bar, on its way to AI Chat.
+  const [aiPendingQuestion, setAiPendingQuestion] = useState<AIPendingQuestion | null>(null)
+  // The home screen's search bar has the keyboard: a touch on the page must
+  // not take it away, as it does elsewhere on the home screen.
+  const [homeSearchFocused, setHomeSearchFocused] = useState(false)
   const [p2pmdRoom, setP2pmdRoom] = useState<P2pmdRoom | null>(null)
   const [p2pmdEditorHtml, setP2pmdEditorHtml] = useState<string | null>(null)
   const [p2pmdJoinKey, setP2pmdJoinKey] = useState('')
@@ -866,6 +887,11 @@ export default function App () {
   // is swiped away from Recents, where PeerChat stays connected and goes on
   // showing new messages. The screen takes it up again as it opens
   // (app/backend.ts).
+  // The phone's AI engine answers the backend from the start (llama.rn).
+  useEffect(() => {
+    installAIEngineHost()
+  }, [])
+
   useEffect(() => {
     void startWorklet()
   }, [])
@@ -877,6 +903,9 @@ export default function App () {
     }
     if (request.command === RPC_APP_DEVICE_SYNC_CHANGED) {
       setDeviceSyncRevision((value) => value + 1)
+    }
+    if (request.command === RPC_APP_AI_CHANGED) {
+      setAiRevision((value) => value + 1)
     }
     if (request.command === RPC_APP_BACKUP_PROGRESS && request.data) {
       emitLinkDeviceProgress(typeof request.data === 'string'
@@ -895,6 +924,22 @@ export default function App () {
       console.warn('[device sync] Unable to report the network:', error)
     })
   }, [deviceSyncMetered, identityStoragePath])
+
+  // AI goes on again if it was on. The backend forgets it at every start
+  // (backend/ai/README.md).
+  useEffect(() => {
+    if (!identityStoragePath) return
+    void restoreAISetting((command, data = {}) => callRpc(command, data))
+    // Charging, Low Power Mode, heat and memory decide whether the phone
+    // lends its model (backend/ai/engine.mjs).
+    return watchAIDevice((command, data = {}) => callRpc(command, data))
+  }, [identityStoragePath])
+
+  // The note editor went: the answers it was reading stop.
+  useEffect(() => {
+    if (p2pmdEditorHtml) return
+    cancelPageChats((command, data = {}) => callRpc(command, data), (owner) => owner === P2PMD_AI_OWNER)
+  }, [p2pmdEditorHtml])
 
   useEffect(() => {
     if (!browserPreferencesReady || !identityStoragePath) return
@@ -1163,7 +1208,9 @@ export default function App () {
     // A widget opening PeerChat, PeerTunes or a drive waits for the worklet,
     // as a link does, and so does clearing all P2P data, which the worklet
     // does.
-    const waitsForWorklet = shortcut?.name === 'clear-p2p-data' || (shortcut?.name === 'open' && !!shortcut.target && needsWorklet(shortcut.target))
+    const waitsForWorklet = shortcut?.name === 'clear-p2p-data' ||
+      (shortcut?.name === 'open' && !!shortcut.target && needsWorklet(shortcut.target)) ||
+      (shortcut?.name === 'local-ai' && isAISettingOn() && needsWorklet(getRuntimeAppUrl('ai')))
     if (waitsForWorklet && (isBooting || !rpcRef.current)) return
     setPendingHomeShortcutUrl(null)
     settleIncomingUrl(shortcutUrl)
@@ -1183,6 +1230,17 @@ export default function App () {
         onBrowserNewTab()
       }
       setBrowserAddressFocusRequest((count) => count + 1)
+    } else if (shortcut?.name === 'local-ai') {
+      // The Local AI widget. AI Chat in its tab, ready to type in, or, with
+      // AI off, Settings > Local AI where it is turned on.
+      if (isAISettingOn()) {
+        setBrowserSettingsVisible(false)
+        openWidgetTarget(getRuntimeAppUrl('ai'))
+        setAiFocusRequest((count) => count + 1)
+      } else {
+        setBrowserSettingsInitialPage('ai')
+        setBrowserSettingsVisible(true)
+      }
     } else if (shortcut?.name === 'open' && shortcut.target) {
       setBrowserSettingsVisible(false)
       openWidgetTarget(shortcut.target)
@@ -1729,7 +1787,10 @@ export default function App () {
         // Android runs the before-load script after a page loaded from a
         // string has run its own, so there the bridge comes in the page itself.
         html: Platform.OS === 'android' && !isMedia
-          ? withHyperBridgeScript(html, getBrowserTabToken(browserTabsStateRef.current.activeTabId))
+          ? withLlmBridgeScript(
+            withHyperBridgeScript(html, getBrowserTabToken(browserTabsStateRef.current.activeTabId)),
+            getBrowserTabToken(browserTabsStateRef.current.activeTabId)
+          )
           : html,
         baseUrl: nextUrl,
         ...(response.private ? { private: true } : {})
@@ -2191,7 +2252,19 @@ export default function App () {
     return true
   }
 
+  // window.llm on hyper:// pages (app/llm-bridge.mjs): asks the person each
+  // time a page loads before its prompts go anywhere.
+  const llmPageHostRef = useRef<ReturnType<typeof createLlmPageHost> | null>(null)
+  if (!llmPageHostRef.current) {
+    llmPageHostRef.current = createLlmPageHost({
+      call: (command, data = {}) => callRpc(command, data),
+      inject: (tabId, script) => { browserWebViewRefs.current.get(tabId)?.injectJavaScript(script) },
+      isActiveTab: (tabId) => browserTabsStateRef.current.activeTabId === tabId
+    })
+  }
+
   function remountBrowserWebView (tabId: string) {
+    llmPageHostRef.current?.forgetTab(tabId)
     const generation = (browserWebViewGenerationsRef.current.get(tabId) || 0) + 1
     browserWebViewGenerationsRef.current.set(tabId, generation)
     setBrowserWebViewGenerations((current) => ({ ...current, [tabId]: generation }))
@@ -2367,6 +2440,21 @@ export default function App () {
     setBrowserMediaTarget(null)
     setBrowserTitle(t('New tab'))
     return true
+  }
+
+  // A question typed in the home screen's search bar: AI Chat opens in this
+  // tab and asks it with the web search on. AI is on, so the welcome that
+  // leads to turning it on is not needed in between.
+  function askAIFromHome (question: string) {
+    const text = question.trim()
+    if (!text) return
+    if (showAiWelcome) {
+      markWelcomeSeen(getAppWelcomeFile('ai'))
+      setShowAiWelcome(false)
+    }
+    setHomeSearchFocused(false)
+    setAiPendingQuestion({ id: Date.now(), text, tabId: browserTabsStateRef.current.activeTabId })
+    void loadBrowserUrl(getRuntimeAppUrl('ai'))
   }
 
   // A link tapped inside one of the built-in apps is leaving that app. Opening
@@ -2843,6 +2931,7 @@ export default function App () {
     browserMediaTokensRef.current.delete(tabId)
     browserTabOpenersRef.current.delete(tabId)
     hyperBridgePendingRef.current.delete(tabId)
+    llmPageHostRef.current?.forgetTab(tabId)
     browserWebViewGenerationsRef.current.delete(tabId)
     setBrowserWebViewGenerations((current) => {
       if (!(tabId in current)) return current
@@ -4084,6 +4173,30 @@ export default function App () {
 
     if (!requestId) return
 
+    // Create with AI in the editor (ai/p2pmd-ai.ts).
+    if (action.startsWith('ai-')) {
+      try {
+        const response = await handleP2pmdAIRequest(
+          (command, data = {}) => callRpc(command, data),
+          action,
+          payload as Record<string, unknown>,
+          {
+            openSettings: () => {
+              setBrowserSettingsInitialPage('ai')
+              setBrowserSettingsCloseOnBack(true)
+              setBrowserSettingsVisible(true)
+            },
+            // The note open now, for what AI wrote in it from memory.
+            noteKey: p2pmdRoom?.key || ''
+          }
+        )
+        resolveP2pmdBridgeRequest(requestId, (response as { ok: boolean } | null) || { ok: false, error: `Unsupported P2PMD bridge action: ${action}` })
+      } catch (error) {
+        resolveP2pmdBridgeRequest(requestId, { ok: false, error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+
     try {
       const response = action === 'preview'
         ? await callRpc(RPC_P2PMD_PREVIEW, payload)
@@ -4236,6 +4349,16 @@ export default function App () {
   useEffect(() => {
     p2pmdWebViewRef.current?.injectJavaScript(p2pmdThemeScript(browserIsDark))
   }, [browserIsDark])
+  // Back on the note from another tab or Settings: whether AI memory has
+  // something new about it is asked again (ai/p2pmd-ai.ts).
+  const p2pmdNoteShown = !browserTabsVisible && !browserSettingsVisible && activeTab === 'p2pmd'
+  useEffect(() => {
+    if (!p2pmdNoteShown) return
+    const timer = setTimeout(() => {
+      p2pmdWebViewRef.current?.injectJavaScript('window.__p2pmdCheckAiNews && window.__p2pmdCheckAiNews(); true;')
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [p2pmdNoteShown])
   // A new token, from a room opened again, means a new nonce too, so the
   // editor loads again and is handed the new token.
   const p2pmdEditorNonce = useMemo(
@@ -4387,6 +4510,16 @@ export default function App () {
     browserWindowWidth,
     BROWSER_HOME_SHORTCUTS.reduce((longest, app) => Math.max(longest, app.title.length), 0)
   )
+  // With AI on, the search bar in the middle of the home screen takes the
+  // AI app's place. With it off, the home screen shows no AI at all: it is
+  // turned on in Settings > Local AI. Read again when the backend says AI
+  // went on or off, and when Settings closes.
+  const aiSettingOn = useMemo(() => isAISettingOn(), [aiRevision, browserSettingsVisible])
+  // The Local AI widget shows its bar only while AI is on.
+  useEffect(() => {
+    updateLocalAIWidget(aiSettingOn)
+  }, [aiSettingOn])
+  const homeShortcuts = BROWSER_HOME_SHORTCUTS.filter((app) => app.id !== 'ai')
   const activeBrowserPageZoom = normalizeBrowserPageZoom(
     browserTabsState.tabs.find((tab) => tab.id === browserTabsState.activeTabId)?.pageZoom
   )
@@ -4647,6 +4780,7 @@ export default function App () {
             addressBarPosition={browserPreferences.addressBarPosition}
             appLogoColor={browserPreferences.appLogoColor}
             deviceSyncRevision={deviceSyncRevision}
+            aiRevision={aiRevision}
             forceDarkWebsites={browserPreferences.forceDarkWebsites}
             language={browserPreferences.language}
             onLanguageChange={changeLanguage}
@@ -5269,7 +5403,7 @@ export default function App () {
             (Platform.OS === 'ios' || isKeyboardVisible) &&
             (
               browserPreferences.addressBarPosition === 'bottom' ||
-              (browserSource.kind === 'app' && activeTab === 'peerchat')
+              (browserSource.kind === 'app' && (activeTab === 'peerchat' || activeTab === 'ai'))
             )
           }
           style={styles.browserShellContent}
@@ -5313,7 +5447,12 @@ export default function App () {
               paddingRight: browserInsets.right
             }
           ]}
-          onTouchStart={browserSource.kind === 'app' && activeTab === 'peerchat' ? undefined : Keyboard.dismiss}
+          onTouchStart={
+            (browserSource.kind === 'app' && (activeTab === 'peerchat' || activeTab === 'ai')) ||
+            (browserSource.kind === 'home' && homeSearchFocused)
+              ? undefined
+              : Keyboard.dismiss
+          }
         >
         {browserHomeMounted && (
           // Kept once drawn and hidden while anything else is open. Built
@@ -5339,7 +5478,7 @@ export default function App () {
                 keyboardDismissMode='on-drag'
               >
                 <View style={styles.browserShortcutGrid}>
-                  {BROWSER_HOME_SHORTCUTS.map((app) => (
+                  {homeShortcuts.map((app) => (
                     <Pressable
                       key={app.id}
                       style={styles.browserShortcut}
@@ -5378,6 +5517,14 @@ export default function App () {
                     </Pressable>
                   ))}
                 </View>
+                {aiSettingOn && (
+                  <AIHomeSearch
+                    palette={browserChrome}
+                    isDark={browserIsDark}
+                    onAsk={askAIFromHome}
+                    onFocusChange={setHomeSearchFocused}
+                  />
+                )}
                 <BrowserFavourites
                   favourites={browserFavourites}
                   palette={browserChrome}
@@ -5478,6 +5625,45 @@ export default function App () {
                   soundsEnabled={peerChatNotifications.soundsEnabled}
                   tabId={browserTabsState.activeTabId}
                   onRoomTitleChange={showPeerChatRoomTitle}
+                />
+                )
+              : activeTab === 'ai' && showAiWelcome
+              ? (
+                <AppWelcome
+                  content={AI_WELCOME}
+                  isDark={browserIsDark}
+                  backgroundColor={browserIsDark ? '#18181b' : '#f5f8ff'}
+                  onDone={() => {
+                    markWelcomeSeen(getAppWelcomeFile('ai'))
+                    setShowAiWelcome(false)
+                    // Straight on to Settings > AI, to get a model or join
+                    // the mesh, unless that is done already.
+                    if (!isAISettingOn()) {
+                      setBrowserSettingsInitialPage('ai')
+                      setBrowserSettingsCloseOnBack(true)
+                      setBrowserSettingsVisible(true)
+                    }
+                  }}
+                />
+                )
+              : activeTab === 'ai'
+              ? (
+                <AIChatScreen
+                  // One conversation per tab, kept in memory (ai/ai-chat.mjs).
+                  key={browserTabsState.activeTabId}
+                  isDark={browserIsDark}
+                  revision={aiRevision}
+                  onCallRpc={(command, data = {}) => callRpc(command, data)}
+                  onOpenSettings={() => {
+                    setBrowserSettingsInitialPage('ai')
+                    setBrowserSettingsCloseOnBack(true)
+                    setBrowserSettingsVisible(true)
+                  }}
+                  onOpenUrl={(targetUrl) => openBrowserUrlInNewTab(targetUrl)}
+                  focusRequest={aiFocusRequest}
+                  pendingQuestion={aiPendingQuestion}
+                  onPendingQuestionHandled={(id) => setAiPendingQuestion((current) => current?.id === id ? null : current)}
+                  tabId={browserTabsState.activeTabId}
                 />
                 )
               : activeTab === 'peertunes'
@@ -6038,6 +6224,7 @@ export default function App () {
             // to the real fetch, and the app answers only hyper:// and https://
             // pages, each as a site of its own.
             createHyperBridgeScript(browserMediaToken),
+            createLlmBridgeScript(browserMediaToken),
             browserAccessibilityScript,
             browserContentBlockingScript,
             browserMediaScript,
@@ -6154,6 +6341,9 @@ export default function App () {
               }}
               onLoadStart={(event) => {
                 browserLoadStartsRef.current.add(event.nativeEvent)
+                // Another page: what the last one was allowed to ask the AI,
+                // and the answers it was reading, end with it.
+                llmPageHostRef.current?.forgetTab(tab.id)
                 const startTag = getNativeViewTag(event)
                 if (startTag !== null) browserWebViewTabsRef.current.set(startTag, tab.id)
                 // Android starts a load only for a navigation that committed.
@@ -6270,6 +6460,18 @@ export default function App () {
                 }
 
                 if (handleHyperBridgeMessage(
+                  tab.id,
+                  event.nativeEvent.data,
+                  browserMediaToken,
+                  {
+                    url: entry.url,
+                    reportedUrl: event.nativeEvent.url || '',
+                    isHyper: entry.source.kind === 'hyper',
+                    isWeb: entry.source.kind === 'web'
+                  }
+                )) return
+
+                if (llmPageHostRef.current?.handle(
                   tab.id,
                   event.nativeEvent.data,
                   browserMediaToken,

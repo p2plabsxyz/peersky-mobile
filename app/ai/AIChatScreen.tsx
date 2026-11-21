@@ -1,0 +1,1878 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  FlatList,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import {
+  RPC_AI_CHAT_CANCEL,
+  RPC_AI_CHAT_READ,
+  RPC_AI_CHAT_START,
+  RPC_AI_MEDIA,
+  RPC_AI_WEB
+} from '../../backend/rpc/commands.mjs'
+import { getLanguage, t } from '../i18n/i18n.mjs'
+import { MODAL_ORIENTATIONS } from '../modal-orientations'
+import {
+  aiChatAvailability,
+  aiModelLabel,
+  aiNoRouteReason,
+  describeAIError,
+  describeAIModelDevices,
+  describeAIRecovery,
+  describeAIRoute,
+  formatAIModelSize,
+  shapeAIStatus
+} from '../settings/ai-state.mjs'
+import {
+  AI_AUTOMATIC,
+  AI_MAX_PROMPT_CHARS,
+  AI_READ_WAIT_MS,
+  aiIconHosts,
+  aiNeedsDetails,
+  aiStartTitle,
+  aiSystemText,
+  aiThinkingLabel,
+  aiTrustLine,
+  applyAIChatRead,
+  buildAIChatMessages,
+  createAIAnswerMessage,
+  createAIChatStore,
+  createAIUserMessage,
+  describeAIGenerate,
+  describeAISearchNote,
+  describeAISearchStep,
+  failAIAnswer,
+  pickAIModel,
+  pickAISuggestions,
+  setAIAnswerModel,
+  shapeAIMap,
+  stopAIAnswer
+} from './ai-chat.mjs'
+import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
+import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
+import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
+import { AIMarkdown } from './AIMarkdown'
+import { AIFirstModels } from './AIFirstModels'
+import { MapCard, SourceCards } from './AISources'
+import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
+import { budgetFor, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
+import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
+import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
+import { isSlowAnswer } from './slow-note.mjs'
+import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
+import AIChatLogo from '../../assets/icons/ai-chat.svg'
+import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
+import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
+import GearIcon from '../../assets/icons/bootstrap/gear.svg'
+import GlobeIcon from '../../assets/icons/bootstrap/globe.svg'
+import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
+import NewChatIcon from '../../assets/icons/bootstrap/pencil-square.svg'
+import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
+import GhostIcon from '../../assets/icons/ghost.svg'
+import SendIcon from '../../assets/icons/peerchat/send.svg'
+import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
+import ImageIcon from '../../assets/icons/bootstrap/image.svg'
+import PaperclipIcon from '../../assets/icons/bootstrap/paperclip.svg'
+import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
+import SoundwaveIcon from '../../assets/icons/soundwave.svg'
+
+type AIChatScreenProps = {
+  isDark: boolean
+  // Bumped by the backend when a device comes or goes, or its models change.
+  revision: number
+  onCallRpc: (command: number, data?: object) => Promise<any>
+  // Settings > Local AI, where AI is turned on and models are found.
+  onOpenSettings: () => void
+  // The browser tab showing the app. Each tab keeps its own conversation.
+  tabId?: string | null
+  // A source's link, opened in a tab of its own so the chat stays.
+  onOpenUrl: (url: string) => void
+  // A question asked from the home screen's search bar, for this tab, sent
+  // with the web search on once the screen can.
+  pendingQuestion?: AIPendingQuestion | null
+  onPendingQuestionHandled?: (id: number) => void
+  // Counts taps on the Local AI widget: each new one puts the cursor in the
+  // message box (index.tsx, the local-ai shortcut).
+  focusRequest?: number
+}
+
+export type AIPendingQuestion = { id: number, text: string, tabId: string | null }
+
+// A stream the screen is reading: the answer it fills, and the backend's
+// stream once it has one.
+type AnswerRun = {
+  answerId: string
+  streamId: string
+  stopped: boolean
+  // Sent with the globe off: the backend searches only a question that
+  // clearly needs the web, and the globe goes on once it does.
+  auto: boolean
+  question: string
+  // The question answers AI Chat's own ("Where?"), after an ask-first turn.
+  reply: boolean
+  // A picture asked of one of the person's desktops, once it has a job.
+  pictureJob: string
+}
+
+// What a message may carry past the text: the files that went with a
+// question, and a picture an answer made (or why it was not shown).
+type ChatFile = { name: string, kind: 'image' | 'text' }
+type ChatMessage = AIMessage & {
+  // A question that is a personal ask (a suggestion marked so): the model
+  // asks what it needs first. And the answer that is that question.
+  ask?: boolean
+  asked?: boolean
+  files?: ChatFile[]
+  picture?: MadePicture | null
+  pictureStep?: PictureStep | null
+}
+
+type ChatSummary = { id: string, title: string, updatedAt: number, count: number }
+
+// Every tab's conversation, in memory for as long as the app runs, so
+// switching tabs and back finds it again. Past chats are kept apart, on
+// disk, while memory is on (ai-chats.mjs).
+const chatStore = createAIChatStore()
+// The sites' icons the backend fetched, while the app runs: null for a site
+// without one.
+const iconCache = new Map<string, string | null>()
+const STATUS_REFRESH_MS = 5000
+const KEEP_AWAKE_TAG = 'peersky-ai-chat'
+// Reads that throw rather than answer (the backend restarting, say) before the
+// answer is given up on.
+const MAX_READ_FAILURES = 3
+// How near its end the list counts as at the end, where it follows an
+// answer as it comes.
+const FOLLOW_SLACK = 48
+// A chat is saved this often while an answer comes, so what was written
+// is there after the app is closed in the middle of it.
+const SAVE_WHILE_ANSWERING_MS = 10000
+// How long after a message is sent text coming into the box is iOS putting
+// an autocorrection back, not the person typing.
+const SENT_ECHO_MS = 400
+// The widget tap last answered, kept past the screen: it is drawn again for
+// each tab, and must not take the keyboard again for an old tap.
+let focusHandled = 0
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * AI Chat: chat with the models on this phone and the devices in your mesh.
+ * The backend sends each question into the mesh and streams the answer
+ * back; this reads it a piece at a time and draws its Markdown as it comes.
+ * Past chats are listed in a sheet, to open again, carry on or delete. The
+ * screen stays on while an answer comes, because iOS stops PeerSky soon
+ * after it leaves the screen.
+ */
+export function AIChatScreen ({
+  isDark,
+  revision,
+  onCallRpc,
+  onOpenSettings,
+  tabId = null,
+  onOpenUrl,
+  pendingQuestion = null,
+  onPendingQuestionHandled,
+  focusRequest = 0
+}: AIChatScreenProps) {
+  const colors = isDark ? darkColors : lightColors
+  // The screen is drawn again for each tab (index.tsx keys it by tab).
+  const conversationKey = tabId || 'ai'
+  const [initial] = useState(() => chatStore.read(conversationKey) || {
+    messages: [],
+    // A new chat starts with the model picked in Settings > Local AI.
+    modelId: readAISettings().model,
+    chatId: createAIChatId(),
+    incognito: false
+  })
+  const [messages, setMessages] = useState<AIMessage[]>(initial.messages as AIMessage[])
+  const messagesRef = useRef<AIMessage[]>(initial.messages as AIMessage[])
+  const [modelId, setModelId] = useState<string>(initial.modelId)
+  const modelIdRef = useRef(initial.modelId)
+  const chatIdRef = useRef<string>(initial.chatId || createAIChatId({ incognito: initial.incognito }))
+  const [incognito, setIncognito] = useState<boolean>(initial.incognito)
+  const [status, setStatus] = useState<AIStatus | null>(null)
+  const [composer, setComposer] = useState('')
+  const [pickerVisible, setPickerVisible] = useState(false)
+  const [historyVisible, setHistoryVisible] = useState(false)
+  const [history, setHistory] = useState<ChatSummary[] | null>(null)
+  const [openThinking, setOpenThinking] = useState<ReadonlySet<string>>(() => new Set())
+  const [answering, setAnswering] = useState(false)
+  // Search the web: on to start with, and as the person last left it.
+  const [webSearch, setWebSearch] = useState(() => readAISettings().web)
+  const [icons, setIcons] = useState<ReadonlyMap<string, string | null>>(() => new Map(iconCache))
+  const [suggestions] = useState(() => pickAISuggestions(4))
+  const runRef = useRef<AnswerRun | null>(null)
+  const mountedRef = useRef(true)
+  // A model picked in this chat's menu. Until then an empty chat follows
+  // the one picked in Settings > Local AI, changed there or not.
+  const pickedRef = useRef(initial.messages.length > 0)
+  // Files waiting in the message box, and a line about any that could not go.
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const attachmentsRef = useRef<Attachment[]>([])
+  attachmentsRef.current = attachments
+  const [fileNote, setFileNote] = useState('')
+  const [attachVisible, setAttachVisible] = useState(false)
+  const [voiceVisible, setVoiceVisible] = useState(false)
+  // The files each question went with, while the app runs, for Try again.
+  const filesRef = useRef(new Map<string, Attachment[]>())
+  // Voice mode hears the answer to what it asked as it comes.
+  const voiceTapRef = useRef<{ answerId: string, tap: VoiceTap } | null>(null)
+  // When each answer was asked for, and a clock while one comes, for the
+  // note that local models take longer.
+  const askedAtRef = useRef(new Map<string, number>())
+  const [clock, setClock] = useState(() => Date.now())
+  const composerRef = useRef<TextInput>(null)
+  // When a message was last sent. iOS may put a pending autocorrection
+  // back into the box just after it is emptied ("pune" to "Pune", and the
+  // whole question with it): what comes right then is not typing.
+  const sentAtRef = useRef(0)
+  // The list follows an answer as it comes only while it is at its end.
+  // Scrolled up to read, it stays where it is, and a button leads back.
+  const listRef = useRef<FlatList<AIMessage>>(null)
+  const followRef = useRef(true)
+  // The person's finger is moving the list, or it still glides from it.
+  const draggingRef = useRef(false)
+  const dragEndRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [away, setAway] = useState(false)
+  const savedAtRef = useRef(0)
+
+  // The parent builds a new onCallRpc on every render, so effects read it
+  // through a ref rather than run again each time.
+  const onCallRpcRef = useRef(onCallRpc)
+  onCallRpcRef.current = onCallRpc
+  const call = useCallback<AICallRpc>((command, data = {}) => onCallRpcRef.current(command, data), [])
+
+  const remember = useCallback((next: AIMessage[]) => {
+    chatStore.write(conversationKey, { messages: next, modelId: modelIdRef.current, chatId: chatIdRef.current, incognito: isIncognitoChat(chatIdRef.current) })
+  }, [conversationKey])
+
+  const updateMessages = useCallback((update: (current: AIMessage[]) => AIMessage[]) => {
+    const next = update(messagesRef.current)
+    messagesRef.current = next
+    remember(next)
+    if (mountedRef.current) setMessages(next)
+  }, [remember])
+
+  // Saved among the past chats as it is now, while memory is on, and never
+  // an incognito chat.
+  const saveChat = useCallback(() => {
+    const id = chatIdRef.current
+    if (!isAIMemoryOn() || isIncognitoChat(id) || messagesRef.current.length === 0) return
+    void getAIChatHistory().save({ id, messages: messagesRef.current, model: modelIdRef.current })
+  }, [])
+
+  const refreshingRef = useRef(false)
+  const refreshAgainRef = useRef(false)
+  // AI on here but off in the backend is turned on again (readAIStatus). One
+  // that failed to start is tried again once per visit, or on Try again.
+  const retriedRef = useRef(false)
+  const refreshStatus = useCallback(async () => {
+    // Asked while a read is out: one more after it, so a change the backend
+    // told of in between shows.
+    if (refreshingRef.current) {
+      refreshAgainRef.current = true
+      return
+    }
+    refreshingRef.current = true
+    try {
+      do {
+        refreshAgainRef.current = false
+        // Read before the wait, so a Try again pressed during it is kept.
+        const retry = !retriedRef.current
+        const next = await readAIStatus(call, { retry })
+        if (retry) retriedRef.current = true
+        if (mountedRef.current) setStatus(next)
+        if (mountedRef.current && !pickedRef.current && messagesRef.current.length === 0) {
+          const wanted = readAISettings().model
+          if (wanted !== modelIdRef.current) {
+            modelIdRef.current = wanted
+            setModelId(wanted)
+          }
+        }
+      } while (refreshAgainRef.current && mountedRef.current)
+    } catch {
+      // The backend was not there to ask. What the screen shows stays.
+      if (mountedRef.current) setStatus((current) => current || (shapeAIStatus(null) as AIStatus))
+    } finally {
+      refreshingRef.current = false
+    }
+  }, [call])
+
+  useEffect(() => {
+    void refreshStatus()
+  }, [refreshStatus, revision])
+
+  // Asked for by the person: AI is turned on again too if it should be on.
+  function tryAgain () {
+    retriedRef.current = false
+    void refreshStatus()
+  }
+
+  // Read again every few seconds while the app is on screen, so a device
+  // that comes or goes shows without waiting.
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null
+    const start = () => {
+      if (!timer) timer = setInterval(() => { void refreshStatus() }, STATUS_REFRESH_MS)
+    }
+    const stop = () => {
+      if (timer) clearInterval(timer)
+      timer = null
+    }
+    if (AppState.currentState === 'active') start()
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refreshStatus()
+        start()
+      } else {
+        stop()
+      }
+    })
+    return () => {
+      stop()
+      subscription.remove()
+    }
+  }, [refreshStatus])
+
+  // Leaving the app's screen stops an answer still coming: nothing would be
+  // reading it, and the device answering is freed for the next one.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      const run = runRef.current
+      runRef.current = null
+      if (!run) return
+      run.stopped = true
+      if (run.streamId) void onCallRpcRef.current(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
+      if (run.pictureJob) stopPicture(onCallRpcRef.current, run.pictureJob)
+      const next = stopAIAnswer(messagesRef.current, run.answerId) as AIMessage[]
+      messagesRef.current = next
+      remember(next)
+      saveChat()
+    }
+  }, [remember, saveChat])
+
+  // Kept on while an answer comes. Locked, iOS stops PeerSky and the answer
+  // with it.
+  useEffect(() => {
+    if (!answering) return
+    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {})
+    return () => { void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {}) }
+  }, [answering])
+
+  // Leaving PeerSky in the middle of an answer: what is written so far is
+  // saved now, since iOS may stop the app before it is back.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' && runRef.current) saveChat()
+    })
+    return () => subscription.remove()
+  }, [saveChat])
+
+  // A tap on the Local AI widget: the message box takes the keyboard, once
+  // the screen has it to show.
+  useEffect(() => {
+    if (focusRequest <= focusHandled || !status) return
+    focusHandled = focusRequest
+    // Not taken back when the status is read again a moment later, as it is
+    // each time PeerSky comes to the front: the tap would then do nothing.
+    setTimeout(() => { if (mountedRef.current) composerRef.current?.focus() }, 350)
+  }, [focusRequest, status])
+
+  // A clock while an answer comes, so a slow first word gets its note.
+  useEffect(() => {
+    if (!answering) return
+    setClock(Date.now())
+    const timer = setInterval(() => setClock(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [answering])
+
+  // The sites' icons for the sources on screen, asked of the backend once
+  // per site (backend/ai/favicons.mjs).
+  const askingIconsRef = useRef(new Set<string>())
+  useEffect(() => {
+    const sources = messages.flatMap((message) => message.search?.sources || [])
+    const hosts = aiIconHosts(sources, iconCache).filter((host: string) => !askingIconsRef.current.has(host))
+    if (hosts.length === 0) return
+    for (const host of hosts) askingIconsRef.current.add(host)
+    void (async () => {
+      try {
+        const reply = await call(RPC_AI_WEB, { op: 'icons', hosts })
+        const found = reply?.ok && reply.icons && typeof reply.icons === 'object' ? reply.icons : {}
+        for (const host of hosts) {
+          const icon = found[host]
+          iconCache.set(host, typeof icon === 'string' && /^data:image\/(png|jpeg|gif|webp|bmp|x-icon);base64,/.test(icon) ? icon : null)
+        }
+        if (mountedRef.current) setIcons(new Map(iconCache))
+      } catch {
+      } finally {
+        for (const host of hosts) askingIconsRef.current.delete(host)
+      }
+    })()
+  }, [call, messages])
+
+  const availability = aiChatAvailability(status) as AIAvailability
+  const models: AIModel[] = status?.models ?? []
+  const devices = status?.devices ?? []
+  // Automatic, unless a model the mesh has now was picked.
+  const selectedModelId = pickAIModel(models, modelId)
+  const selectedModel = models.find((model) => model.id === selectedModelId) || null
+  const lastMessage = messages[messages.length - 1]
+
+  function scrollToEnd (animated = false) {
+    listRef.current?.scrollToEnd({ animated })
+  }
+
+  function follow (on: boolean) {
+    if (followRef.current === on) return
+    followRef.current = on
+    setAway(!on)
+  }
+
+  function closePicker () {
+    setPickerVisible(false)
+  }
+
+  function chooseModel (id: string) {
+    setPickerVisible(false)
+    pickedRef.current = true
+    if (id === modelIdRef.current) return
+    modelIdRef.current = id
+    setModelId(id)
+    remember(messagesRef.current)
+  }
+
+  function setWeb (on: boolean) {
+    setWebSearch(on)
+    saveAISettings({ ...readAISettings(), web: on })
+  }
+
+  async function readAnswer (run: AnswerRun) {
+    let from = 0
+    let failures = 0
+    // The web search's last step seen: a read returns as soon as it moves.
+    let searchVersion = 0
+    while (!run.stopped) {
+      let reply: AIRpcReply
+      try {
+        reply = await call(RPC_AI_CHAT_READ, { streamId: run.streamId, from, waitMs: AI_READ_WAIT_MS, searchVersion })
+        failures = 0
+      } catch {
+        if (run.stopped) return
+        failures += 1
+        if (failures >= MAX_READ_FAILURES) {
+          updateMessages((current) => failAIAnswer(current, run.answerId, '') as AIMessage[])
+          return
+        }
+        await delay(500 * failures)
+        continue
+      }
+      if (run.stopped) return
+      const answer = messagesRef.current.find((message) => message.id === run.answerId)
+      // Cleared by a new chat while it was on its way.
+      if (!answer) return
+      const result = applyAIChatRead(answer, reply, from) as { message: AIMessage, next: number, done: boolean, progressed: boolean }
+      updateMessages((current) => current.map((message) => message.id === run.answerId ? result.message : message))
+      if (Date.now() - savedAtRef.current > SAVE_WHILE_ANSWERING_MS) {
+        savedAtRef.current = Date.now()
+        saveChat()
+      }
+      const voice = voiceTapRef.current
+      if (voice?.answerId === run.answerId) voice.tap.update(result.message.content)
+      // The question needed the web: the globe goes on, and stays on, and
+      // a place in it gets its map.
+      if (run.auto && result.message.search) {
+        run.auto = false
+        setWeb(true)
+        if (run.question) void findMap(run.answerId, run.question, run.reply)
+      }
+      from = result.next
+      searchVersion = result.message.search?.version ?? searchVersion
+      if (result.done) return
+      if (!result.progressed) await delay(250)
+    }
+  }
+
+  // A small map beside the answer, for a question about a place. Only with
+  // the web search on: the place goes to OpenStreetMap. A map that did not
+  // load still comes back as its place (shapeAIMap), so it is never just
+  // missing. It is saved with the chat, pictures and all, so the chat
+  // opened again shows it without asking OpenStreetMap again.
+  async function findMap (answerId: string, question: string, answersWhere = false) {
+    let map = null
+    try {
+      // answersWhere: the words reply to AI Chat's own question, so "Near
+      // Pune, this Sunday" is a place.
+      const reply = await call(RPC_AI_WEB, { op: 'map', question, locale: getLanguage(), ...(answersWhere ? { reply: true } : {}) })
+      map = reply?.ok ? shapeAIMap(reply.map) : null
+    } catch {}
+    if (!map) return
+    updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, map } : message))
+    saveChat()
+  }
+
+  // model: the id picked, or undefined for Automatic, which the backend
+  // asks the mesh for as model 'auto'. search: the web first. With it off,
+  // a question that clearly needs the web turns it on (autoSearch).
+  async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = []) {
+    const question = history[history.length - 1]?.content || ''
+    const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '' }
+    runRef.current = run
+    askedAtRef.current.set(answerId, Date.now())
+    setAnswering(true)
+    // With memory on, the newest prompts and answers from AI Chat and P2PMD
+    // go first, as PeerSky Desktop sends them (ai-memory.mjs). An incognito
+    // chat neither reads nor writes memory.
+    const chatId = chatIdRef.current
+    const keep = isAIMemoryOn() && !isIncognitoChat(chatId)
+    // A personal ask with nothing to go on ("plan a hike trip"): the model
+    // asks one short question first, and answers for what it is told in
+    // the turn after (ai-chat.mjs aiNeedsDetails). Not searched: there is
+    // nothing to search for yet.
+    const asker = history[history.length - 1] as ChatMessage | undefined
+    const before = history[history.length - 2] as ChatMessage | undefined
+    const askMode = files.length > 0
+      ? ''
+      : before?.asked === true
+        ? 'answer'
+        : asker?.ask === true || aiNeedsDetails(question) ? 'first' : ''
+    // The answer to its question: "plan a hike trip", then "near Pune this
+    // Sunday". The first ask goes with it (about), so a reply that names a
+    // place for going out is searched and gets its map, with the globe off
+    // too. Only for this turn.
+    const about = askMode === 'answer' ? (history[history.length - 3]?.content || '').slice(0, AI_MAX_PROMPT_CHARS) : ''
+    run.reply = about !== ''
+    if (askMode === 'first') {
+      run.auto = false
+      search = false
+      updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, asked: true } as AIMessage : message))
+    }
+    try {
+      const context = aiSystemText({ ask: askMode, memory: keep ? await getAIMemory().context() : '' })
+      const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
+      // The files go with the question they were attached to, as many as
+      // the model reads at once (the desktop's limits, attachments.mjs).
+      if (files.length > 0) {
+        // A question of files alone has no text of its own, so the turns
+        // have no place for it yet.
+        const alone = !question.trim()
+        const earlier = alone ? messages : messages.slice(0, -1)
+        const usedTokens = earlier.reduce((sum, message) => sum + textTokens(String(message.content)), textTokens(context))
+        const planned = planFiles(files, budgetFor({ usedTokens }))
+        const turn = { role: 'user', content: messageContent(question, planned.take) }
+        if (alone) messages.push(turn)
+        else messages[messages.length - 1] = turn
+        if (planned.left.length > 0 && mountedRef.current) setFileNote(t('Some files did not fit what the model reads at once, so they were left out.'))
+      }
+      const reply = await call(RPC_AI_CHAT_START, {
+        messages: context ? [{ role: 'system', content: context }, ...messages] : messages,
+        model,
+        // Pages are asked for in the language PeerSky shows. A question with
+        // files is about them, and is never searched: search words written
+        // from a file would take some of it to the search engine.
+        ...(files.length > 0 || askMode === 'first' ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        ...(about ? { about } : {})
+      })
+      if (run.stopped) {
+        // Stopped before the backend said which stream it made.
+        if (reply?.ok && typeof reply.streamId === 'string') void call(RPC_AI_CHAT_CANCEL, { streamId: reply.streamId }).catch(() => {})
+        return
+      }
+      // A picture: one of the person's own desktops makes it, when one can.
+      if (reply?.ok && reply.generate === 'image') {
+        await askForPicture(run, question)
+        return
+      }
+      // Audio asked of a model that writes text: PeerSky answers, and
+      // nothing goes to the model.
+      if (reply?.ok && reply.generate === 'audio') {
+        updateMessages((current) => current.map((message) => message.id === answerId
+          ? { ...message, status: 'done', generate: reply.generate, content: describeAIGenerate() }
+          : message))
+        return
+      }
+      if (!reply?.ok || typeof reply.streamId !== 'string' || !reply.streamId) {
+        updateMessages((current) => failAIAnswer(current, answerId, reply?.code, aiNoRouteReason(reply)) as AIMessage[])
+        return
+      }
+      run.streamId = reply.streamId
+      if (search && run.question && files.length === 0) void findMap(answerId, run.question, run.reply)
+      // The model it was planned on, until the answer's route says.
+      updateMessages((current) => setAIAnswerModel(current, answerId, reply.model) as AIMessage[])
+      await readAnswer(run)
+      const answer = messagesRef.current.find((message) => message.id === answerId)
+      if (keep && askMode !== 'first' && !run.stopped && answer?.status === 'done' && answer.content.trim() && question) {
+        void getAIMemory().add({ appId: 'ai-chat', sessionId: chatId, prompt: question, answer: answer.content, model: answer.model })
+      }
+    } catch {
+      if (!run.stopped) updateMessages((current) => failAIAnswer(current, answerId, '') as AIMessage[])
+    } finally {
+      if (runRef.current === run) {
+        runRef.current = null
+        if (mountedRef.current) setAnswering(false)
+      }
+      askedAtRef.current.delete(answerId)
+      const voice = voiceTapRef.current
+      if (voice?.answerId === answerId) {
+        voiceTapRef.current = null
+        const answer = messagesRef.current.find((message) => message.id === answerId)
+        voice.tap.end({ answer: answer?.status === 'done' ? answer.content : '', aborted: run.stopped })
+      }
+      if (chatIdRef.current === chatId) saveChat()
+    }
+  }
+
+  // A picture of what the question asks for, made by one of the person's
+  // desktops, with how far it is while it comes. It is checked on this
+  // phone before it shows (pictures.ts). With no desktop that makes
+  // pictures, the answer says what would.
+  async function askForPicture (run: AnswerRun, question: string) {
+    const answerId = run.answerId
+    const patch = (fields: Partial<ChatMessage>) => updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, ...fields } as AIMessage : message))
+    patch({ pictureStep: { phase: 'start', device: '' } })
+    const outcome = await makePicture({
+      call,
+      question,
+      onStep: (step) => { if (!run.stopped) patch({ pictureStep: step }) },
+      onJob: (jobId) => { run.pictureJob = jobId },
+      stopped: () => run.stopped
+    })
+    if (run.stopped) return
+    switch (outcome.kind) {
+      case 'shown':
+        patch({ status: 'done', pictureStep: null, picture: outcome.picture, model: [outcome.picture.model, outcome.picture.device].filter(Boolean).join(' · ') })
+        return
+      case 'refused':
+        patch({
+          status: 'done',
+          pictureStep: null,
+          content: outcome.why === 'explicit'
+            ? t('This picture looked explicit, so it was not shown.')
+            : outcome.why === 'graphic'
+              ? t('This picture looked violent or graphic, so it was not shown.')
+              : t('The picture could not be checked on this phone, so it was not shown.')
+        })
+        return
+      case 'none':
+        patch({
+          status: 'done',
+          pictureStep: null,
+          generate: 'image',
+          content: describeAIGenerate() + '\n\n' + t('A computer with PeerSky and a picture model can make pictures for this phone.')
+        } as Partial<ChatMessage>)
+        return
+      case 'stopped':
+        updateMessages((current) => stopAIAnswer(current, answerId) as AIMessage[])
+        return
+      default:
+        updateMessages((current) => failAIAnswer(current, answerId, outcome.code) as AIMessage[])
+    }
+  }
+
+  // The answer's id once it is asked, else ''.
+  function sendQuestion (question: string, search: boolean, files: Attachment[] = [], { askFirst = false } = {}) {
+    if ((!question && files.length === 0) || runRef.current || models.length === 0) return ''
+    const user = {
+      ...createAIUserMessage(question),
+      ...(askFirst ? { ask: true } : {}),
+      ...(files.length > 0 ? { files: files.map((file) => ({ name: file.name, kind: file.kind })) } : {})
+    } as AIMessage
+    const answer = createAIAnswerMessage() as AIMessage
+    const history = [...messagesRef.current, user]
+    if (files.length > 0) filesRef.current.set(user.id, files)
+    updateMessages(() => [...history, answer])
+    // A new question is read from its end, wherever the list was. Saved at
+    // once, so it is among the past chats even if the app is closed now.
+    follow(true)
+    savedAtRef.current = Date.now()
+    saveChat()
+    void ask(history, answer.id, selectedModel?.id, search, files)
+    return answer.id
+  }
+
+  function clearComposer () {
+    sentAtRef.current = Date.now()
+    setComposer('')
+    composerRef.current?.clear()
+  }
+
+  async function send () {
+    const question = composer.trim()
+    const files = attachmentsRef.current
+    if (files.length === 0) {
+      if (sendQuestion(question, webSearch)) clearComposer()
+      return
+    }
+    // Pictures go only to a model that reads them: said plainly, and
+    // nothing is sent.
+    if (files.some((file) => file.kind === 'image')) {
+      let vision: unknown[] = []
+      try {
+        const reply = await call(RPC_AI_MEDIA, { op: 'picture-info' })
+        vision = reply?.ok && Array.isArray(reply.vision) ? reply.vision : []
+      } catch {}
+      const why = pictureRefusal(vision, selectedModel?.id || '')
+      if (why) {
+        setFileNote(why === 'model'
+          ? t('This model reads text only, so it can\'t see pictures. Pick a model that reads pictures, or remove the picture.')
+          : t('None of the models on your devices reads pictures. Remove the picture, or add a model that reads pictures in PeerSky Desktop.'))
+        return
+      }
+    }
+    if (sendQuestion(question, webSearch, files)) {
+      clearComposer()
+      setAttachments([])
+      setFileNote('')
+    }
+  }
+
+  // Files from the photo library or the Files app, into the message box.
+  // On iOS the picker opens once the menu has gone, or it would not open.
+  const pendingAttachRef = useRef<'photos' | 'files' | null>(null)
+  function chooseAttach (source: 'photos' | 'files') {
+    setAttachVisible(false)
+    if (Platform.OS === 'ios') pendingAttachRef.current = source
+    else void attach(source)
+  }
+
+  function afterAttachMenu () {
+    const source = pendingAttachRef.current
+    pendingAttachRef.current = null
+    if (source) void attach(source)
+  }
+
+  async function attach (source: 'photos' | 'files') {
+    const room = MAX_ATTACHMENTS - attachmentsRef.current.length
+    try {
+      const picked = source === 'photos' ? await pickPictures(room) : await pickFiles(room)
+      if (!mountedRef.current) return
+      if (picked.items.length > 0) setAttachments((current) => [...current, ...picked.items].slice(0, MAX_ATTACHMENTS))
+      setFileNote(describeFileProblems(picked.problems))
+    } catch {
+      if (mountedRef.current) setFileNote(t('That file could not be read.'))
+    }
+  }
+
+  function removeAttachment (id: string) {
+    setAttachments((current) => current.filter((file) => file.id !== id))
+    setFileNote('')
+  }
+
+  // Voice mode asks as a typed question goes, and hears the answer.
+  function voiceAsk (words: string, tap: VoiceTap) {
+    const id = sendQuestion(words.slice(0, AI_MAX_PROMPT_CHARS), webSearch)
+    if (!id) return Promise.reject(new Error('An answer is on its way'))
+    voiceTapRef.current = { answerId: id, tap }
+    return Promise.resolve()
+  }
+
+  function whenIdle () {
+    return new Promise<void>((resolve) => {
+      const check = () => {
+        if (!runRef.current || !mountedRef.current) resolve()
+        else setTimeout(check, 100)
+      }
+      check()
+    })
+  }
+
+  // A question from the home screen's search bar: sent with the web search
+  // on once there is a model to ask, else left in the box to send.
+  const handledQuestionRef = useRef(0)
+  useEffect(() => {
+    if (!pendingQuestion || pendingQuestion.tabId !== tabId || handledQuestionRef.current === pendingQuestion.id) return
+    if (availability === 'loading') return
+    handledQuestionRef.current = pendingQuestion.id
+    setWeb(true)
+    const question = pendingQuestion.text.trim().slice(0, AI_MAX_PROMPT_CHARS)
+    if (availability !== 'ready' || !sendQuestion(question, true)) setComposer(question)
+    onPendingQuestionHandled?.(pendingQuestion.id)
+  })
+
+  // The last answer failed or was stopped: ask the same question again, in
+  // its place.
+  function retry (answerId: string) {
+    if (runRef.current || models.length === 0) return
+    const index = messagesRef.current.findIndex((message) => message.id === answerId)
+    if (index < 0) return
+    const history = messagesRef.current.slice(0, index)
+    const asked = history[history.length - 1]
+    const files = asked ? filesRef.current.get(asked.id) || [] : []
+    const answer = createAIAnswerMessage() as AIMessage
+    updateMessages((current) => [...current.slice(0, index), answer])
+    follow(true)
+    void ask(history, answer.id, selectedModel?.id, webSearch, files)
+  }
+
+  function stop () {
+    const run = runRef.current
+    if (!run) return
+    runRef.current = null
+    run.stopped = true
+    if (run.streamId) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
+    if (run.pictureJob) stopPicture(call, run.pictureJob)
+    updateMessages((current) => stopAIAnswer(current, run.answerId).map((message: AIMessage) => message.id === run.answerId ? { ...message, pictureStep: null } : message) as AIMessage[])
+    setAnswering(false)
+    saveChat()
+  }
+
+  // A chat of its own: a new id, nothing on screen. An incognito one is
+  // kept nowhere and reads no memory.
+  function resetChat ({ incognito: hidden = false, messages: next = [] as AIMessage[], id = '', model = '' } = {}) {
+    stop()
+    chatIdRef.current = id || createAIChatId({ incognito: hidden })
+    setIncognito(hidden)
+    modelIdRef.current = model || readAISettings().model
+    pickedRef.current = Boolean(model)
+    setModelId(modelIdRef.current)
+    setOpenThinking(new Set())
+    setAttachments([])
+    setFileNote('')
+    follow(true)
+    updateMessages(() => next)
+  }
+
+  function startNewChat () {
+    if (messagesRef.current.length === 0) return
+    // Kept among the past chats: nothing is lost.
+    if (isAIMemoryOn() && !isIncognitoChat(chatIdRef.current)) {
+      resetChat()
+      return
+    }
+    Alert.alert(
+      t('Start a new chat?'),
+      t('This clears the messages here.'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('New chat'), style: 'destructive', onPress: () => resetChat() }
+      ]
+    )
+  }
+
+  // The ghost: a new chat that is not saved and reads no memory, and back.
+  function toggleIncognito () {
+    if (messagesRef.current.length > 0) return
+    resetChat({ incognito: !incognito })
+  }
+
+  async function openHistory () {
+    setHistory(null)
+    setHistoryVisible(true)
+    if (!isAIMemoryOn()) return
+    const list = await getAIChatHistory().list()
+    if (mountedRef.current) setHistory(list || [])
+  }
+
+  async function openChat (id: string) {
+    setHistoryVisible(false)
+    if (id === chatIdRef.current) return
+    const chat = await getAIChatHistory().get(id)
+    if (!chat || !mountedRef.current) return
+    resetChat({ id: chat.id, messages: restoreAIMessages(chat.messages) as AIMessage[], model: chat.model })
+  }
+
+  function confirmDelete (chat: ChatSummary) {
+    Alert.alert(
+      t('Delete this chat?'),
+      t('It is deleted from this phone, with what memory kept of it.'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        {
+          text: t('Delete'),
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              await getAIChatHistory().remove(chat.id)
+              await getAIMemory().removeSession('ai-chat', chat.id)
+              if (chat.id === chatIdRef.current) resetChat()
+              if (mountedRef.current) setHistory((list) => (list || []).filter((item) => item.id !== chat.id))
+            })()
+          }
+        }
+      ]
+    )
+  }
+
+  function toggleThinking (id: string) {
+    setOpenThinking((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  if (availability === 'loading') {
+    return (
+      <View style={[styles.screen, styles.centered, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.muted} />
+      </View>
+    )
+  }
+
+  const notReady = availability !== 'ready'
+  // What this phone could download, while AI is on and has nothing to ask.
+  const firstModels = notReady && availability !== 'off' && availability !== 'error' && status?.local?.engine === true
+    ? (status.local.models || []) as AIPhoneModel[]
+    : []
+  if (notReady && messages.length === 0) {
+    const empty = describeEmptyState(availability, status, firstModels.length > 0)
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScrollView contentContainerStyle={styles.emptyContent}>
+          <AIChatLogo width={64} height={64} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>{empty.title}</Text>
+          <Text style={[styles.emptyBody, { color: colors.muted }]}>{empty.body}</Text>
+          {/* No model to ask yet: the ones that fit this phone, a tap away. */}
+          {firstModels.length > 0 && (
+            <AIFirstModels call={call} colors={colors} models={firstModels} onChanged={() => { void refreshStatus() }} />
+          )}
+          <Pressable
+            accessibilityRole='button'
+            style={({ pressed }) => [firstModels.length > 0 ? styles.emptyLink : styles.emptyButton, firstModels.length > 0 ? null : { backgroundColor: colors.accent }, pressed ? styles.pressed : null]}
+            onPress={availability === 'error' ? tryAgain : onOpenSettings}
+          >
+            <Text style={firstModels.length > 0 ? [styles.retry, { color: colors.accent }] : styles.emptyButtonText}>{availability === 'error' ? t('Try again') : t('Local AI settings')}</Text>
+          </Pressable>
+          <Text style={[styles.privacyLine, { color: colors.muted }]}>{t('Prompts run on this phone or on the devices in your mesh.')}</Text>
+        </ScrollView>
+      </View>
+    )
+  }
+
+  const canSend = (composer.trim() !== '' || attachments.length > 0) && models.length > 0 && !answering
+  // With nothing typed, the button beside the box opens voice mode.
+  const offerVoice = composer.trim() === '' && attachments.length === 0 && !answering
+  const modelTitle = selectedModel ? aiModelLabel(selectedModel) : t('Automatic')
+  const modelPlace = selectedModel ? describeAIModelDevices(selectedModel) : models.length > 0 ? t('Picks a model for each question') : ''
+  const notice = notReady ? describeNotice(availability, status) : ''
+  const empty = messages.length === 0
+  const publicMesh = status?.local?.settings?.publicUse === true
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <Pressable
+          accessibilityLabel={t('Past chats')}
+          accessibilityRole='button'
+          hitSlop={6}
+          style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
+          onPress={() => void openHistory()}
+        >
+          <HistoryIcon width={20} height={20} color={colors.accent} />
+        </Pressable>
+        <Pressable
+          accessibilityHint={t('Choose a model')}
+          accessibilityLabel={modelTitle}
+          accessibilityRole='button'
+          disabled={models.length === 0}
+          style={({ pressed }) => [styles.modelButton, pressed ? styles.pressed : null]}
+          onPress={() => setPickerVisible(true)}
+        >
+          <View style={styles.modelCopy}>
+            <Text numberOfLines={1} style={[styles.modelName, { color: colors.text }]}>
+              {modelTitle}
+            </Text>
+            {(incognito || modelPlace !== '') && (
+              <Text numberOfLines={1} style={[styles.modelWhere, { color: colors.muted }]}>
+                {incognito ? t('Incognito chat') : modelPlace}
+              </Text>
+            )}
+          </View>
+          {models.length > 0 && (
+            <ChevronRightIcon width={14} height={14} color={colors.muted} style={styles.chevronDown} />
+          )}
+        </Pressable>
+        {/* Only in a new, empty chat, as on the desktop. */}
+        {empty && (
+          <Pressable
+            accessibilityLabel={incognito ? t('Leave incognito') : t('Incognito chat')}
+            accessibilityRole='switch'
+            accessibilityState={{ checked: incognito }}
+            hitSlop={6}
+            style={({ pressed }) => [styles.headerAction, incognito ? { backgroundColor: colors.accentSoft } : null, pressed ? styles.pressed : null]}
+            onPress={toggleIncognito}
+          >
+            <GhostIcon width={21} height={21} color={incognito ? colors.accent : colors.muted} />
+          </Pressable>
+        )}
+        <Pressable
+          accessibilityLabel={t('New chat')}
+          accessibilityRole='button'
+          disabled={empty}
+          hitSlop={6}
+          style={[styles.headerAction, empty ? styles.disabled : null]}
+          onPress={startNewChat}
+        >
+          <NewChatIcon width={20} height={20} color={colors.accent} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t('Local AI settings')}
+          accessibilityRole='button'
+          hitSlop={6}
+          style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
+          onPress={onOpenSettings}
+        >
+          <GearIcon width={20} height={20} color={colors.muted} />
+        </Pressable>
+      </View>
+
+      {empty
+        ? (
+          <ScrollView contentContainerStyle={styles.welcome} keyboardShouldPersistTaps='handled'>
+            {incognito
+              ? <GhostIcon width={52} height={52} color={colors.accent} />
+              : <AIChatLogo width={60} height={60} />}
+            <Text style={[styles.startTitle, { color: colors.text }]}>{aiStartTitle({ incognito, web: webSearch })}</Text>
+            <View style={styles.startGrid}>
+              {suggestions.map((suggestion: { title: string, prompt: string, ask: boolean }) => (
+                <Pressable
+                  key={suggestion.prompt}
+                  accessibilityHint={suggestion.prompt}
+                  accessibilityRole='button'
+                  disabled={models.length === 0 || answering}
+                  style={({ pressed }) => [styles.startCard, { backgroundColor: colors.surface, borderColor: colors.border }, pressed ? styles.pressed : null]}
+                  onPress={() => { sendQuestion(suggestion.prompt, webSearch, [], { askFirst: suggestion.ask }) }}
+                >
+                  <Text numberOfLines={1} style={[styles.startCardTitle, { color: colors.text }]}>{suggestion.title}</Text>
+                  <Text numberOfLines={2} style={[styles.startCardPrompt, { color: colors.muted }]}>{suggestion.prompt}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={[styles.privacyLine, { color: colors.muted }]}>
+              {aiTrustLine({ incognito, web: webSearch, publicMesh })}
+            </Text>
+          </ScrollView>
+          )
+        : (
+          <View style={styles.listWrap}>
+          <FlatList
+            ref={listRef}
+            contentContainerStyle={styles.messageList}
+            data={messages}
+            extraData={{ devices, openThinking, icons, lastId: lastMessage?.id, clock }}
+            // Oldest first, read from the end: it follows an answer as it
+            // comes only while it is at its end. Upside down it could not
+            // hold still while the answer under it grew.
+            initialNumToRender={Math.min(Math.max(messages.length, 10), 60)}
+            keyboardDismissMode='interactive'
+            keyboardShouldPersistTaps='handled'
+            keyExtractor={(item) => item.id}
+            scrollEventThrottle={32}
+            windowSize={41}
+            onContentSizeChange={() => { if (followRef.current) scrollToEnd() }}
+            onLayout={() => { if (followRef.current) scrollToEnd() }}
+            // Let go near the end, it settles on the very end, so the last
+            // line is never left half under the message box.
+            onMomentumScrollEnd={() => { if (followRef.current) scrollToEnd() }}
+            // Only the person's own scrolling leaves the end. A map or the
+            // sources arriving make the answer taller at once, which is
+            // told here as a scroll away from the end before the list has
+            // caught up: taken for scrolling up, it stopped following.
+            onScrollBeginDrag={() => {
+              if (dragEndRef.current) clearTimeout(dragEndRef.current)
+              draggingRef.current = true
+            }}
+            onScrollEndDrag={() => {
+              dragEndRef.current = setTimeout(() => { draggingRef.current = false }, 1500)
+            }}
+            onScroll={(event) => {
+              const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+              const atEnd = contentSize.height - layoutMeasurement.height - contentOffset.y < FOLLOW_SLACK
+              if (atEnd) follow(true)
+              else if (draggingRef.current) follow(false)
+            }}
+            renderItem={({ item }) => item.role === 'user'
+              ? (
+                <View style={[styles.messageRow, styles.messageRowSelf]}>
+                  <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
+                    {item.content !== '' && <Text selectable style={[styles.messageText, { color: colors.text }]}>{item.content}</Text>}
+                    {((item as ChatMessage).files || []).map((file, index) => (
+                      <View key={`${file.name}-${index}`} style={styles.sentFile}>
+                        {file.kind === 'image'
+                          ? <ImageIcon width={14} height={14} color={colors.muted} />
+                          : <FileTextIcon width={14} height={14} color={colors.muted} />}
+                        <Text numberOfLines={1} style={[styles.sentFileName, { color: colors.muted }]}>{file.name}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+                )
+              : (
+                <AnswerBubble
+                  colors={colors}
+                  icons={icons}
+                  isLast={item.id === lastMessage?.id}
+                  message={item as ChatMessage}
+                  slow={isSlowAnswer(item as ChatMessage, askedAtRef.current.get(item.id), clock)}
+                  moved={describeAIRecovery(item.recovered, devices)}
+                  thinkingOpen={openThinking.has(item.id)}
+                  where={[item.model, describeAIRoute(item.route, devices)].filter(Boolean).join(' · ')}
+                  onOpenSettings={onOpenSettings}
+                  onOpenUrl={onOpenUrl}
+                  onRetry={() => retry(item.id)}
+                  onToggleThinking={() => toggleThinking(item.id)}
+                />
+                )}
+          />
+          {away && (
+            <Pressable
+              accessibilityLabel={t('Go to the latest')}
+              accessibilityRole='button'
+              hitSlop={8}
+              style={({ pressed }) => [styles.toLatest, { backgroundColor: colors.surface, borderColor: colors.border }, pressed ? styles.pressed : null]}
+              onPress={() => {
+                follow(true)
+                scrollToEnd()
+              }}
+            >
+              <ChevronRightIcon width={14} height={14} color={colors.text} style={styles.chevronDown} />
+            </Pressable>
+          )}
+          </View>
+          )}
+
+      {notice !== '' && (
+        <Pressable
+          accessibilityRole='button'
+          style={[styles.notice, { backgroundColor: colors.surface, borderTopColor: colors.border }]}
+          onPress={availability === 'error' ? tryAgain : onOpenSettings}
+        >
+          <Text style={[styles.noticeText, { color: colors.muted }]}>{notice}</Text>
+          <Text style={[styles.noticeAction, { color: colors.accent }]}>
+            {availability === 'error' ? t('Try again') : t('Local AI settings')}
+          </Text>
+        </Pressable>
+      )}
+
+      {attachments.length > 0 && (
+        <ScrollView horizontal contentContainerStyle={styles.chips} keyboardShouldPersistTaps='handled' showsHorizontalScrollIndicator={false} style={[styles.chipsRow, { borderTopColor: colors.border }]}>
+          {attachments.map((file) => (
+            <View key={file.id} style={[styles.chip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              {file.kind === 'image' && file.dataUrl
+                ? <Image source={{ uri: file.dataUrl }} style={styles.chipThumb} />
+                : <FileTextIcon width={16} height={16} color={colors.muted} />}
+              <Text numberOfLines={1} style={[styles.chipName, { color: colors.text }]}>{file.name}</Text>
+              <Pressable
+                accessibilityLabel={t('Remove {name}', { name: file.name })}
+                accessibilityRole='button'
+                hitSlop={8}
+                onPress={() => removeAttachment(file.id)}
+              >
+                <XIcon width={12} height={12} color={colors.muted} />
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+      {fileNote !== '' && (
+        <Text style={[styles.fileNote, { color: colors.muted, borderTopColor: colors.border }]}>{fileNote}</Text>
+      )}
+
+      <View style={[styles.composer, { borderTopColor: colors.border }]}>
+        <Pressable
+          accessibilityLabel={t('Search the web')}
+          accessibilityRole='switch'
+          accessibilityState={{ checked: webSearch }}
+          hitSlop={4}
+          style={({ pressed }) => [
+            styles.webButton,
+            webSearch
+              ? { backgroundColor: colors.accentSoft, borderColor: colors.accent }
+              : { backgroundColor: 'transparent', borderColor: colors.border },
+            pressed ? styles.pressed : null
+          ]}
+          onPress={() => setWeb(!webSearch)}
+        >
+          <GlobeIcon width={20} height={20} color={webSearch ? colors.accent : colors.muted} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t('Attach')}
+          accessibilityRole='button'
+          disabled={answering || attachments.length >= MAX_ATTACHMENTS}
+          hitSlop={4}
+          style={({ pressed }) => [styles.webButton, { borderColor: colors.border }, answering ? styles.disabled : null, pressed ? styles.pressed : null]}
+          onPress={() => setAttachVisible(true)}
+        >
+          <PaperclipIcon width={19} height={19} color={colors.muted} />
+        </Pressable>
+        <TextInput
+          ref={composerRef}
+          accessibilityLabel={t('Message')}
+          // A message box, never a login: Android otherwise offers saved
+          // passwords over the keyboard.
+          autoComplete='off'
+          importantForAutofill='no'
+          maxLength={AI_MAX_PROMPT_CHARS}
+          multiline
+          placeholder={incognito
+            ? (webSearch ? t('Search or chat, incognito') : t('Message, incognito'))
+            : (webSearch ? t('Search or chat') : t('Message'))}
+          placeholderTextColor={colors.muted}
+          style={[styles.composerInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
+          textContentType='none'
+          value={composer}
+          onChangeText={(text) => {
+            if (text !== '' && Date.now() - sentAtRef.current < SENT_ECHO_MS) {
+              composerRef.current?.clear()
+              return
+            }
+            setComposer(text)
+          }}
+        />
+        {answering
+          ? (
+            <Pressable
+              accessibilityLabel={t('Stop')}
+              accessibilityRole='button'
+              style={({ pressed }) => [styles.sendButton, { backgroundColor: colors.accent }, pressed ? styles.pressed : null]}
+              onPress={stop}
+            >
+              <View style={styles.stopGlyph} />
+            </Pressable>
+            )
+          : offerVoice
+            ? (
+              <Pressable
+                accessibilityLabel={t('Talk with AI Chat')}
+                accessibilityRole='button'
+                accessibilityState={{ disabled: models.length === 0 }}
+                disabled={models.length === 0}
+                style={({ pressed }) => [styles.sendButton, { backgroundColor: colors.accent }, models.length === 0 ? styles.disabled : null, pressed ? styles.pressed : null]}
+                onPress={() => setVoiceVisible(true)}
+              >
+                <SoundwaveIcon width={21} height={21} color='#ffffff' />
+              </Pressable>
+              )
+            : (
+            <Pressable
+              accessibilityLabel={t('Send')}
+              accessibilityRole='button'
+              accessibilityState={{ disabled: !canSend }}
+              disabled={!canSend}
+              style={({ pressed }) => [
+                styles.sendButton,
+                { backgroundColor: colors.accent },
+                canSend ? null : styles.disabled,
+                pressed ? styles.pressed : null
+              ]}
+              onPress={() => { void send() }}
+            >
+              <SendIcon width={20} height={20} color='#ffffff' />
+            </Pressable>
+              )}
+      </View>
+
+      {/* Where files come from, laid out as the models sheet. */}
+      <Modal
+        supportedOrientations={MODAL_ORIENTATIONS}
+        animationType='fade'
+        onDismiss={afterAttachMenu}
+        onRequestClose={() => setAttachVisible(false)}
+        statusBarTranslucent
+        transparent
+        visible={attachVisible}
+      >
+        <View accessibilityViewIsModal style={styles.sheetRoot}>
+          <Pressable
+            accessibilityLabel={t('Close')}
+            accessibilityRole='button'
+            style={styles.sheetBackdrop}
+            onPress={() => setAttachVisible(false)}
+          />
+          <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.sheet, { backgroundColor: colors.surface }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: colors.text }]}>{t('Attach')}</Text>
+              <Pressable accessibilityRole='button' hitSlop={10} onPress={() => setAttachVisible(false)}>
+                <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
+              </Pressable>
+            </View>
+            <Pressable accessibilityRole='button' style={({ pressed }) => [styles.modelRow, pressed ? styles.pressed : null]} onPress={() => chooseAttach('photos')}>
+              <ImageIcon width={20} height={20} color={colors.accent} />
+              <View style={styles.modelRowCopy}>
+                <Text style={[styles.modelRowName, { color: colors.text }]}>{t('Photos')}</Text>
+                <Text style={[styles.modelRowDetail, { color: colors.muted }]}>{t('For models that read pictures')}</Text>
+              </View>
+            </Pressable>
+            <Pressable accessibilityRole='button' style={({ pressed }) => [styles.modelRow, pressed ? styles.pressed : null]} onPress={() => chooseAttach('files')}>
+              <FileTextIcon width={20} height={20} color={colors.accent} />
+              <View style={styles.modelRowCopy}>
+                <Text style={[styles.modelRowName, { color: colors.text }]}>{t('Files')}</Text>
+                <Text style={[styles.modelRowDetail, { color: colors.muted }]}>{t('Text, code, PDFs and pictures')}</Text>
+              </View>
+            </Pressable>
+            <Text style={[styles.privacyLine, styles.attachPrivacy, { color: colors.muted }]}>{t('Files go only to the model this chat uses.')}</Text>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
+      <VoiceMode
+        visible={voiceVisible}
+        isDark={isDark}
+        call={call}
+        ask={voiceAsk}
+        stopAnswer={stop}
+        whenIdle={whenIdle}
+        onClose={() => setVoiceVisible(false)}
+        onOpenSettings={() => {
+          setVoiceVisible(false)
+          onOpenSettings()
+        }}
+      />
+
+      {/* Laid out as PeerChat's action sheets. */}
+      <Modal
+        supportedOrientations={MODAL_ORIENTATIONS}
+        animationType='fade'
+        onRequestClose={closePicker}
+        statusBarTranslucent
+        transparent
+        visible={pickerVisible}
+      >
+        <View accessibilityViewIsModal style={styles.sheetRoot}>
+          <Pressable
+            accessibilityLabel={t('Close')}
+            accessibilityRole='button'
+            style={styles.sheetBackdrop}
+            onPress={closePicker}
+          />
+          <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.sheet, { backgroundColor: colors.surface }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: colors.text }]}>{t('Models')}</Text>
+              <Pressable accessibilityRole='button' hitSlop={10} onPress={closePicker}>
+                <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
+              </Pressable>
+            </View>
+            <ScrollView style={styles.sheetList}>
+              <Pressable
+                accessibilityRole='radio'
+                accessibilityState={{ selected: selectedModelId === AI_AUTOMATIC }}
+                style={({ pressed }) => [
+                  styles.modelRow,
+                  selectedModelId === AI_AUTOMATIC ? { backgroundColor: colors.accentSoft } : null,
+                  pressed ? styles.pressed : null
+                ]}
+                onPress={() => chooseModel(AI_AUTOMATIC)}
+              >
+                <View style={styles.modelRowCopy}>
+                  <Text numberOfLines={1} style={[styles.modelRowName, { color: colors.text }]}>{t('Automatic')}</Text>
+                  <Text numberOfLines={1} style={[styles.modelRowDetail, { color: colors.muted }]}>{t('Picks a model for each question')}</Text>
+                </View>
+                {selectedModelId === AI_AUTOMATIC && <CheckIcon width={20} height={20} color={colors.accent} />}
+              </Pressable>
+              {models.map((model) => {
+                const selected = model.id === selectedModelId
+                const detail = [describeAIModelDevices(model), formatAIModelSize(model.bytes)].filter(Boolean).join(' · ')
+                return (
+                  <Pressable
+                    key={model.id}
+                    accessibilityRole='radio'
+                    accessibilityState={{ selected }}
+                    style={({ pressed }) => [
+                      styles.modelRow,
+                      selected ? { backgroundColor: colors.accentSoft } : null,
+                      pressed ? styles.pressed : null
+                    ]}
+                    onPress={() => chooseModel(model.id)}
+                  >
+                    <View style={styles.modelRowCopy}>
+                      <Text numberOfLines={1} style={[styles.modelRowName, { color: colors.text }]}>{aiModelLabel(model)}</Text>
+                      {detail !== '' && (
+                        <Text numberOfLines={1} style={[styles.modelRowDetail, { color: colors.muted }]}>{detail}</Text>
+                      )}
+                    </View>
+                    {selected && <CheckIcon width={20} height={20} color={colors.accent} />}
+                  </Pressable>
+                )
+              })}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
+      {/* Past chats, newest first: open one to read on, or delete it. */}
+      <Modal
+        supportedOrientations={MODAL_ORIENTATIONS}
+        animationType='fade'
+        onRequestClose={() => setHistoryVisible(false)}
+        statusBarTranslucent
+        transparent
+        visible={historyVisible}
+      >
+        <View accessibilityViewIsModal style={styles.sheetRoot}>
+          <Pressable
+            accessibilityLabel={t('Close')}
+            accessibilityRole='button'
+            style={styles.sheetBackdrop}
+            onPress={() => setHistoryVisible(false)}
+          />
+          <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.sheet, styles.historySheet, { backgroundColor: colors.surface }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: colors.text }]}>{t('Past chats')}</Text>
+              <Pressable accessibilityRole='button' hitSlop={10} onPress={() => setHistoryVisible(false)}>
+                <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
+              </Pressable>
+            </View>
+            {!isAIMemoryOn()
+              ? (
+                <View style={styles.historyEmpty}>
+                  <Text style={[styles.emptyBody, { color: colors.muted }]}>
+                    {t('Turn on Remember prompts and answers in Settings > Local AI to keep your chats here.')}
+                  </Text>
+                  <Pressable
+                    accessibilityRole='button'
+                    hitSlop={8}
+                    onPress={() => {
+                      setHistoryVisible(false)
+                      onOpenSettings()
+                    }}
+                  >
+                    <Text style={[styles.retry, { color: colors.accent }]}>{t('Local AI settings')}</Text>
+                  </Pressable>
+                </View>
+                )
+              : history === null
+                ? <ActivityIndicator style={styles.historySpinner} color={colors.muted} />
+                : history.length === 0
+                  ? <Text style={[styles.emptyBody, styles.historyEmpty, { color: colors.muted }]}>{t('No chats yet.')}</Text>
+                  : (
+                    <ScrollView style={styles.sheetList}>
+                      {history.map((chat) => {
+                        const current = chat.id === chatIdRef.current
+                        return (
+                          <View key={chat.id} style={[styles.historyRow, { borderColor: current ? colors.accent : colors.border }, current ? { backgroundColor: colors.accentSoft } : null]}>
+                            <Pressable
+                              accessibilityRole='button'
+                              style={({ pressed }) => [styles.historyOpen, pressed ? styles.pressed : null]}
+                              onPress={() => void openChat(chat.id)}
+                            >
+                              <Text numberOfLines={2} style={[styles.modelRowName, { color: colors.text }]}>{chat.title || t('Untitled')}</Text>
+                              <Text numberOfLines={1} style={[styles.modelRowDetail, { color: colors.muted }]}>
+                                {formatChatTime(chat.updatedAt)}
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityLabel={t('Delete {title}', { title: chat.title || t('Untitled') })}
+                              accessibilityRole='button'
+                              hitSlop={8}
+                              style={({ pressed }) => [styles.historyDelete, pressed ? styles.pressed : null]}
+                              onPress={() => confirmDelete(chat)}
+                            >
+                              <TrashIcon width={18} height={18} color={colors.danger} />
+                            </Pressable>
+                          </View>
+                        )
+                      })}
+                    </ScrollView>
+                    )}
+          </SafeAreaView>
+        </View>
+      </Modal>
+    </View>
+  )
+}
+
+// When a past chat was last added to, in the phone's own words.
+function formatChatTime (ms: number) {
+  if (!(ms > 0)) return ''
+  try {
+    return new Date(ms).toLocaleString(getLanguage(), { dateStyle: 'medium', timeStyle: 'short' })
+  } catch {
+    return new Date(ms).toLocaleString()
+  }
+}
+
+type ChatColors = typeof lightColors
+
+function AnswerBubble ({
+  colors,
+  icons,
+  isLast,
+  message,
+  moved,
+  slow,
+  thinkingOpen,
+  where,
+  onOpenSettings,
+  onOpenUrl,
+  onRetry,
+  onToggleThinking
+}: {
+  colors: ChatColors
+  icons: ReadonlyMap<string, string | null>
+  isLast: boolean
+  message: ChatMessage
+  // Where it went on when the device running it stopped, or ''.
+  moved: string
+  // No words yet for a while: a note says why it can take longer.
+  slow: boolean
+  thinkingOpen: boolean
+  // The model that answered and where it ran, once the mesh says.
+  where: string
+  onOpenSettings: () => void
+  onOpenUrl: (url: string) => void
+  onRetry: () => void
+  onToggleThinking: () => void
+}) {
+  // Still thinking: nothing to read yet but the reasoning, which stays
+  // folded away unless asked for.
+  const thinking = message.reasoning !== '' && message.content === '' && message.status === 'streaming'
+  const search = message.search
+  // While the web search runs, its step shows where the wait would.
+  const searchStep = message.status === 'waiting' ? describeAISearchStep(search) : ''
+  const searchNote = describeAISearchNote(search)
+  const sources = search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : []
+  const streaming = message.status === 'waiting' || message.status === 'streaming'
+  const pictureStep = message.pictureStep && message.status === 'waiting' ? message.pictureStep : null
+  const picture = message.picture || null
+  const [saveNote, setSaveNote] = useState('')
+  const markdownColors = { text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }
+
+  return (
+    <View style={styles.messageRow}>
+      {where !== '' && <Text style={[styles.where, { color: colors.muted }]}>{where}</Text>}
+      {/* As wide as it may be: Markdown's lists, sources and maps would
+          otherwise be measured at one width and drawn at another, and run
+          out of the bubble. A short wait stays small. */}
+      <View style={[styles.bubble, styles.answerBubble, message.content !== '' || search || message.map || picture || pictureStep ? styles.answerBubbleWide : null, { backgroundColor: colors.peerBubble }]}>
+        {picture && (
+          <View style={styles.picture}>
+            <Image
+              accessibilityLabel={picture.prompt}
+              accessibilityIgnoresInvertColors
+              resizeMode='contain'
+              source={{ uri: picture.uri }}
+              style={[styles.pictureImage, { aspectRatio: picture.width > 0 && picture.height > 0 ? picture.width / picture.height : 1 }]}
+            />
+            <View style={styles.pictureBar}>
+              <Text numberOfLines={1} style={[styles.note, styles.pictureCaption, { color: colors.muted }]}>
+                {picture.ms > 0 ? `${Math.max(1, Math.round(picture.ms / 1000))} s` : ''}
+              </Text>
+              <Pressable
+                accessibilityRole='button'
+                hitSlop={8}
+                onPress={() => {
+                  void savePicture(picture).then((saved) => setSaveNote(saved?.message || '')).catch((error) => setSaveNote(error instanceof Error ? error.message : ''))
+                }}
+              >
+                <Text style={[styles.retry, { color: colors.accent }]}>{t('Save')}</Text>
+              </Pressable>
+            </View>
+            {saveNote !== '' && <Text style={[styles.note, { color: colors.muted }]}>{saveNote}</Text>}
+          </View>
+        )}
+        {pictureStep && (
+          <View style={styles.pictureProgress}>
+            <View style={styles.waitingRow}>
+              <ActivityIndicator size='small' color={colors.muted} />
+              <Text style={[styles.note, styles.waitingText, { color: colors.muted }]}>{describePictureStep(pictureStep)}</Text>
+            </View>
+            <View accessibilityElementsHidden importantForAccessibility='no-hide-descendants' style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+              <View style={[styles.progressFill, { backgroundColor: colors.accent, width: `${Math.round(pictureShare(pictureStep) * 100)}%` }]} />
+            </View>
+          </View>
+        )}
+        {sources.length > 0 && (
+          <SourceCards colors={colors} icons={icons} sources={sources} onOpenUrl={onOpenUrl} />
+        )}
+        {message.map && <MapCard colors={colors} map={message.map} onOpenUrl={onOpenUrl} />}
+        {message.reasoning !== '' && (
+          <Pressable
+            accessibilityRole='button'
+            accessibilityState={{ expanded: thinkingOpen }}
+            hitSlop={6}
+            style={styles.thinkingToggle}
+            onPress={onToggleThinking}
+          >
+            {thinking
+              ? <ActivityIndicator size='small' color={colors.muted} />
+              : (
+                <ChevronRightIcon
+                  width={12}
+                  height={12}
+                  color={colors.muted}
+                  style={thinkingOpen ? styles.chevronDown : null}
+                />
+                )}
+            <Text numberOfLines={1} style={[styles.thinkingLabel, { color: colors.muted }]}>
+              {thinking ? aiThinkingLabel(message.model, { live: true }) : thinkingOpen ? t('Hide thinking') : t('Show thinking')}
+            </Text>
+          </Pressable>
+        )}
+        {message.reasoning !== '' && thinkingOpen && (
+          <Text selectable style={[styles.reasoningText, { borderLeftColor: colors.border, color: colors.muted }]}>
+            {message.reasoning}
+          </Text>
+        )}
+        {message.content !== '' && (
+          <AIMarkdown
+            colors={markdownColors}
+            sources={sources}
+            streaming={streaming}
+            text={message.content}
+            onOpenUrl={onOpenUrl}
+          />
+        )}
+        {message.generate && (
+          <Pressable accessibilityRole='button' hitSlop={8} onPress={onOpenSettings}>
+            <Text style={[styles.retry, { color: colors.accent }]}>{t('Local AI settings')}</Text>
+          </Pressable>
+        )}
+        {searchNote !== '' && message.status !== 'waiting' && (
+          <Text style={[styles.note, { color: colors.muted }]}>{searchNote}</Text>
+        )}
+        {moved !== '' && (
+          <Text style={[styles.note, { color: colors.muted }]}>{moved}</Text>
+        )}
+        {message.status === 'waiting' && !pictureStep && (
+          <View style={styles.waitingRow}>
+            <ActivityIndicator size='small' color={colors.muted} />
+            <Text style={[styles.note, styles.waitingText, { color: colors.muted }]}>{searchStep || aiThinkingLabel(message.model, { live: true })}</Text>
+          </View>
+        )}
+        {slow && !pictureStep && (
+          <Text style={[styles.note, styles.slowNote, { color: colors.muted }]}>
+            {t('Local models run on your devices, so this can take a little longer. Thanks for waiting.')}
+          </Text>
+        )}
+        {message.status === 'stopped' && (
+          // What was written stays. Quietly marked, never an error, with
+          // the way to ask again while it is the last one.
+          <View style={styles.stoppedRow}>
+            <Text style={[styles.note, { color: colors.muted }]}>{t('Stopped')}</Text>
+            {isLast && (
+              <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
+                <Text style={[styles.retry, styles.stoppedRetry, { color: colors.accent }]}>{t('Try again')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        {message.status === 'done' && message.finish === 'length' && (
+          // The most one answer may be, counting the thinking too.
+          <Text style={[styles.note, { color: colors.muted }]}>{t('This answer hit the length limit.')}</Text>
+        )}
+        {message.status === 'error' && (
+          <View style={styles.errorBlock}>
+            <Text style={[styles.note, { color: colors.danger }]}>{describeAIError(message.error, message.reason)}</Text>
+            {isLast && (
+              <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
+                <Text style={[styles.retry, { color: colors.accent }]}>{t('Try again')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  )
+}
+
+// How far a picture is: "Generating… step 3 of 8 · Studio".
+function describePictureStep (step: PictureStep) {
+  let text = t('Generating…')
+  if (step.waiting) text = t('Waiting for a device that makes pictures…')
+  else if (step.phase === 'load') text = t('Generating… loading the model')
+  else if (step.phase === 'steps' && step.steps) text = t('Generating… step {step} of {steps}', { step: Math.min(step.step || 0, step.steps), steps: step.steps })
+  else if (step.phase === 'decode' || step.phase === 'save' || step.phase === 'done') text = t('Generating… finishing')
+  // The phone's own picture check, before it shows.
+  else if (step.phase === 'check') return t('Checking the picture…')
+  return step.device ? `${text} · ${step.device}` : text
+}
+
+// Why files were not attached, the first one named.
+function describeFileProblems (problems: AttachmentProblem[]) {
+  const first = problems[0]
+  if (!first) return ''
+  const name = first.name
+  switch (first.reason) {
+    case 'too-big': return t('{name} is too big to attach.', { name })
+    case 'empty': return t('{name} is empty.', { name })
+    case 'unsupported': return t('AI Chat can\'t read {name}. It reads pictures, text, code and PDFs.', { name })
+    case 'pdf-unsupported': return t('This phone can\'t read the text of {name}.', { name })
+    case 'pdf-locked': return t('{name} is locked with a password.', { name })
+    case 'too-many': return t('Up to {count} files go with one question.', { count: MAX_ATTACHMENTS })
+    default: return t('{name} could not be read.', { name })
+  }
+}
+
+// What the screen says before there is anything to chat with.
+function describeEmptyState (availability: AIAvailability, status: AIStatus | null, picks = false) {
+  // Models to download are listed right under: the text only says so.
+  if (picks && (availability === 'no-mesh' || availability === 'no-models')) {
+    return { title: t('No models yet'), body: t('Download one here, or join the mesh your desktop made in Settings.') }
+  }
+  switch (availability) {
+    case 'off':
+      return { title: t('AI is off'), body: t('Turn it on in Settings, then download a model or join the mesh your desktop made.') }
+    case 'no-mesh':
+      return { title: t('No models yet'), body: t('Download a model to this phone in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.') }
+    case 'waiting':
+      return { title: t('No other device yet'), body: t('Open PeerSky on your desktop with the AI mesh turned on.') }
+    case 'not-lending':
+      return {
+        title: t('No device is lending its models'),
+        body: t('On PeerSky Desktop, turn on Lend this computer under Settings > AI / LLMs. A laptop may lend only while it is plugged in.')
+      }
+    case 'no-models':
+      return { title: t('No models yet'), body: t('Download a model to this phone in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.') }
+    default: {
+      const reason = describeAIError(status?.code)
+      return { title: t('Something went wrong'), body: reason === t('Something went wrong') ? '' : reason }
+    }
+  }
+}
+
+// The same, as one line above the composer, once a chat has started.
+function describeNotice (availability: AIAvailability, status: AIStatus | null) {
+  switch (availability) {
+    case 'off':
+      return t('Turn on AI in Settings first.')
+    case 'no-mesh':
+      return t('No models yet')
+    case 'waiting':
+      return t('No other device yet')
+    case 'not-lending':
+      return t('No device is lending its models')
+    case 'no-models':
+      return t('No models yet')
+    default:
+      return describeAIError(status?.code)
+  }
+}
+
+// Matched to PeerChat and the browser shell (browser-appearance.mjs), so the
+// app's page and the bars around it read as one.
+const darkColors = {
+  background: '#18181b',
+  surface: '#23252c',
+  input: '#2d3039',
+  border: '#3d414d',
+  text: '#f2f3f7',
+  muted: '#9ca2b2',
+  accent: '#62a5ff',
+  accentSoft: '#243b5c',
+  danger: '#ff8278',
+  selfBubble: '#234b78',
+  peerBubble: '#2c2f38',
+  code: '#1f2128'
+}
+
+const lightColors = {
+  background: '#f5f8ff',
+  surface: '#ffffff',
+  input: '#f0f2f5',
+  border: '#d8dce5',
+  text: '#171a21',
+  muted: '#687083',
+  accent: '#1f6fd1',
+  accentSoft: '#e5f0ff',
+  danger: '#c43d35',
+  selfBubble: '#dcecff',
+  peerBubble: '#eceef2',
+  code: '#e2e5eb'
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.65 },
+  disabled: { opacity: 0.45 },
+  header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6 },
+  modelButton: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 8, minHeight: 44, paddingHorizontal: 6 },
+  modelCopy: { flexShrink: 1, gap: 1 },
+  modelName: { fontSize: 16, fontWeight: '800' },
+  modelWhere: { fontSize: 12, fontWeight: '600' },
+  chevronDown: { transform: [{ rotate: '90deg' }] },
+  headerAction: { alignItems: 'center', borderRadius: 22, justifyContent: 'center', minHeight: 44, minWidth: 44 },
+  emptyContent: { alignItems: 'center', flexGrow: 1, gap: 12, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 32 },
+  emptyTitle: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  emptyButton: { alignItems: 'center', borderRadius: 12, justifyContent: 'center', marginTop: 8, minHeight: 48, paddingHorizontal: 22 },
+  emptyButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
+  privacyLine: { fontSize: 12, lineHeight: 17, marginTop: 4, maxWidth: 420, textAlign: 'center' },
+  welcome: { alignItems: 'center', flexGrow: 1, gap: 14, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 24 },
+  startTitle: { fontSize: 21, fontWeight: '800', textAlign: 'center' },
+  startGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', maxWidth: 560, width: '100%' },
+  startCard: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexBasis: '47%', flexGrow: 1, gap: 4, minHeight: 84, paddingHorizontal: 12, paddingVertical: 11 },
+  startCardTitle: { fontSize: 14, fontWeight: '700' },
+  startCardPrompt: { fontSize: 12.5, lineHeight: 17 },
+  listWrap: { flex: 1 },
+  // A short chat sits at the end, by the message box.
+  messageList: { flexGrow: 1, justifyContent: 'flex-end', padding: 14, paddingBottom: 8 },
+  messageRow: { alignItems: 'flex-start', marginBottom: 12 },
+  messageRowSelf: { alignItems: 'flex-end' },
+  bubble: { borderRadius: 15, maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 9 },
+  answerBubble: { gap: 8, minWidth: 120 },
+  answerBubbleWide: { width: '92%', maxWidth: '92%' },
+  messageText: { fontSize: 15, lineHeight: 21 },
+  where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4 },
+  thinkingToggle: { alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 24 },
+  thinkingLabel: { flexShrink: 1, fontSize: 13, fontWeight: '700' },
+  reasoningText: { borderLeftWidth: 2, fontSize: 13, lineHeight: 19, paddingLeft: 10 },
+  waitingRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  waitingText: { flexShrink: 1 },
+  note: { fontSize: 13, lineHeight: 18 },
+  errorBlock: { gap: 6 },
+  retry: { fontSize: 14, fontWeight: '800' },
+  stoppedRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  stoppedRetry: { fontSize: 13 },
+  notice: { alignItems: 'center', borderTopWidth: 1, flexDirection: 'row', gap: 10, justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
+  noticeText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  noticeAction: { fontSize: 13, fontWeight: '800' },
+  composer: { alignItems: 'flex-end', borderTopWidth: 1, flexDirection: 'row', gap: 8, padding: 10 },
+  composerInput: { borderRadius: 18, borderWidth: 1, flex: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
+  sendButton: { alignItems: 'center', borderRadius: 21, height: 42, justifyContent: 'center', width: 42 },
+  webButton: { alignItems: 'center', borderRadius: 21, borderWidth: 1, height: 42, justifyContent: 'center', width: 42 },
+  stopGlyph: { backgroundColor: '#ffffff', borderRadius: 3, height: 14, width: 14 },
+  sheetRoot: { flex: 1, justifyContent: 'flex-end' },
+  sheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 12, maxHeight: '75%', paddingBottom: 18, paddingHorizontal: 12, paddingTop: 16 },
+  historySheet: { minHeight: '40%' },
+  sheetHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
+  sheetTitle: { fontSize: 18, fontWeight: '800' },
+  sheetClose: { fontSize: 14, fontWeight: '700' },
+  sheetList: { flexGrow: 0 },
+  modelRow: { alignItems: 'center', borderRadius: 12, flexDirection: 'row', gap: 12, minHeight: 56, paddingHorizontal: 12, paddingVertical: 8 },
+  modelRowCopy: { flex: 1, gap: 2 },
+  modelRowName: { fontSize: 15, fontWeight: '700' },
+  modelRowDetail: { fontSize: 12 },
+  // Each chat in a box of its own, so one ends where the next begins.
+  historyRow: { alignItems: 'center', borderRadius: 12, borderWidth: 1, flexDirection: 'row', gap: 8, marginBottom: 8, minHeight: 60, paddingLeft: 12, paddingRight: 4 },
+  historyOpen: { flex: 1, gap: 2, paddingVertical: 8 },
+  historyDelete: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
+  historyEmpty: { alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 24 },
+  historySpinner: { marginVertical: 24 },
+  emptyLink: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
+  toLatest: { alignItems: 'center', alignSelf: 'center', borderRadius: 18, borderWidth: 1, bottom: 10, elevation: 3, height: 36, justifyContent: 'center', position: 'absolute', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 6, width: 36 },
+  slowNote: { fontStyle: 'italic' },
+  sentFile: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 4, maxWidth: 260 },
+  sentFileName: { flexShrink: 1, fontSize: 13 },
+  chipsRow: { borderTopWidth: StyleSheet.hairlineWidth, flexGrow: 0 },
+  chips: { gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  chip: { alignItems: 'center', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 6, maxWidth: 220, minHeight: 32, paddingHorizontal: 10 },
+  chipThumb: { borderRadius: 4, height: 22, width: 22 },
+  chipName: { flexShrink: 1, fontSize: 13 },
+  fileNote: { borderTopWidth: StyleSheet.hairlineWidth, fontSize: 13, lineHeight: 18, paddingHorizontal: 14, paddingVertical: 8 },
+  attachPrivacy: { alignSelf: 'center', paddingHorizontal: 12 },
+  picture: { gap: 6 },
+  pictureImage: { borderRadius: 10, maxHeight: 420, width: '100%' },
+  pictureBar: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
+  pictureCaption: { flexShrink: 1 },
+  pictureProgress: { gap: 8 },
+  progressTrack: { borderRadius: 2, height: 4, overflow: 'hidden', width: '100%' },
+  progressFill: { borderRadius: 2, height: 4 }
+})
