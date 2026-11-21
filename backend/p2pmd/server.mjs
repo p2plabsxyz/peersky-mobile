@@ -4627,7 +4627,7 @@ export function getP2pmdEditorPage () {
             text += read.text || ''
             job.text = text
             keepAiPartial(prompt, text)
-            const answer = aiText.stripThink(text)
+            const answer = mode === 'question' ? aiText.stripThink(text) : aiText.withoutChatter(aiText.stripThink(text), { original: mode === 'edit' ? draft : '', final: false })
             if (answer.trim()) {
               const words = aiText.countWords(answer)
               setAiStatus((mode === 'question' ? 'Answering... ' : 'Writing... ') + words + (words === 1 ? ' word' : ' words'))
@@ -4641,6 +4641,8 @@ export function getP2pmdEditorPage () {
             }
           }
           let output = aiText.stripThink(text).trim()
+          // What the model says to the person never goes into the note.
+          if (mode !== 'question') output = aiText.withoutChatter(output, { original: mode === 'edit' ? draft : '' }).trim()
           if (mode !== 'question' && !slides) output = aiText.withoutSlideMarks(output)
           if (!output) {
             setAiStatus('The model gave no answer. Try again.', { error: true })

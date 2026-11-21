@@ -374,6 +374,63 @@ describe('Create with AI in P2PMD', () => {
     assert.equal(ai.countWords('one two  three'), 3)
   })
 
+  // "create an invoice template" gave a note that began "Here's a
+  // professional invoice template..." and ended "Let me know if you'd like
+  // any changes!". The same rules as the desktop's ai-text.js.
+  test('leaves what the model says to the person out of the note', () => {
+    const answer = [
+      "Sure! Here's a professional invoice template you can customize:",
+      '',
+      '---',
+      '',
+      '# INVOICE',
+      '',
+      '| Item | Cost |',
+      '| --- | --- |',
+      '| Design | 100 |',
+      '',
+      '**Notes:** Payment is due within 30 days.',
+      '',
+      '---',
+      '',
+      '**Note:** Replace the bracketed placeholders with your own details.',
+      '',
+      "Let me know if you'd like any changes!"
+    ].join('\n')
+    assert.equal(ai.withoutChatter(answer), '# INVOICE\n\n| Item | Cost |\n| --- | --- |\n| Design | 100 |\n\n**Notes:** Payment is due within 30 days.')
+    assert.equal(ai.withoutChatter('Here is the template:\n\n```markdown\n# Invoice\n\n- Item\n```\n\nFeel free to customize this template.'), '# Invoice\n\n- Item')
+    assert.equal(ai.withoutChatter('```bash\n# install\nnpm i\n```'), '```bash\n# install\nnpm i\n```')
+    for (const lead of [
+      'Here is the updated section:',
+      "I've created a simple budget table for you.",
+      'Of course!',
+      '**Here\'s the revised version:**',
+      // Seen from Qwen3.5 2B on this phone for "create an invoice template".
+      'You can copy and paste the code below into a text editor, save it as an `.html` file, or use it as a guide.',
+      'This is a responsive, modern template that looks good in most web browsers.'
+    ]) {
+      assert.equal(ai.withoutChatter(lead + '\n\n# Doc\n\nText'), '# Doc\n\nText', lead)
+    }
+    // The document's own words stay: a letter, a poem, a line it was given.
+    assert.equal(ai.withoutChatter('Dear Sam,\n\nThe heater is broken.\n\nLet me know if you have any questions.'), 'Dear Sam,\n\nThe heater is broken.\n\nLet me know if you have any questions.')
+    assert.equal(ai.withoutChatter("Here's to the crazy ones.\nThe misfits."), "Here's to the crazy ones.\nThe misfits.")
+    assert.equal(ai.withoutChatter('I will arrive Monday.', { original: 'I will arrive Friday.' }), 'I will arrive Monday.')
+    assert.equal(ai.withoutChatter('Just add water and stir.\n\nServe hot.'), 'Just add water and stir.\n\nServe hot.')
+    // A closing line about the document goes; one that is part of it stays.
+    assert.equal(ai.withoutChatter('# Invoice\n\n- Total\n\n---\n*This template can be customized to match specific company policies.*'), '# Invoice\n\n- Total')
+    assert.equal(ai.withoutChatter('# Invoice\n\n*Thank you for your business!*'), '# Invoice\n\n*Thank you for your business!*')
+    // And asked for less of in the first place.
+    assert.match(ai.buildMessages('new', 'create an invoice template', '')[0].content, /no introduction before it, no notes or offers after it, and no code fence around it/)
+    // While it streams, a first line waits until it shows what it is.
+    assert.equal(ai.withoutChatter("Here's a profess", { final: false }), '')
+    assert.equal(ai.withoutChatter('# Invo', { final: false }), '# Invo')
+  })
+
+  test('the editor takes the chatter out of what goes into the note', async () => {
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    assert.match(server, /if \(mode !== 'question'\) output = aiText\.withoutChatter\(output, \{ original: mode === 'edit' \? draft : '' \}\)\.trim\(\)/)
+  })
+
   test('the editor runs this very code, keeps history only with memory on, and shows local times', async () => {
     const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
     assert.match(server, /const embeddedAiText = createP2pmdAiText\.toString\(\)/)
