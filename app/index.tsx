@@ -265,9 +265,8 @@ import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen
 import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
 import { AIHomeSearch } from './ai/AIHomeSearch'
 import { installAIEngineHost } from './ai/ai-engine-host'
-import { cancelPageChats } from './ai/ai-page-chats'
 import { createLlmPageHost } from './ai/llm-page-host'
-import { handleP2pmdAIRequest, P2PMD_AI_OWNER } from './ai/p2pmd-ai'
+import { handleP2pmdAIRequest, stopP2pmdAIJobs } from './ai/p2pmd-ai'
 import { createLlmBridgeScript, withLlmBridgeScript } from './llm-bridge.mjs'
 import { isAISettingOn, restoreAISetting, watchAIDevice } from './ai/ai-setting'
 import { settleIncomingUrl, subscribeToIncomingUrls } from './incoming-links'
@@ -935,10 +934,13 @@ export default function App () {
     return watchAIDevice((command, data = {}) => callRpc(command, data))
   }, [identityStoragePath])
 
-  // The note editor went: the answers it was reading stop.
+  // The note was left, or another opened: its Create with AI run stops,
+  // and what it wrote stays with that note. Only leaving the note does
+  // this: a run goes on while the note's page is away (Settings, the tab
+  // list, a reload) and shows again when it is back.
   useEffect(() => {
     if (p2pmdEditorHtml) return
-    cancelPageChats((command, data = {}) => callRpc(command, data), (owner) => owner === P2PMD_AI_OWNER)
+    stopP2pmdAIJobs()
   }, [p2pmdEditorHtml])
 
   useEffect(() => {

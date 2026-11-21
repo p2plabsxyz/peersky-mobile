@@ -428,13 +428,15 @@ describe('Create with AI in P2PMD', () => {
 
   test('the editor takes the chatter out of what goes into the note', async () => {
     const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
-    assert.match(server, /if \(mode !== 'question'\) output = aiText\.withoutChatter\(output, \{ original: mode === 'edit' \? draft : '' \}\)\.trim\(\)/)
+    const written = server.slice(server.indexOf('function aiWritten('), server.indexOf('function showAiProgress('))
+    assert.match(written, /return aiText\.withoutChatter\(text, \{ final, original \}\)/)
+    assert.match(server, /let output = aiWritten\(job, true\)\.trim\(\)/)
   })
 
   test('the editor runs this very code, keeps history only with memory on, and shows local times', async () => {
     const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
     assert.match(server, /const embeddedAiText = createP2pmdAiText\.toString\(\)/)
-    assert.match(server, /if \(aiMemoryOn\) callNativeBridge\('ai-save', \{ prompt, answer: output, wrote, memoryAt: started\.memoryAt \|\| '' \}\)/)
+    assert.match(server, /if \(aiMemoryOn\) callNativeBridge\('ai-save', \{ prompt: job\.prompt, answer: output, wrote, memoryAt: job\.memoryAt \}\)/)
     assert.match(server, /when\.toLocaleString\(\[\], \{ dateStyle: 'medium', timeStyle: 'short' \}\)/)
     const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
     assert.match(p2pmd, /case 'ai-history':\n\s+if \(!isAIMemoryOn\(\)\) return \{ ok: true, off: true, items: \[\] \}/)
@@ -444,15 +446,13 @@ describe('Create with AI in P2PMD', () => {
     const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
     assert.match(server, /<button id="ai-gear" class="ai-close ai-gear" type="button" aria-label="Local AI settings">/)
     assert.match(server, /aiGear\.addEventListener\('click', \(\) => \{\n\s+callNativeBridge\('ai-settings', \{\}\)/)
-    const stop = server.slice(server.indexOf('function stopAi()'), server.indexOf('async function showAiHistory()'))
+    const stop = server.slice(server.indexOf('function stopAi()'), server.indexOf('async function resumeAiJob()'))
     assert.match(stop, /showAiStopped\(job\.prompt, job\.text\)/)
-    assert.doesNotMatch(stop, /setAiStatus\('Stopped'\)/)
     assert.doesNotMatch(server, /⚠/)
-    // Kept as it comes, so a reload in the middle finds it when the panel
-    // opens again.
-    assert.match(server, /job\.text = text\n\s+keepAiPartial\(prompt, text\)/)
-    assert.match(server, /const cut = readAiPartial\(\)\n\s+if \(cut\) \{\n\s+clearAiPartial\(\)\n\s+showAiStopped\(cut\.prompt, cut\.text\)/)
-    assert.match(server, /aiRetry\.addEventListener\('click', \(\) => \{\n\s+if \(!aiJob\) runAi\(\)/)
+    // A reload in the middle finds the run with the app, going on or with
+    // what it wrote (p2pmd-ai-jobs.test.mjs).
+    assert.match(server, /reply = await callNativeBridge\('ai-job', \{\}\)/)
+    assert.match(server, /aiRetry\.addEventListener\('click', \(\) => \{\n\s+if \(!aiJob && !aiStarting\) runAi\(\)/)
   })
 })
 
@@ -653,6 +653,6 @@ describe('AI memory has something new about a note', () => {
     assert.match(p2pmd, /case 'ai-memory-news': \{\n\s+if \(!isAIMemoryOn\(\) \|\| !noteKey/)
     // Kept only for a note AI wrote with memory in its context.
     assert.match(p2pmd, /if \(payload\.wrote === true && typeof payload\.memoryAt === 'string' && noteKey\)/)
-    assert.match(p2pmd, /return \{ ok: true, streamId: reply\.streamId, \.\.\.\(memoryAt \? \{ memoryAt \} : \{\}\) \}/)
+    assert.match(p2pmd, /meta: payload\.meta,\n\s+memoryAt\n/)
   })
 })

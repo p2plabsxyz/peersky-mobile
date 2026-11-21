@@ -3,6 +3,7 @@ import { callBackend } from '../backend'
 import { aiChatAvailability, aiNoRouteReason, describeAIError, isAIStopCode } from '../settings/ai-state.mjs'
 import { cancelPageChat, readPageChat, startPageChat } from './ai-page-chats'
 import { getAIMemory, isAIMemoryOn } from './ai-memory-store'
+import { createP2pmdAIJobs } from './p2pmd-ai-jobs.mjs'
 import { createP2pmdAINotes } from './p2pmd-memory.mjs'
 import { readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
@@ -23,6 +24,43 @@ export const P2PMD_AI_OWNER = OWNER
 
 // Which notes AI wrote with memory (p2pmd-memory.mjs), by a hash of the key.
 const aiNotes = createP2pmdAINotes((command: number, payload: object) => callBackend(command, payload))
+
+// The runs, one a note, read to their end by the app whether or not the
+// note's page is there to see them (p2pmd-ai-jobs.mjs). They take the RPC
+// call of the newest request.
+let jobCall: AICallRpc | null = null
+const jobs = createP2pmdAIJobs({
+  start: async (body: object) => {
+    if (!jobCall) return { ok: false, error: 'Something went wrong' }
+    const reply = await startPageChat(jobCall, OWNER, body)
+    if (!reply?.ok) return { ok: false, error: describeAIError(reply?.code, aiNoRouteReason(reply)), settings: needsSettings(reply?.code) }
+    return { ok: true, streamId: reply.streamId }
+  },
+  read: async (streamId: string, from: number, waitMs: number) => {
+    if (!jobCall) return { ok: false, error: 'Something went wrong' }
+    const reply = await readPageChat(jobCall, OWNER, streamId, from, waitMs)
+    if (!reply?.ok) return { ok: false, done: true, error: describeAIError(reply?.code) }
+    const code = replyErrorCode(reply.error)
+    const failed = code !== null && !isAIStopCode(code)
+    return {
+      ok: true,
+      text: typeof reply.text === 'string' ? reply.text : '',
+      reasoning: typeof reply.reasoning === 'string' ? reply.reasoning : '',
+      next: Number.isSafeInteger(reply.next) ? reply.next : 0,
+      done: reply.done === true,
+      ...(failed ? { error: describeAIError(code), settings: needsSettings(code) } : {})
+    }
+  },
+  cancel: async (streamId: string) => {
+    if (jobCall) await cancelPageChat(jobCall, OWNER, streamId)
+  },
+  waitMs: READ_WAIT_MS
+})
+
+/** The note's page went for good (Leave, another note): its runs stop. */
+export function stopP2pmdAIJobs () {
+  jobs.stopAll('left')
+}
 
 async function noteId (key: string) {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `peersky-p2pmd-ai-note:${key}`)
@@ -46,6 +84,7 @@ export async function handleP2pmdAIRequest (
       }
     }
     case 'ai-start': {
+      jobCall = call
       let messages
       try {
         messages = pageChatMessages(payload.messages)
@@ -53,40 +92,44 @@ export async function handleP2pmdAIRequest (
         return { ok: true, error: error instanceof Error ? error.message : 'Something went wrong' }
       }
       // The newest memory in the context, so a note it writes knows what
-      // it was given (ai-save, ai-memory-news).
+      // it was given (ai-save, ai-memory-news). Not for an edit: it is about
+      // the words in the note, and a small model wrote the memory into it.
       let memoryAt = ''
-      if (isAIMemoryOn()) {
+      if (isAIMemoryOn() && payload.memory !== false) {
         const context = await getAIMemory().contextWithTime()
         if (context.text) {
           messages[0] = { ...messages[0], content: messages[0].content + context.text }
           memoryAt = context.at
         }
       }
-      const reply = await startPageChat(call, OWNER, {
+      const started = await jobs.begin(noteKey, {
+        prompt: typeof payload.prompt === 'string' ? payload.prompt : '',
+        meta: payload.meta,
+        memoryAt
+      }, {
         messages,
         think: false,
         maxTokens: Number.isInteger(payload.maxTokens) ? Math.min(payload.maxTokens as number, ANSWER_TOKENS) : ANSWER_TOKENS,
         ...(typeof payload.temperature === 'number' ? { temperature: payload.temperature } : {})
       })
-      if (!reply?.ok) return { ok: true, error: describeAIError(reply?.code, aiNoRouteReason(reply)), settings: needsSettings(reply?.code) }
-      return { ok: true, streamId: reply.streamId, ...(memoryAt ? { memoryAt } : {}) }
+      if (!started.ok) return { ok: true, error: started.error, settings: started.settings === true }
+      return { ok: true, job: started.job }
     }
-    case 'ai-read': {
-      const reply = await readPageChat(call, OWNER, payload.streamId, payload.from, READ_WAIT_MS)
-      if (!reply?.ok) return { ok: true, text: '', reasoning: '', next: 0, done: true, error: describeAIError(reply?.code) }
-      const code = replyErrorCode(reply.error)
-      const failed = code !== null && !isAIStopCode(code)
-      return {
-        ok: true,
-        text: typeof reply.text === 'string' ? reply.text : '',
-        reasoning: typeof reply.reasoning === 'string' ? reply.reasoning : '',
-        next: Number.isSafeInteger(reply.next) ? reply.next : 0,
-        done: reply.done === true,
-        ...(failed ? { error: describeAIError(code), settings: needsSettings(code) } : {})
-      }
-    }
+    // The note's run, as the page finds it when it loads again.
+    case 'ai-job':
+      jobCall = call
+      return { ok: true, job: jobs.get(noteKey) }
+    case 'ai-read':
+      if (!jobs.isJobId(payload.jobId)) return { ok: true, gone: true }
+      return { ok: true, ...await jobs.follow(noteKey, payload.jobId, payload.from, READ_WAIT_MS) }
     case 'ai-cancel':
-      await cancelPageChat(call, OWNER, payload.streamId)
+      if (!jobs.isJobId(payload.jobId)) return { ok: true }
+      return { ok: true, job: jobs.stop(noteKey, payload.jobId) }
+    case 'ai-claim':
+      if (!jobs.isJobId(payload.jobId)) return { ok: true, first: false, gone: true }
+      return { ok: true, ...jobs.claim(noteKey, payload.jobId, payload.resultHash) }
+    case 'ai-settle':
+      if (jobs.isJobId(payload.jobId)) jobs.settle(noteKey, payload.jobId)
       return { ok: true }
     case 'ai-save':
       if (isAIMemoryOn() && typeof payload.prompt === 'string' && typeof payload.answer === 'string') {

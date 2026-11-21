@@ -1778,6 +1778,12 @@ export function getP2pmdEditorPage () {
         height: 16px;
         fill: currentColor;
       }
+      /* Create with AI at work, with its panel closed. */
+      #ai-open.busy .toolbar-icon { animation: ai-busy 1.2s ease-in-out infinite; }
+      @keyframes ai-busy { 50% { opacity: .35; } }
+      @media (prefers-reduced-motion: reduce) {
+        #ai-open.busy .toolbar-icon { animation: none; opacity: .6; }
+      }
       .toolbar-divider {
         flex: 0 0 auto;
         width: 1px;
@@ -2038,6 +2044,8 @@ export function getP2pmdEditorPage () {
       let ysettings = null
       let pendingUpdate = null
       let sendUpdateTimer = null
+      // A note update on its way to the room.
+      let yjsUpdateSending = false
       let flushRetryTimer = null
       let eventSource = null
       let reconnectTimer = null
@@ -3790,6 +3798,7 @@ export function getP2pmdEditorPage () {
 
         const updateToSend = pendingUpdate
         pendingUpdate = null
+        yjsUpdateSending = true
 
         try {
           notifyNative('p2pmd-document-syncing', {})
@@ -3850,6 +3859,8 @@ export function getP2pmdEditorPage () {
               flushYjsUpdate()
             }, 1200)
           }
+        } finally {
+          yjsUpdateSending = false
         }
       }
 
@@ -4364,6 +4375,7 @@ export function getP2pmdEditorPage () {
         }
         await initializeYjs()
         connectEvents()
+        resumeAiJob()
         // Once the note has come in from the room.
         setTimeout(checkAiNews, 2500)
       }
@@ -4498,37 +4510,15 @@ export function getP2pmdEditorPage () {
       const aiNewsText = document.getElementById('ai-news-text')
       const aiNewsUpdate = document.getElementById('ai-news-update')
       const aiNewsDismiss = document.getElementById('ai-news-dismiss')
-      // What a run has written so far, kept while it runs (this tab's
-      // session storage). Stopped, or cut off by a reload or by leaving the
-      // note, what was written is still here, marked Stopped, with Try again.
-      const AI_PARTIAL_KEY = 'p2pmd-ai-partial'
-      function keepAiPartial(prompt, text) {
-        try {
-          sessionStorage.setItem(AI_PARTIAL_KEY, JSON.stringify({ prompt: String(prompt).slice(0, 4000), text: String(text).slice(0, 60000) }))
-        } catch {}
-      }
-      function readAiPartial() {
-        try {
-          const saved = JSON.parse(sessionStorage.getItem(AI_PARTIAL_KEY) || 'null')
-          return saved && typeof saved.prompt === 'string' && typeof saved.text === 'string' ? saved : null
-        } catch {
-          return null
-        }
-      }
-      function clearAiPartial() {
-        try { sessionStorage.removeItem(AI_PARTIAL_KEY) } catch {}
-      }
-      // A run that ended without finishing: its words stay to read, quietly
-      // marked, never as an error.
-      function showAiStopped(prompt, text) {
-        const written = aiText.stripThink(String(text || '')).trim()
-        if (prompt && !aiPrompt.value) aiPrompt.value = prompt
-        showAiAnswer(written, 'Stopped')
-        setAiStatus(written ? '' : 'Stopped')
-        aiRetry.hidden = !aiPrompt.value.trim()
-      }
-
+      // A run belongs to the app (app/ai/p2pmd-ai-jobs.mjs), not to this
+      // page: it goes on while the page is away (Settings, the tab list, a
+      // reload) and when the page is back it shows the run still going, or
+      // puts the finished one into the note, once.
       let aiJob = null
+      // Set while the app opens a run, before there is one to follow.
+      let aiStarting = false
+      // Which loop follows the run: an older one stops.
+      let aiFollow = 0
       let aiLastUndo = null
       let aiMemoryOn = false
       let aiNewsTopic = ''
@@ -4550,27 +4540,44 @@ export function getP2pmdEditorPage () {
         aiGenerate.classList.toggle('stop', busy)
         aiPrompt.disabled = busy
         aiHistory.disabled = busy
+        // Seen on the toolbar too, with the panel closed.
+        aiOpen.classList.toggle('busy', busy)
+      }
+
+      // A run that ended without finishing: its words stay to read, quietly
+      // marked, never as an error.
+      function showAiStopped(prompt, text, status = '') {
+        const written = aiText.stripThink(String(text || '')).trim()
+        if (prompt && !aiPrompt.value) aiPrompt.value = prompt
+        showAiAnswer(written, 'Stopped')
+        setAiStatus(status || (written ? '' : 'Stopped'))
+        aiRetry.hidden = !aiPrompt.value.trim()
+      }
+
+      // Done: the box is empty for the next one.
+      function clearAiPrompt() {
+        aiPrompt.value = ''
+      }
+
+      async function readAiStatus() {
+        try {
+          const status = await callNativeBridge('ai-status', {})
+          aiMemoryOn = status.memory === true
+          aiHistory.hidden = !aiMemoryOn
+          return status
+        } catch (error) {
+          return { ready: false, failed: true, message: error && error.message ? error.message : 'AI is not ready on this phone.' }
+        }
       }
 
       async function openAiPanel() {
         aiBackdrop.hidden = false
         aiHistoryList.hidden = true
-        if (aiJob) return
-        setAiStatus('')
-        // A run a reload cut off: what it had written, with Try again.
-        const cut = readAiPartial()
-        if (cut) {
-          clearAiPartial()
-          showAiStopped(cut.prompt, cut.text)
-        }
-        try {
-          const status = await callNativeBridge('ai-status', {})
-          aiMemoryOn = status.memory === true
-          aiHistory.hidden = !aiMemoryOn
-          if (!status.ready) setAiStatus(status.message || 'AI is not ready on this phone.', { settings: true })
-        } catch (error) {
-          setAiStatus(error && error.message ? error.message : 'AI is not ready on this phone.', { error: true, settings: true })
-        }
+        if (aiJob || aiStarting) return
+        const status = await readAiStatus()
+        if (aiJob || aiStarting) return
+        if (status.failed) setAiStatus(status.message, { error: true, settings: true })
+        else if (!status.ready) setAiStatus(status.message || 'AI is not ready on this phone.', { settings: true })
         if (!aiPrompt.value) aiPrompt.focus()
       }
 
@@ -4586,6 +4593,42 @@ export function getP2pmdEditorPage () {
         if (!preview.hidden) renderPreview()
       }
 
+      function aiSleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms))
+      }
+
+      // A guest's note takes changes once the host answers: a few seconds
+      // after the page loads.
+      async function aiNoteEditable() {
+        for (let waited = 0; input.readOnly && waited < 8000; waited += 200) await aiSleep(200)
+      }
+
+      // The room has every change the page made, so a reload loses none.
+      async function aiNoteSynced() {
+        for (let waited = 0; (pendingUpdate || sendUpdateTimer || yjsUpdateSending) && waited < 6000; waited += 100) await aiSleep(100)
+      }
+
+      // What the model wrote that goes into the note, so far.
+      function aiWritten(job, final) {
+        const text = aiText.stripThink(job.text)
+        if (job.meta.mode === 'question') return text
+        // What the model says to the person never goes into the note. The
+        // note's own lines stay, whatever they say.
+        const original = job.meta.mode === 'edit' && aiText.noteHash(input.value) === job.meta.sourceHash ? input.value : ''
+        return aiText.withoutChatter(text, { final, original })
+      }
+
+      function showAiProgress(job, thinking) {
+        const answer = aiWritten(job, false)
+        if (answer.trim()) {
+          const words = aiText.countWords(answer)
+          setAiStatus((job.meta.mode === 'question' ? 'Answering... ' : 'Writing... ') + words + (words === 1 ? ' word' : ' words'))
+          if (job.meta.mode === 'question') showAiAnswer(answer, 'Answer')
+        } else {
+          setAiStatus(thinking || job.text ? 'Thinking...' : 'Starting...')
+        }
+      }
+
       async function runAi() {
         const prompt = aiPrompt.value.trim()
         if (!prompt) {
@@ -4593,101 +4636,193 @@ export function getP2pmdEditorPage () {
           aiPrompt.focus()
           return
         }
+        if (aiJob || aiStarting) return
         const draft = input.value
         const mode = aiText.chooseMode(prompt, draft)
         const slides = aiText.wantsSlides(prompt) || (mode === 'edit' && aiText.hasSlideMarks(draft))
-        const job = { stopped: false, streamId: '', prompt, text: '' }
-        aiJob = job
+        const run = ++aiFollow
+        aiStarting = true
         aiLastUndo = null
         aiUndo.hidden = true
         aiRetry.hidden = true
-        keepAiPartial(prompt, '')
         aiHistoryList.hidden = true
         showAiAnswer('', '')
         setAiBusy(true)
         setAiStatus('Thinking...')
-        let text = ''
         try {
           const started = await callNativeBridge('ai-start', {
+            prompt,
+            // What the page needs to put the answer in, when it is done,
+            // whether this page or a later one.
+            meta: { mode, slides, sourceHash: aiText.noteHash(draft) },
             messages: aiText.buildMessages(mode, prompt, draft, { slides }),
             maxTokens: 4096,
             temperature: 0.6
           })
           if (started.error) throw Object.assign(new Error(started.error), { settings: started.settings === true })
-          job.streamId = started.streamId
-          if (job.stopped) {
-            callNativeBridge('ai-cancel', { streamId: job.streamId }).catch(() => {})
+          if (run !== aiFollow) {
+            // Stopped while it started.
+            callNativeBridge('ai-cancel', { jobId: started.job.id })
+              .then(() => callNativeBridge('ai-settle', { jobId: started.job.id }))
+              .catch(() => {})
             return
           }
-          let from = 0
-          for (;;) {
-            const read = await callNativeBridge('ai-read', { streamId: job.streamId, from })
-            if (job.stopped) return
-            from = read.next
-            text += read.text || ''
-            job.text = text
-            keepAiPartial(prompt, text)
-            const answer = mode === 'question' ? aiText.stripThink(text) : aiText.withoutChatter(aiText.stripThink(text), { original: mode === 'edit' ? draft : '', final: false })
-            if (answer.trim()) {
-              const words = aiText.countWords(answer)
-              setAiStatus((mode === 'question' ? 'Answering... ' : 'Writing... ') + words + (words === 1 ? ' word' : ' words'))
-              if (mode === 'question') showAiAnswer(answer, 'Answer')
-            } else if (read.reasoning || text) {
-              setAiStatus('Thinking...')
-            }
-            if (read.done) {
-              if (read.error) throw Object.assign(new Error(read.error), { settings: read.settings === true })
-              break
-            }
-          }
-          let output = aiText.stripThink(text).trim()
-          // What the model says to the person never goes into the note.
-          if (mode !== 'question') output = aiText.withoutChatter(output, { original: mode === 'edit' ? draft : '' }).trim()
-          if (mode !== 'question' && !slides) output = aiText.withoutSlideMarks(output)
-          if (!output) {
-            setAiStatus('The model gave no answer. Try again.', { error: true })
-            return
-          }
-          if (mode === 'question') {
-            showAiAnswer(output, 'Answer')
-            setAiStatus('')
-          } else if (input.readOnly || input.value !== draft) {
-            // The note changed while the model wrote, or the host went away:
-            // what it wrote waits here rather than going over the note.
-            showAiAnswer(output, 'Not in the note')
-            setAiStatus(input.readOnly ? 'The host is away, so the note cannot change right now.' : 'The note changed while this was written, so it is here instead.')
-          } else {
-            replaceNoteWithAi(output)
-            aiLastUndo = { before: draft, after: input.value }
-            aiUndo.hidden = false
-            setAiStatus(mode === 'edit' ? 'The note was edited.' : 'The note was written.')
-          }
-          // A note written or changed from memory says which memory it had,
-          // so newer memory about it can be offered later.
-          const wrote = mode !== 'question' && !input.readOnly && input.value !== draft
-          if (aiMemoryOn) callNativeBridge('ai-save', { prompt, answer: output, wrote, memoryAt: started.memoryAt || '' }).catch(() => {})
+          aiStarting = false
+          followAiJob(started.job)
         } catch (error) {
-          if (!job.stopped) {
-            setAiStatus(error && error.message ? error.message : 'Something went wrong', { error: true, settings: !!(error && error.settings) })
-            aiRetry.hidden = false
+          if (run !== aiFollow) return
+          aiStarting = false
+          setAiBusy(false)
+          setAiStatus(error && error.message ? error.message : 'Something went wrong', { error: true, settings: !!(error && error.settings) })
+          aiRetry.hidden = false
+        }
+      }
+
+      // The app's run, as it goes, from where this page got to.
+      async function followAiJob(start) {
+        const run = ++aiFollow
+        const job = { id: start.id, prompt: start.prompt || '', meta: start.meta || {}, memoryAt: start.memoryAt || '', text: start.text || '' }
+        aiJob = job
+        setAiBusy(true)
+        if (job.prompt) aiPrompt.value = job.prompt
+        let read = start
+        let misses = 0
+        showAiProgress(job, read.thinking)
+        while (read.state === 'running' || read.state === 'starting') {
+          try {
+            read = await callNativeBridge('ai-read', { jobId: job.id, from: job.text.length })
+            misses = 0
+          } catch {
+            if (run !== aiFollow) return
+            // The app did not answer in time: asked again, a few times.
+            if (++misses < 3) continue
+            aiJob = null
+            setAiBusy(false)
+            setAiStatus('Create with AI stopped answering this page. Close the note and open it again to see the answer.', { error: true })
+            return
           }
+          if (run !== aiFollow) return
+          if (read.gone) {
+            aiJob = null
+            setAiBusy(false)
+            return
+          }
+          job.text += read.text || ''
+          showAiProgress(job, read.thinking)
+        }
+        if (run !== aiFollow) return
+        try {
+          await finishAiJob(job, read)
         } finally {
           if (aiJob === job) aiJob = null
-          // Ended one way or another: nothing is left for a reload to find.
-          if (!job.stopped) clearAiPartial()
           setAiBusy(false)
         }
       }
 
+      // A run that ended: into the note, the panel, or kept as stopped.
+      // A finished one goes into the note once: claimed first, and when a
+      // page that claimed it went before the note had it, the next one sees
+      // by the note's text whether it went in.
+      async function finishAiJob(job, end) {
+        const mode = job.meta.mode
+        const settle = () => callNativeBridge('ai-settle', { jobId: job.id }).catch(() => {})
+        if (end.state === 'stopped') {
+          showAiStopped(job.prompt, job.text, end.reason === 'left' ? 'Stopped when the note was left.' : '')
+          settle()
+          return
+        }
+        if (end.state === 'error') {
+          const written = aiText.stripThink(job.text).trim()
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          if (written) showAiAnswer(written, 'Stopped')
+          setAiStatus(end.error || 'Something went wrong', { error: true, settings: end.settings === true })
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        let output = aiWritten(job, true).trim()
+        if (mode !== 'question' && !job.meta.slides) output = aiText.withoutSlideMarks(output)
+        if (!output) {
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          setAiStatus('The model gave no answer. Try again.', { error: true })
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        if (mode === 'question') {
+          showAiAnswer(output, 'Answer')
+          setAiStatus('Done. The note was not changed.')
+          clearAiPrompt()
+          settle()
+          if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote: false, memoryAt: job.memoryAt }).catch(() => {})
+          return
+        }
+        await aiNoteEditable()
+        const resultHash = aiText.noteHash(output)
+        const claim = await callNativeBridge('ai-claim', { jobId: job.id, resultHash })
+        // Another page has it, or it is gone.
+        if (claim.gone || claim.running) {
+          setAiStatus('')
+          return
+        }
+        const now = aiText.noteHash(input.value)
+        let wrote = !claim.first && !!claim.claim && claim.claim.resultHash === now
+        if (!wrote && !input.readOnly && now === job.meta.sourceHash) {
+          const before = input.value
+          replaceNoteWithAi(output)
+          aiLastUndo = { before, after: input.value }
+          aiUndo.hidden = false
+          await aiNoteSynced()
+          wrote = true
+        }
+        if (wrote) {
+          const words = aiText.countWords(output)
+          setAiStatus(mode === 'edit' ? 'Done. Edited the note.' : 'Done. Wrote ' + words + (words === 1 ? ' word.' : ' words.'))
+          clearAiPrompt()
+        } else {
+          // The note changed while the model wrote, or the host went away:
+          // what it wrote waits here rather than going over the note.
+          showAiAnswer(output, 'Not in the note')
+          setAiStatus(input.readOnly ? 'The host is away, so the note cannot change right now.' : 'The note changed while this was written, so it is here instead.')
+        }
+        settle()
+        // A note written or changed from memory says which memory it had,
+        // so newer memory about it can be offered later.
+        if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote, memoryAt: job.memoryAt }).catch(() => {})
+      }
+
       function stopAi() {
         const job = aiJob
-        if (!job) return
-        job.stopped = true
+        aiFollow++
         aiJob = null
-        if (job.streamId) callNativeBridge('ai-cancel', { streamId: job.streamId }).catch(() => {})
+        aiStarting = false
         setAiBusy(false)
-        clearAiPartial()
+        if (!job) {
+          setAiStatus('Stopped')
+          return
+        }
         showAiStopped(job.prompt, job.text)
+        callNativeBridge('ai-cancel', { jobId: job.id })
+          .then(() => callNativeBridge('ai-settle', { jobId: job.id }))
+          .catch(() => {})
+      }
+
+      // As the note loads: the run the app has for it, going on or over.
+      async function resumeAiJob() {
+        if (aiJob || aiStarting) return
+        let reply
+        try {
+          reply = await callNativeBridge('ai-job', {})
+        } catch {
+          return
+        }
+        if (!reply || !reply.job || aiJob || aiStarting) return
+        await readAiStatus()
+        if (aiJob || aiStarting) return
+        // Open, so what happened to it is in sight.
+        aiBackdrop.hidden = false
+        aiHistoryList.hidden = true
+        followAiJob(reply.job)
       }
 
       async function showAiHistory() {
@@ -4781,7 +4916,7 @@ export function getP2pmdEditorPage () {
         if (event.target === aiBackdrop) closeAiPanel()
       })
       aiGenerate.addEventListener('click', () => {
-        if (aiJob) stopAi()
+        if (aiJob || aiStarting) stopAi()
         else runAi()
       })
       aiHistory.addEventListener('click', () => { showAiHistory() })
@@ -4792,7 +4927,7 @@ export function getP2pmdEditorPage () {
         callNativeBridge('ai-settings', {}).catch(() => {})
       })
       aiRetry.addEventListener('click', () => {
-        if (!aiJob) runAi()
+        if (!aiJob && !aiStarting) runAi()
       })
       aiUndo.addEventListener('click', () => {
         if (!aiLastUndo) return

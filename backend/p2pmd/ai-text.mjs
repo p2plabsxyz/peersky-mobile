@@ -212,6 +212,19 @@ export function createP2pmdAiText () {
     return lines.join('\n')
   }
 
+  // A short mark of a note's whole text (its length and an FNV-1a hash), to
+  // tell later whether the note still holds what it held, or holds what
+  // Create with AI was to make of it.
+  function noteHash (text) {
+    const value = String(text ?? '')
+    let hash = 0x811c9dc5
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i)
+      hash = Math.imul(hash, 0x01000193) >>> 0
+    }
+    return value.length + ':' + hash.toString(16)
+  }
+
   // What the model is told, in the desktop's words. How slides are written
   // goes in only when slides were asked for, or the note is slides.
   function buildMessages (mode, prompt, draft, { slides = false } = {}) {
@@ -235,5 +248,5 @@ export function createP2pmdAiText () {
     ]
   }
 
-  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, buildMessages }
+  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, noteHash, buildMessages }
 }
