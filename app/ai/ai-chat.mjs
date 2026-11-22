@@ -404,13 +404,70 @@ export function aiMapLink (query) {
   return `https://duckduckgo.com/?q=${encodeURIComponent(place)}&iaxm=maps`
 }
 
+// Where on the earth a map is, as the backend found it with Nominatim, or
+// null: a map saved before it said, or a place that could not be looked up.
+function mapSpot (raw) {
+  const lat = raw?.lat
+  const lon = raw?.lon
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
+  return { lat, lon, zoom: Number.isInteger(raw.zoom) && raw.zoom >= 1 && raw.zoom <= 19 ? raw.zoom : 14 }
+}
+
+/**
+ * The maps apps built on OpenStreetMap that a tap on a map tries, in turn,
+ * before DuckDuckGo Maps: links to the place in CoMaps, Organic Maps and
+ * OsmAnd, as each one's own code reads them. CoMaps and Organic Maps share
+ * one API (map?ll=lat,lon&n=name, ll before n); OsmAnd takes
+ * osmandmaps://?lat=&lon=&z=&title= on iOS and an osmand.geo: geo URI on
+ * Android. None for a map with no coordinates. os: Platform.OS.
+ */
+export function aiMapApps (map, os = 'ios') {
+  const spot = mapSpot(map)
+  if (!spot) return []
+  const lat = spot.lat.toFixed(6)
+  const lon = spot.lon.toFixed(6)
+  const z = spot.zoom
+  // The place as OpenStreetMap names it ("Hampi" of "Hampi, Hosapete
+  // taluk, ..."), with no brackets: a geo URI's name sits in them. Any
+  // other character goes encoded.
+  const title = (String(map.name || '').split(',')[0].trim() || String(map.place || '')).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+  const name = encodeURIComponent(title)
+  const api = `map?v=1&ll=${lat},${lon}${name ? `&n=${name}` : ''}&z=${z}`
+  return [
+    `cm://${api}`,
+    `om://${api}`,
+    os === 'android'
+      ? `osmand.geo:${lat},${lon}?z=${z}${name ? `&q=${lat},${lon}(${name})` : ''}`
+      : `osmandmaps://?lat=${lat}&lon=${lon}&z=${z}${name ? `&title=${name}` : ''}`
+  ]
+}
+
+/**
+ * A tap on a map: the place in the first of those apps that is on the
+ * phone, else DuckDuckGo Maps. openApp(link) rejects when no app takes the
+ * link (React Native's Linking.openURL: iOS opens it or says it could not,
+ * Android starts it or finds no app), so no app needs to be listed ahead
+ * and nothing asks first. Resolves with the link that opened.
+ */
+export async function openAIMap (map, { os = 'ios', openApp, openWeb }) {
+  for (const link of aiMapApps(map, os)) {
+    try {
+      await openApp(link)
+      return link
+    } catch {}
+  }
+  const web = aiMapLink(map?.query)
+  openWeb(web)
+  return web
+}
+
 const DATA_PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]{16,400000}$/
 const MAX_MAP_TILES = 6
 
 /**
  * A map from the backend (backend/ai/maps.mjs), checked, or null. One whose
  * place could not be looked up or whose tiles did not come (failed) has no
- * tiles: the screen shows the place and the way to DuckDuckGo Maps, and
+ * tiles: the screen shows the place, which still opens with a tap, and
  * says the map did not load.
  */
 export function shapeAIMap (raw) {
@@ -431,26 +488,28 @@ export function shapeAIMap (raw) {
   const left = Number(raw.pin?.left)
   const top = Number(raw.pin?.top)
   const pinned = Number.isFinite(left) && Number.isFinite(top) && left >= 0 && top >= 0 && left <= width && top <= height
+  // Where a maps app opens it, when the backend found the place.
+  const spot = mapSpot(raw) || {}
   if (tiles.length === 0 || !pinned) {
     // Only what the backend said failed: anything else malformed is no map.
     if (raw.failed !== 'place' && raw.failed !== 'tiles') return null
-    return { query, place, name, width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [], failed: true }
+    return { query, place, name, ...spot, width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [], failed: true }
   }
-  return { query, place, name, width, height, pin: { left, top }, tiles, failed: false }
+  return { query, place, name, ...spot, width, height, pin: { left, top }, tiles, failed: false }
 }
 
 /**
  * A map as a saved chat keeps it and gives it back (ai-chats.mjs): whole,
  * with its pictures, so a chat opened again shows it without asking
  * OpenStreetMap again; or, with place: true or when its pictures are gone,
- * its place alone, which still opens in DuckDuckGo Maps. null for none.
+ * its place alone, which still opens with a tap. null for none.
  */
 export function savedAIMap (saved, { place = false } = {}) {
   const query = cleanText(saved?.query, 200)
   if (!query) return null
   const whole = place ? null : shapeAIMap(saved)
   if (whole && whole.tiles.length > 0) return whole
-  return { query, place: cleanText(saved.place, 200) || query, name: cleanText(saved.name, 300), width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [], failed: false }
+  return { query, place: cleanText(saved.place, 200) || query, name: cleanText(saved.name, 300), ...(mapSpot(saved) || {}), width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [], failed: false }
 }
 
 // An ask that depends on the person ("plan a hike trip", "recommend a

@@ -341,6 +341,8 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     assert.equal(times.length, 2)
     assert.ok(times[1] - times[0] >= 290, `${times[1] - times[0]} ms apart`)
     assert.ok(a.tiles.length <= 6)
+    // Where it is, for a maps app on the phone to open it.
+    assert.deepEqual([a.lat, a.lon, Number.isInteger(a.zoom)], [48.8584, 2.2945, true])
     await cache.map('Where is the Eiffel Tower?')
     assert.equal(times.length, 2)
     assert.equal(await cache.map('Tell me a joke'), null)
@@ -368,7 +370,7 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     online = true
     const second = await cache.map('best cafes in Pune')
     assert.equal(asked, 2)
-    assert.deepEqual([second.failed, second.name, second.tiles.length], ['tiles', 'Pune, Maharashtra, India', 0])
+    assert.deepEqual([second.failed, second.name, second.tiles.length, second.lat, second.lon], ['tiles', 'Pune, Maharashtra, India', 0, 18.5204, 73.8567])
     // A place OpenStreetMap does not know is no place: nothing to show.
     const none = createMapCache({ fetchJson: async () => ({ status: 200, type: 'application/json', bytes: Buffer.from('[]') }), fetchTile: async () => null, interval: 0, logger: { warn () {} } })
     assert.equal(await none.map('Where is Xyzzyville?'), null)

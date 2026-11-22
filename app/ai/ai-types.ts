@@ -144,10 +144,14 @@ export type AIMessage = {
 // A map beside an answer (backend/ai/maps.mjs): a window of width by
 // height, the tiles placed in it as data addresses (some only partly in
 // it), and the pin in its middle. query is what DuckDuckGo Maps opens.
+// lat, lon and zoom, where a maps app opens it, when the place was found.
 export type AIMap = {
   query: string
   place: string
   name: string
+  lat?: number
+  lon?: number
+  zoom?: number
   width: number
   height: number
   pin: { left: number, top: number }

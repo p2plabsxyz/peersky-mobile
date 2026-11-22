@@ -29,12 +29,14 @@ import {
   aiIconHosts,
   aiNeedsDetails,
   aiSystemText,
+  aiMapApps,
   aiMapLink,
   aiSourceHue,
   aiStartTitle,
   aiThinkingLabel,
   aiTrustLine,
   describeAIGenerate,
+  openAIMap,
   pickAISuggestions,
   shapeAIMap
 } from '../../app/ai/ai-chat.mjs'
@@ -661,5 +663,60 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     assert.equal(shapeAIMap({ ...map, pin: { left: 900, top: 0 } }), null)
     assert.equal(shapeAIMap(null), null)
     assert.equal(aiMapLink('Eiffel Tower'), 'https://duckduckgo.com/?q=Eiffel%20Tower&iaxm=maps')
+  })
+
+  // A tap opens the place in a maps app built on OpenStreetMap when the
+  // phone has one, with its coordinates and name, as each app's own code
+  // reads them; else DuckDuckGo Maps, as before.
+  const hampi = { query: 'Hampi, Vijayanagara, India', place: 'hampi', name: 'Hampi, Hosapete taluk, Vijayanagara, Karnataka, 583239, India', lat: 15.335, lon: 76.46, zoom: 13, width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [{ left: 0, top: 0, data: `data:image/png;base64,${'A'.repeat(64)}` }] }
+
+  test('a map keeps where the place is, and the links a maps app opens it by', () => {
+    const shaped = shapeAIMap(hampi)
+    assert.deepEqual([shaped.lat, shaped.lon, shaped.zoom], [15.335, 76.46, 13])
+    // A map whose tiles did not come still opens in an app.
+    assert.equal(shapeAIMap({ ...hampi, tiles: [], pin: null, failed: 'tiles' }).lat, 15.335)
+    // Out of range or not numbers: no coordinates, so DuckDuckGo Maps only.
+    for (const bad of [{ lat: 95 }, { lon: -181 }, { lat: '15.3' }, { lat: Infinity }, { lat: undefined }]) {
+      const map = shapeAIMap({ ...hampi, ...bad })
+      assert.equal(map.lat, undefined, JSON.stringify(bad))
+      assert.deepEqual(aiMapApps(map, 'ios'), [])
+    }
+    assert.equal(shapeAIMap({ ...hampi, zoom: 40 }).zoom, 14)
+    assert.deepEqual(aiMapApps(shapeAIMap(hampi), 'ios'), [
+      'cm://map?v=1&ll=15.335000,76.460000&n=Hampi&z=13',
+      'om://map?v=1&ll=15.335000,76.460000&n=Hampi&z=13',
+      'osmandmaps://?lat=15.335000&lon=76.460000&z=13&title=Hampi'
+    ])
+    assert.deepEqual(aiMapApps(shapeAIMap(hampi), 'android'), [
+      'cm://map?v=1&ll=15.335000,76.460000&n=Hampi&z=13',
+      'om://map?v=1&ll=15.335000,76.460000&n=Hampi&z=13',
+      'osmand.geo:15.335000,76.460000?z=13&q=15.335000,76.460000(Hampi)'
+    ])
+    // The name goes encoded, never as more of the link, and without the
+    // brackets a geo URI keeps its name in.
+    const odd = aiMapApps({ ...hampi, name: 'Café (old) & co?x=1#y, Paris' }, 'android')
+    assert.equal(odd[0], 'cm://map?v=1&ll=15.335000,76.460000&n=Caf%C3%A9%20old%20%26%20co%3Fx%3D1%23y&z=13')
+    assert.equal(odd[2], 'osmand.geo:15.335000,76.460000?z=13&q=15.335000,76.460000(Caf%C3%A9%20old%20%26%20co%3Fx%3D1%23y)')
+    // No name from OpenStreetMap: the place asked for.
+    assert.equal(aiMapApps({ ...hampi, name: '' }, 'ios')[1], 'om://map?v=1&ll=15.335000,76.460000&n=hampi&z=13')
+  })
+
+  test('a tapped map opens in the first maps app on the phone, else DuckDuckGo Maps', async () => {
+    const tried = []
+    const web = []
+    const none = async (link) => { tried.push(link); throw new Error(`Unable to open URL: ${link}`) }
+    assert.equal(await openAIMap(shapeAIMap(hampi), { os: 'ios', openApp: none, openWeb: (url) => web.push(url) }), 'https://duckduckgo.com/?q=Hampi%2C%20Vijayanagara%2C%20India&iaxm=maps')
+    assert.deepEqual(tried.map((link) => link.split(':')[0]), ['cm', 'om', 'osmandmaps'])
+    assert.deepEqual(web, ['https://duckduckgo.com/?q=Hampi%2C%20Vijayanagara%2C%20India&iaxm=maps'])
+    // Organic Maps on the phone: it opens there, and nothing else does.
+    tried.length = 0
+    web.length = 0
+    const organic = async (link) => { tried.push(link); if (!link.startsWith('om:')) throw new Error('no app') }
+    assert.equal(await openAIMap(shapeAIMap(hampi), { os: 'android', openApp: organic, openWeb: (url) => web.push(url) }), 'om://map?v=1&ll=15.335000,76.460000&n=Hampi&z=13')
+    assert.deepEqual([tried.length, web.length], [2, 0])
+    // A map with no coordinates goes straight to DuckDuckGo Maps.
+    tried.length = 0
+    await openAIMap({ query: 'Pune' }, { os: 'ios', openApp: none, openWeb: (url) => web.push(url) })
+    assert.deepEqual([tried.length, web], [0, ['https://duckduckgo.com/?q=Pune&iaxm=maps']])
   })
 })

@@ -74,12 +74,14 @@ export function savedAIMessage (message) {
     if (model) out.model = model
     if (sources.length > 0) out.sources = sources
     // A map with its pictures, so it shows again without asking for it
-    // again; one that did not load, its place.
+    // again; one that did not load, its place. Both keep where it is, for
+    // a maps app to open.
     const map = savedAIMap(message.map)
     if (map) {
+      const where = Number.isFinite(map.lat) ? { lat: map.lat, lon: map.lon, zoom: map.zoom } : {}
       out.map = map.tiles.length > 0
-        ? { query: map.query, place: map.place, name: map.name, width: map.width, height: map.height, pin: map.pin, tiles: map.tiles }
-        : { query: map.query, place: map.place, name: map.name }
+        ? { query: map.query, place: map.place, name: map.name, ...where, width: map.width, height: map.height, pin: map.pin, tiles: map.tiles }
+        : { query: map.query, place: map.place, name: map.name, ...where }
     }
     if (status === 'error' && typeof message.error === 'string' && /^[A-Z0-9_]{1,64}$/.test(message.error)) out.error = message.error
   }
@@ -126,7 +128,7 @@ export function parseAIChats (text) {
 
 // Maps are pictures, far larger than the words: the newest keep theirs up
 // to this many characters in all, and older ones keep their place, which
-// still opens in DuckDuckGo Maps. No chat is let go to make room for a map.
+// still opens with a tap. No chat is let go to make room for a map.
 export const MAX_MAP_CHARS = 640 * 1024
 
 function withMapsWithin (chats, max = MAX_MAP_CHARS) {
@@ -138,7 +140,7 @@ function withMapsWithin (chats, max = MAX_MAP_CHARS) {
       if (!map?.tiles) continue
       const size = map.tiles.reduce((sum, tile) => sum + tile.data.length, 0)
       if (used + size <= max) used += size
-      else messages[i] = { ...messages[i], map: { query: map.query, place: map.place, name: map.name } }
+      else messages[i] = { ...messages[i], map: { query: map.query, place: map.place, name: map.name, ...(Number.isFinite(map.lat) ? { lat: map.lat, lon: map.lon, zoom: map.zoom } : {}) } }
     }
     return { ...chat, messages }
   })

@@ -568,6 +568,12 @@ describe('AI Chat\'s past chats', () => {
     assert.deepEqual(failed.map, { query: 'cafes near Pune', place: 'Pune', name: 'Pune, Maharashtra, India' })
     assert.equal(restoreAIMessages([failed])[0].map.tiles.length, 0)
     assert.equal(restoreAIMessages([savedAIMessage({ ...answer, map: null })])[0].map, undefined)
+    // Where it is, for a maps app, is kept with the pictures and without.
+    const spot = { lat: 18.5204, lon: 73.8567, zoom: 12 }
+    const kept = savedAIMessage({ ...answer, map: { ...map, ...spot } })
+    assert.deepEqual([kept.map.lat, kept.map.lon, kept.map.zoom], [18.5204, 73.8567, 12])
+    assert.deepEqual(savedAIMessage({ ...answer, map: { ...map, ...spot, tiles: [], failed: true } }).map, { query: 'cafes near Pune', place: 'Pune', name: 'Pune, Maharashtra, India', ...spot })
+    assert.equal(restoreAIMessages([kept])[0].map.lat, 18.5204)
     // Anything that is not a picture of a map tile is not kept as one.
     assert.equal(savedAIMessage({ ...answer, map: { ...map, tiles: [{ left: 0, top: 0, data: 'data:text/html;base64,AAAAAAAAAAAAAAAAAAAA' }] } }).map.tiles, undefined)
   })
@@ -576,7 +582,7 @@ describe('AI Chat\'s past chats', () => {
   // no chat is let go to make room for a map.
   test('keeps the pictures of the newest maps only, and every chat', () => {
     const big = 'data:image/png;base64,' + 'A'.repeat(300000)
-    const mapOf = (place) => ({ query: place, place, name: place, width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [{ left: 0, top: 0, data: big }] })
+    const mapOf = (place) => ({ query: place, place, name: place, lat: 10, lon: 20, zoom: 9, width: 400, height: 200, pin: { left: 200, top: 100 }, tiles: [{ left: 0, top: 0, data: big }] })
     let chats = []
     for (let i = 0; i < 4; i++) {
       chats = saveAIChat(chats, { id: `chat-${i}`, messages: [createAIUserMessage(`Where is place ${i}?`), { ...createAIAnswerMessage(), content: 'Here.', status: 'done', map: mapOf(`Place ${i}`) }] }, 1000 + i)
@@ -587,6 +593,8 @@ describe('AI Chat\'s past chats', () => {
     assert.equal(back.length, 4)
     assert.deepEqual(back.map((chat) => [chat.id, Array.isArray(chat.messages[1].map.tiles)]), [['chat-3', true], ['chat-2', true], ['chat-1', false], ['chat-0', false]])
     assert.equal(back[3].messages[1].map.query, 'Place 0')
+    // Without its pictures it still opens in a maps app.
+    assert.deepEqual([back[3].messages[1].map.lat, back[3].messages[1].map.lon, back[3].messages[1].map.zoom], [10, 20, 9])
   })
 
   // Closed in the middle of an answer: what was written is there, stopped.

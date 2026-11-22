@@ -407,8 +407,16 @@ describe('round 11: what his iPhone showed', () => {
     // Opened again, a chat asks OpenStreetMap for nothing.
     const open = chat.slice(chat.indexOf('async function openChat'), chat.indexOf('function confirmDelete'))
     assert.doesNotMatch(open, /findMap|RPC_AI_WEB/)
-    assert.match(sourcesView, /map\.failed \? t\('The map could not be loaded from OpenStreetMap\. Tap to open it in DuckDuckGo Maps\.'\) : t\('Tap to open it in DuckDuckGo Maps\.'\)/)
-    assert.match(sourcesView, /onPress=\{\(\) => onOpenUrl\(aiMapLink\(map\.query\)\)\}/)
+    // A map with coordinates says a maps app may open it, one without
+    // promises DuckDuckGo Maps only.
+    assert.match(sourcesView, /const inApps = aiMapApps\(map, Platform\.OS\)\.length > 0/)
+    assert.match(sourcesView, /accessibilityHint=\{inApps \? t\('Opens it in a maps app or in DuckDuckGo Maps'\) : t\('Opens it in DuckDuckGo Maps'\)\}/)
+    assert.match(sourcesView, /map\.failed\n\s+\? \(inApps \? t\('The map could not be loaded from OpenStreetMap\. Tap to open it in a maps app or in DuckDuckGo Maps\.'\) : t\('The map could not be loaded from OpenStreetMap\. Tap to open it in DuckDuckGo Maps\.'\)\)\n\s+: \(inApps \? t\('Tap to open it in a maps app or in DuckDuckGo Maps\.'\) : t\('Tap to open it in DuckDuckGo Maps\.'\)\)/)
+    // The app first, by Linking (no app listed ahead, so no native change),
+    // DuckDuckGo Maps in a tab when none takes it.
+    assert.match(sourcesView, /openAIMap\(map, \{ os: Platform\.OS, openApp: \(link: string\) => Linking\.openURL\(link\), openWeb: onOpenUrl \}\)/)
+    assert.match(sourcesView, /onPress=\{open\}/)
+    assert.doesNotMatch(sourcesView, /canOpenURL/)
   })
 
   test('a personal ask is asked about first, unsearched, and answered in the turn after', () => {

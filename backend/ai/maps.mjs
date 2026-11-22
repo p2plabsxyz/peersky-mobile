@@ -115,12 +115,13 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
    * A map for a question, when it is about a place: { query (what DuckDuckGo
    * Maps opens: the place as Nominatim found it, with its area and country,
    * or the words asked for places around one, the SDK's mapsSearch), place,
-   * name, width, height, pin: { left, top }, tiles:
-   * [{ left, top, data }] }, or null when it is not about a place or
-   * OpenStreetMap knows no such place, or none known well enough. A place that could not be looked up,
+   * name, lat, lon and zoom (where a maps app on the phone opens it), width,
+   * height, pin: { left, top }, tiles: [{ left, top, data }] }, or null
+   * when it is not about a place or OpenStreetMap knows no such place, or
+   * none known well enough. A place that could not be looked up,
    * or whose tiles did not come, is not dropped: it comes back with no
    * tiles and failed: 'place' or 'tiles', so the app still shows the place
-   * and the way to DuckDuckGo Maps, and says the map did not load.
+   * and opens it with a tap, and says the map did not load.
    */
   async function map (question, { signal, reply = false } = {}) {
     // reply: the words answer "where?", so "near Pune this Sunday" or just
@@ -138,13 +139,15 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
     const layout = mapTiles(found, { width: MAP_WIDTH, height: MAP_HEIGHT })
     const images = await Promise.all(layout.tiles.map((spec) => tile(spec.url, signal)))
     const placed = layout.tiles.map((spec, index) => ({ left: spec.left, top: spec.top, data: images[index] })).filter((entry) => entry.data)
+    const where = { lat: found.lat, lon: found.lon, zoom: layout.zoom }
     if (placed.length === 0) {
-      return { query: mapsSearch(asked, found) || asked.search, place: asked.place, name: found.label || found.name, width: layout.width, height: layout.height, pin: null, tiles: [], failed: 'tiles' }
+      return { query: mapsSearch(asked, found) || asked.search, place: asked.place, name: found.label || found.name, ...where, width: layout.width, height: layout.height, pin: null, tiles: [], failed: 'tiles' }
     }
     return {
       query: mapsSearch(asked, found) || asked.search,
       place: asked.place,
       name: found.label || found.name,
+      ...where,
       width: layout.width,
       height: layout.height,
       pin: layout.pin,
