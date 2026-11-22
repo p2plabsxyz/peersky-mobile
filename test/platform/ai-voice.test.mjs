@@ -17,7 +17,7 @@ import {
   voiceSetupProgress
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, INTERRUPT_MS } from '../../app/ai/voice/voice-loop.mjs'
+import { createVoiceLoop, INTERRUPT_MS, LIVE_MS } from '../../app/ai/voice/voice-loop.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
 import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
 import { createRequire } from 'node:module'
@@ -109,7 +109,7 @@ function makeLoop (native, overrides = {}) {
     voiceDir: '/voice/supertonic-3',
     sid: 2,
     transcribe: async () => ({ text: 'What is the capital of France?', language: 'en' }),
-    ask: async (words, given) => { asked.push(words); tap = given },
+    ask: async (words, given, options = {}) => { asked.push(options.again ? [words, 'again'] : words); tap = given },
     stopAnswer: () => { stops++ },
     whenIdle: async () => {},
     onChange: (view) => views.push(view),
@@ -120,12 +120,17 @@ function makeLoop (native, overrides = {}) {
   return { loop, views, asked, timers, tap: () => tap, stops: () => stops }
 }
 
+// A speech to text that gives each file's words as the test sets them.
+function heardFrom (table) {
+  return async (path) => ({ text: table[path] ?? '', language: 'en' })
+}
+
 describe('voice mode', () => {
   test('listens, writes down what was said, asks it as typed and speaks the answer sentence by sentence', async () => {
     const native = fakeNative()
     const { loop, views, asked, tap } = makeLoop(native)
     assert.equal(await loop.start(), true)
-    assert.deepEqual(native.calls.slice(0, 2), [['load', '/voice/supertonic-3'], ['start', { minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30 }]])
+    assert.deepEqual(native.calls.slice(0, 2), [['load', '/voice/supertonic-3'], ['start', { minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30, partialMs: LIVE_MS }]])
     assert.equal(loop.state, 'listening')
 
     native.emit('onSpeaking', { speaking: true })
@@ -250,7 +255,7 @@ describe('voice mode on a phone with little memory', () => {
     assert.equal(aiSystemText({ voice: true, ask: 'first', memory: 'x' }).split('\n\n')[0], AI_VOICE)
     assert.doesNotMatch(aiSystemText({ ask: 'first' }), /talking with you out loud/)
     const chat = await read('app/ai/AIChatScreen.tsx')
-    assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{ voice: true \}\)/)
+    assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{\n\s+voice: true,/)
     assert.match(chat, /if \(voice\) search = false/)
     assert.match(chat, /aiSystemText\(\{ ask: askMode, voice, memory:/)
     assert.match(chat, /\.\.\.\(voice \? \{ maxTokens: AI_VOICE_MAX_TOKENS, think: false \} : \{\}\)/)
@@ -469,5 +474,167 @@ describe('PeerSky\'s names in the voice', () => {
     assert.equal(spokenSentence('PeerSky is peer to peer (P2P).', 'en'), 'Peer Sky is peer to peer (P two P).')
     // Words that only hold the names stay as they are.
     assert.equal(sayNames('PeerSkyline and p2pmdx'), 'PeerSkyline and p2pmdx')
+  })
+})
+
+// The owner, 2026-11-21: "while i say something in voice mode, it should
+// also show those words as i say", and "i should be able to interrupt
+// while it's thinking.., it will just add those words".
+describe('voice mode as it hears', () => {
+  test('shows the words as they are said, the newest only, never after all of it is in', async () => {
+    const native = fakeNative()
+    const live = []
+    let release = null
+    const { loop, views, asked } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the capital of France?' }),
+      transcribeLive: async (path) => {
+        live.push(path)
+        if (path === '/tmp/partial-1.wav') await new Promise((resolve) => { release = resolve })
+        return { text: { '/tmp/partial-1.wav': 'What is', '/tmp/partial-2.wav': 'Ignored', '/tmp/partial-3.wav': 'What is the capital' }[path] || '' }
+      }
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
+    // Two more come while the first is written down: only the newest is.
+    native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 1700 })
+    native.emit('onPartial', { path: '/tmp/partial-3.wav', ms: 2500 })
+    release()
+    for (let i = 0; i < 6; i++) await tick()
+    assert.deepEqual(live, ['/tmp/partial-1.wav', '/tmp/partial-3.wav'])
+    assert.ok(views.some((view) => view.heard === 'What is' && view.state === 'hearing'))
+    assert.equal(views.at(-1).heard, 'What is the capital')
+    // All of it is in: what was said in full is what shows and is asked.
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 2600 })
+    for (let i = 0; i < 4; i++) await tick()
+    assert.deepEqual(asked, ['What is the capital of France?'])
+    assert.equal(views.at(-1).heard, 'What is the capital of France?')
+  })
+
+  test('words written down after all of it came, or while the answer is spoken, never show', async () => {
+    const native = fakeNative()
+    let release = null
+    const { loop, views, tap } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me a joke' }),
+      transcribeLive: async () => {
+        await new Promise((resolve) => { release = resolve })
+        return { text: 'Tell me' }
+      }
+    })
+    await loop.start()
+    native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
+    for (let i = 0; i < 4; i++) await tick()
+    release()
+    for (let i = 0; i < 4; i++) await tick()
+    assert.ok(!views.some((view) => view.heard === 'Tell me'))
+    tap().update('Why did the chicken cross the road? ')
+    await tick()
+    assert.equal(loop.state, 'speaking')
+    native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 900 })
+    release?.()
+    for (let i = 0; i < 4; i++) await tick()
+    assert.equal(views.at(-1).heard, 'Tell me a joke')
+  })
+
+  test('talk while it still thinks adds to the question: one question, one answer', async () => {
+    const native = fakeNative()
+    const { loop, views, asked, timers, stops } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is a good place to visit in Goa?', '/tmp/heard-2.wav': 'And how far is it from Pune?' })
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1800 })
+    for (let i = 0; i < 4; i++) await tick()
+    assert.equal(loop.state, 'thinking')
+    // Still thinking, the person talks on: the answer stops once it is talk.
+    native.emit('onSpeaking', { speaking: true })
+    timers.find((entry) => entry.ms === INTERRUPT_MS).fn()
+    assert.equal(stops(), 1)
+    assert.equal(loop.state, 'hearing')
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 1500 })
+    for (let i = 0; i < 6; i++) await tick()
+    // Asked again as one, in place of the first: no answer beside it.
+    assert.deepEqual(asked, ['What is a good place to visit in Goa?', ['What is a good place to visit in Goa? And how far is it from Pune?', 'again']])
+    assert.equal(stops(), 1)
+    assert.equal(views.at(-1).heard, 'What is a good place to visit in Goa? And how far is it from Pune?')
+    assert.equal(loop.state, 'thinking')
+  })
+
+  test('words that come in full before the talk was clear are added too', async () => {
+    const native = fakeNative()
+    const { loop, asked, stops } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Plan a hike', '/tmp/heard-2.wav': 'near Pune' })
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
+    for (let i = 0; i < 4; i++) await tick()
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 600 })
+    for (let i = 0; i < 6; i++) await tick()
+    assert.deepEqual(asked, ['Plan a hike', ['Plan a hike near Pune', 'again']])
+    assert.equal(stops(), 1)
+  })
+
+  test('a cough over a question still thinking asks it again as it was', async () => {
+    const native = fakeNative()
+    const { loop, asked, timers } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'What time is it in Tokyo?', '/tmp/cough.wav': '(coughs)' })
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
+    for (let i = 0; i < 4; i++) await tick()
+    native.emit('onSpeaking', { speaking: true })
+    timers.find((entry) => entry.ms === INTERRUPT_MS).fn()
+    native.emit('onSegment', { path: '/tmp/cough.wav', ms: 500 })
+    for (let i = 0; i < 6; i++) await tick()
+    assert.deepEqual(asked, ['What time is it in Tokyo?', ['What time is it in Tokyo?', 'again']])
+  })
+
+  test('talk over the answer once it is spoken stops it and asks the new words alone', async () => {
+    const native = fakeNative()
+    const { loop, asked, timers, tap, stops } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Pune', '/tmp/heard-2.wav': 'Stop, tell me about Goa' })
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
+    for (let i = 0; i < 4; i++) await tick()
+    tap().update('Pune is a city in India. ')
+    await tick()
+    assert.equal(loop.state, 'speaking')
+    native.emit('onSpeaking', { speaking: true })
+    timers.find((entry) => entry.ms === INTERRUPT_MS).fn()
+    assert.equal(stops(), 1)
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 1500 })
+    for (let i = 0; i < 6; i++) await tick()
+    assert.deepEqual(asked, ['Tell me about Pune', 'Stop, tell me about Goa'])
+  })
+})
+
+describe('voice mode hears as you talk, on the phone', () => {
+  test('the phone writes down what is said so far and voice mode shows it', async () => {
+    const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
+    assert.match(swift, /emit\?\("onPartial", \["path": url\.path, "ms": /)
+    assert.match(swift, /let every = \(options\["partialMs"\] as\? NSNumber\)\?\.doubleValue \?\? 0/)
+    assert.match(await read('modules/peersky-voice/ios/PeerSkyVoiceModule.swift'), /Events\("onLevel", "onSpeaking", "onSegment", "onPartial", "onPlayback", "onStopped"\)/)
+    const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
+    assert.match(kotlin, /emit\("onPartial", mapOf\("path" to file\.absolutePath, "ms" to /)
+    assert.match(await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/PeerSkyVoiceModule.kt'), /Events\("onLevel", "onSpeaking", "onSegment", "onPartial", "onPlayback", "onStopped"\)/)
+    const native = await read('app/ai/voice/voice-native.ts')
+    // Never waits in line, and makes way for what was said in full.
+    assert.match(native, /export function transcribeLive \(pack: string, path: string, language = 'auto'\)[^\n]*\{\n\s+if \(waiting > 0\) return Promise\.resolve\(null\)/)
+    assert.doesNotMatch(native, /liveStop|\.stop\(\)/)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /transcribeLive: \(path: string\) => transcribeLive\(stt, path, 'auto'\)/)
+  })
+
+  test('a question added to replaces the one it stopped, and the answer is heard from the start', async () => {
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    // The answer is heard from the start: PeerSky's own answer ends at once,
+    // and voice mode waited in Thinking for good when it was told too late.
+    assert.match(chat, /onAsked\?\.\(answer\.id\)\n\s+void ask\(history, answer\.id/)
+    assert.match(chat, /onAsked: \(answerId\) => \{\n\s+voiceTapRef\.current = \{ answerId, tap \}/)
+    // A question added to replaces the one it stopped, with its answer.
+    assert.match(chat, /if \(again && last && !runRef\.current && [^\n]+\) \{\n\s+updateMessages\(\(list\) => list\.slice\(0, -2\)\)/)
   })
 })

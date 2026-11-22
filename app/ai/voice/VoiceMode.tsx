@@ -24,7 +24,7 @@ import type { AICallRpc } from '../ai-types'
 import { readAIDeviceState } from '../device-state'
 import { keepSpeechToText, missingForVoice, sttPackFor, voiceSetupPlan, voiceSetupProgress } from './speech-text.mjs'
 import { createVoiceLoop } from './voice-loop.mjs'
-import { releaseSpeechToText, transcribeFile, voiceBuildInfo, voiceNative, voicePackFolder, warmSpeechToText } from './voice-native'
+import { releaseSpeechToText, transcribeFile, transcribeLive, voiceBuildInfo, voiceNative, voicePackFolder, warmSpeechToText } from './voice-native'
 import { readVoicePacks, readVoiceSettings } from './voice-settings'
 import MicIcon from '../../../assets/icons/mic.svg'
 import MicOffIcon from '../../../assets/icons/mic-off.svg'
@@ -52,8 +52,9 @@ type Props = {
   isDark: boolean
   call: AICallRpc
   // Sends what was said as a typed question would go, and hands each piece
-  // of its answer to tap. Resolves once it is on its way.
-  ask: (words: string, tap: VoiceTap) => Promise<void>
+  // of its answer to tap. Resolves once it is on its way. again: in place
+  // of the last question, stopped while it thought to add to it.
+  ask: (words: string, tap: VoiceTap, options?: { again?: boolean }) => Promise<void>
   stopAnswer: () => void
   whenIdle: () => Promise<void>
   onClose: () => void
@@ -155,7 +156,9 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
             if (!keep) void releaseSpeechToText()
           }
         },
-        ask: (words: string, tap: VoiceTap) => hooks.current.ask(words, tap),
+        // What is said so far, shown as it is said.
+        transcribeLive: (path: string) => transcribeLive(stt, path, 'auto'),
+        ask: (words: string, tap: VoiceTap, options?: { again?: boolean }) => hooks.current.ask(words, tap, options),
         stopAnswer: () => hooks.current.stopAnswer(),
         whenIdle: () => hooks.current.whenIdle(),
         onChange: (next: View_) => {

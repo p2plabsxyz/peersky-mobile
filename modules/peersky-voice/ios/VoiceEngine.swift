@@ -17,7 +17,9 @@ struct VoiceError: Error {
 // in windows of 512 samples. How loud it is goes to the page a few times a
 // second (onLevel), whether someone is talking when that changes
 // (onSpeaking), and each finished stretch of speech as a WAV file for speech
-// to text (onSegment). Muted, nothing is kept or measured.
+// to text (onSegment). While someone talks, what they said so far goes out
+// every so often too (onPartial), so the words show as they are said. Muted,
+// nothing is kept or measured.
 //
 // Speaking: one sentence at a time is made with sherpa-onnx and played in
 // short pieces, so how loud the answer is follows it as it plays (onLevel
@@ -60,6 +62,11 @@ final class VoiceEngine {
   static let window = 512
   // About 50 ms of the answer per piece played, at Supertonic's 44.1 kHz.
   static let piece = 2048
+  // What came just before voice detection noticed the talk, kept so the
+  // first word of what is said so far is not cut.
+  static let preRoll = 8000
+  // What is said so far, at most: as long as one stretch of speech.
+  static let maxLive = 16000 * 60
 
   var emit: ((String, [String: Any]) -> Void)?
 
@@ -75,6 +82,13 @@ final class VoiceEngine {
   private var levelAt: TimeInterval = 0
   private var segmentDir: URL?
   private var segmentCount = 0
+  // What is said so far while someone talks, and how often it goes out as
+  // a file (in samples, 0 for never). Only the newest few files are kept.
+  private var recent: [Float] = []
+  private var live: [Float] = []
+  private var liveNew = 0
+  private var partialEvery = 0
+  private var partialCount = 0
   private var savedSession: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
   private var observers: [NSObjectProtocol] = []
   private var restarts: [TimeInterval] = []
@@ -110,6 +124,13 @@ final class VoiceEngine {
       pending = []
       talking = false
       muted = false
+      recent = []
+      live = []
+      liveNew = 0
+      partialCount = 0
+      // partialMs: how often what is said so far goes out, 0 for never.
+      let every = (options["partialMs"] as? NSNumber)?.doubleValue ?? 0
+      partialEvery = every > 0 ? Int(Self.sampleRate * max(0.3, min(5, every / 1000))) : 0
       do {
         try startAudio()
       } catch {
@@ -256,12 +277,42 @@ final class VoiceEngine {
     }
     if at > 0 { pending.removeFirst(at) }
     let nowTalking = SherpaOnnxVoiceActivityDetectorDetected(vad) != 0
+    keepLive(samples, talking: nowTalking)
     if nowTalking != talking {
       talking = nowTalking
       emit?("onSpeaking", ["speaking": nowTalking])
     }
     drainSegments()
     #endif
+  }
+
+  // On the queue: what is said so far, from a moment before the talk was
+  // noticed, out as a WAV file every partialEvery samples (onPartial).
+  private func keepLive (_ samples: [Float], talking now: Bool) {
+    guard partialEvery > 0 else { return }
+    if now {
+      if !talking {
+        live = recent
+        liveNew = 0
+      }
+      if live.count < Self.maxLive {
+        live.append(contentsOf: samples.prefix(Self.maxLive - live.count))
+        liveNew += samples.count
+      }
+      if liveNew >= partialEvery, let dir = segmentDir {
+        liveNew = 0
+        partialCount += 1
+        let url = dir.appendingPathComponent("partial-\(partialCount).wav")
+        let wrote = live.withUnsafeBufferPointer { Self.writeWav(url, samples: $0, rate: Int(Self.sampleRate)) }
+        if partialCount > 3 { try? FileManager.default.removeItem(at: dir.appendingPathComponent("partial-\(partialCount - 3).wav")) }
+        if wrote { emit?("onPartial", ["path": url.path, "ms": Double(live.count) * 1000 / Self.sampleRate]) }
+      }
+    } else if !live.isEmpty {
+      live = []
+      liveNew = 0
+    }
+    recent.append(contentsOf: samples)
+    if recent.count > Self.preRoll { recent.removeFirst(recent.count - Self.preRoll) }
   }
 
   #if canImport(SherpaOnnxC)
@@ -331,6 +382,9 @@ final class VoiceEngine {
       self.muted = on
       if on {
         self.pending = []
+        self.recent = []
+        self.live = []
+        self.liveNew = 0
         #if canImport(SherpaOnnxC)
         if let vad = self.vad { SherpaOnnxVoiceActivityDetectorReset(vad) }
         #endif
@@ -367,6 +421,9 @@ final class VoiceEngine {
       converter = nil
       closeVad()
       pending = []
+      recent = []
+      live = []
+      liveNew = 0
       talking = false
       let session = AVAudioSession.sharedInstance()
       try? session.setActive(false, options: .notifyOthersOnDeactivation)

@@ -2,29 +2,38 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 
 // Voice mode's back and forth, apart from the screen: it listens, writes
 // down what was said, asks the model the way a typed question goes, and
-// speaks the answer a sentence at a time as it streams. Talking over the
-// answer stops it and it listens. As PeerSky Desktop's voice mode does it
+// speaks the answer a sentence at a time as it streams. The words show as
+// they are said. Talking over the answer while it is spoken stops it and it
+// listens; talking while it still thinks adds what is said to the question,
+// which is asked again as one. As PeerSky Desktop's voice mode does it
 // (src/pages/p2p/ai-chat/voice-mode.js). Everything it needs comes in, so
 // tests give fakes (test/platform/ai-voice.test.mjs).
 //
 // native: the voice module (voice-native.ts). transcribe(path) -> { text,
-// language }. ask(words, tap) sends a question as typed and resolves once
-// it is on its way; tap.update(content) hears the answer so far and
-// tap.end({ answer, aborted }) its end. stopAnswer() stops it. whenIdle()
-// resolves once no answer is on its way. onChange(view) gets
-// { state, heard, said, level, output, muted, error }.
+// language }. transcribeLive(path), optional, writes down what is said so
+// far, or gives null when speech to text is busy. ask(words, tap, { again })
+// sends a question as typed and resolves once it is on its way, again: in
+// place of the last one, which was stopped to add to it;
+// tap.update(content) hears the answer so far and tap.end({ answer,
+// aborted }) its end. stopAnswer() stops it. whenIdle() resolves once no
+// answer is on its way. onChange(view) gets { state, heard, said, muted,
+// error }.
 
 // Talking this long over the answer stops it.
 export const INTERRUPT_MS = 400
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
+// How often what is said so far is written down while someone talks.
+export const LIVE_MS = 800
+const LISTEN = { minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30, partialMs: LIVE_MS }
 
 /**
  * @param {{ native: any, voiceDir: string, sid?: number, transcribe: (path: string) => Promise<any>,
- *   ask: (words: string, tap: any) => Promise<void>, stopAnswer: () => void, whenIdle: () => Promise<void>,
+ *   transcribeLive?: ((path: string) => Promise<any>) | null,
+ *   ask: (words: string, tap: any, options?: { again?: boolean }) => Promise<void>, stopAnswer: () => void, whenIdle: () => Promise<void>,
  *   onChange?: (view: any) => void, setTimer?: Function, clearTimer?: Function }} options
  */
-export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, stopAnswer, whenIdle, onChange = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, ask, stopAnswer, whenIdle, onChange = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let open = false
   let state = 'starting'
   let muted = false
@@ -39,6 +48,15 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
   let hearing = Promise.resolve()
   let voiceReady = null
   let restarts = 0
+  // A question stopped while it still thought, because the person went on
+  // talking: what they say next is added to it.
+  let carry = ''
+  // What is said so far: the newest file of it, whether one is being
+  // written down, and how many finished stretches came, so words written
+  // down after theirs never show.
+  let liveNext = ''
+  let liveBusy = false
+  let segments = 0
 
   function tell () {
     if (open) onChange({ state, heard, said, muted, error })
@@ -61,9 +79,11 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     said = ''
     error = ''
     setState('starting')
+    carry = ''
     subscriptions = [
       native.addListener('onSpeaking', onSpeaking),
       native.addListener('onSegment', onSegment),
+      native.addListener('onPartial', onPartial),
       native.addListener('onPlayback', onPlayback),
       native.addListener('onStopped', onStopped)
     ]
@@ -78,7 +98,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     })
     voiceReady.catch(() => {})
     try {
-      await native.start({ minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30 })
+      await native.start(LISTEN)
     } catch (err) {
       if (open) {
         // A build without voice detection says so: it never asks for a download.
@@ -102,11 +122,15 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     interruptTimer = null
     if (talking) {
       if (state === 'listening') setState('hearing')
-      // Talking over the answer stops it, once it is clearly talk.
+      // Talking over the answer stops it, once it is clearly talk. While it
+      // still thinks, what was asked is kept, to add what is said now.
       if (speech && (state === 'speaking' || state === 'thinking')) {
         interruptTimer = setTimer(() => {
           interruptTimer = null
-          if (open && talking && speech) interrupt({ listen: true })
+          if (!open || !talking || !speech) return
+          if (state === 'thinking') carry = speech.words
+          interrupt({ listen: true })
+          if (carry) setState('hearing')
         }, INTERRUPT_MS)
       }
     } else if (state === 'hearing') {
@@ -117,7 +141,43 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
   // A finished stretch of speech, as a WAV file: written down, one at a time.
   function onSegment ({ path, ms } = {}) {
     if (!open || muted || typeof path !== 'string' || !(ms >= MIN_SEGMENT_MS)) return
+    segments++
     hearing = hearing.then(() => said_(path)).catch(() => {})
+  }
+
+  // What is said so far, as a WAV file, while someone talks: written down
+  // and shown, the newest only, one at a time, never ahead of a finished
+  // stretch, and not while the answer is spoken over.
+  function onPartial ({ path } = {}) {
+    if (!open || muted || !transcribeLive || typeof path !== 'string') return
+    liveNext = path
+    if (!liveBusy) writeLive().catch(() => {})
+  }
+
+  async function writeLive () {
+    liveBusy = true
+    try {
+      for (;;) {
+        if (!liveNext || !open) break
+        const path = liveNext
+        liveNext = ''
+        if (state === 'speaking' || muted) continue
+        const seen = segments
+        let result = null
+        try {
+          result = await transcribeLive(path)
+        } catch {}
+        const words = heardWords(result?.text)
+        if (!open || !words || segments !== seen || state === 'speaking' || muted) continue
+        // Added to a question still thinking, it shows after it.
+        const before = carry || (speech && state === 'thinking' ? speech.words : '')
+        heard = before ? `${before} ${words}` : words
+        said = ''
+        tell()
+      }
+    } finally {
+      liveBusy = false
+    }
   }
 
   async function said_ (path) {
@@ -127,7 +187,9 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     try {
       result = await transcribe(path)
     } catch {
-      if (open && state === 'thinking' && !speech) {
+      if (open && carry && !speech) {
+        await askAgain('')
+      } else if (open && state === 'thinking' && !speech) {
         error = 'stt'
         listen()
       }
@@ -136,10 +198,19 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     if (!open) return
     const words = heardWords(result?.text)
     if (!words) {
-      if (state === 'thinking' && !speech) listen()
+      // Talk over a question still thinking that was no words: the
+      // question is asked again as it was.
+      if (carry && !speech) await askAgain('')
+      else if (state === 'thinking' && !speech) listen()
       return
     }
     heardLang = typeof result?.language === 'string' ? result.language : heardLang
+    // Said while the answer still thinks: added to its question, which is
+    // asked again as one, in its place.
+    if (carry || (speech && state === 'thinking' && !speech.ended)) {
+      await askAgain(words)
+      return
+    }
     heard = words
     said = ''
     error = ''
@@ -147,12 +218,29 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     await askFor(words)
   }
 
-  async function askFor (words) {
+  // The question that was still thinking, with words added, asked again
+  // in its place. A second answer is never started beside it.
+  async function askAgain (words) {
+    const before = carry || speech?.words || ''
+    carry = ''
+    const all = [before, words].filter(Boolean).join(' ')
+    if (!all) {
+      listen()
+      return
+    }
+    heard = all
+    said = ''
+    error = ''
+    tell()
+    await askFor(all, { again: before !== '' })
+  }
+
+  async function askFor (words, { again = false } = {}) {
     interrupt({ listen: false })
     await whenIdle()
     if (!open) return
     setState('thinking')
-    const mine = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '' }
+    const mine = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words }
     speech = mine
     const tap = {
       update (content) {
@@ -177,7 +265,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
       }
     }
     try {
-      await ask(words, tap)
+      await ask(words, tap, again ? { again: true } : {})
     } catch {
       if (speech === mine) {
         speech = null
@@ -251,7 +339,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     }
     restarts++
     try {
-      await native.start({ minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30 })
+      await native.start(LISTEN)
       listen()
     } catch {
       error = 'mic'
@@ -284,6 +372,8 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, ask, s
     if (!open) return
     interrupt({ listen: false })
     open = false
+    carry = ''
+    liveNext = ''
     for (const subscription of subscriptions) {
       try { subscription.remove() } catch {}
     }

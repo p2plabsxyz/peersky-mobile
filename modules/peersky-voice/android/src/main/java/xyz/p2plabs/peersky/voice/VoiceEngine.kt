@@ -33,13 +33,19 @@ class VoiceFailure(val code: String, message: String) : Exception(message)
 // each finished stretch of speech to speech to text as a WAV file, and
 // spoken answers played on the voice call stream, so the echo canceller
 // takes them out of what the microphone hears and the person can talk over
-// them. Events go out through emit, as on iOS (VoiceEngine.swift).
+// them. While someone talks, what they said so far goes out every so often
+// (onPartial), so the words show as they are said. Events go out through
+// emit, as on iOS (VoiceEngine.swift).
 class VoiceEngine(private val context: Context, private val emit: (String, Map<String, Any>) -> Unit) {
   companion object {
     const val SAMPLE_RATE = 16000
     const val WINDOW = 512
     const val PIECE = 2048
     const val VAD_ASSET = "silero_vad.onnx"
+    // What came just before voice detection noticed the talk, and what is
+    // said so far at most.
+    const val PRE_ROLL = 8000
+    const val MAX_LIVE = SAMPLE_RATE * 60
 
     fun level(samples: FloatArray, from: Int = 0, to: Int = samples.size): Double {
       if (to <= from) return 0.0
@@ -78,6 +84,13 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
   private var talking = false
   private var segmentDir: File? = null
   private var segmentCount = 0
+  // What is said so far while someone talks, and how often it goes out as
+  // a file (in samples, 0 for never). Only the newest few files are kept.
+  private var recent = FloatArray(0)
+  private var live = FloatArray(0)
+  private var liveNew = 0
+  private var partialEvery = 0
+  private var partialCount = 0
   private var focus: AudioFocusRequest? = null
   private var previousMode = AudioManager.MODE_NORMAL
   private var previousSpeaker = false
@@ -131,6 +144,13 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
       detector = made
       talking = false
       muted = false
+      recent = FloatArray(0)
+      live = FloatArray(0)
+      liveNew = 0
+      partialCount = 0
+      // partialMs: how often what is said so far goes out, 0 for never.
+      val every = (options["partialMs"] as? Number)?.toDouble() ?: 0.0
+      partialEvery = if (every > 0) (SAMPLE_RATE * max(0.3, min(5.0, every / 1000))).toInt() else 0
       val size = max(AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), SAMPLE_RATE / 5 * 2)
       val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
       if (recorder.state != AudioRecord.STATE_INITIALIZED) {
@@ -225,6 +245,7 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
         nowTalking = vad.detected()
         found = vad.segments()
       }
+      keepLive(samples, nowTalking)
       if (nowTalking != talking) {
         talking = nowTalking
         emit("onSpeaking", mapOf("speaking" to nowTalking))
@@ -239,6 +260,44 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
         } catch (_: Exception) {}
       }
     }
+  }
+
+  // On the microphone's thread: what is said so far, from a moment before
+  // the talk was noticed, out as a WAV file every partialEvery samples.
+  private fun keepLive(samples: FloatArray, now: Boolean) {
+    if (partialEvery <= 0) return
+    if (now) {
+      if (!talking) {
+        live = recent.copyOf()
+        liveNew = 0
+      }
+      if (live.size < MAX_LIVE) {
+        val take = min(samples.size, MAX_LIVE - live.size)
+        live = live.copyOf(live.size + take).also { samples.copyInto(it, live.size, 0, take) }
+        liveNew += samples.size
+      }
+      val dir = segmentDir
+      if (liveNew >= partialEvery && dir != null) {
+        liveNew = 0
+        partialCount += 1
+        val file = File(dir, "partial-$partialCount.wav")
+        try {
+          writeWav(file, live, SAMPLE_RATE)
+          if (partialCount > 3) File(dir, "partial-${partialCount - 3}.wav").delete()
+          emit("onPartial", mapOf("path" to file.absolutePath, "ms" to live.size * 1000.0 / SAMPLE_RATE))
+        } catch (_: Exception) {}
+      }
+    } else if (live.isNotEmpty()) {
+      live = FloatArray(0)
+      liveNew = 0
+    }
+    val kept = min(PRE_ROLL, recent.size + samples.size)
+    val next = FloatArray(kept)
+    val fromSamples = min(samples.size, kept)
+    val fromRecent = kept - fromSamples
+    recent.copyInto(next, 0, recent.size - fromRecent, recent.size)
+    samples.copyInto(next, fromRecent, samples.size - fromSamples, samples.size)
+    recent = next
   }
 
   fun setMuted(on: Boolean) {

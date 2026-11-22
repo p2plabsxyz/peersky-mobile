@@ -228,8 +228,10 @@ export function AIChatScreen ({
   const [voiceVisible, setVoiceVisible] = useState(false)
   // The files each question went with, while the app runs, for Try again.
   const filesRef = useRef(new Map<string, Attachment[]>())
-  // Voice mode hears the answer to what it asked as it comes.
+  // Voice mode hears the answer to what it asked as it comes. The last
+  // question it asked, and its answer, which a question added to replaces.
   const voiceTapRef = useRef<{ answerId: string, tap: VoiceTap } | null>(null)
+  const voiceAskedRef = useRef<{ questionId: string, answerId: string } | null>(null)
   // When each answer was asked for, and a clock while one comes, for the
   // note that local models take longer.
   const askedAtRef = useRef(new Map<string, number>())
@@ -717,8 +719,9 @@ export function AIChatScreen ({
     }
   }
 
-  // The answer's id once it is asked, else ''.
-  function sendQuestion (question: string, search: boolean, files: Attachment[] = [], { askFirst = false, voice = false } = {}) {
+  // The answer's id once it is asked, else ''. onAsked hears it first,
+  // before the answer can come: PeerSky's own answer comes at once.
+  function sendQuestion (question: string, search: boolean, files: Attachment[] = [], { askFirst = false, voice = false, onAsked }: { askFirst?: boolean, voice?: boolean, onAsked?: (answerId: string) => void } = {}) {
     if ((!question && files.length === 0) || runRef.current || models.length === 0) return ''
     const user = {
       ...createAIUserMessage(question),
@@ -734,6 +737,7 @@ export function AIChatScreen ({
     follow(true)
     savedAtRef.current = Date.now()
     saveChat()
+    onAsked?.(answer.id)
     void ask(history, answer.id, selectedModel?.id, search, files, { voice })
     return answer.id
   }
@@ -806,11 +810,25 @@ export function AIChatScreen ({
     setFileNote('')
   }
 
-  // Voice mode asks as a typed question goes, and hears the answer.
-  function voiceAsk (words: string, tap: VoiceTap) {
-    const id = sendQuestion(words.slice(0, AI_MAX_PROMPT_CHARS), webSearch, [], { voice: true })
+  // Voice mode asks as a typed question goes, and hears the answer. again:
+  // the person went on talking while the last answer still thought, so
+  // that question and its stopped answer give way to the one with both
+  // parts: one question, one answer.
+  function voiceAsk (words: string, tap: VoiceTap, { again = false }: { again?: boolean } = {}) {
+    const last = voiceAskedRef.current
+    const current = messagesRef.current
+    if (again && last && !runRef.current && current.length >= 2 && current[current.length - 1].id === last.answerId && current[current.length - 2].id === last.questionId) {
+      updateMessages((list) => list.slice(0, -2))
+    }
+    const id = sendQuestion(words.slice(0, AI_MAX_PROMPT_CHARS), webSearch, [], {
+      voice: true,
+      // Before it is asked: an answer of PeerSky's own ends at once.
+      onAsked: (answerId) => {
+        voiceTapRef.current = { answerId, tap }
+        voiceAskedRef.current = { questionId: messagesRef.current[messagesRef.current.length - 2]?.id || '', answerId }
+      }
+    })
     if (!id) return Promise.reject(new Error('An answer is on its way'))
-    voiceTapRef.current = { answerId: id, tap }
     return Promise.resolve()
   }
 

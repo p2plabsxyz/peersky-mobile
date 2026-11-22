@@ -31,7 +31,7 @@ class PeerSkyVoiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PeerSkyVoice")
 
-    Events("onLevel", "onSpeaking", "onSegment", "onPlayback", "onStopped")
+    Events("onLevel", "onSpeaking", "onSegment", "onPartial", "onPlayback", "onStopped")
 
     Function("info") {
       val vad = try { voice().hasVad } catch (_: Exception) { false }

@@ -3,7 +3,8 @@ import PDFKit
 
 // AI Chat's voice mode on the phone (app/ai/voice/voice-native.ts): the
 // microphone with echo cancellation, Silero voice detection that hands each
-// finished stretch of speech to speech to text as a WAV file, and spoken
+// finished stretch of speech to speech to text as a WAV file (and what is
+// said so far, every so often, while someone talks), and spoken
 // answers with sherpa-onnx (Supertonic voices). Nothing here touches the
 // network. The microphone runs only between start and stop, and stops when
 // the app leaves the screen.
@@ -19,7 +20,7 @@ public class PeerSkyVoiceModule: Module {
   public func definition() -> ModuleDefinition {
     Name("PeerSkyVoice")
 
-    Events("onLevel", "onSpeaking", "onSegment", "onPlayback", "onStopped")
+    Events("onLevel", "onSpeaking", "onSegment", "onPartial", "onPlayback", "onStopped")
 
     // What this build has: spoken answers and voice detection need the
     // sherpa-onnx frameworks, and voice detection its model, which ships in
