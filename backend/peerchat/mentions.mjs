@@ -66,6 +66,42 @@ export function mentionsPerson (text, names, ownNames) {
 }
 
 /**
+ * The order @ offers people in. A closer match to what was typed comes first:
+ * a name that starts with it, then a name with a word that starts with it,
+ * then the rest. Then whoever is online or away, and then everyone else. In
+ * each of those, whoever joined the room last comes first, and names that
+ * still tie go by the alphabet. A join time is the one a person gave when this
+ * phone first heard them join, and never later than that moment, so nobody
+ * moves up the list by claiming a newer one later. Someone whose join this
+ * phone never heard goes after everyone whose join it did.
+ *
+ * people: [{ username, online, joinedAt }], online true for away as well.
+ */
+export function orderMentionCandidates (people, query = '') {
+  const typed = String(query || '').toLowerCase()
+  const match = (name) => {
+    const lower = name.toLowerCase()
+    if (lower.startsWith(typed)) return 0
+    return lower.split(/\s+/).some((word) => word.startsWith(typed)) ? 1 : 2
+  }
+  const joined = (person) => (Number.isFinite(person.joinedAt) && person.joinedAt > 0 ? person.joinedAt : 0)
+  const byName = (left, right) => {
+    const a = left.toLowerCase()
+    const b = right.toLowerCase()
+    if (a !== b) return a < b ? -1 : 1
+    return left < right ? -1 : left > right ? 1 : 0
+  }
+  return (Array.isArray(people) ? people : [])
+    .filter((person) => person && typeof person.username === 'string')
+    .map((person) => ({ person, rank: match(person.username) }))
+    .sort((left, right) => left.rank - right.rank ||
+      Number(right.person.online === true) - Number(left.person.online === true) ||
+      joined(right.person) - joined(left.person) ||
+      byName(left.person.username, right.person.username))
+    .map(({ person }) => person)
+}
+
+/**
  * Where the mention being typed starts: the "@" before the caret with a
  * space, or nothing, before it. A label's "@" ("@ada@mo") belongs to the
  * name, so the "@" before that one is the start. -1 when nothing is being

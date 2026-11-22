@@ -149,7 +149,7 @@ import {
   splitPeerChatDirectPeer
 } from './peerchat-invite.mjs'
 import { PRE_JOINED_PEERCHAT_ROOM_KEY } from '../../backend/peerchat/rooms.mjs'
-import { mentionQueryStart, personName } from '../../backend/peerchat/mentions.mjs'
+import { mentionQueryStart, orderMentionCandidates, personName } from '../../backend/peerchat/mentions.mjs'
 import { QrCodeView } from '../settings/QrCodeView'
 import { pickUploads, screenUploadBytes, screenUploads } from '../media/upload-gate'
 import type { UploadAsset, UploadSource } from '../media/upload-gate'
@@ -290,6 +290,8 @@ type PeerChatMember = {
   online: boolean
   // Online but away: their app in the background, or their computer idle.
   idle?: boolean
+  // When they joined the room, from their own join.
+  joinedAt?: number
 }
 
 type PeerChatMediaTarget = {
@@ -6056,21 +6058,27 @@ function getMentionCandidates (
   }
   for (const message of messages) {
     if (isDM) break
+    // A notice such as "Ana joined" is from PeerChat, not from someone to name.
+    if (message.system || !message.sender) continue
     if (message.self || message.sender === localId || candidates.has(message.sender)) continue
+    // Only seen writing here, so not taken to be online.
     candidates.set(message.sender, {
       id: message.sender,
       username: message.senderName,
       bio: '',
       avatar: null,
       self: false,
-      online: true
+      online: false
     })
   }
 
+  // Closer matches first, then whoever is online or away, the newest in the
+  // room first. Desktop offers them in the same order.
   const normalizedQuery = query.toLocaleLowerCase()
-  return [...candidates.values()]
-    .filter((member) => member.username.toLocaleLowerCase().includes(normalizedQuery))
-    .slice(0, 5)
+  return (orderMentionCandidates(
+    [...candidates.values()].filter((member) => member.username.toLocaleLowerCase().includes(normalizedQuery)),
+    query
+  ) as PeerChatMember[]).slice(0, 5)
 }
 
 function insertMention (composer: string, username: string) {
