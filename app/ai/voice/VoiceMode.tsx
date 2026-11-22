@@ -20,21 +20,25 @@ import { RPC_AI_MEDIA } from '../../../backend/rpc/commands.mjs'
 import { t } from '../../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../../modal-orientations'
 import { describeAIModelError, formatAIModelSize } from '../../settings/ai-state.mjs'
+import { AIMarkdown } from '../AIMarkdown'
 import type { AICallRpc } from '../ai-types'
 import { readAIDeviceState } from '../device-state'
 import { keepSpeechToText, missingForVoice, sttPackFor, voiceSetupPlan, voiceSetupProgress } from './speech-text.mjs'
 import { createVoiceLoop } from './voice-loop.mjs'
+import { ORB_CORE, ORB_GLOW_BASE, ORB_GLOW_LEVEL, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, orbLook } from './voice-orb.mjs'
 import { releaseSpeechToText, transcribeFile, transcribeLive, voiceBuildInfo, voiceNative, voicePackFolder, warmSpeechToText } from './voice-native'
 import { readVoicePacks, readVoiceSettings } from './voice-settings'
 import MicIcon from '../../../assets/icons/mic.svg'
 import MicOffIcon from '../../../assets/icons/mic-off.svg'
 
 // Voice mode: a calm full screen over the chat where the person talks and
-// AI Chat talks back. The circle follows how loud they are while it listens
-// and how loud the answer is while it speaks, and breathes slowly while it
-// thinks; with Reduce Motion on it only brightens and dims. Everything runs
-// on this phone: speech to text, voice detection and the voice. The
-// microphone is on only while this is open and PeerSky is on the screen.
+// AI Chat talks back. The circle is PeerSky Desktop's (voice-orb.mjs): it
+// follows how loud they are while it listens and how loud the answer is
+// while it speaks, and breathes slowly while it thinks; with Reduce Motion
+// on it only glows. What they say shows as they say it, and the answer's
+// links open in PeerSky. Everything runs on this phone: speech to text,
+// voice detection and the voice. The microphone is on only while this is
+// open and PeerSky is on the screen.
 //
 // Without speech to text or a voice on the phone yet, the screen says which
 // is missing and gets it with one button: the speech to text model that
@@ -57,8 +61,12 @@ type Props = {
   ask: (words: string, tap: VoiceTap, options?: { again?: boolean }) => Promise<void>
   stopAnswer: () => void
   whenIdle: () => Promise<void>
+  // No words yet a while after it was asked, as typed chat says it.
+  slow: boolean
   onClose: () => void
   onOpenSettings: () => void
+  // A link in an answer: voice mode ends and it opens in PeerSky.
+  onOpenUrl: (url: string) => void
 }
 
 type View_ = { state: string, heard: string, said: string, muted: boolean, error: string }
@@ -70,7 +78,7 @@ const DOWNLOAD_POLL_MS = 1000
 const KEEP_AWAKE_TAG = 'peersky-ai-voice'
 const ORB = 168
 
-export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, onClose, onOpenSettings }: Props) {
+export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, slow, onClose, onOpenSettings, onOpenUrl }: Props) {
   const colors = isDark ? dark : light
   const [view, setView] = useState<View_>({ state: 'starting', heard: '', said: '', muted: false, error: '' })
   const [reduceMotion, setReduceMotion] = useState(false)
@@ -81,8 +89,11 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
   const [downloadError, setDownloadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const loopRef = useRef<ReturnType<typeof createVoiceLoop> | null>(null)
+  // The circle, as PeerSky Desktop draws it: how loud, eased each frame,
+  // and its breath while it thinks (0.94 to 1.02).
   const level = useRef(new Animated.Value(0)).current
-  const breath = useRef(new Animated.Value(0)).current
+  const breath = useRef(new Animated.Value(0.94)).current
+  const heardLevel = useRef({ input: 0, output: 0 })
   const stateRef = useRef('starting')
   stateRef.current = view.state
   const mutedRef = useRef(false)
@@ -178,6 +189,7 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
       // Speech to text goes with voice mode: it stayed loaded beside the
       // model that answers until PeerSky quit, memory a 4 GB phone needs.
       void releaseSpeechToText()
+      heardLevel.current = { input: 0, output: 0 }
       level.setValue(0)
       void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {})
     }
@@ -221,36 +233,53 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
     }
   }, [visible, call, downloading, downloadIds])
 
-  // How loud it is, to the circle.
+  // How loud it is: the person while it listens, the answer while it
+  // speaks, kept for the circle's next frame.
   useEffect(() => {
     if (!visible || !voiceNative) return
     const subscription = voiceNative.addListener('onLevel', ({ level: value, output }) => {
-      const state = stateRef.current
-      const wanted = output ? state === 'speaking' : (state === 'listening' || state === 'hearing') && !mutedRef.current
-      Animated.timing(level, {
-        toValue: wanted ? Math.max(0, Math.min(1, value)) : 0,
-        duration: 90,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true
-      }).start()
+      const clamped = Math.max(0, Math.min(1, Number(value) || 0))
+      if (output) heardLevel.current.output = clamped
+      else heardLevel.current.input = clamped
     })
     return () => subscription.remove()
+  }, [visible])
+
+  // Each frame the circle moves a third of the way to how loud it is now,
+  // so it never jitters (desktop's voice-mode.js animate).
+  useEffect(() => {
+    if (!visible) return
+    let frame = 0
+    let current = 0
+    const tick = () => {
+      const state = stateRef.current
+      const target = state === 'speaking'
+        ? heardLevel.current.output
+        : (state === 'listening' || state === 'hearing') && !mutedRef.current ? heardLevel.current.input : 0
+      current += (target - current) * ORB_LEVEL_EASE
+      if (current < 0.001) current = 0
+      level.setValue(current)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
   }, [visible, level])
 
-  // Slow breathing while it thinks.
+  const setup = view.state === 'setup' || view.state === 'error'
+  const look = orbLook(view.state, { downloading: setup && download !== null, reduceMotion })
+
+  // Its breath while it thinks or downloads: 0.94 to 1.02 and back in 2.4 s.
   useEffect(() => {
-    if (!visible || view.state !== 'thinking' || reduceMotion) {
-      breath.stopAnimation()
-      breath.setValue(0)
-      return
-    }
+    breath.stopAnimation()
+    breath.setValue(0.94)
+    if (!visible || !look.breathe) return
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(breath, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(breath, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true })
+      Animated.timing(breath, { toValue: 1.02, duration: 1200, easing: Easing.bezier(0.42, 0, 0.58, 1), useNativeDriver: false }),
+      Animated.timing(breath, { toValue: 0.94, duration: 1200, easing: Easing.bezier(0.42, 0, 0.58, 1), useNativeDriver: false })
     ]))
     loop.start()
     return () => loop.stop()
-  }, [visible, view.state, reduceMotion, breath])
+  }, [visible, look.breathe, breath])
 
   // Behind another app the microphone goes, and so does voice mode.
   useEffect(() => {
@@ -263,21 +292,10 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
 
   const state = view.state
   const listening = state === 'listening' || state === 'hearing'
-  const quiet = state === 'thinking' || state === 'muted' || state === 'starting'
-  const orbScale = reduceMotion
-    ? 1
-    : Animated.add(
-      level.interpolate({ inputRange: [0, 1], outputRange: [1, 1.32] }),
-      breath.interpolate({ inputRange: [0, 1], outputRange: [0, 0.05] })
-    )
-  const haloScale = reduceMotion ? 1.18 : level.interpolate({ inputRange: [0, 1], outputRange: [1.08, 1.7] })
-  const orbOpacity = reduceMotion
-    ? level.interpolate({ inputRange: [0, 1], outputRange: [quiet ? 0.55 : 0.8, 1] })
-    : breath.interpolate({ inputRange: [0, 1], outputRange: [quiet ? 0.6 : 0.95, quiet ? 0.8 : 1] })
-  const haloOpacity = level.interpolate({ inputRange: [0, 1], outputRange: [quiet ? 0.08 : 0.16, 0.42] })
-  const orbColor = state === 'muted' || state === 'setup' || state === 'error' ? colors.idle : state === 'speaking' ? colors.speak : colors.listen
-
-  const setup = state === 'setup' || state === 'error'
+  // Scale and glow follow how loud it is; while it breathes, the breath
+  // alone sets the size. Reduce Motion: the glow only.
+  const orbScale = look.breathe ? breath : look.still ? 1 : level.interpolate({ inputRange: [0, 1], outputRange: [1, 1 + ORB_SCALE_LEVEL] })
+  const glow = level.interpolate({ inputRange: [0, 1], outputRange: [ORB_GLOW_BASE, ORB_GLOW_BASE + (look.still ? ORB_GLOW_LEVEL.still : ORB_GLOW_LEVEL.moving)] })
   const message = describeProblem(view.error, state)
 
   function toggleMute () {
@@ -334,19 +352,44 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, o
 
         <View style={styles.stage}>
           <View accessibilityElementsHidden importantForAccessibility='no-hide-descendants' style={styles.orbBox}>
-            <Animated.View style={[styles.halo, { backgroundColor: orbColor, opacity: haloOpacity, transform: [{ scale: haloScale }] }]} />
-            <Animated.View style={[styles.orb, { backgroundColor: orbColor, opacity: orbOpacity, transform: [{ scale: orbScale }] }]}>
-              <View style={[styles.core, { backgroundColor: colors.core }]} />
+            <Animated.View
+              style={[
+                styles.orb,
+                {
+                  experimental_backgroundImage: look.gradient,
+                  boxShadow: [{ offsetX: 0, offsetY: 0, blurRadius: glow, color: look.glow }],
+                  // Changed at once with the state, as on desktop, where
+                  // the theme's own transition rule wins over the 0.4 s one.
+                  opacity: look.opacity,
+                  transform: [{ scale: orbScale }]
+                }
+              ]}
+            >
+              <View style={[styles.core, { experimental_backgroundImage: ORB_CORE }]} />
             </Animated.View>
           </View>
           <Text accessibilityLiveRegion='polite' accessibilityRole='text' style={[styles.state, { color: colors.muted }]}>
             {stateText(state)}
           </Text>
+          {state === 'thinking' && slow && (
+            <Text style={[styles.slow, { color: colors.muted }]}>
+              {t('Local models run on your devices, so this can take a little longer. Thanks for waiting.')}
+            </Text>
+          )}
         </View>
 
         <ScrollView style={styles.captions} contentContainerStyle={styles.captionsContent}>
           {view.heard !== '' && <Text style={[styles.heard, { color: colors.muted }]}>{view.heard}</Text>}
-          {view.said !== '' && <Text numberOfLines={8} style={[styles.said, { color: colors.text }]}>{view.said}</Text>}
+          {view.said !== '' && (
+            <AIMarkdown
+              colors={{ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.button, code: colors.button }}
+              sources={[]}
+              streaming={state === 'thinking' || state === 'speaking'}
+              text={view.said}
+              textStyle={styles.said}
+              onOpenUrl={onOpenUrl}
+            />
+          )}
           {message !== '' && <Text style={[styles.setup, { color: colors.text }]}>{message}</Text>}
           {setup && view.error === 'models' && plan && (
             <View style={styles.getVoice}>
@@ -488,30 +531,24 @@ function describeProblem (error: string, state: string) {
   }
 }
 
+// AI Chat's background with 3% of desktop's blue in it, as desktop's
+// voice mode is (color-mix(chat-bg 97%, accent)).
 const dark = {
-  background: '#101217',
+  background: '#191b22',
   text: '#f2f3f7',
   muted: '#9ca2b2',
   accent: '#62a5ff',
   accentSoft: '#243b5c',
-  listen: '#5b9dff',
-  speak: '#8f7dff',
-  idle: '#5a6070',
-  core: 'rgba(255, 255, 255, 0.22)',
   button: '#23252c',
   end: '#d6453b'
 }
 
 const light = {
-  background: '#f5f8ff',
+  background: '#eff4ff',
   text: '#171a21',
   muted: '#687083',
   accent: '#1f6fd1',
   accentSoft: '#d8e8ff',
-  listen: '#2f7ff0',
-  speak: '#6f5cf0',
-  idle: '#a3a9b8',
-  core: 'rgba(255, 255, 255, 0.35)',
   button: '#e6eaf2',
   end: '#d6453b'
 }
@@ -522,10 +559,12 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: '700' },
   stage: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: ORB * 2 },
   orbBox: { alignItems: 'center', height: ORB * 1.8, justifyContent: 'center', width: ORB * 1.8 },
-  halo: { borderRadius: ORB, height: ORB, position: 'absolute', width: ORB },
   orb: { alignItems: 'center', borderRadius: ORB / 2, height: ORB, justifyContent: 'center', width: ORB },
-  core: { borderRadius: ORB / 4, height: ORB / 2, width: ORB / 2 },
+  // Desktop's core is 40% of the circle, blurred 8 px: the same white,
+  // fading out over a wider circle (voice-orb.mjs ORB_CORE).
+  core: { borderRadius: 58, height: 116, width: 116 },
   state: { fontSize: 16, fontWeight: '600', marginTop: 8 },
+  slow: { fontSize: 13, fontStyle: 'italic', lineHeight: 18, marginTop: 6, paddingHorizontal: 32, textAlign: 'center' },
   captions: { flexGrow: 0, maxHeight: 320, paddingHorizontal: 24 },
   captionsContent: { gap: 10, paddingBottom: 8 },
   heard: { fontSize: 15, fontStyle: 'italic', lineHeight: 21, textAlign: 'center' },

@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Text, type TextStyle, View } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown } from './markdown.mjs'
@@ -31,17 +31,20 @@ export const AIMarkdown = memo(function AIMarkdown ({
   streaming,
   colors,
   sources,
+  textStyle,
   onOpenUrl
 }: {
   text: string
   streaming: boolean
   colors: MarkdownColors
   sources: Source[]
+  // How its paragraphs read where it is shown (voice mode's are larger and centered).
+  textStyle?: TextStyle
   onOpenUrl: (url: string) => void
 }) {
   const blocks = useMemo(() => parseBlocks(streaming ? streamingMarkdown(text) : text) as Block[], [text, streaming])
   const bySource = useMemo(() => new Map(sources.map((source) => [source.n, source])), [sources])
-  const context = { colors, bySource, onOpenUrl }
+  const context = { colors, bySource, onOpenUrl, textStyle }
   return <View style={styles.root}>{renderBlocks(blocks, context, 0)}</View>
 })
 
@@ -49,6 +52,7 @@ type Context = {
   colors: MarkdownColors
   bySource: Map<number, Source>
   onOpenUrl: (url: string) => void
+  textStyle?: TextStyle
 }
 
 function renderBlocks (blocks: Block[], context: Context, depth: number) {
@@ -120,7 +124,7 @@ function BlockView ({ block, context, depth }: { block: Block, context: Context,
       )
     default:
       return (
-        <Text selectable style={[styles.paragraph, { color: colors.text }]}>
+        <Text selectable style={[styles.paragraph, context.textStyle, { color: colors.text }]}>
           {renderInline(parseInline(block.text), context)}
         </Text>
       )

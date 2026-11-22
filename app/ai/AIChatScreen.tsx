@@ -1018,6 +1018,10 @@ export function AIChatScreen ({
   const notice = notReady ? describeNotice(availability, status) : ''
   const empty = messages.length === 0
   const publicMesh = status?.local?.settings?.publicUse === true
+  // The answer voice mode waits for, for its note that local models take
+  // longer, by the same rule as here.
+  const voiceAnswer = voiceVisible && voiceTapRef.current ? messages.find((message) => message.id === voiceTapRef.current?.answerId) : undefined
+  const voiceSlow = voiceAnswer ? isSlowAnswer(voiceAnswer as ChatMessage, askedAtRef.current.get(voiceAnswer.id), clock) : false
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -1391,10 +1395,16 @@ export function AIChatScreen ({
         ask={voiceAsk}
         stopAnswer={stop}
         whenIdle={whenIdle}
+        slow={voiceSlow}
         onClose={() => setVoiceVisible(false)}
         onOpenSettings={() => {
           setVoiceVisible(false)
           onOpenSettings()
+        }}
+        // A link in a spoken answer: the call ends and the link opens.
+        onOpenUrl={(url) => {
+          setVoiceVisible(false)
+          onOpenUrl(url)
         }}
       />
 

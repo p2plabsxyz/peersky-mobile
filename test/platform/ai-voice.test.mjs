@@ -17,7 +17,8 @@ import {
   voiceSetupProgress
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, INTERRUPT_MS, LIVE_MS } from '../../app/ai/voice/voice-loop.mjs'
+import { createVoiceLoop, INTERRUPT_MS, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
+import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
 import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
 import { createRequire } from 'node:module'
@@ -636,5 +637,62 @@ describe('voice mode hears as you talk, on the phone', () => {
     assert.match(chat, /onAsked: \(answerId\) => \{\n\s+voiceTapRef\.current = \{ answerId, tap \}/)
     // A question added to replaces the one it stopped, with its answer.
     assert.match(chat, /if \(again && last && !runRef\.current && [^\n]+\) \{\n\s+updateMessages\(\(list\) => list\.slice\(0, -2\)\)/)
+  })
+})
+
+describe('voice mode waits and links as AI Chat does', () => {
+  test('the answer shows whole, so a link in it is never cut in half', () => {
+    assert.equal(shownAnswer('Open [P2PMD](peersky://p2p/p2pmd/).'), 'Open [P2PMD](peersky://p2p/p2pmd/).')
+    const long = 'word '.repeat(SHOWN_ANSWER_CHARS)
+    const shown = shownAnswer(long)
+    assert.ok(shown.length <= SHOWN_ANSWER_CHARS && shown.startsWith('word'))
+  })
+  test('while it thinks long, voice mode says local models take longer, as typed chat does', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /\{state === 'thinking' && slow && \(\n\s+<Text style=\{\[styles\.slow, \{ color: colors\.muted \}\]\}>\n\s+\{t\('Local models run on your devices, so this can take a little longer\. Thanks for waiting\.'\)\}/)
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /const voiceSlow = voiceAnswer \? isSlowAnswer\(voiceAnswer as ChatMessage, askedAtRef\.current\.get\(voiceAnswer\.id\), clock\) : false/)
+    assert.match(chat, /slow=\{voiceSlow\}/)
+  })
+
+  test('links in a spoken answer open in PeerSky, and the chat keeps them', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /<AIMarkdown[\s\S]{0,400}text=\{view\.said\}[\s\S]{0,120}onOpenUrl=\{onOpenUrl\}/)
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /onOpenUrl=\{\(url\) => \{\n\s+setVoiceVisible\(false\)\n\s+onOpenUrl\(url\)\n\s+\}\}/)
+  })
+})
+
+// The owner: "The voice blue circle on phone should be exactly as desktop".
+describe('voice mode\'s circle is desktop\'s', () => {
+  test('the same blue, gradients, glow and movement as desktop\'s CSS', () => {
+    assert.equal(ORB_ACCENT, '#3b82f6')
+    assert.deepEqual(mix('#3b82f6', '#ffffff', 0.55), [147, 186, 250])
+    assert.deepEqual(mix('#3b82f6', '#7c5cff', 0.8), [72, 122, 248])
+    assert.deepEqual(grayscale([59, 130, 246], 0.6), [98, 126, 172])
+    assert.equal(ORB_GRADIENT.listen, 'radial-gradient(circle at 35% 30%, rgb(147, 186, 250), rgb(59, 130, 246) 60%, rgb(41, 91, 172))')
+    assert.equal(ORB_GRADIENT.speak, 'radial-gradient(circle at 35% 30%, rgb(186, 211, 252), rgb(72, 122, 248) 60%, rgb(35, 78, 148))')
+    assert.equal(ORB_GLOW.moving, 'rgba(59, 130, 246, 0.45)')
+    assert.match(ORB_CORE, /^radial-gradient\(circle closest-side, rgba\(255, 255, 255, 0\.35\)/)
+    assert.equal(ORB_LEVEL_EASE, 0.35)
+    assert.equal(ORB_SCALE_LEVEL, 0.22)
+    assert.deepEqual(orbLook('listening'), { gradient: ORB_GRADIENT.listen, glow: ORB_GLOW.moving, opacity: 1, breathe: false, still: false })
+    assert.deepEqual(orbLook('speaking').gradient, ORB_GRADIENT.speak)
+    assert.deepEqual([orbLook('thinking').opacity, orbLook('thinking').breathe], [0.8, true])
+    for (const state of ['muted', 'starting', 'setup', 'error']) assert.deepEqual([orbLook(state).opacity, orbLook(state).gradient], [0.45, ORB_GRADIENT.quiet], state)
+    assert.deepEqual([orbLook('setup', { downloading: true }).opacity, orbLook('setup', { downloading: true }).breathe], [0.6, true])
+    // Reduce Motion: no scale, no breath, a smaller glow.
+    assert.deepEqual([orbLook('thinking', { reduceMotion: true }).breathe, orbLook('listening', { reduceMotion: true }).glow], [false, ORB_GLOW.still])
+  })
+
+  test('the screen draws it that way, eased each frame, breathing in 2.4 s', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /current \+= \(target - current\) \* ORB_LEVEL_EASE/)
+    assert.match(view, /experimental_backgroundImage: look\.gradient/)
+    assert.match(view, /boxShadow: \[\{ offsetX: 0, offsetY: 0, blurRadius: glow, color: look\.glow \}\]/)
+    assert.match(view, /Animated\.timing\(breath, \{ toValue: 1\.02, duration: 1200, easing: Easing\.bezier\(0\.42, 0, 0\.58, 1\)/)
+    // At once, as desktop's theme makes it there.
+    assert.match(view, /opacity: look\.opacity,/)
+    assert.doesNotMatch(view, /styles\.halo/)
   })
 })

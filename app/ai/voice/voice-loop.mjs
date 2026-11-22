@@ -247,7 +247,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         if (speech !== mine || typeof content !== 'string' || content.length <= mine.text.length || !content.startsWith(mine.text)) return
         const fresh = content.slice(mine.text.length)
         mine.text = content
-        said = content.slice(-600)
+        said = shownAnswer(content)
         tell()
         for (const sentence of mine.feed.push(fresh)) line(mine, sentence)
       },
@@ -392,4 +392,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     get muted () { return muted },
     get speaking () { return speech !== null }
   }
+}
+
+// The answer as voice mode shows it: all of it, up to a few thousand
+// characters, so a link in it is never cut in half; a longer one keeps its
+// end, from a word.
+export const SHOWN_ANSWER_CHARS = 3000
+export function shownAnswer (content) {
+  const text = String(content || '')
+  if (text.length <= SHOWN_ANSWER_CHARS) return text
+  const tail = text.slice(-SHOWN_ANSWER_CHARS)
+  const space = tail.search(/\s/)
+  return space >= 0 && space < 200 ? tail.slice(space + 1) : tail
 }
