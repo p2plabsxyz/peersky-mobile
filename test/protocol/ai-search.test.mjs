@@ -373,4 +373,31 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     const none = createMapCache({ fetchJson: async () => ({ status: 200, type: 'application/json', bytes: Buffer.from('[]') }), fetchTile: async () => null, interval: 0, logger: { warn () {} } })
     assert.equal(await none.map('Where is Xyzzyville?'), null)
   })
+
+  // Nominatim turning the app away (403), or asked too often (429), is not
+  // a place it does not know: the place still shows, says the map did not
+  // load, and is asked for again next time, not taken as none for an hour.
+  it('keeps the place when Nominatim refuses, and asks again next time', async () => {
+    let status = 429
+    let asked = 0
+    const cache = createMapCache({
+      fetchJson: async () => {
+        asked++
+        if (status !== 200) return { status, type: 'text/html', bytes: Buffer.from('<h1>Too many requests</h1>') }
+        return { status: 200, type: 'application/json', bytes: Buffer.from(JSON.stringify([{ lat: '18.5204', lon: '73.8567', name: 'Pune', display_name: 'Pune, Maharashtra, India', category: 'place' }])) }
+      },
+      fetchTile: async () => ({ status: 200, type: 'image/png', bytes: Buffer.concat(PNG) }),
+      interval: 0,
+      logger: { warn () {} }
+    })
+    const refused = await cache.map('Where is Pune?')
+    assert.deepEqual([refused?.failed, refused?.place, refused?.tiles.length], ['place', 'Pune', 0])
+    status = 403
+    assert.equal((await cache.map('Where is Pune?'))?.failed, 'place')
+    status = 200
+    const shown = await cache.map('Where is Pune?')
+    assert.equal(asked, 3)
+    assert.equal(shown.failed, undefined)
+    assert.ok(shown.tiles.length > 0)
+  })
 })

@@ -62,12 +62,16 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
     return entry.value
   }
 
-  // Every Nominatim request waits its turn, a second apart.
+  // Every Nominatim request waits its turn, a second apart. Any answer but
+  // 200 (403 for a blocked app, 429 for too many asks, a server down) is a
+  // place that could not be asked for, not one OpenStreetMap does not know:
+  // taken as none, the map was gone for an hour with nothing said.
   const askNominatim = oneAtATime(async (url, { signal }) => {
     const timed = withTimeout(signal)
     try {
       const reply = await fetchJson(url, { signal: timed.signal })
-      return reply.status === 200 ? parseNominatim(b4a.toString(reply.bytes, 'utf8')) : null
+      if (reply.status !== 200) throw new Error(`Nominatim answered ${reply.status}`)
+      return parseNominatim(b4a.toString(reply.bytes, 'utf8'))
     } finally {
       timed.done()
     }
