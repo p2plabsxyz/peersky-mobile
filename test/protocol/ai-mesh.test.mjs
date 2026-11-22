@@ -772,20 +772,23 @@ describe('the phone in an AI mesh', () => {
     it('gives a map for a question about a place, and nothing for one that is not', async () => {
       const table = assetTable()
       const { client } = await joined({ assetFetch: table.assetFetch })
-      const reply = await client.webExtras({ op: 'map', question: 'cafes near Shibuya' })
+      const reply = await client.webExtras({ op: 'map', question: 'cafes near Shibuya', locale: 'ja' })
       assert.equal(reply.ok, true)
-      assert.equal(reply.map.query, 'cafes near Shibuya')
+      // DuckDuckGo Maps gets the place with its country (the SDK's mapsSearch).
+      assert.equal(reply.map.query, 'cafes near Shibuya, Japan')
       assert.equal(reply.map.place, 'Shibuya')
       assert.ok(reply.map.tiles.length > 0 && reply.map.tiles.length <= 6)
       assert.ok(reply.map.tiles.every((tile) => /^data:image\/png;base64,/.test(tile.data)))
       assert.deepEqual(reply.map.pin, { left: reply.map.width / 2, top: reply.map.height / 2 })
       assert.equal(table.asked.filter((entry) => entry.kind === 'place').length, 1)
-      assert.equal((await client.webExtras({ op: 'map', question: 'Write a haiku about rain' })).map, null)
+      // Named in the app's language, English when OpenStreetMap has none.
+      assert.match(table.asked.find((entry) => entry.kind === 'place').url, /&namedetails=1&q=Shibuya&accept-language=ja%2Cen$/)
+      assert.equal((await client.webExtras({ op: 'map', question: 'Write a haiku about rain', locale: 'ja' })).map, null)
       // The same place again comes from what was kept, and DuckDuckGo Maps
       // opens the place found, with its area and country.
-      const where = await client.webExtras({ op: 'map', question: 'Where is Shibuya?' })
+      const where = await client.webExtras({ op: 'map', question: 'Where is Shibuya?', locale: 'ja' })
       assert.equal(table.asked.filter((entry) => entry.kind === 'place').length, 1)
-      assert.equal(where.map.query, 'Shibuya, Tokyo, Japan')
+      assert.equal(where.map.query, 'Shibuya, Japan')
       // "near shibuya this sunday" is a place only as the reply to "where?".
       assert.equal((await client.webExtras({ op: 'map', question: 'near shibuya this sunday' })).map, null)
       assert.equal((await client.webExtras({ op: 'map', question: 'near shibuya this sunday', reply: true })).map.place, 'shibuya')

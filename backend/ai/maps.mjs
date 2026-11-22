@@ -8,7 +8,9 @@ import { askedForPlace, imageDataUrl, mapsSearch, mapTiles, nominatimRequest, NO
 // (search.mjs makeAssetFetch): no cookies, public addresses only, an
 // identifying User-Agent as both ask. Nominatim is asked at most once a
 // second (oneAtATime), and places and tiles are kept, so the same map is
-// fetched once.
+// fetched once. Places are named in the language PeerSky shows, English
+// when OpenStreetMap has no name in it: with no language asked for,
+// Nominatim named them in their own script (渋谷区 for Shibuya).
 
 export const MAP_WIDTH = 400
 export const MAP_HEIGHT = 200
@@ -21,6 +23,18 @@ const MAX_TILES = 60
 const FETCH_TIMEOUT_MS = 8000
 // A place that could not be asked for, apart from one that is not there.
 const FAILED = Symbol('failed')
+// A language as the app names it (getLanguage): en, pt-BR, zh-Hans.
+const LANGUAGE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/
+
+/**
+ * Nominatim's accept-language for the app's language: the language, its
+ * base language for a regional one, then English. English alone for none.
+ */
+export function placeLanguages (locale) {
+  const code = typeof locale === 'string' && LANGUAGE.test(locale) ? locale : ''
+  const base = code.split('-')[0]
+  return [...new Set([code, base, 'en'].filter(Boolean))].join(',')
+}
 
 function withTimeout (signal) {
   const controller = new AbortController()
@@ -79,13 +93,13 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
 
   // The place by name: what Nominatim found, null when it knows no such
   // place, and FAILED when it could not be asked, which is not kept.
-  async function place (name, signal) {
-    const key = name.toLowerCase()
+  async function place (name, signal, languages) {
+    const key = `${languages}\0${name.toLowerCase()}`
     const known = fresh(places, key, (value) => (value ? KEEP_MS : KEEP_MISSING_MS))
     if (known !== undefined) return known
     let found = null
     try {
-      found = await askNominatim(nominatimRequest(name).url, { signal })
+      found = await askNominatim(`${nominatimRequest(name).url}&accept-language=${encodeURIComponent(languages)}`, { signal })
     } catch (error) {
       logger.warn?.('[AI maps] Could not find the place:', error?.code || error?.message || error)
       return FAILED
@@ -112,7 +126,8 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
   }
 
   /**
-   * A map for a question, when it is about a place: { query (what DuckDuckGo
+   * A map for a question, when it is about a place, named in locale, the
+   * app's language: { query (what DuckDuckGo
    * Maps opens: the place as Nominatim found it, with its area and country,
    * or the words asked for places around one, the SDK's mapsSearch), place,
    * name, lat, lon and zoom (where a maps app on the phone opens it), width,
@@ -123,12 +138,12 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
    * tiles and failed: 'place' or 'tiles', so the app still shows the place
    * and opens it with a tap, and says the map did not load.
    */
-  async function map (question, { signal, reply = false } = {}) {
+  async function map (question, { signal, reply = false, locale = '' } = {}) {
     // reply: the words answer "where?", so "near Pune this Sunday" or just
     // "Pune" is a place (the SDK's askedForPlace with reply).
     const asked = askedForPlace(String(question ?? '').slice(0, 2000), reply ? { reply: true } : undefined)
     if (!asked) return null
-    const found = await place(asked.place, signal)
+    const found = await place(asked.place, signal, placeLanguages(locale))
     // Could not be asked: shown as its place only when the words alone say
     // it is one (asked.sure). A guess that OpenStreetMap did not confirm is
     // no place.

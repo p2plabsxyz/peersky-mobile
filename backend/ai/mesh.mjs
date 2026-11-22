@@ -647,7 +647,8 @@ export function createAIMeshClient (options = {}) {
         const { createMapCache } = await import('./maps.mjs')
         mapCache = createMapCache({ fetchJson: await fetcher('place'), fetchTile: await fetcher('tile'), logger })
       }
-      return { map: await mapCache.map(typeof payload.question === 'string' ? payload.question : '', { reply: payload.reply === true }) }
+      // The place named in the language PeerSky shows (maps.mjs placeLanguages).
+      return { map: await mapCache.map(typeof payload.question === 'string' ? payload.question : '', { reply: payload.reply === true, locale: typeof payload.locale === 'string' ? payload.locale.slice(0, 16) : '' }) }
     }
     throw aiError('ERR_BAD_REQUEST', 'Not something to show')
   }

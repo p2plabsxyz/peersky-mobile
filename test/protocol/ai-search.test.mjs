@@ -4,7 +4,8 @@ import http from 'node:http'
 import { describe, it } from 'node:test'
 import { makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, pinnedLookup, publicAddresses, shownStep } from '../../backend/ai/search.mjs'
 import { createIconCache } from '../../backend/ai/favicons.mjs'
-import { createMapCache } from '../../backend/ai/maps.mjs'
+import { readFile } from 'node:fs/promises'
+import { createMapCache, placeLanguages } from '../../backend/ai/maps.mjs'
 
 // The network side of AI Chat's web search on the phone (backend/ai/
 // search.mjs), with the rules PeerSky Desktop's src/llm/search.js has: what
@@ -374,6 +375,39 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     // A place OpenStreetMap does not know is no place: nothing to show.
     const none = createMapCache({ fetchJson: async () => ({ status: 200, type: 'application/json', bytes: Buffer.from('[]') }), fetchTile: async () => null, interval: 0, logger: { warn () {} } })
     assert.equal(await none.map('Where is Xyzzyville?'), null)
+  })
+
+  // With no language asked for, Nominatim named a place in its own script
+  // (渋谷区 for Shibuya), and that name was the card's.
+  it('names the place in the language PeerSky shows, English when it has none', async () => {
+    const urls = []
+    const cache = createMapCache({
+      fetchJson: async (url) => {
+        urls.push(url)
+        const german = url.includes('accept-language=de%2Cen')
+        return { status: 200, type: 'application/json', bytes: Buffer.from(JSON.stringify([{ lat: '35.6618', lon: '139.7041', name: german ? 'Shibuya' : 'Shibuya', display_name: german ? 'Shibuya, Tokio, Japan' : 'Shibuya, Tokyo, Japan', category: 'boundary', importance: 0.6 }])) }
+      },
+      fetchTile: async () => ({ status: 200, type: 'image/png', bytes: Buffer.concat(PNG) }),
+      interval: 0,
+      logger: { warn () {} }
+    })
+    assert.equal(placeLanguages('de'), 'de,en')
+    assert.equal(placeLanguages('pt-BR'), 'pt-BR,pt,en')
+    assert.equal(placeLanguages(''), 'en')
+    assert.equal(placeLanguages('en'), 'en')
+    assert.equal(placeLanguages('x&q=y'), 'en')
+    const german = await cache.map('Where is Shibuya?', { locale: 'de' })
+    assert.match(urls[0], /^https:\/\/nominatim\.openstreetmap\.org\/search\?format=jsonv2&limit=1&namedetails=1&q=Shibuya&accept-language=de%2Cen$/)
+    assert.equal(german.name, 'Shibuya, Tokio, Japan')
+    // Each language is a place of its own in the cache.
+    const english = await cache.map('Where is Shibuya?')
+    assert.match(urls[1], /&accept-language=en$/)
+    assert.equal(english.name, 'Shibuya, Tokyo, Japan')
+    await cache.map('Where is Shibuya?', { locale: 'de' })
+    assert.equal(urls.length, 2)
+    // The RPC passes the app's language on.
+    const mesh = await readFile(new URL('../../backend/ai/mesh.mjs', import.meta.url), 'utf8')
+    assert.match(mesh, /locale: typeof payload\.locale === 'string' \? payload\.locale\.slice\(0, 16\) : ''/)
   })
 
   // Nominatim turning the app away (403), or asked too often (429), is not
