@@ -1264,7 +1264,6 @@
   "This phone": "此手机",
   "This phone does not have the memory for this model.": "这部手机的内存不足以运行这个模型。",
   "This phone is in too many meshes. Leave one first.": "此手机加入的 Mesh 网络太多了。请先退出一个。",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "此手机将不再使用这个 Mesh 网络中的设备。你可以用 PeerSky Desktop 上的代码重新加入。",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "这会移除从其他节点下载的 Hyper 数据。本地拥有的 P2PMD 和 Hyperdrive 文件、PeerChat 聊天室和消息记录会保留。",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "这会在不关闭标签页的情况下，移除缓存文件和网站本地存储。Cookie 和浏览器偏好设置会保留。",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "这会在不关闭标签页的情况下，移除网站缓存文件。Cookie 和浏览器偏好设置会保留。",
@@ -2234,5 +2233,14 @@
   "Start working out": "开始健身",
   "Tap to open it in DuckDuckGo Maps.": "点按即可在 DuckDuckGo Maps 中打开。",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "网页搜索会向 DuckDuckGo 查询，并读取找到的网页。VPN 应用可以向它们隐藏你的 IP 地址。",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "无法从 OpenStreetMap 加载地图。点按即可在 DuckDuckGo Maps 中打开。"
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "无法从 OpenStreetMap 加载地图。点按即可在 DuckDuckGo Maps 中打开。",
+  "Forget this mesh?": "要忘记这个 Mesh 网络吗？",
+  "Left meshes": "已退出的 Mesh 网络",
+  "It stays under Left meshes, so you can join it again without a code.": "它会留在“已退出的 Mesh 网络”中，你无需代码即可重新加入。",
+  "Join another mesh": "加入其他 Mesh 网络",
+  "Left on {date}": "{date} 退出",
+  "Mesh name": "Mesh 网络名称",
+  "Mesh {n}": "Mesh 网络 {n}",
+  "Rejoin": "重新加入",
+  "To join it again, you will need a code from PeerSky Desktop.": "要重新加入，你需要 PeerSky Desktop 提供的代码。"
 }

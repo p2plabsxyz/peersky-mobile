@@ -1264,7 +1264,6 @@
   "This phone": "โทรศัพท์เครื่องนี้",
   "This phone does not have the memory for this model.": "โทรศัพท์เครื่องนี้มีหน่วยความจำไม่พอสำหรับโมเดลนี้",
   "This phone is in too many meshes. Leave one first.": "โทรศัพท์เครื่องนี้อยู่ในเครือข่ายเมชมากเกินไป ออกจากเครือข่ายหนึ่งก่อน",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "โทรศัพท์เครื่องนี้จะหยุดใช้อุปกรณ์ในเครือข่ายเมชนั้น คุณเข้าร่วมอีกครั้งได้ด้วยรหัสจาก PeerSky Desktop",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "การดำเนินการนี้จะลบข้อมูล Hyper ที่ดาวน์โหลดจากเพียร์อื่น ไฟล์ P2PMD และ Hyperdrive ที่เป็นของคุณ ห้อง PeerChat และประวัติข้อความจะยังคงอยู่",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "การดำเนินการนี้จะลบไฟล์ในแคชและพื้นที่เก็บข้อมูลในเครื่องของเว็บไซต์โดยไม่ปิดแท็บ คุกกี้และค่ากำหนดของเบราว์เซอร์จะยังคงอยู่",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "การดำเนินการนี้จะลบไฟล์เว็บไซต์ในแคชโดยไม่ปิดแท็บ คุกกี้และค่ากำหนดของเบราว์เซอร์จะยังคงอยู่",
@@ -2234,5 +2233,14 @@
   "Start working out": "เริ่มออกกำลังกาย",
   "Tap to open it in DuckDuckGo Maps.": "แตะเพื่อเปิดใน DuckDuckGo Maps",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "การค้นหาบนเว็บจะถาม DuckDuckGo และอ่านหน้าเว็บที่พบ แอป VPN ซ่อนที่อยู่ IP ของคุณจาก DuckDuckGo และเว็บไซต์เหล่านั้น",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "โหลดแผนที่จาก OpenStreetMap ไม่ได้ แตะเพื่อเปิดใน DuckDuckGo Maps"
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "โหลดแผนที่จาก OpenStreetMap ไม่ได้ แตะเพื่อเปิดใน DuckDuckGo Maps",
+  "Forget this mesh?": "ลืมเครือข่ายเมชนี้ไหม",
+  "Left meshes": "เครือข่ายเมชที่ออกแล้ว",
+  "It stays under Left meshes, so you can join it again without a code.": "เครือข่ายนี้ยังอยู่ใน \"เครือข่ายเมชที่ออกแล้ว\" คุณจึงเข้าร่วมใหม่ได้โดยไม่ต้องใช้รหัส",
+  "Join another mesh": "เข้าร่วมเครือข่ายเมชอื่น",
+  "Left on {date}": "ออกเมื่อ {date}",
+  "Mesh name": "ชื่อเครือข่ายเมช",
+  "Mesh {n}": "เครือข่ายเมช {n}",
+  "Rejoin": "เข้าร่วมอีกครั้ง",
+  "To join it again, you will need a code from PeerSky Desktop.": "หากต้องการเข้าร่วมอีกครั้ง คุณจะต้องใช้รหัสจาก PeerSky Desktop"
 }

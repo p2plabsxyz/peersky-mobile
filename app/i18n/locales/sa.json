@@ -1272,7 +1272,6 @@
   "This phone": "इयं दूरवाणी",
   "This phone does not have the memory for this model.": "अस्य दूरभाषस्य अस्मै प्रतिरूपाय पर्याप्ता स्मृतिः नास्ति।",
   "This phone is in too many meshes. Leave one first.": "इयं दूरवाणी अतिबहुषु मेश-जालेषु अस्ति। प्रथमम् एकं मेश-जालं त्यजतु।",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "इयं दूरवाणी तस्य मेश-जालस्य उपकरणानि न उपयोक्ष्यते। PeerSky Desktop इत्यस्य सङ्केतेन पुनः सम्मिलितुं शक्नोति।",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "अनेन अन्येभ्यः सहभागिभ्यः अवारोपितः Hyper-दत्तांशः अपाक्रियते। स्वकीयाः P2PMD-Hyperdrive-सञ्चिकाः, PeerChat-प्रकोष्ठाः, सन्देशेतिहासः च रक्ष्यन्ते।",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "अनेन पत्रकाणां पिधानं विना सञ्चिताः सञ्चिकाः जालस्थानानां स्थानीयसञ्चयः च अपाक्रियन्ते। कुकीदत्तांशः जालविचरकविन्यासाः च रक्ष्यन्ते।",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "अनेन पत्रकाणां पिधानं विना जालस्थानानां सञ्चिताः सञ्चिकाः अपाक्रियन्ते। कुकीदत्तांशः जालविचरकविन्यासाः च रक्ष्यन्ते।",
@@ -2364,5 +2363,14 @@
   "Start working out": "व्यायामारम्भः",
   "Tap to open it in DuckDuckGo Maps.": "तत् DuckDuckGo Maps इत्यत्र उद्घाटयितुं स्पृशतु।",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "जालान्वेषणं DuckDuckGo पृच्छति, प्राप्तानि पृष्ठानि च पठति। VPN-अनुप्रयोगः भवतः IP-सङ्केतं तेभ्यः गोपयति।",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "मानचित्रं OpenStreetMap-तः आनेतुं न शक्तम्। तत् DuckDuckGo Maps इत्यत्र उद्घाटयितुं स्पृशतु।"
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "मानचित्रं OpenStreetMap-तः आनेतुं न शक्तम्। तत् DuckDuckGo Maps इत्यत्र उद्घाटयितुं स्पृशतु।",
+  "Forget this mesh?": "इदं मेश-जालं विस्मरतु किम्?",
+  "Left meshes": "त्यक्तानि मेश-जालानि",
+  "It stays under Left meshes, so you can join it again without a code.": "एतत् \"त्यक्तानि मेश-जालानि\" इत्यत्र तिष्ठति, अतः सङ्केतं विना पुनः सम्मिलितुं शक्नोति।",
+  "Join another mesh": "अन्यस्मिन् मेश-जाले सम्मिलतु",
+  "Left on {date}": "{date} दिनाङ्के त्यक्तम्",
+  "Mesh name": "मेश-जालस्य नाम",
+  "Mesh {n}": "मेश-जालम् {n}",
+  "Rejoin": "पुनः सम्मिलतु",
+  "To join it again, you will need a code from PeerSky Desktop.": "पुनः सम्मिलितुं PeerSky Desktop इत्यस्मात् सङ्केतः आवश्यकः भविष्यति।"
 }

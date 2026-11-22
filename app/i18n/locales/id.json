@@ -1264,7 +1264,6 @@
   "This phone": "Ponsel ini",
   "This phone does not have the memory for this model.": "Memori ponsel ini tidak cukup untuk model ini.",
   "This phone is in too many meshes. Leave one first.": "Ponsel ini ada di terlalu banyak mesh. Keluar dari salah satunya terlebih dahulu.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "Ponsel ini berhenti memakai perangkat di mesh itu. Anda bisa bergabung lagi dengan kode dari PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "Ini akan menghapus data Hyper yang diunduh dari peer lain. File P2PMD dan Hyperdrive milik Anda, ruang PeerChat, dan riwayat pesan tetap disimpan.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "Ini akan menghapus file cache dan penyimpanan lokal situs web tanpa menutup tab. Cookie dan preferensi browser tetap disimpan.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "Ini akan menghapus file situs web dalam cache tanpa menutup tab. Cookie dan preferensi browser tetap disimpan.",
@@ -2234,5 +2233,14 @@
   "Start working out": "Mulai berolahraga",
   "Tap to open it in DuckDuckGo Maps.": "Ketuk untuk membukanya di DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "Pencarian web bertanya ke DuckDuckGo dan membaca halaman yang ditemukan. Aplikasi VPN menyembunyikan alamat IP Anda dari DuckDuckGo dan situs-situs itu.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Peta tidak bisa dimuat dari OpenStreetMap. Ketuk untuk membukanya di DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Peta tidak bisa dimuat dari OpenStreetMap. Ketuk untuk membukanya di DuckDuckGo Maps.",
+  "Forget this mesh?": "Lupakan mesh ini?",
+  "Left meshes": "Mesh yang ditinggalkan",
+  "It stays under Left meshes, so you can join it again without a code.": "Mesh ini tetap ada di Mesh yang ditinggalkan, jadi Anda bisa bergabung lagi tanpa kode.",
+  "Join another mesh": "Bergabung ke mesh lain",
+  "Left on {date}": "Ditinggalkan pada {date}",
+  "Mesh name": "Nama mesh",
+  "Mesh {n}": "Mesh {n}",
+  "Rejoin": "Bergabung lagi",
+  "To join it again, you will need a code from PeerSky Desktop.": "Untuk bergabung lagi, Anda memerlukan kode dari PeerSky Desktop."
 }

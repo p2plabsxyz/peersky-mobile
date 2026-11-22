@@ -19,7 +19,11 @@ const MAX_CODE_INPUT = 1024
 const MAX_DEVICES = 64
 const MAX_MODELS = 128
 const MAX_MESHES = 16
+// Meshes this phone left, as the SDK keeps them (MAX_LEFT_MESHES).
+const MAX_LEFT = 32
 const MAX_NAME = 64
+// A mesh's name, as the SDK keeps it (MESH_NAME_MAX).
+export const AI_MESH_NAME_MAX = 40
 const MAX_MODEL_NAME = 128
 
 // What the phone calls itself in the mesh, as desktops list it. The mesh
@@ -152,7 +156,8 @@ export function shapeAIStatus (raw) {
       // Whether it runs chats for the other devices. A computer with models
       // can still say no: lending turned off, or a laptop on battery.
       lending: peer.roles !== null && typeof peer.roles === 'object' && peer.roles.delegate === true,
-      models: shapeModelNames(peer.models)
+      models: shapeModelNames(peer.models),
+      ...meshesOf(peer)
     })
   }
   // The devices of the mesh it has met that cannot be reached now: listed
@@ -168,7 +173,8 @@ export function shapeAIStatus (raw) {
       phone: typeof peer.app === 'string' && peer.app.startsWith('peersky-mobile'),
       lending: false,
       models: [],
-      offline: true
+      offline: true,
+      ...meshesOf(peer)
     })
   }
 
@@ -198,11 +204,48 @@ export function shapeAIStatus (raw) {
     })
   }
 
-  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, models, local: shapeAILocal(raw.local) }
+  // The meshes left, to join again without a code: newest first.
+  const left = []
+  for (const mesh of list(raw.left, MAX_LEFT)) {
+    const id = cleanId(mesh?.id)
+    if (!id || meshIds.has(id) || left.some((x) => x.id === id)) continue
+    left.push({
+      id,
+      name: cleanText(mesh.name, AI_MESH_NAME_MAX),
+      leftAt: Number.isSafeInteger(mesh.leftAt) && mesh.leftAt > 0 ? mesh.leftAt : 0
+    })
+  }
+
+  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, models, left, local: shapeAILocal(raw.local) }
 }
 
 function failedStatus (code, enabled = false) {
-  return { ok: false, code, enabled, meshes: [], devices: [], models: [], local: shapeAILocal(null) }
+  return { ok: false, code, enabled, meshes: [], devices: [], models: [], left: [], local: shapeAILocal(null) }
+}
+
+// Which of the phone's meshes a device shares, when the backend says.
+function meshesOf (peer) {
+  if (!Array.isArray(peer?.meshes)) return {}
+  return { meshes: peer.meshes.slice(0, MAX_MESHES).map(cleanId).filter(Boolean) }
+}
+
+/** A mesh's name, or Your mesh, or Mesh 2 when there are several. */
+export function aiMeshName (mesh, index = 0, count = 1) {
+  return mesh?.name || (count > 1 ? t('Mesh {n}', { n: index + 1 }) : t('Your mesh'))
+}
+
+/**
+ * The devices of one mesh, online and offline. A backend from before devices
+ * said their meshes lists every device under each mesh.
+ */
+export function aiMeshDevices (devices, meshId) {
+  return (Array.isArray(devices) ? devices : []).filter((device) => !Array.isArray(device?.meshes) || device.meshes.includes(meshId))
+}
+
+/** When a mesh was left, in the phone's own date format. */
+export function describeAILeft (leftAt) {
+  if (!Number.isFinite(leftAt) || leftAt <= 0) return ''
+  return t('Left on {date}', { date: new Date(leftAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) })
 }
 
 /**

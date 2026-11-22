@@ -1268,7 +1268,6 @@
   "This phone": "Este celular",
   "This phone does not have the memory for this model.": "Este telefone não tem memória suficiente para este modelo.",
   "This phone is in too many meshes. Leave one first.": "Este celular está em redes mesh demais. Saia de uma primeiro.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "Este celular deixa de usar os dispositivos dela. Você pode entrar de novo com o código do PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "Isto remove os dados do Hyper baixados de outros pares. Os arquivos locais do P2PMD e do Hyperdrive, as salas do PeerChat e o histórico de mensagens são mantidos.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "Isto remove os arquivos em cache e o armazenamento local dos sites sem fechar as abas. Os cookies e as preferências do navegador são mantidos.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "Isto remove os arquivos de sites em cache sem fechar as abas. Os cookies e as preferências do navegador são mantidos.",
@@ -2299,5 +2298,14 @@
   "Start working out": "Começar a treinar",
   "Tap to open it in DuckDuckGo Maps.": "Toque para abrir no DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "A pesquisa na web consulta o DuckDuckGo e lê as páginas que encontra. Um app de VPN esconde seu endereço IP deles.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Não foi possível carregar o mapa do OpenStreetMap. Toque para abrir no DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Não foi possível carregar o mapa do OpenStreetMap. Toque para abrir no DuckDuckGo Maps.",
+  "Forget this mesh?": "Esquecer esta rede mesh?",
+  "Left meshes": "Redes mesh deixadas",
+  "It stays under Left meshes, so you can join it again without a code.": "Ela fica em \"Redes mesh deixadas\", então você pode entrar de novo sem um código.",
+  "Join another mesh": "Entrar em outra rede mesh",
+  "Left on {date}": "Deixada em {date}",
+  "Mesh name": "Nome da rede mesh",
+  "Mesh {n}": "Rede mesh {n}",
+  "Rejoin": "Entrar de novo",
+  "To join it again, you will need a code from PeerSky Desktop.": "Para entrar de novo, você vai precisar de um código do PeerSky Desktop."
 }

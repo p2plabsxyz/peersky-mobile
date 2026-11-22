@@ -1268,7 +1268,6 @@
   "This phone": "এই ফোন",
   "This phone does not have the memory for this model.": "এই ফোনে এই মডেলের জন্য যথেষ্ট মেমরি নেই।",
   "This phone is in too many meshes. Leave one first.": "এই ফোন অনেক বেশি মেশে আছে। আগে একটি মেশ ছেড়ে যান।",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "এই ফোন আর ওই মেশের ডিভাইসগুলো ব্যবহার করবে না। PeerSky Desktop-এর কোড দিয়ে আপনি আবার যোগ দিতে পারবেন।",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "এতে অন্য পিয়ারদের কাছ থেকে ডাউনলোড করা Hyper ডেটা সরে যাবে। নিজস্ব P2PMD ও Hyperdrive ফাইল, PeerChat রুম ও মেসেজের ইতিহাস থেকে যাবে।",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "এতে ট্যাব বন্ধ না করেই ক্যাশে করা ফাইল ও ওয়েবসাইটের লোকাল স্টোরেজ সরে যাবে। কুকি ও ব্রাউজারের পছন্দগুলো থেকে যাবে।",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "এতে ট্যাব বন্ধ না করেই ক্যাশে করা ওয়েবসাইট ফাইল সরে যাবে। কুকি ও ব্রাউজারের পছন্দগুলো থেকে যাবে।",
@@ -2299,5 +2298,14 @@
   "Start working out": "ব্যায়াম শুরু করুন",
   "Tap to open it in DuckDuckGo Maps.": "এটি DuckDuckGo Maps-এ খুলতে ট্যাপ করুন।",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "ওয়েব সার্চ DuckDuckGo-কে জিজ্ঞেস করে এবং যে পেজগুলো পায় সেগুলো পড়ে। একটি VPN অ্যাপ আপনার IP ঠিকানা তাদের কাছ থেকে লুকিয়ে রাখে।",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "OpenStreetMap থেকে মানচিত্র লোড করা যায়নি। এটি DuckDuckGo Maps-এ খুলতে ট্যাপ করুন।"
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "OpenStreetMap থেকে মানচিত্র লোড করা যায়নি। এটি DuckDuckGo Maps-এ খুলতে ট্যাপ করুন।",
+  "Forget this mesh?": "এই মেশটি ভুলে যাবেন?",
+  "Left meshes": "ছেড়ে আসা মেশ",
+  "It stays under Left meshes, so you can join it again without a code.": "এটি \"ছেড়ে আসা মেশ\"-এ থেকে যায়, তাই কোড ছাড়াই আবার যোগ দিতে পারবেন।",
+  "Join another mesh": "আরেকটি মেশে যোগ দিন",
+  "Left on {date}": "{date} তারিখে ছেড়েছেন",
+  "Mesh name": "মেশের নাম",
+  "Mesh {n}": "মেশ {n}",
+  "Rejoin": "আবার যোগ দিন",
+  "To join it again, you will need a code from PeerSky Desktop.": "আবার যোগ দিতে PeerSky Desktop থেকে একটি কোড লাগবে।"
 }

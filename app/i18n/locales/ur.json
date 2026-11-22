@@ -1268,7 +1268,6 @@
   "This phone": "یہ فون",
   "This phone does not have the memory for this model.": "اس فون میں اس ماڈل کے لیے کافی میموری نہیں ہے۔",
   "This phone is in too many meshes. Leave one first.": "یہ فون بہت زیادہ میش میں شامل ہے۔ پہلے کوئی ایک چھوڑیں۔",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "یہ فون اس میش کے آلات استعمال کرنا بند کر دے گا۔ آپ PeerSky Desktop کے کوڈ سے دوبارہ شامل ہو سکتے ہیں۔",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "اس سے دوسرے پیئرز سے ڈاؤن لوڈ کردہ Hyper ڈیٹا ہٹ جائے گا۔ آپ کی اپنی P2PMD اور Hyperdrive فائلیں، PeerChat رومز اور پیغامات کی ہسٹری برقرار رہیں گی۔",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "اس سے ٹیبز بند کیے بغیر کیش فائلیں اور ویب سائٹ کا مقامی اسٹوریج ہٹ جائے گا۔ کوکیز اور براؤزر کی ترتیبات برقرار رہیں گی۔",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "اس سے ٹیبز بند کیے بغیر ویب سائٹ کی کیش فائلیں ہٹ جائیں گی۔ کوکیز اور براؤزر کی ترتیبات برقرار رہیں گی۔",
@@ -2299,5 +2298,14 @@
   "Start working out": "ورزش شروع کریں",
   "Tap to open it in DuckDuckGo Maps.": "اسے DuckDuckGo Maps میں کھولنے کے لیے ٹیپ کریں۔",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "ویب تلاش DuckDuckGo سے پوچھتی ہے اور ملنے والے صفحات پڑھتی ہے۔ VPN ایپ آپ کا IP پتہ ان سے چھپاتی ہے۔",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "نقشہ OpenStreetMap سے لوڈ نہیں ہو سکا۔ اسے DuckDuckGo Maps میں کھولنے کے لیے ٹیپ کریں۔"
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "نقشہ OpenStreetMap سے لوڈ نہیں ہو سکا۔ اسے DuckDuckGo Maps میں کھولنے کے لیے ٹیپ کریں۔",
+  "Forget this mesh?": "یہ میش بھول جائیں؟",
+  "Left meshes": "چھوڑے ہوئے میش",
+  "It stays under Left meshes, so you can join it again without a code.": "یہ \"چھوڑے ہوئے میش\" میں رہتا ہے، اس لیے آپ کوڈ کے بغیر دوبارہ شامل ہو سکتے ہیں۔",
+  "Join another mesh": "کسی اور میش میں شامل ہوں",
+  "Left on {date}": "{date} کو چھوڑا",
+  "Mesh name": "میش کا نام",
+  "Mesh {n}": "میش {n}",
+  "Rejoin": "دوبارہ شامل ہوں",
+  "To join it again, you will need a code from PeerSky Desktop.": "دوبارہ شامل ہونے کے لیے آپ کو PeerSky Desktop سے کوڈ درکار ہوگا۔"
 }

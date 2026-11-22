@@ -27,7 +27,7 @@ The app tells the backend when it goes behind another app and when it is back (`
 
 ## Files
 
-Under `Documents/ai-mesh/`, locked with the local seal key (`hyper/sealed-file.mjs`): `identity.json` (this phone's node keys), `meshes.json` (the meshes it joined, with their secrets: whoever has one can join) and `reputation.json`. Nothing else is written. Chats stay in memory. A file written while the phone had no key is locked the next time it is read with one. A file this phone's key cannot open stops the start with `SEALED_FILE_LOCKED`, so nothing is written over it. With the key missing, nothing is written: the start fails with `SEALED_FILE_LOCKED` when the files are there, and with `SEAL_KEY_MISSING` when they are not. A file that is not JSON at all is read as missing, and the mesh makes it again.
+Under `Documents/ai-mesh/`, locked with the local seal key (`hyper/sealed-file.mjs`): `identity.json` (this phone's node keys), `meshes.json` (the meshes it joined, with their secrets: whoever has one can join), `left.json` (the meshes it left, with their secrets, to join again without a code until they are forgotten), `devices.json` (the devices of its meshes it has met, so one out of reach shows as offline) and `reputation.json`. Nothing else is written. Chats stay in memory. A file written while the phone had no key is locked the next time it is read with one. A file this phone's key cannot open stops the start with `SEALED_FILE_LOCKED`, so nothing is written over it. With the key missing, nothing is written: the start fails with `SEALED_FILE_LOCKED` when the files are there, and with `SEAL_KEY_MISSING` when they are not. A file that is not JSON at all is read as missing, and the mesh makes it again.
 
 - Clear all P2P data takes the folder with the rest of the identity (`ai-mesh` in `P2P_IDENTITY_ENTRIES`, `hyper/p2p-reset.mjs`), so the phone is a new device in no mesh afterwards. Remove my data from this phone takes it with the rest of Documents.
 - Backups and transfers leave the folder out (`backup/phone-backup.mjs` lists what they take), so a restored phone joins its meshes again with their codes.
@@ -38,17 +38,17 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 
 | Command | Payload | Reply |
 |---|---|---|
-| `RPC_AI_STATUS` (85) | `{}` | `{ enabled, running, id, name, meshes, peers, models, streams, error? }` |
+| `RPC_AI_STATUS` (85) | `{}` | `{ enabled, running, id, name, meshes, peers, offline, left, models, streams, error? }` |
 | `RPC_AI_ENABLE` (86) | `{ enabled, name?, version? }` | `{ enabled, id?, name? }` |
-| `RPC_AI_JOIN` (87) | `{ code, name? }` | `{ id, name }` |
-| `RPC_AI_LEAVE` (88) | `{ id }` | `{}` |
+| `RPC_AI_JOIN` (87) | `{ code, name? }`, or `{ id }` to join a left mesh again with no code | `{ id, name }` |
+| `RPC_AI_LEAVE` (88) | `{ id }`, kept under left; `{ id, forget: true }` forgets a left one and its secret | `{}`, or `{ forgotten }` |
 | `RPC_AI_CHAT_START` (89) | `{ messages, model?, think?, maxTokens?, temperature?, search?, autoSearch?, locale? }`: `search` searches the web first; `autoSearch` (the globe off) only when the question clearly needs it | `{ streamId, model: { id, name, alias } }`, or `{ generate: 'image' \| 'audio' }` with no stream when AI Chat asked a text model to make a picture or audio |
 | `RPC_AI_CHAT_READ` (90) | `{ streamId, from, waitMs, searchVersion? }` | `{ text, reasoning, next, done, route, error, finish, usage, recovered?, search? }` |
 | `RPC_AI_CHAT_CANCEL` (91) | `{ streamId }` | `{ found }` |
 | `RPC_AI_MODEL_DOWNLOAD` (94) | `{ id }`, or `{ repo, file }` for a model found on Hugging Face (its commit, size and SHA-256 are read from Hugging Face here) | `{}`, at once; the download goes on and the status shows it |
 | `RPC_AI_MODEL_CANCEL` (95) | `{ id }` | `{ found }` |
 | `RPC_AI_MODEL_REMOVE` (96) | `{ id }` | `{ removed }` |
-| `RPC_AI_CONFIGURE` (97) | `{ settings?: { lend, onlyCharging, publicUse, publicServe }, device?: { charging, lowPower, thermal, available, total } }` | `{ lending, reason }` |
+| `RPC_AI_CONFIGURE` (97) | `{ settings?: { lend, onlyCharging, publicUse, publicServe }, device?: { charging, lowPower, thermal, available, total } }`, or `{ rename: { id, name } }` for a mesh's name on this phone | `{ lending, reason }`, or `{ id, name }` |
 | `RPC_AI_MODEL_FIND` (98) | `{ op: 'search', query }` or `{ op: 'files', repo }` | `{ results: [{ repo, downloads, gated }] }`, or `{ repo, gated, files: [{ id, file, name, quant, bytes, fits, downloaded }] }` |
 | `RPC_AI_WEB` (99) | `{ op: 'icons', hosts }` or `{ op: 'map', question }` | `{ icons: { [host]: dataUrl \| null } }`, or `{ map }` (`favicons.mjs`, `maps.mjs`) |
 | `RPC_AI_MEDIA` (105) | `{ op: 'voice-status' }`, `{ op: 'voice-download' \| 'voice-cancel' \| 'voice-remove', id }`; `{ op: 'picture-info' }`; `{ op: 'image-start', prompt }`, `{ op: 'image-read', jobId, version, waitMs }`, `{ op: 'image-cancel', jobId }` | `{ packs }` (`voice.mjs`), `{ vision, images }`, `{ jobId, models }`, then `{ version, device, progress, waiting, done, error, picture? }` with the PNG in base64 once done (`media.mjs`) |
@@ -57,7 +57,7 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 
 - `search: true` asks AI Chat's web search first: the model writes the queries with thinking off, the phone reads the pages (`search.mjs`), and the answer is asked for with them, in the language `locale` names. A read then carries `search: { step, queries, sources, searched?, reason?, version }`, from any offset: `step` is `queries`, `searching`, `searched`, `reading`, `answering`, then `done`; `sources` are `{ n, title, url }`; `reason` is `blocked`, `offline` or `no-results` when there were none. A read that sends the `searchVersion` it saw returns as soon as the search moves past it.
 - The status has `local: { engine, budget, models, lending, reason, settings }`: whether llama.cpp is in this build, the bytes it can give a model, the models it can download with `fits`, `recommended`, `downloaded` and `download`, and whether it lends now and why not.
-- `meshes`, `peers` and `models` are the SDK's `meshes()`, `peers()` and `models()`. Every peer listed is connected, and `lan` says it is on the local network. With AI on but the Mesh not starting, `running` is false and `error` is `{ code, message }`.
+- `meshes`, `peers`, `offline`, `left` and `models` are the SDK's `meshes()`, `peers()`, `offline()`, `leftMeshes()` and `models()`. Every peer listed is connected, `lan` says it is on the local network, and `meshes` which of the phone's meshes it shares. `offline` lists the devices met before that are out of reach now. With AI on but the Mesh not starting, `running` is false and `error` is `{ code, message }`.
 - `name` is the device name, 64 characters at most. Without one the phone is `Phone`.
 - Voice models for AI Chat's voice mode (`voice.mjs`): Whisper base or small for speech to text and Supertonic 3 for the voice, each file pinned to a Hugging Face commit, size and SHA-256, under `Documents/ai-voice/<pack>/` with a `.done.json` once all are checked. Silero voice detection ships with the app (`modules/peersky-voice/assets`). The app runs them (whisper.rn, `modules/peersky-voice`).
 - Pictures (`media.mjs`): `image-start` asks the SDK's `mesh.image` for a picture, which only the person's own devices make, one at a time. The phone checks the PNG and the app checks the picture again with its picture check before it shows it (`app/ai/pictures.ts`).

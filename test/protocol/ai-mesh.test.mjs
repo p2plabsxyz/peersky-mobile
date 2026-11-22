@@ -390,6 +390,47 @@ describe('the phone in an AI mesh', () => {
     await until(() => !desktop.peers().some((p) => p.id === status.id), { what: 'the desktop to drop the phone' })
   })
 
+  // The desktop made the mesh as Home: a phone that joins with the code
+  // learns the name, names it for itself, leaves it with nothing lost, joins
+  // it again in one step and forgets it for good.
+  it('learns the mesh\'s name, renames it, leaves, rejoins with no code and forgets', async () => {
+    const { client } = await joined()
+    await until(async () => (await client.status({})).meshes[0]?.name === 'Home', { what: 'the desktop\'s name for the mesh' })
+    // Which mesh each device shares.
+    assert.deepEqual((await client.status({})).peers.find((p) => p.id === desktop.id).meshes, [meshId])
+
+    assert.deepEqual(await client.configure({ rename: { id: meshId, name: '  Family\u202e ' } }), { ok: true, id: meshId, name: 'Family' })
+    assert.equal((await client.status({})).meshes[0].name, 'Family')
+    assert.equal(desktop.meshes()[0].name, 'Home')
+    for (const rename of [null, 'x', { id: 'nope', name: 'x' }, { id: meshId, name: 7 }]) {
+      assert.equal((await client.configure({ rename })).code, 'ERR_BAD_REQUEST', JSON.stringify(rename))
+    }
+    assert.equal((await client.configure({ rename: { id: 'f'.repeat(64), name: 'x' } })).code, 'ERR_NO_MESH')
+
+    // Left, and kept: no topic, no desktop, and under left with its name.
+    assert.deepEqual(await client.leave({ id: meshId }), { ok: true })
+    const away = await until(async () => {
+      const current = await client.status({})
+      return current.peers.length === 0 ? current : null
+    }, { what: 'the desktop to go' })
+    assert.deepEqual(away.meshes, [])
+    assert.deepEqual(away.left.map((m) => [m.id, m.name]), [[meshId, 'Family']])
+    assert.equal(client.mesh.private, null)
+
+    // Back with no code: the desktop again.
+    assert.equal((await client.join({ id: 'f'.repeat(64) })).code, 'ERR_NOT_FOUND')
+    assert.equal((await client.join({ id: 'nope' })).code, 'ERR_BAD_REQUEST')
+    assert.deepEqual(await client.join({ id: meshId }), { ok: true, id: meshId, name: 'Family' })
+    await until(async () => (await client.status({})).models.length > 0, { what: 'the desktop after rejoining' })
+    assert.deepEqual((await client.status({})).left, [])
+
+    // Forgotten: off the list, secret and all.
+    await client.leave({ id: meshId })
+    assert.deepEqual(await client.leave({ id: meshId, forget: true }), { ok: true, forgotten: true })
+    assert.deepEqual((await client.status({})).left, [])
+    assert.equal((await client.join({ id: meshId })).code, 'ERR_NOT_FOUND')
+  })
+
   it('streams a reply by offset: reasoning, text, where it ran and how it ended', async () => {
     const { client } = await joined()
     const started = await client.chatStart({ messages: [{ role: 'system', content: 'Be brief.' }, ...HI] })
@@ -1175,9 +1216,11 @@ describe('the phone in an AI mesh', () => {
     }, { what: 'the desktop' })
     await first.client.enable({ enabled: false })
 
-    assert.deepEqual((await readdir(folder)).sort(), AI_MESH_FILES.map((name) => `${name}.json`).sort())
+    // Every file but the left meshes', which waits for a mesh to be left.
+    const written = AI_MESH_FILES.filter((name) => name !== 'left')
+    assert.deepEqual((await readdir(folder)).sort(), written.map((name) => `${name}.json`).sort())
     const secret = b4a.toString(decodeInvite(code), 'hex')
-    for (const name of AI_MESH_FILES) {
+    for (const name of written) {
       const text = await readFile(join(folder, `${name}.json`), 'utf8')
       assert.equal(JSON.parse(text)['peersky-sealed'], 1, name)
       assert.equal(text.includes(secret), false, name)
@@ -1185,7 +1228,7 @@ describe('the phone in an AI mesh', () => {
     assert.equal((await storage.get('meshes'))[0].secret, secret)
     await storage.put('other', { a: 1 })
     assert.equal(await storage.get('other'), null)
-    assert.equal((await readdir(folder)).length, AI_MESH_FILES.length)
+    assert.equal((await readdir(folder)).length, written.length)
 
     const second = phone({ storage: () => createSealedMeshStorage(folder) })
     const on = await second.client.enable({ enabled: true })

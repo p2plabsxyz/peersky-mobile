@@ -30,7 +30,7 @@ describe('devices offline in the mesh', () => {
       ['Pixel', true, 'Offline'],
       ['Laptop', true, 'Offline']
     ])
-    assert.deepEqual(status.devices[1], { id: ID('c'), name: 'Pixel', lan: false, phone: true, lending: false, models: [], offline: true })
+    assert.deepEqual(status.devices[1], { id: ID('c'), name: 'Pixel', lan: false, phone: true, lending: false, models: [], offline: true, meshes: [ID('a')] })
     assert.equal(status.devices[2].phone, false)
   })
 
@@ -45,6 +45,6 @@ describe('devices offline in the mesh', () => {
     const backend = await read('backend/ai/mesh.mjs')
     assert.match(backend, /offline: typeof running\.offline === 'function' \? running\.offline\(\) : \[\],/)
     const storage = await read('backend/ai/storage.mjs')
-    assert.match(storage, /AI_MESH_FILES = Object\.freeze\(\['identity', 'meshes', 'reputation', 'devices'\]\)/)
+    assert.match(storage, /AI_MESH_FILES = Object\.freeze\(\['identity', 'meshes', 'reputation', 'devices', 'left'\]\)/)
   })
 })

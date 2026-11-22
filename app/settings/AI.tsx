@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View
 } from 'react-native'
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
@@ -26,7 +27,7 @@ import {
 } from '../../backend/rpc/commands.mjs'
 import { getAIChatHistory, getAIMemory } from '../ai/ai-memory-store'
 import { aiEnablePayload, readAISettings, readAIStatus, saveAISetting, saveAISettings, sendAIConfig } from '../ai/ai-setting'
-import type { AICallRpc, AIDevice, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus } from '../ai/ai-types'
+import type { AICallRpc, AIDevice, AILeftMesh, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus } from '../ai/ai-types'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { tapFeedback } from '../haptics'
 import { t } from '../i18n/i18n.mjs'
@@ -36,8 +37,12 @@ import { AIModels, type ModelDownload } from './AIModels'
 import { AIVoice } from './AIVoice'
 import { SettingCopy, SettingsSection, useSettingsDarkMode } from './SettingsUI'
 import {
+  AI_MESH_NAME_MAX,
   aiDeviceLabel,
+  aiMeshDevices,
+  aiMeshName,
   backendAISettings,
+  describeAILeft,
   describeAIDeviceConnection,
   describeAIDeviceModels,
   describeAIError,
@@ -80,7 +85,11 @@ const STATUS_REFRESH_MS = 5000
 export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl }: AISettingsProps) {
   const isDark = useSettingsDarkMode()
   const [status, setStatus] = useState<AIStatus | null>(null)
-  const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | null>(null)
+  const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | 'rename' | null>(null)
+  // Another mesh to join, with one joined already: the scan and paste row.
+  const [joinOpen, setJoinOpen] = useState(false)
+  // The mesh being renamed, and what is typed so far.
+  const [renaming, setRenaming] = useState<{ id: string, name: string } | null>(null)
   const [phoneSettings, setPhoneSettings] = useState<AIPhoneSettings>(() => readAISettings())
   const [modelBusy, setModelBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -228,6 +237,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
         return
       }
       tapFeedback()
+      setJoinOpen(false)
       setNotice(t('You joined the mesh.'))
     } catch {
       setError(describeAIError(''))
@@ -350,12 +360,76 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   function confirmLeave (mesh: AIMesh) {
     Alert.alert(
       t('Leave this mesh?'),
-      t('This phone stops using its devices. You can join again with the code from PeerSky Desktop.'),
+      t('It stays under Left meshes, so you can join it again without a code.'),
       [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Leave'), style: 'destructive', onPress: () => { void leave(mesh) } }
       ]
     )
+  }
+
+  // A name for this phone only: the other devices keep theirs.
+  async function saveName () {
+    if (!renaming || busy) return
+    setError(null)
+    setBusy('rename')
+    try {
+      const reply = await call(RPC_AI_CONFIGURE, { rename: { id: renaming.id, name: renaming.name.trim().slice(0, AI_MESH_NAME_MAX) } })
+      if (!reply?.ok) setError(describeAIError(reply?.code))
+      else setRenaming(null)
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      await refresh()
+      if (mountedRef.current) setBusy(null)
+    }
+  }
+
+  // Back in a mesh this phone left, with the secret it kept: no code.
+  async function rejoin (mesh: AILeftMesh) {
+    if (busy) return
+    setError(null)
+    setNotice(null)
+    setBusy('join')
+    try {
+      const reply: AIRpcReply = await call(RPC_AI_JOIN, { id: mesh.id })
+      if (!reply?.ok) setError(describeAIError(reply?.code))
+      else {
+        tapFeedback()
+        setNotice(t('You joined the mesh.'))
+      }
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      await refresh()
+      if (mountedRef.current) setBusy(null)
+    }
+  }
+
+  function confirmForget (mesh: AILeftMesh) {
+    Alert.alert(
+      t('Forget this mesh?'),
+      t('To join it again, you will need a code from PeerSky Desktop.'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Forget'), style: 'destructive', onPress: () => { void forget(mesh) } }
+      ]
+    )
+  }
+
+  async function forget (mesh: AILeftMesh) {
+    if (busy) return
+    setError(null)
+    setBusy('leave')
+    try {
+      const reply = await call(RPC_AI_LEAVE, { id: mesh.id, forget: true })
+      if (!reply?.ok) setError(describeAIError(reply?.code))
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      await refresh()
+      if (mountedRef.current) setBusy(null)
+    }
   }
 
   async function leave (mesh: AIMesh) {
@@ -377,6 +451,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
 
   const enabled = status?.enabled === true
   const meshes = status?.meshes ?? []
+  const leftMeshes = status?.left ?? []
   const devices = status?.devices ?? []
   const local = status?.local
   const phoneModels = (local?.models ?? []) as AIPhoneModel[]
@@ -439,43 +514,89 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
 
       {enabled && (
         <SettingsSection title={t('Your mesh')}>
-          {meshes.length === 0
-            ? (
-              <View style={styles.joinBlock}>
-                <SettingCopy
-                  title={t('Join your mesh')}
-                  description={t('On PeerSky Desktop, open Settings > AI / LLMs, create a mesh and choose Add a device. Then scan its code here, or copy it and paste it.')}
-                />
-                <View style={styles.buttonRow}>
-                  <Pressable
-                    accessibilityRole='button'
-                    disabled={busy !== null}
-                    style={({ pressed }) => [styles.primaryButton, busy ? styles.disabled : null, pressed ? styles.pressed : null]}
-                    onPress={() => void openScanner()}
-                  >
-                    <QrScanIcon width={18} height={18} color='#ffffff' />
-                    <Text style={styles.primaryButtonText}>{t('Scan code')}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole='button'
-                    disabled={busy !== null}
-                    style={({ pressed }) => [
-                      styles.secondaryButton,
-                      isDark ? darkStyles.secondaryButton : null,
-                      busy ? styles.disabled : null,
-                      pressed ? styles.pressed : null
-                    ]}
-                    onPress={() => void pasteCode()}
-                  >
-                    <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Paste code')}</Text>
-                  </Pressable>
-                </View>
-                {busy === 'join' && <ActivityIndicator style={styles.joining} />}
+          {(meshes.length === 0 || joinOpen) && (
+            <View style={styles.joinBlock}>
+              <SettingCopy
+                title={meshes.length === 0 ? t('Join your mesh') : t('Join another mesh')}
+                description={t('On PeerSky Desktop, open Settings > AI / LLMs, create a mesh and choose Add a device. Then scan its code here, or copy it and paste it.')}
+              />
+              <View style={styles.buttonRow}>
+                <Pressable
+                  accessibilityRole='button'
+                  disabled={busy !== null}
+                  style={({ pressed }) => [styles.primaryButton, busy ? styles.disabled : null, pressed ? styles.pressed : null]}
+                  onPress={() => void openScanner()}
+                >
+                  <QrScanIcon width={18} height={18} color='#ffffff' />
+                  <Text style={styles.primaryButtonText}>{t('Scan code')}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole='button'
+                  disabled={busy !== null}
+                  style={({ pressed }) => [
+                    styles.secondaryButton,
+                    isDark ? darkStyles.secondaryButton : null,
+                    busy ? styles.disabled : null,
+                    pressed ? styles.pressed : null
+                  ]}
+                  onPress={() => void pasteCode()}
+                >
+                  <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Paste code')}</Text>
+                </Pressable>
               </View>
-              )
-            : (
-              <>
-                {devices.length === 0
+              {meshes.length > 0 && (
+                <Pressable accessibilityRole='button' hitSlop={8} onPress={() => setJoinOpen(false)}>
+                  <Text style={[styles.textButtonLabel, isDark ? darkStyles.muted : null]}>{t('Cancel')}</Text>
+                </Pressable>
+              )}
+              {busy === 'join' && <ActivityIndicator style={styles.joining} />}
+            </View>
+          )}
+          {/* Each mesh: its name on this phone, its devices, and Leave. */}
+          {meshes.map((mesh, meshIndex) => {
+            const meshDevices = aiMeshDevices(devices, mesh.id) as AIDevice[]
+            const editing = renaming?.id === mesh.id
+            return (
+              <View key={mesh.id} style={meshIndex > 0 || joinOpen ? [styles.meshBlock, isDark ? darkStyles.rowDivider : null] : null}>
+                <View style={styles.meshHeader}>
+                  {editing
+                    ? (
+                      <TextInput
+                        accessibilityLabel={t('Mesh name')}
+                        autoFocus
+                        maxLength={AI_MESH_NAME_MAX}
+                        placeholder={t('Mesh name')}
+                        placeholderTextColor={isDark ? BROWSER_PALETTES.dark.mutedText : '#8a93a6'}
+                        returnKeyType='done'
+                        style={[styles.nameInput, isDark ? [darkStyles.text, darkStyles.secondaryButton] : null]}
+                        value={renaming.name}
+                        onChangeText={(name) => setRenaming({ id: mesh.id, name })}
+                        onSubmitEditing={() => void saveName()}
+                      />
+                      )
+                    : (
+                      <Text numberOfLines={1} style={[styles.meshTitle, isDark ? darkStyles.text : null]}>
+                        {aiMeshName(mesh, meshIndex, meshes.length)}
+                      </Text>
+                      )}
+                  {editing
+                    ? (
+                      <>
+                        <Pressable accessibilityRole='button' disabled={busy !== null} hitSlop={8} onPress={() => void saveName()}>
+                          <Text style={styles.textButtonLabel}>{t('Save')}</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole='button' hitSlop={8} onPress={() => setRenaming(null)}>
+                          <Text style={[styles.textButtonLabel, isDark ? darkStyles.muted : null]}>{t('Cancel')}</Text>
+                        </Pressable>
+                      </>
+                      )
+                    : (
+                      <Pressable accessibilityRole='button' hitSlop={8} onPress={() => setRenaming({ id: mesh.id, name: mesh.name })}>
+                        <Text style={styles.textButtonLabel}>{t('Rename')}</Text>
+                      </Pressable>
+                      )}
+                </View>
+                {meshDevices.length === 0
                   ? (
                     <AIRow
                       icon={DisplayIcon}
@@ -483,7 +604,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                       description={t('Open PeerSky on your desktop with the AI mesh turned on.')}
                     />
                     )
-                  : devices.map((device: AIDevice, index: number) => (
+                  : meshDevices.map((device: AIDevice, index: number) => (
                     <AIRow
                       key={device.id}
                       divider={index > 0}
@@ -496,27 +617,55 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                     />
                   ))}
                 <AIRow
-                  accent
-                  chevron
+                  danger
                   divider
-                  icon={RobotIcon}
-                  title={t('Open Local AI Chat')}
-                  onPress={() => onOpenUrl(AI_APP_URL)}
+                  busy={busy === 'leave'}
+                  icon={TrashIcon}
+                  title={t('Leave mesh')}
+                  onPress={busy ? undefined : () => confirmLeave(mesh)}
                 />
-                {meshes.map((mesh) => (
-                  <AIRow
-                    key={mesh.id}
-                    danger
-                    divider
-                    busy={busy === 'leave'}
-                    icon={TrashIcon}
-                    title={t('Leave mesh')}
-                    description={meshes.length > 1 && mesh.name ? mesh.name : undefined}
-                    onPress={busy ? undefined : () => confirmLeave(mesh)}
-                  />
-                ))}
-              </>
-              )}
+              </View>
+            )
+          })}
+          {meshes.length > 0 && (
+            <AIRow
+              accent
+              chevron
+              divider
+              icon={RobotIcon}
+              title={t('Open Local AI Chat')}
+              onPress={() => onOpenUrl(AI_APP_URL)}
+            />
+          )}
+          {meshes.length > 0 && !joinOpen && (
+            <AIRow
+              accent
+              divider
+              icon={QrScanIcon}
+              title={t('Join another mesh')}
+              onPress={() => { setError(null); setJoinOpen(true) }}
+            />
+          )}
+        </SettingsSection>
+      )}
+
+      {/* Meshes this phone left: back in one tap, or forgotten for good. */}
+      {enabled && leftMeshes.length > 0 && (
+        <SettingsSection title={t('Left meshes')}>
+          {leftMeshes.map((mesh: AILeftMesh, index: number) => (
+            <View key={mesh.id} style={[styles.leftRow, index > 0 ? [styles.leftDivider, isDark ? darkStyles.rowDivider : null] : null]}>
+              <View style={styles.leftCopy}>
+                <Text numberOfLines={1} style={[styles.meshTitle, isDark ? darkStyles.text : null]}>{aiMeshName(mesh, index, 2)}</Text>
+                {mesh.leftAt > 0 && <Text style={[styles.leftDate, isDark ? darkStyles.muted : null]}>{describeAILeft(mesh.leftAt)}</Text>}
+              </View>
+              <Pressable accessibilityRole='button' disabled={busy !== null} hitSlop={8} onPress={() => void rejoin(mesh)}>
+                <Text style={styles.textButtonLabel}>{t('Rejoin')}</Text>
+              </Pressable>
+              <Pressable accessibilityRole='button' disabled={busy !== null} hitSlop={8} onPress={() => confirmForget(mesh)}>
+                <Text style={[styles.textButtonLabel, styles.dangerLabel]}>{t('Forget')}</Text>
+              </Pressable>
+            </View>
+          ))}
         </SettingsSection>
       )}
 
@@ -767,6 +916,61 @@ function Banner ({ kind, text, onDismiss }: { kind: 'error' | 'success', text: s
 }
 
 const styles = StyleSheet.create({
+  meshBlock: {
+    borderTopColor: '#e3e8f0',
+    borderTopWidth: StyleSheet.hairlineWidth
+  },
+  meshHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14
+  },
+  meshTitle: {
+    color: '#1f2a44',
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600'
+  },
+  nameInput: {
+    backgroundColor: '#ffffff',
+    borderColor: '#cdd5e1',
+    borderRadius: 8,
+    borderWidth: 1,
+    color: '#1f2a44',
+    flex: 1,
+    fontSize: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  textButtonLabel: {
+    color: ACCENT,
+    fontSize: 15,
+    fontWeight: '600'
+  },
+  dangerLabel: {
+    color: DANGER
+  },
+  leftRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14
+  },
+  leftDivider: {
+    borderTopColor: '#e3e8f0',
+    borderTopWidth: StyleSheet.hairlineWidth
+  },
+  leftCopy: {
+    flex: 1,
+    gap: 2
+  },
+  leftDate: {
+    color: '#687086',
+    fontSize: 13
+  },
   page: {
     backgroundColor: '#f5f8fc',
     flexGrow: 1,

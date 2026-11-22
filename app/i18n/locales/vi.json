@@ -1264,7 +1264,6 @@
   "This phone": "Điện thoại này",
   "This phone does not have the memory for this model.": "Điện thoại này không đủ bộ nhớ cho mô hình này.",
   "This phone is in too many meshes. Leave one first.": "Điện thoại này đang ở trong quá nhiều mạng mesh. Hãy rời một mạng trước.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "Điện thoại này sẽ ngừng dùng các thiết bị trong mạng mesh đó. Bạn có thể tham gia lại bằng mã từ PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "Thao tác này sẽ xóa dữ liệu Hyper đã tải xuống từ các peer khác. Các tệp P2PMD và Hyperdrive của bạn, phòng PeerChat và lịch sử tin nhắn được giữ lại.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "Thao tác này sẽ xóa tệp trong bộ nhớ đệm và bộ nhớ cục bộ của trang web mà không đóng tab. Cookie và tùy chọn trình duyệt được giữ lại.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "Thao tác này sẽ xóa tệp trang web trong bộ nhớ đệm mà không đóng tab. Cookie và tùy chọn trình duyệt được giữ lại.",
@@ -2234,5 +2233,14 @@
   "Start working out": "Bắt đầu tập luyện",
   "Tap to open it in DuckDuckGo Maps.": "Nhấn để mở trong DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "Tìm trên web sẽ hỏi DuckDuckGo và đọc các trang tìm được. Ứng dụng VPN giấu địa chỉ IP của bạn khỏi DuckDuckGo và các trang đó.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Không tải được bản đồ từ OpenStreetMap. Nhấn để mở trong DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Không tải được bản đồ từ OpenStreetMap. Nhấn để mở trong DuckDuckGo Maps.",
+  "Forget this mesh?": "Quên mạng mesh này?",
+  "Left meshes": "Mạng mesh đã rời",
+  "It stays under Left meshes, so you can join it again without a code.": "Mạng này vẫn nằm trong Mạng mesh đã rời, nên bạn có thể tham gia lại mà không cần mã.",
+  "Join another mesh": "Tham gia mạng mesh khác",
+  "Left on {date}": "Đã rời vào {date}",
+  "Mesh name": "Tên mạng mesh",
+  "Mesh {n}": "Mạng mesh {n}",
+  "Rejoin": "Tham gia lại",
+  "To join it again, you will need a code from PeerSky Desktop.": "Để tham gia lại, bạn sẽ cần mã từ PeerSky Desktop."
 }

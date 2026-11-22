@@ -15,6 +15,8 @@ export type AIDevice = {
   models: AIModelName[]
   // Met in the mesh before, and not reachable now.
   offline?: boolean
+  // The phone's meshes it shares, when the backend says.
+  meshes?: string[]
 }
 
 export type AIModel = {
@@ -69,6 +71,9 @@ export type AILocal = {
 
 export type AIMesh = { id: string, name: string }
 
+// A mesh this phone left, to join again without a code.
+export type AILeftMesh = { id: string, name: string, leftAt: number }
+
 export type AIStatus = {
   ok: boolean
   code: string
@@ -76,6 +81,7 @@ export type AIStatus = {
   meshes: AIMesh[]
   devices: AIDevice[]
   models: AIModel[]
+  left: AILeftMesh[]
   local: AILocal
 }
 

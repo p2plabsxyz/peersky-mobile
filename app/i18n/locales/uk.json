@@ -1276,7 +1276,6 @@
   "This phone": "Цей телефон",
   "This phone does not have the memory for this model.": "Цьому телефону не вистачає пам’яті для цієї моделі.",
   "This phone is in too many meshes. Leave one first.": "Цей телефон приєднаний до надто багатьох mesh-мереж. Спершу вийдіть з однієї.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "Цей телефон перестане користуватися її пристроями. Ви зможете знову приєднатися з кодом із PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "Буде видалено дані Hyper, завантажені з інших пристроїв. Локальні файли P2PMD і Hyperdrive, кімнати PeerChat та історія повідомлень збережуться.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "Буде видалено кешовані файли та локальне сховище сайтів, вкладки залишаться відкритими. Файли cookie й налаштування браузера збережуться.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "Буде видалено кешовані файли сайтів, вкладки залишаться відкритими. Файли cookie й налаштування браузера збережуться.",
@@ -2429,5 +2428,14 @@
   "Start working out": "Почати тренуватися",
   "Tap to open it in DuckDuckGo Maps.": "Торкніться, щоб відкрити це місце в DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "Пошук в інтернеті звертається до DuckDuckGo і читає знайдені сторінки. VPN-застосунок приховує від них вашу IP-адресу.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Не вдалося завантажити карту з OpenStreetMap. Торкніться, щоб відкрити це місце в DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Не вдалося завантажити карту з OpenStreetMap. Торкніться, щоб відкрити це місце в DuckDuckGo Maps.",
+  "Forget this mesh?": "Забути цю mesh-мережу?",
+  "Left meshes": "Покинуті mesh-мережі",
+  "It stays under Left meshes, so you can join it again without a code.": "Вона залишиться в розділі «Покинуті mesh-мережі», тож ви зможете знову приєднатися без коду.",
+  "Join another mesh": "Приєднатися до іншої mesh-мережі",
+  "Left on {date}": "Покинуто {date}",
+  "Mesh name": "Назва mesh-мережі",
+  "Mesh {n}": "Mesh-мережа {n}",
+  "Rejoin": "Приєднатися знову",
+  "To join it again, you will need a code from PeerSky Desktop.": "Щоб приєднатися знову, знадобиться код із PeerSky Desktop."
 }

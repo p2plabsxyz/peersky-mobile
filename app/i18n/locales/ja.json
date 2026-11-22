@@ -1264,7 +1264,6 @@
   "This phone": "このスマートフォン",
   "This phone does not have the memory for this model.": "この電話にはこのモデルを動かすメモリが足りません。",
   "This phone is in too many meshes. Leave one first.": "このスマートフォンが参加しているメッシュが多すぎます。先にどれかから退出してください。",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "このスマートフォンはこのメッシュのデバイスを使わなくなります。PeerSky Desktopのコードでもう一度参加できます。",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "ほかのピアからダウンロードしたHyperデータを削除します。ローカルで所有しているP2PMDとHyperdriveのファイル、PeerChatのルーム、メッセージ履歴は残ります。",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "タブを閉じずに、キャッシュファイルとウェブサイトのローカルストレージを削除します。Cookieとブラウザの設定は残ります。",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "タブを閉じずに、キャッシュされたウェブサイトファイルを削除します。Cookieとブラウザの設定は残ります。",
@@ -2234,5 +2233,14 @@
   "Start working out": "運動を始める",
   "Tap to open it in DuckDuckGo Maps.": "タップすると DuckDuckGo Maps で開きます。",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "ウェブ検索は DuckDuckGo に問い合わせ、見つかったページを読みます。VPNアプリは、DuckDuckGo やそれらのサイトからあなたのIPアドレスを隠します。",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "OpenStreetMap から地図を読み込めませんでした。タップすると DuckDuckGo Maps で開きます。"
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "OpenStreetMap から地図を読み込めませんでした。タップすると DuckDuckGo Maps で開きます。",
+  "Forget this mesh?": "このメッシュを削除しますか？",
+  "Left meshes": "退出したメッシュ",
+  "It stays under Left meshes, so you can join it again without a code.": "「退出したメッシュ」に残るので、コードなしでもう一度参加できます。",
+  "Join another mesh": "別のメッシュに参加",
+  "Left on {date}": "{date}に退出",
+  "Mesh name": "メッシュの名前",
+  "Mesh {n}": "メッシュ {n}",
+  "Rejoin": "もう一度参加",
+  "To join it again, you will need a code from PeerSky Desktop.": "もう一度参加するには、PeerSky Desktop のコードが必要です。"
 }

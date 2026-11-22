@@ -393,6 +393,8 @@ export function createAIMeshClient (options = {}) {
       peers: running.peers().filter((peer) => peer.scope === 'private'),
       // The person's devices it has met that cannot be reached now.
       offline: typeof running.offline === 'function' ? running.offline() : [],
+      // The meshes left, to join again without a code.
+      left: typeof running.leftMeshes === 'function' ? running.leftMeshes() : [],
       models: running.models(),
       // The picture models on the person's own devices (never strangers').
       images: imageModelsOf(running),
@@ -482,6 +484,16 @@ export function createAIMeshClient (options = {}) {
   }
 
   async function configure (payload) {
+    // A mesh's name on this phone ({ id, name }): the other devices keep
+    // theirs. The SDK keeps it plain and short.
+    if (payload.rename !== undefined) {
+      const rename = payload.rename && typeof payload.rename === 'object' ? payload.rename : {}
+      if (typeof rename.id !== 'string' || !MESH_ID.test(rename.id) || typeof rename.name !== 'string') throw aiError('ERR_BAD_REQUEST', 'Not a mesh name')
+      const running = await ensureMesh()
+      const named = await running.rename(rename.id, rename.name.slice(0, 200))
+      changed()
+      return { id: named.id, name: named.name }
+    }
     if (payload.settings !== undefined) settings = cleanSettings(payload.settings, settings)
     if (payload.device !== undefined) {
       device = cleanDeviceState(payload.device && typeof payload.device === 'object' ? payload.device : {}, device)
@@ -718,6 +730,16 @@ export function createAIMeshClient (options = {}) {
 
   async function joinMesh (payload) {
     const running = await ensureMesh()
+    // One this phone left, joined again with the secret it kept: no code.
+    if (payload.id !== undefined) {
+      const id = payload.id
+      if (typeof id !== 'string' || !MESH_ID.test(id)) throw aiError('ERR_BAD_REQUEST', 'Not a mesh')
+      if (!running.leftMeshes().some((left) => left.id === id)) throw aiError('ERR_NOT_FOUND', 'This phone did not leave that mesh')
+      if (running.meshes().length >= maxMeshes) throw aiError('ERR_TOO_MANY_MESHES', 'This phone is in as many meshes as it can be')
+      const joined = await running.rejoin(id)
+      changed()
+      return { id: joined.id, name: joined.name }
+    }
     const code = canonicalCode(payload.code, await loadSDK())
     // A mesh joined before is joined again, whatever the count.
     const meshes = running.meshes()
@@ -733,6 +755,12 @@ export function createAIMeshClient (options = {}) {
     const running = await ensureMesh()
     const id = payload.id
     if (typeof id !== 'string' || !MESH_ID.test(id)) throw aiError('ERR_BAD_REQUEST', 'Not a mesh')
+    // A left one forgotten, with its secret: joining it again takes a code.
+    if (payload.forget === true) {
+      const forgotten = await running.forget(id)
+      changed()
+      return { forgotten }
+    }
     if (!running.meshes().some((joined) => joined.id === id)) throw aiError('ERR_NOT_FOUND', 'This phone is not in that mesh')
     await running.leave(id)
     changed()
@@ -1001,7 +1029,8 @@ export function createAIMeshClient (options = {}) {
     const peers = mesh.peers()
       .map((peer) => [peer.id, peer.name, peer.lan, peer.fresh, !!peer.roles?.delegate, peer.models.map((model) => model.id)])
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    return JSON.stringify([enabled, true, mesh.name, mesh.meshes().map((joined) => [joined.id, joined.name]), peers, local])
+    const left = typeof mesh.leftMeshes === 'function' ? mesh.leftMeshes().map((gone) => [gone.id, gone.name]) : []
+    return JSON.stringify([enabled, true, mesh.name, mesh.meshes().map((joined) => [joined.id, joined.name]), peers, local, left])
   }
 
   // After a network change, or back in front: the LAN discovery moves to the

@@ -1268,7 +1268,6 @@
   "This phone": "Ce téléphone",
   "This phone does not have the memory for this model.": "Ce téléphone n’a pas assez de mémoire pour ce modèle.",
   "This phone is in too many meshes. Leave one first.": "Ce téléphone est dans trop de réseaux maillés. Quittez-en un d’abord.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "Ce téléphone n’utilisera plus ses appareils. Vous pourrez le rejoindre à nouveau avec le code de PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "Cette action supprime les données Hyper téléchargées depuis d’autres pairs. Les fichiers P2PMD et Hyperdrive qui vous appartiennent, les salons PeerChat et l’historique des messages sont conservés.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "Cette action supprime les fichiers en cache et le stockage local des sites web sans fermer les onglets. Les cookies et les préférences du navigateur sont conservés.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "Cette action supprime les fichiers de sites web en cache sans fermer les onglets. Les cookies et les préférences du navigateur sont conservés.",
@@ -2299,5 +2298,14 @@
   "Start working out": "Se mettre au sport",
   "Tap to open it in DuckDuckGo Maps.": "Touchez pour l’ouvrir dans DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "La recherche Web interroge DuckDuckGo et lit les pages trouvées. Une app VPN leur cache votre adresse IP.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "La carte n’a pas pu être chargée depuis OpenStreetMap. Touchez pour l’ouvrir dans DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "La carte n’a pas pu être chargée depuis OpenStreetMap. Touchez pour l’ouvrir dans DuckDuckGo Maps.",
+  "Forget this mesh?": "Oublier ce réseau maillé ?",
+  "Left meshes": "Réseaux maillés quittés",
+  "It stays under Left meshes, so you can join it again without a code.": "Il reste dans « Réseaux maillés quittés », vous pouvez donc le rejoindre sans code.",
+  "Join another mesh": "Rejoindre un autre réseau maillé",
+  "Left on {date}": "Quitté le {date}",
+  "Mesh name": "Nom du réseau maillé",
+  "Mesh {n}": "Réseau maillé {n}",
+  "Rejoin": "Rejoindre à nouveau",
+  "To join it again, you will need a code from PeerSky Desktop.": "Pour le rejoindre à nouveau, il vous faudra un code de PeerSky Desktop."
 }

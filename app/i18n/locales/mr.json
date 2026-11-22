@@ -1268,7 +1268,6 @@
   "This phone": "हा फोन",
   "This phone does not have the memory for this model.": "या फोनमध्ये या मॉडेलसाठी पुरेशी मेमरी नाही.",
   "This phone is in too many meshes. Leave one first.": "हा फोन खूप जास्त मेशमध्ये आहे. आधी एक मेश सोडा.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "हा फोन त्या मेशमधील डिव्हाइस वापरणे थांबवेल. PeerSky Desktop वरील कोडने तुम्ही पुन्हा सामील होऊ शकता.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "यामुळे इतर पीअर्सकडून डाउनलोड केलेला Hyper डेटा काढून टाकला जाईल. तुमच्या स्वतःच्या P2PMD आणि Hyperdrive फाइल्स, PeerChat रूम्स आणि मेसेज हिस्ट्री राहतील.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "यामुळे टॅब बंद न करता कॅशे फाइल्स आणि वेबसाइटचे लोकल स्टोरेज काढून टाकले जाईल. कुकीज आणि ब्राउझर सेटिंग्ज तशाच राहतील.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "यामुळे टॅब बंद न करता वेबसाइटच्या कॅशे फाइल्स काढून टाकल्या जातील. कुकीज आणि ब्राउझर सेटिंग्ज तशाच राहतील.",
@@ -2299,5 +2298,14 @@
   "Start working out": "व्यायाम सुरू करा",
   "Tap to open it in DuckDuckGo Maps.": "ते DuckDuckGo Maps मध्ये उघडण्यासाठी टॅप करा.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "वेब शोध DuckDuckGo ला विचारतो आणि सापडलेली पेजेस वाचतो. VPN ॲप तुमचा IP ॲड्रेस त्यांच्यापासून लपवते.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "नकाशा OpenStreetMap वरून लोड होऊ शकला नाही. ते ठिकाण DuckDuckGo Maps मध्ये उघडण्यासाठी टॅप करा."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "नकाशा OpenStreetMap वरून लोड होऊ शकला नाही. ते ठिकाण DuckDuckGo Maps मध्ये उघडण्यासाठी टॅप करा.",
+  "Forget this mesh?": "हा मेश विसरायचा?",
+  "Left meshes": "सोडलेले मेश",
+  "It stays under Left meshes, so you can join it again without a code.": "तो \"सोडलेले मेश\" मध्ये राहतो, त्यामुळे तुम्ही कोडशिवाय पुन्हा सामील होऊ शकता.",
+  "Join another mesh": "दुसऱ्या मेशमध्ये सामील व्हा",
+  "Left on {date}": "{date} रोजी सोडला",
+  "Mesh name": "मेशचे नाव",
+  "Mesh {n}": "मेश {n}",
+  "Rejoin": "पुन्हा सामील व्हा",
+  "To join it again, you will need a code from PeerSky Desktop.": "पुन्हा सामील होण्यासाठी तुम्हाला PeerSky Desktop मधून कोड लागेल."
 }

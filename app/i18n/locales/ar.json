@@ -1284,7 +1284,6 @@
   "This phone": "هذا الهاتف",
   "This phone does not have the memory for this model.": "لا يملك هذا الهاتف ذاكرة كافية لهذا النموذج.",
   "This phone is in too many meshes. Leave one first.": "هذا الهاتف منضم إلى عدد كبير جدًا من شبكات Mesh. غادر إحداها أولًا.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "سيتوقف هذا الهاتف عن استخدام أجهزتها. يمكنك الانضمام مرة أخرى بالرمز من PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "سيؤدي هذا إلى إزالة بيانات Hyper التي تم تنزيلها من أجهزة أخرى. ستُحفظ ملفات P2PMD وHyperdrive المحلية وغرف PeerChat وسجل الرسائل.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "سيؤدي هذا إلى إزالة الملفات المؤقتة والتخزين المحلي للمواقع دون إغلاق علامات التبويب. ستُحفظ ملفات تعريف الارتباط وتفضيلات المتصفح.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "سيؤدي هذا إلى إزالة ملفات المواقع المؤقتة دون إغلاق علامات التبويب. ستُحفظ ملفات تعريف الارتباط وتفضيلات المتصفح.",
@@ -2559,5 +2558,14 @@
   "Start working out": "بدء ممارسة الرياضة",
   "Tap to open it in DuckDuckGo Maps.": "اضغط لفتحه في DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "يسأل بحث الويب DuckDuckGo ويقرأ الصفحات التي يجدها. يُخفي تطبيق VPN عنوان IP الخاص بك عن DuckDuckGo وتلك المواقع.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "تعذّر تحميل الخريطة من OpenStreetMap. اضغط لفتح المكان في DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "تعذّر تحميل الخريطة من OpenStreetMap. اضغط لفتح المكان في DuckDuckGo Maps.",
+  "Forget this mesh?": "هل تريد نسيان شبكة Mesh هذه؟",
+  "Left meshes": "شبكات Mesh التي غادرتها",
+  "It stays under Left meshes, so you can join it again without a code.": "تبقى ضمن \"شبكات Mesh التي غادرتها\"، لذا يمكنك الانضمام إليها مجددًا دون رمز.",
+  "Join another mesh": "الانضمام إلى شبكة Mesh أخرى",
+  "Left on {date}": "غادرتها في {date}",
+  "Mesh name": "اسم شبكة Mesh",
+  "Mesh {n}": "شبكة Mesh {n}",
+  "Rejoin": "الانضمام مجددًا",
+  "To join it again, you will need a code from PeerSky Desktop.": "للانضمام إليها مجددًا، ستحتاج إلى رمز من PeerSky Desktop."
 }

@@ -123,9 +123,11 @@ export const RPC_PRIVATE_APP_FILE_WRITE = 84
 export const RPC_AI_STATUS = 85
 // { enabled, name } -> { ok }: start or stop the phone's part of the mesh.
 export const RPC_AI_ENABLE = 86
-// { code } -> { ok, id }: join with the code a desktop shows.
+// { code } -> { ok, id }: join with the code a desktop shows. { id } -> { ok,
+// id, name }: join a mesh this phone left again, with no code.
 export const RPC_AI_JOIN = 87
-// { id } -> { ok }
+// { id } -> { ok }: leave a mesh, kept to join again. { id, forget: true }
+// -> { ok, forgotten }: forget a left one, secret and all.
 export const RPC_AI_LEAVE = 88
 // { messages, model, think } -> { ok, streamId }; think: true lets a model
 // that thinks do so first
@@ -144,6 +146,7 @@ export const RPC_AI_MODEL_CANCEL = 95
 export const RPC_AI_MODEL_REMOVE = 96
 // { settings?, device? } -> { ok, lending, reason }: lending and public mesh
 // settings, and the phone's charging, Low Power Mode, heat and memory.
+// { rename: { id, name } } -> { ok, id, name }: a mesh's name on this phone.
 export const RPC_AI_CONFIGURE = 97
 // Models on Hugging Face for Settings > Local AI: { op: 'search', query } ->
 // { ok, results }, { op: 'files', repo } -> { ok, repo, gated, files }.

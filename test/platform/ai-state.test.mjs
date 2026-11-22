@@ -148,13 +148,13 @@ describe('the phone in the mesh', () => {
 describe('status', () => {
   test('a status with nothing in it still has lists to draw', () => {
     for (const raw of [{}, { ok: true }, { ok: true, meshes: 'x', peers: 7, models: null }]) {
-      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
     }
-    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
-    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
+    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
     // The router's failure envelope.
     assert.deepEqual(shapeAIStatus({ ok: false, error: 'Locked', code: 'SEAL_KEY_MISSING' }), {
-      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], models: [], local: EMPTY_LOCAL
+      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL
     })
     assert.equal(shapeAIStatus({ ok: false, error: 'Unsupported command: 85' }).code, 'FAILED')
   })
@@ -232,11 +232,11 @@ describe('status', () => {
 
     // The switch stays on and the screens say why.
     const failed = failedAIStart(off, 'SEAL_KEY_MISSING')
-    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
     assert.equal(aiChatAvailability(failed), 'error')
     assert.match(describeAIError(failed.code), /secure storage/)
     assert.equal(failedAIStart(off, 'not a code!').code, 'FAILED')
-    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], models: [], local: EMPTY_LOCAL })
+    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
   })
 
   test('the AI app knows what it can do with it', () => {

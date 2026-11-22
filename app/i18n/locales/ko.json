@@ -1264,7 +1264,6 @@
   "This phone": "이 휴대폰",
   "This phone does not have the memory for this model.": "이 휴대폰은 이 모델을 돌릴 메모리가 부족해요.",
   "This phone is in too many meshes. Leave one first.": "이 휴대폰이 참여한 메시가 너무 많아요. 먼저 하나에서 나가세요.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "이 휴대폰은 더 이상 이 메시의 기기를 쓰지 않아요. PeerSky Desktop의 코드로 다시 참여할 수 있어요.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "다른 피어에서 다운로드한 Hyper 데이터를 삭제해요. 로컬로 소유한 P2PMD 및 Hyperdrive 파일, PeerChat 방, 메시지 기록은 유지돼요.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "탭을 닫지 않고 캐시된 파일과 웹사이트 로컬 저장소를 삭제해요. 쿠키와 브라우저 환경설정은 유지돼요.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "탭을 닫지 않고 캐시된 웹사이트 파일을 삭제해요. 쿠키와 브라우저 환경설정은 유지돼요.",
@@ -2234,5 +2233,14 @@
   "Start working out": "운동 시작하기",
   "Tap to open it in DuckDuckGo Maps.": "탭하면 DuckDuckGo Maps에서 열어요.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "웹 검색은 DuckDuckGo에 물어보고 찾은 페이지를 읽어요. VPN 앱이 DuckDuckGo와 그 사이트들로부터 내 IP 주소를 숨겨 줘요.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "OpenStreetMap에서 지도를 불러오지 못했어요. 탭하면 DuckDuckGo Maps에서 열어요."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "OpenStreetMap에서 지도를 불러오지 못했어요. 탭하면 DuckDuckGo Maps에서 열어요.",
+  "Forget this mesh?": "이 메시를 삭제할까요?",
+  "Left meshes": "나간 메시",
+  "It stays under Left meshes, so you can join it again without a code.": "'나간 메시'에 남아 있어서 코드 없이 다시 참여할 수 있어요.",
+  "Join another mesh": "다른 메시에 참여",
+  "Left on {date}": "{date}에 나감",
+  "Mesh name": "메시 이름",
+  "Mesh {n}": "메시 {n}",
+  "Rejoin": "다시 참여",
+  "To join it again, you will need a code from PeerSky Desktop.": "다시 참여하려면 PeerSky Desktop의 코드가 필요해요."
 }

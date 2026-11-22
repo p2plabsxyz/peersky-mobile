@@ -1276,7 +1276,6 @@
   "This phone": "Ten telefon",
   "This phone does not have the memory for this model.": "Ten telefon ma za mało pamięci na ten model.",
   "This phone is in too many meshes. Leave one first.": "Ten telefon jest w zbyt wielu sieciach mesh. Najpierw opuść jedną z nich.",
-  "This phone stops using its devices. You can join again with the code from PeerSky Desktop.": "Ten telefon przestanie korzystać z jej urządzeń. Możesz dołączyć ponownie kodem z PeerSky Desktop.",
   "This removes Hyper data downloaded from other peers. Locally owned P2PMD and Hyperdrive files, PeerChat rooms, and message history are kept.": "Spowoduje to usunięcie danych Hyper pobranych od innych peerów. Lokalne pliki P2PMD i Hyperdrive, pokoje PeerChat oraz historia wiadomości zostaną zachowane.",
   "This removes cached files and local website storage without closing tabs. Cookies and browser preferences are kept.": "Spowoduje to usunięcie plików z pamięci podręcznej i lokalnej pamięci witryn bez zamykania kart. Pliki cookie i preferencje przeglądarki zostaną zachowane.",
   "This removes cached website files without closing tabs. Cookies and browser preferences are kept.": "Spowoduje to usunięcie plików witryn z pamięci podręcznej bez zamykania kart. Pliki cookie i preferencje przeglądarki zostaną zachowane.",
@@ -2429,5 +2428,14 @@
   "Start working out": "Zacznij ćwiczyć",
   "Tap to open it in DuckDuckGo Maps.": "Stuknij, aby otworzyć to miejsce w DuckDuckGo Maps.",
   "Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.": "Wyszukiwanie w sieci pyta DuckDuckGo i czyta znalezione strony. Aplikacja VPN ukrywa przed nimi twój adres IP.",
-  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Nie udało się wczytać mapy z OpenStreetMap. Stuknij, aby otworzyć to miejsce w DuckDuckGo Maps."
+  "The map could not be loaded from OpenStreetMap. Tap to open it in DuckDuckGo Maps.": "Nie udało się wczytać mapy z OpenStreetMap. Stuknij, aby otworzyć to miejsce w DuckDuckGo Maps.",
+  "Forget this mesh?": "Zapomnieć tę sieć mesh?",
+  "Left meshes": "Opuszczone sieci mesh",
+  "It stays under Left meshes, so you can join it again without a code.": "Zostaje w „Opuszczonych sieciach mesh”, więc możesz dołączyć ponownie bez kodu.",
+  "Join another mesh": "Dołącz do innej sieci mesh",
+  "Left on {date}": "Opuszczona {date}",
+  "Mesh name": "Nazwa sieci mesh",
+  "Mesh {n}": "Sieć mesh {n}",
+  "Rejoin": "Dołącz ponownie",
+  "To join it again, you will need a code from PeerSky Desktop.": "Aby dołączyć ponownie, potrzebujesz kodu z PeerSky Desktop."
 }

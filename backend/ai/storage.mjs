@@ -5,13 +5,14 @@ import { canSeal, readSealedJson, writeSealedJson } from '../hyper/sealed-file.m
 // ai-mesh: this phone's node keys (identity), the meshes it joined with their
 // secrets (meshes), how other devices answered (reputation), and the devices
 // of its meshes it has met, so one not reachable now shows as offline
-// (devices). Whoever has
+// (devices), and the meshes it left with their secrets, to join again without
+// a code (left). Whoever has
 // a mesh secret can join that mesh, so each file is locked with the local
 // seal key (hyper/sealed-file.mjs). Nothing else is written here: chats stay
 // in memory. Backups leave the folder out (backup/phone-backup.mjs lists what
 // they take), so a restored phone joins its meshes again with their codes.
 export const AI_MESH_FOLDER = 'ai-mesh'
-export const AI_MESH_FILES = Object.freeze(['identity', 'meshes', 'reputation', 'devices'])
+export const AI_MESH_FILES = Object.freeze(['identity', 'meshes', 'reputation', 'devices', 'left'])
 
 /** The storage a Mesh takes: get(name) and put(name, value). */
 export function createSealedMeshStorage (folder) {
