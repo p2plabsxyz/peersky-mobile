@@ -155,6 +155,22 @@ export function shapeAIStatus (raw) {
       models: shapeModelNames(peer.models)
     })
   }
+  // The devices of the mesh it has met that cannot be reached now: listed
+  // after the ones online, as offline, with only their names.
+  for (const peer of list(raw.offline, MAX_DEVICES)) {
+    const id = cleanId(peer?.id)
+    if (!id || deviceIds.has(id) || devices.length >= MAX_DEVICES) continue
+    deviceIds.add(id)
+    devices.push({
+      id,
+      name: cleanText(peer.name, MAX_NAME),
+      lan: false,
+      phone: typeof peer.app === 'string' && peer.app.startsWith('peersky-mobile'),
+      lending: false,
+      models: [],
+      offline: true
+    })
+  }
 
   const models = []
   const modelIds = new Set()
@@ -420,6 +436,7 @@ export function aiDeviceLabel (device) {
 
 /** Only connected devices are listed, so this says how. */
 export function describeAIDeviceConnection (device) {
+  if (device?.offline === true) return t('Offline')
   return device?.lan ? t('Online on Wi-Fi') : t('Online')
 }
 
@@ -617,10 +634,12 @@ export function describeAIError (code, reason = '') {
     case 'BAD_PROMPT':
       return t('The model would not make that. Try other words.')
     // The backend closed the mesh, or let go of the reply, or this phone
-    // left the mesh while it came.
+    // or the device answering left the mesh while it came.
     case 'CLOSED':
     case 'NOT_FOUND':
     case 'LEFT':
+    case 'LEFT_MESH':
+    case 'NO_MESH_IN_COMMON':
     case 'PROTOCOL':
       return t('The answer was cut off. Try again.')
     case 'SEAL_KEY_MISSING':

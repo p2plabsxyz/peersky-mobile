@@ -13,6 +13,8 @@ export type AIDevice = {
   // lending turned off, or a laptop on battery.
   lending: boolean
   models: AIModelName[]
+  // Met in the mesh before, and not reachable now.
+  offline?: boolean
 }
 
 export type AIModel = {

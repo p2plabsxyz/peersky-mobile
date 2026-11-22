@@ -115,7 +115,7 @@ describe('Clear all P2P data and this device\'s identity', () => {
     fillPhone(phone)
     const folder = join(phone.identityPath, AI_MESH_FOLDER)
     assert.ok(phone.targets.includes(folder))
-    assert.deepEqual(readdirSync(folder).sort(), ['identity.json', 'meshes.json', 'reputation.json'])
+    assert.deepEqual(readdirSync(folder).sort(), ['devices.json', 'identity.json', 'meshes.json', 'reputation.json'])
 
     beginP2pReset(phone.identityPath)
     assert.deepEqual(finishP2pReset(phone).failed, [])

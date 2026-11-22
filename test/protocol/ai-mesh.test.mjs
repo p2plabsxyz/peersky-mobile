@@ -965,8 +965,11 @@ describe('the phone in an AI mesh', () => {
     assert.equal(status.running, true)
     assert.equal(first.closed, true)
     assert.notEqual(client.mesh, first)
-    // The old Mesh's last write came before the new one read its keys.
-    assert.deepEqual(calls.slice(0, 2), ['put reputation', 'get identity'])
+    // The old Mesh's last writes came before the new one read its keys.
+    const read = calls.indexOf('get identity')
+    assert.ok(read > 0, JSON.stringify(calls))
+    assert.ok(calls.slice(0, read).includes('put reputation'), JSON.stringify(calls))
+    assert.ok(calls.slice(0, read).every((call) => call.startsWith('put ')), JSON.stringify(calls))
     await until(async () => (await client.status({})).models.length > 0, { what: 'the desktop again' })
   })
 
@@ -1182,7 +1185,7 @@ describe('the phone in an AI mesh', () => {
     assert.equal((await storage.get('meshes'))[0].secret, secret)
     await storage.put('other', { a: 1 })
     assert.equal(await storage.get('other'), null)
-    assert.equal((await readdir(folder)).length, 3)
+    assert.equal((await readdir(folder)).length, AI_MESH_FILES.length)
 
     const second = phone({ storage: () => createSealedMeshStorage(folder) })
     const on = await second.client.enable({ enabled: true })

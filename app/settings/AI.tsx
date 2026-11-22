@@ -490,8 +490,9 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                       icon={device.phone ? PhoneIcon : DisplayIcon}
                       title={aiDeviceLabel(device)}
                       description={describeAIDeviceConnection(device)}
-                      detail={device.phone ? undefined : describeAIDeviceModels(device)}
-                      online
+                      detail={device.phone || device.offline ? undefined : describeAIDeviceModels(device)}
+                      online={!device.offline}
+                      muted={device.offline === true}
                     />
                   ))}
                 <AIRow
@@ -691,6 +692,7 @@ function AIRow ({
   divider = false,
   busy = false,
   online = false,
+  muted = false,
   onPress
 }: {
   icon: ComponentType<SvgProps>
@@ -705,10 +707,12 @@ function AIRow ({
   busy?: boolean
   // A green dot before the description, for a device that is connected.
   online?: boolean
+  // Greyed, for a device that is offline.
+  muted?: boolean
   onPress?: () => void
 }) {
   const isDark = useSettingsDarkMode()
-  const titleColor = danger ? DANGER : accent ? (isDark ? '#8fc1ff' : ACCENT) : isDark ? BROWSER_PALETTES.dark.text : '#1f2a44'
+  const titleColor = danger ? DANGER : accent ? (isDark ? '#8fc1ff' : ACCENT) : muted ? (isDark ? '#9aa3b2' : '#6b7280') : isDark ? BROWSER_PALETTES.dark.text : '#1f2a44'
   const iconColor = danger ? DANGER : isDark ? '#8fc1ff' : ACCENT
 
   const content = (

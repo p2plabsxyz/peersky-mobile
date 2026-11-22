@@ -391,6 +391,8 @@ export function createAIMeshClient (options = {}) {
       name: running.name,
       meshes: running.meshes(),
       peers: running.peers().filter((peer) => peer.scope === 'private'),
+      // The person's devices it has met that cannot be reached now.
+      offline: typeof running.offline === 'function' ? running.offline() : [],
       models: running.models(),
       // The picture models on the person's own devices (never strangers').
       images: imageModelsOf(running),
