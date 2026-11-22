@@ -60,6 +60,8 @@ import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 export type AISettingsProps = {
   // Bumped when the backend says a device came or went, or its models changed.
   aiRevision?: number
+  // Told once the switch moved, so the rest of the app follows at once.
+  onAISwitched?: () => void
   onCallRpc: (command: number, data?: object) => Promise<any>
   onOpenUrl: (url: string) => void
 }
@@ -75,7 +77,7 @@ const STATUS_REFRESH_MS = 5000
 // runs itself and pick the one new chats start with, join the mesh a
 // desktop made and see its devices, and say whether this phone lends its
 // model to them, whether strangers come in, and what is remembered.
-export function AISettings ({ aiRevision = 0, onCallRpc, onOpenUrl }: AISettingsProps) {
+export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl }: AISettingsProps) {
   const isDark = useSettingsDarkMode()
   const [status, setStatus] = useState<AIStatus | null>(null)
   const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | null>(null)
@@ -181,6 +183,7 @@ export function AISettings ({ aiRevision = 0, onCallRpc, onOpenUrl }: AISettings
     } catch {
       setError(describeAIError(''))
     } finally {
+      onAISwitched?.()
       await refresh()
       if (mountedRef.current) setBusy(null)
     }

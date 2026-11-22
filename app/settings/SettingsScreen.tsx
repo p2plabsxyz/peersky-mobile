@@ -171,6 +171,8 @@ type SettingsScreenProps = {
   deviceSyncRevision: number
   // Bumped when a device in the AI mesh comes or goes, or its models change.
   aiRevision?: number
+  // AI was turned on or off in Settings > Local AI.
+  onAISwitched?: () => void
   forceDarkWebsites: boolean
   initialPage?: SettingsPage
   // 'system', or the code of the language picked in PeerSky.
@@ -426,6 +428,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
             aiRevision={props.aiRevision}
             onCallRpc={props.onCallRpc}
             onOpenUrl={openUrl}
+            onAISwitched={props.onAISwitched}
           />
         )}
         {page === 'lan-discovery' && <LANDiscoveryTest onCallRpc={props.onCallRpc} />}

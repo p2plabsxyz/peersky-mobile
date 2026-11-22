@@ -150,6 +150,7 @@ import { SettingsScreen } from './settings/SettingsScreen'
 import type { SettingsPage } from './settings/SettingsScreen'
 import { BrowserOverflowMenu } from './settings/BrowserOverflowMenu'
 import { useBrowserPreferences } from './settings/useBrowserPreferences'
+import { searchEngineForAI } from './settings/browser-preferences.mjs'
 import { applyLanguageSetting, resolveLanguage } from './i18n/apply-language'
 import { t, tp } from './i18n/i18n.mjs'
 import { languageNamed } from './i18n/languages.mjs'
@@ -595,6 +596,7 @@ export default function App () {
     setExternalLinkBehavior,
     setPublishingSite,
     setSearchEngine,
+    setSearchEngineForAI,
     setShowFullAddress,
     setTheme,
     setToolbarButton,
@@ -4047,6 +4049,12 @@ export default function App () {
     return `document.documentElement.dataset.theme = ${JSON.stringify(isDark ? 'dark' : 'light')}; true;`
   }
 
+  // Whether AI is on, for the editor's Create with AI (backend/p2pmd/
+  // server.mjs hides it while off), with an event when it changes.
+  function p2pmdAiScript (on: boolean) {
+    return `(function () { var v = ${JSON.stringify(on ? 'on' : 'off')}; var r = document.documentElement; if (r && r.dataset.peerskyAi !== v) { var told = !!r.dataset.peerskyAi; r.dataset.peerskyAi = v; if (told) document.dispatchEvent(new Event('peersky-ai-change')) } })(); true;`
+  }
+
   function onP2pmdOpenPeerDashboard () {
     p2pmdWebViewRef.current?.injectJavaScript(
       'window.__p2pmdTogglePeerDashboard && window.__p2pmdTogglePeerDashboard(true); true;'
@@ -4527,6 +4535,17 @@ export default function App () {
   useEffect(() => {
     updateLocalAIWidget(aiSettingOn)
   }, [aiSettingOn])
+  // An open note hears it too: Create with AI goes or comes back.
+  useEffect(() => {
+    p2pmdWebViewRef.current?.injectJavaScript(p2pmdAiScript(aiSettingOn))
+  }, [aiSettingOn])
+  // With AI off DuckDuckGo searches without AI, and goes back to DuckDuckGo
+  // with AI when AI is on again, if that was what moved it. An engine the
+  // person picked stays (searchEngineForAI).
+  useEffect(() => {
+    if (!browserPreferencesReady) return
+    setSearchEngineForAI(searchEngineForAI(browserPreferences, aiSettingOn))
+  }, [browserPreferencesReady, aiSettingOn])
   const homeShortcuts = BROWSER_HOME_SHORTCUTS.filter((app) => app.id !== 'ai')
   const activeBrowserPageZoom = normalizeBrowserPageZoom(
     browserTabsState.tabs.find((tab) => tab.id === browserTabsState.activeTabId)?.pageZoom
@@ -4814,6 +4833,7 @@ export default function App () {
               ...browserTabsStateRef.current.tabs.map((tab) => tab.history[tab.historyIndex]?.url),
               ...browserBookmarks.map((bookmark) => bookmark.url)
             ])}
+            onAISwitched={() => setAiRevision((value) => value + 1)}
             onAddressBarButtonChange={setAddressBarButton}
             onAddressBarPositionChange={setAddressBarPosition}
             onAppLogoColorChange={(color) => {
@@ -5070,7 +5090,7 @@ export default function App () {
             // so it is told. Set before first paint so the editor never flashes
             // the wrong theme on the way in. The room's token goes in the same
             // way, so only this view has it.
-            injectedJavaScriptBeforeContentLoaded={`${createServerTokenScript(p2pmdRoom.token)}\n${p2pmdThemeScript(browserIsDark)}`}
+            injectedJavaScriptBeforeContentLoaded={`${createServerTokenScript(p2pmdRoom.token)}\n${p2pmdThemeScript(browserIsDark)}\n${p2pmdAiScript(aiSettingOn)}`}
             allowsFullscreenVideo={true}
             // The slide styles lay out <video>, which WKWebView will not play
             // inline on iPhone without this.
@@ -5635,7 +5655,7 @@ export default function App () {
                   onRoomTitleChange={showPeerChatRoomTitle}
                 />
                 )
-              : activeTab === 'ai' && showAiWelcome
+              : activeTab === 'ai' && showAiWelcome && aiSettingOn
               ? (
                 <AppWelcome
                   content={AI_WELCOME}

@@ -1781,6 +1781,12 @@ export function getP2pmdEditorPage () {
         height: 16px;
         fill: currentColor;
       }
+      /* AI off in Settings > Local AI: the app marks the page
+         data-peersky-ai="off" (app/index.tsx), and Create with AI is not
+         there at all. */
+      html[data-peersky-ai="off"] #ai-open,
+      html[data-peersky-ai="off"] #ai-backdrop,
+      html[data-peersky-ai="off"] #ai-news { display: none !important; }
       /* Create with AI at work, with its panel closed. */
       #ai-open.busy .toolbar-icon { animation: ai-busy 1.2s ease-in-out infinite; }
       @keyframes ai-busy { 50% { opacity: .35; } }
@@ -5107,7 +5113,7 @@ export function getP2pmdEditorPage () {
           setTimeout(() => checkAiNews(tries + 1), 2500)
           return
         }
-        if (aiJob || input.readOnly || !input.value.trim()) return
+        if (aiJob || input.readOnly || !input.value.trim() || aiOff()) return
         try {
           const news = await callNativeBridge('ai-memory-news', { text: input.value })
           if (!news || typeof news.topic !== 'string' || !news.topic) {
@@ -5139,6 +5145,16 @@ export function getP2pmdEditorPage () {
       // The app asks again when the note is back on screen.
       window.__p2pmdCheckAiNews = () => { checkAiNews() }
 
+      // AI turned off in Settings while the note is open: what was open of
+      // Create with AI closes. The app stops a run that was going.
+      function aiOff() {
+        return document.documentElement.dataset.peerskyAi === 'off'
+      }
+      document.addEventListener('peersky-ai-change', () => {
+        if (!aiOff()) return
+        closeAiPanel()
+        aiNews.hidden = true
+      })
       aiOpen.addEventListener('click', () => { openAiPanel() })
       aiClose.addEventListener('click', closeAiPanel)
       aiBackdrop.addEventListener('click', (event) => {

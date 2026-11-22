@@ -68,7 +68,7 @@ test('AI Chat says what it is, as the desktop\'s welcome does, then leads to Set
   const app = await read('app/index.tsx')
   assert.match(app, /useState\(\(\) => !hasSeenWelcome\(getAppWelcomeFile\('ai'\)\)\)/)
   // Before the AI app's own screen, wherever it was opened from.
-  assert.match(app, /: activeTab === 'ai' && showAiWelcome\s+\? \(\s+<AppWelcome\s+content=\{AI_WELCOME\}/)
+  assert.match(app, /: activeTab === 'ai' && showAiWelcome && aiSettingOn\s+\? \(\s+<AppWelcome\s+content=\{AI_WELCOME\}/)
   const done = app.slice(app.indexOf('content={AI_WELCOME}'), app.indexOf(': activeTab === \'ai\'\n'))
   assert.match(done, /markWelcomeSeen\(getAppWelcomeFile\('ai'\)\)\s+setShowAiWelcome\(false\)/)
   // On to Settings > AI unless AI is set up already.

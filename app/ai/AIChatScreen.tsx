@@ -963,7 +963,9 @@ export function AIChatScreen ({
   const firstModels = notReady && availability !== 'off' && availability !== 'error' && status?.local?.engine === true
     ? (status.local.models || []) as AIPhoneModel[]
     : []
-  if (notReady && messages.length === 0) {
+  // With AI off, only the note and the way to the setting, even over a chat
+  // from before.
+  if (notReady && (messages.length === 0 || availability === 'off')) {
     const empty = describeEmptyState(availability, status, firstModels.length > 0)
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -982,7 +984,9 @@ export function AIChatScreen ({
           >
             <Text style={firstModels.length > 0 ? [styles.retry, { color: colors.accent }] : styles.emptyButtonText}>{availability === 'error' ? t('Try again') : t('Local AI settings')}</Text>
           </Pressable>
-          <Text style={[styles.privacyLine, { color: colors.muted }]}>{t('Prompts run on this phone or on the devices in your mesh.')}</Text>
+          {availability !== 'off' && (
+            <Text style={[styles.privacyLine, { color: colors.muted }]}>{t('Prompts run on this phone or on the devices in your mesh.')}</Text>
+          )}
         </ScrollView>
       </View>
     )
