@@ -168,7 +168,7 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.doesNotMatch(pack, /P2PMD|release/)
     // A name, or two words that say what it is about, bring what was said.
     const host = aiMemoryContextFor(entries, 'How does the P2PMD host keep a room open?')
-    assert.match(host, /picked for this question\. Use them only if the question needs them:/)
+    assert.match(host, /picked for this question, oldest first and newest last \(p2pmd lines are P2PMD notes: [^)]*\)\. Use them only if the question needs them:/)
     assert.match(host, /\[p2pmd 2026-11-17T09:02\] user: Write the next part of my note on the P2PMD host\./)
     assert.doesNotMatch(host, /hiking/)
     const hike = aiMemoryContextFor(entries, 'Which hiking trip near Pune did you suggest?')
@@ -182,6 +182,44 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.ok(many.length <= RELEVANT_CHARS + 200)
     assert.ok(many.split('\n').filter((line) => line.startsWith('[')).length <= RELEVANT_EXCHANGES * 2)
     assert.equal(aiMemoryContextFor([], 'How do P2PMD rooms sync?'), '')
+  })
+
+  // "I mean what was the last thing we worked on in P2PMD?" got no memory:
+  // P2PMD's notes never say "P2PMD", and "last" was no word to match on,
+  // so the model said it could not see the notes.
+  test('a question about the last thing, or naming an app, gets its newest', () => {
+    let entries = []
+    const add = (appId, prompt, answer, minute) => { entries = addAIMemory(entries, { appId, sessionId: appId === 'ai-chat' ? `s${minute}` : '', prompt, answer }, at(minute)) }
+    add('p2pmd', 'Write a packing list for a weekend hike.', '# Hike packing list\n- Water\n- Snacks', 1)
+    add('p2pmd', 'Write a shopping list for a birthday party.', '# Party shopping\n- Cake\n- Candles', 2)
+    add('ai-chat', 'What is the capital of France?', 'Paris.', 3)
+    add('p2pmd', 'Write meeting notes for the garden club.', '# Garden club\n- Plant tomatoes in May', 4)
+    add('ai-chat', 'Translate hello into Spanish.', 'Hola.', 5)
+    for (const question of ['I mean what was the last thing we worked on in P2PMD?', 'what did I write last in P2PMD?', 'What are my recent P2PMD notes?']) {
+      const context = aiMemoryContextFor(entries, question)
+      assert.match(context, /Garden club/, question)
+      assert.match(context, /Party shopping/, question)
+      assert.match(context, /p2pmd lines are P2PMD notes/, question)
+      assert.doesNotMatch(context, /France|Spanish/, question)
+      // Newest last, as the header says.
+      assert.ok(context.indexOf('Garden club') > context.indexOf('Party shopping'), question)
+    }
+    // Naming the app alone brings its newest notes too.
+    assert.match(aiMemoryContextFor(entries, 'Summarize my P2PMD notes.'), /Garden club/)
+    // "The last thing" with no app: the newest of any app.
+    const last = aiMemoryContextFor(entries, 'What was the last thing I asked you?')
+    assert.match(last, /Spanish/)
+    assert.match(last, /Garden club/)
+    // "Last" that is not about the person's past brings nothing.
+    assert.equal(aiMemoryContextFor(entries, 'How long does milk last?'), '')
+    assert.equal(aiMemoryContextFor(entries, 'What is the latest news?'), '')
+    // When there is no room for all, the newest stay.
+    entries = []
+    for (let minute = 1; minute <= 8; minute++) add('p2pmd', `Note ${minute}`, `Note ${minute} body. `.repeat(40), minute)
+    const room = aiMemoryContextFor(entries, 'What did I write last in P2PMD?')
+    assert.match(room, /user: Note 8/)
+    assert.doesNotMatch(room, /user: Note [1-4]\b/)
+    assert.ok(room.length <= RELEVANT_CHARS + 400)
   })
 
   test('reads back only what it wrote, and stays under its size', () => {

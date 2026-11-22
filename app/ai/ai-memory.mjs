@@ -105,60 +105,92 @@ function topicWords (text) {
   return out
 }
 
+// The apps memory keeps, as people name them in a question, and what each
+// app's entries are, for the model.
+const APP_NAMES = [
+  { appId: 'p2pmd', name: /\bp2p\s?md\b/i, label: 'p2pmd lines are P2PMD notes: user is what the person asked Create with AI to write, assistant is what it wrote' },
+  { appId: 'ai-chat', name: /\bai\s?chat\b/i, label: 'ai-chat lines are chats in AI Chat' }
+]
+// A question about what came last: "what was the last thing we worked on",
+// "my latest note". Only with the person in it (I, we, my), so "how long
+// does milk last" or "the latest news" is not one.
+const RECENT = /\b(?:last|latest|newest|recent(?:ly)?|lately)\b/i
+const PERSON = /\b(?:i|we|my|our|me|us)\b/i
+
 /**
  * The memory that bears on a question, as context for its system prompt,
  * or '' when none does. An exchange counts when it shares two words that
  * say what it is about with the question, or one name ("Kyoto", "P2PMD"),
  * or one word when the question points back ("what did I say about...").
- * A question that points back with no such words gets the newest exchange.
+ * A question that names an app ("in P2PMD") gets that app's newest
+ * exchanges, and one about what came last ("the last thing we worked on")
+ * the newest ones, of the app it names or of any. A question that points
+ * back with no such words gets the newest exchange. The newest go first
+ * when there is no room for all.
  */
 export function aiMemoryContextFor (entries, question) {
   if (!Array.isArray(entries) || entries.length === 0) return ''
-  const asked = topicWords(String(question || '').slice(0, 4000))
-  const back = POINTS_BACK.test(String(question || ''))
-  if (asked.size === 0 && !back) return ''
+  const text = String(question || '').slice(0, 4000)
+  const asked = topicWords(text)
+  const back = POINTS_BACK.test(text)
+  const apps = APP_NAMES.filter((app) => app.name.test(text)).map((app) => app.appId)
+  const recent = RECENT.test(text) && (apps.length > 0 || PERSON.test(text))
+  if (asked.size === 0 && !back && apps.length === 0 && !recent) return ''
   // A prompt and its answer, as one: they share their time.
   const groups = new Map()
   entries.forEach((entry, index) => {
     const key = `${entry.appId}\0${entry.sessionId}\0${entry.ts}`
-    const group = groups.get(key) || { entries: [], index, text: '' }
+    const group = groups.get(key) || { entries: [], index, text: '', appId: entry.appId }
     group.entries.push(entry)
     group.text += '\n' + entry.content
     groups.set(key, group)
   })
-  const picked = []
-  for (const group of groups.values()) {
-    let shared = 0
-    let name = false
-    for (const word of topicWords(group.text).keys()) {
-      if (!asked.has(word)) continue
-      shared++
-      if (asked.get(word).name) name = true
+  const all = [...groups.values()]
+  const picked = new Map()
+  // The newest of the app named, or of every app for "the last thing".
+  if (apps.length > 0 || recent) {
+    const newest = all.filter((group) => apps.length === 0 || apps.includes(group.appId)).slice(-RELEVANT_EXCHANGES)
+    for (const group of newest) picked.set(group, { group, shared: 0, newest: true })
+  }
+  if (!recent) {
+    for (const group of all) {
+      if (apps.length > 0 && !apps.includes(group.appId)) continue
+      let shared = 0
+      let name = false
+      for (const word of topicWords(group.text).keys()) {
+        if (!asked.has(word)) continue
+        shared++
+        if (asked.get(word).name) name = true
+      }
+      if (shared >= 2 || name || (back && shared >= 1)) picked.set(group, { group, shared, newest: picked.has(group) })
     }
-    if (shared >= 2 || name || (back && shared >= 1)) picked.push({ group, shared })
   }
-  if (picked.length === 0 && back) {
-    const newest = [...groups.values()].pop()
-    if (newest) picked.push({ group: newest, shared: 0 })
+  if (picked.size === 0 && back) {
+    const newest = all[all.length - 1]
+    if (newest) picked.set(newest, { group: newest, shared: 0, newest: true })
   }
-  if (picked.length === 0) return ''
-  // The closest first, then the newest; shown oldest first.
-  const kept = picked
+  if (picked.size === 0) return ''
+  // The closest first, then the newest: what is kept when there is no room
+  // for all. Shown oldest first.
+  const ranked = [...picked.values()]
     .sort((a, b) => b.shared - a.shared || b.group.index - a.group.index)
     .slice(0, RELEVANT_EXCHANGES)
-    .sort((a, b) => a.group.index - b.group.index)
-  const lines = []
+  const shown = new Map()
   let used = 0
-  for (const { group } of kept) {
+  for (const { group } of ranked) {
+    const lines = []
     for (const entry of group.entries) {
       const line = `[${entry.appId} ${entry.ts.slice(0, 16)}] ${entry.role}: ${entry.content.slice(0, CONTEXT_CHARS)}`
       if (used + line.length > RELEVANT_CHARS) break
       lines.push(line)
       used += line.length + 1
     }
+    if (lines.length > 0) shown.set(group, lines)
   }
-  if (lines.length === 0) return ''
-  return "\n\nFrom the person's earlier chats in PeerSky, picked for this question. Use them only if the question needs them:\n" + lines.join('\n')
+  if (shown.size === 0) return ''
+  const lines = [...shown.entries()].sort((a, b) => a[0].index - b[0].index).flatMap(([, list]) => list)
+  const kinds = APP_NAMES.filter((app) => [...shown.keys()].some((group) => group.appId === app.appId)).map((app) => app.label)
+  return "\n\nFrom the person's earlier chats in PeerSky, picked for this question, oldest first and newest last (" + kinds.join('; ') + '). Use them only if the question needs them:\n' + lines.join('\n')
 }
 
 /** One app's past prompts, newest first, each with its answer. */
