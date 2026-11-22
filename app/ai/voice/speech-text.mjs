@@ -228,9 +228,27 @@ export function expandEnglishNumbers (text) {
     })
 }
 
+// PeerSky's names as the voice should say them: read as written it said
+// "PeerSkii". Only what is spoken: the answer on the screen keeps them.
+const SAID_NAMES = [
+  [/\bPeerSky\b/gi, 'Peer Sky'],
+  [/\bPeerChat\b/gi, 'Peer Chat'],
+  [/\bPeerPad\b/gi, 'Peer Pad'],
+  [/\bPeerTunes\b/gi, 'Peer Tunes'],
+  [/\bP2PMD\b/gi, 'P 2 P M D'],
+  [/\bP2P\b/g, 'P 2 P']
+]
+
+/** PeerSky's own names written the way the voice says them right. */
+export function sayNames (text) {
+  let out = String(text || '')
+  for (const [name, said] of SAID_NAMES) out = out.replace(name, said)
+  return out
+}
+
 /** One sentence of an answer as the voice reads it: '' when nothing is left to say. */
 export function spokenSentence (sentence, lang) {
-  let clean = cleanForSpeech(sentence)
+  let clean = sayNames(cleanForSpeech(sentence))
   if (lang === 'en') clean = expandEnglishNumbers(clean)
   return /[\p{L}\p{N}]/u.test(clean) ? clean.slice(0, 1000) : ''
 }

@@ -10,6 +10,7 @@ import {
   missingForVoice,
   recommendedStt,
   speechLang,
+  sayNames,
   spokenSentence,
   sttPackFor,
   voiceSetupPlan,
@@ -457,5 +458,16 @@ describe('the voice engine in builds', () => {
     assert.match(item('simple-sentencepiece').text, /^Copyright 2024 Wei Kang/)
     assert.match(item('Darts-clone').text, /Copyright \(c\) 2008-2014, Susumu Yata/)
     assert.match(item('ThreadPool').text, /Copyright \(c\) 2012 Jakob Progsch/)
+  })
+})
+
+describe('PeerSky\'s names in the voice', () => {
+  // "The voice is pronouncing it as PeerSkii, it should say Peer-Sky.."
+  test('PeerSky\'s names are said right, and shown as they are', () => {
+    assert.equal(sayNames('PeerSky, PeerChat, PeerPad, PeerTunes and P2PMD'), 'Peer Sky, Peer Chat, Peer Pad, Peer Tunes and P 2 P M D')
+    assert.equal(spokenSentence('Open [P2PMD](peersky://p2p/p2pmd/) in PeerSky.', 'en'), 'Open P two P M D in Peer Sky.')
+    assert.equal(spokenSentence('PeerSky is peer to peer (P2P).', 'en'), 'Peer Sky is peer to peer (P two P).')
+    // Words that only hold the names stay as they are.
+    assert.equal(sayNames('PeerSkyline and p2pmdx'), 'PeerSkyline and p2pmdx')
   })
 })
