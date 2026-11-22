@@ -1,5 +1,5 @@
 import b4a from 'b4a'
-import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, webSearch } from '@p2plabs/ai-mesh/web'
+import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, webSearch } from '@p2plabs/peer-llm/web'
 
 // Whether a question asks for a picture or audio to be made: the SDK's
 // words for it, for AI Chat to answer that a text model cannot. And whether
@@ -8,7 +8,7 @@ export { askedForPlace, askedToMake }
 
 // Web search for AI Chat: the network side, as PeerSky Desktop's
 // src/llm/search.js has it. The model and the steps are the SDK's
-// (@p2plabs/ai-mesh/web); this fetches what they ask for.
+// (@p2plabs/peer-llm/web); this fetches what they ask for.
 //
 // A page is read as a stranger would see it: no cookies go out and none are
 // kept. Only public web pages are opened (no local network, no other ports).

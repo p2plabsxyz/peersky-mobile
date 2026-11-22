@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
-import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/ai-mesh'
+import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/peer-llm'
 import { cleanDeviceState, createAppEngineHost, lendingState, modelBudget, PHONE_RUN, PhoneEngine, phoneNeed, phonePlan as planForPhone } from '../../backend/ai/engine.mjs'
 import { createAIMeshClient } from '../../backend/ai/mesh.mjs'
 

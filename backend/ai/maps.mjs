@@ -1,5 +1,5 @@
 import b4a from 'b4a'
-import { askedForPlace, imageDataUrl, mapsSearch, mapTiles, nominatimRequest, NOMINATIM_INTERVAL, oneAtATime, parseNominatim, placeFits } from '@p2plabs/ai-mesh/web'
+import { askedForPlace, imageDataUrl, mapsSearch, mapTiles, nominatimRequest, NOMINATIM_INTERVAL, oneAtATime, parseNominatim, placeFits } from '@p2plabs/peer-llm/web'
 
 // The small map AI Chat shows for a question about a place, as PeerSky
 // Desktop shows it, with the SDK's map helpers: the place in the question

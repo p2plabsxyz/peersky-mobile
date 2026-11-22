@@ -11,14 +11,14 @@ const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8
 it('the backend loads the SDK from its root, and only once AI starts', async () => {
   for (const file of ['mesh.mjs', 'chat.mjs', 'lan.mjs', 'storage.mjs']) {
     const source = await read(`backend/ai/${file}`)
-    // Never '@p2plabs/ai-mesh/node': llama.cpp, the model store and the HTTP
+    // Never '@p2plabs/peer-llm/node': llama.cpp, the model store and the HTTP
     // API are the desktop's.
-    assert.doesNotMatch(source, /@p2plabs\/ai-mesh\//, file)
+    assert.doesNotMatch(source, /@p2plabs\/peer-llm\//, file)
     // Not at the start either: a phone where it failed to load would lose
     // the whole backend, not just AI.
-    assert.doesNotMatch(source, /^import [^\n]*'@p2plabs\/ai-mesh'/m, file)
+    assert.doesNotMatch(source, /^import [^\n]*'@p2plabs\/peer-llm'/m, file)
   }
-  assert.match(await read('backend/ai/mesh.mjs'), /await import\('@p2plabs\/ai-mesh'\)/)
+  assert.match(await read('backend/ai/mesh.mjs'), /await import\('@p2plabs\/peer-llm'\)/)
 })
 
 // The app says when it goes behind another app and when it is back, for
@@ -33,9 +33,9 @@ it('the app\'s word for the background reaches the AI mesh', async () => {
 
 it('the bundle carries the SDK core on the app\'s own swarm and crypto', async () => {
   const bundle = await read('app/app.bundle.mjs')
-  assert.match(bundle, /\/node_modules\/@p2plabs\/ai-mesh\/lib\/mesh\.js/)
-  assert.doesNotMatch(bundle, /\/node_modules\/@p2plabs\/ai-mesh\/(?:lib\/node|bin)\//)
+  assert.match(bundle, /\/node_modules\/@p2plabs\/peer-llm\/lib\/mesh\.js/)
+  assert.doesNotMatch(bundle, /\/node_modules\/@p2plabs\/peer-llm\/(?:lib\/node|bin)\//)
   // One copy of each, the app's. A second would go into the bundle as well,
   // and bare-link would ship the native add-ons of both.
-  assert.doesNotMatch(bundle, /\/node_modules\/@p2plabs\/ai-mesh\/node_modules\/(?:hyperswarm|hyperdht|protomux|sodium-universal|sodium-native|udx-native|@hyperswarm|@p2plabs)\//)
+  assert.doesNotMatch(bundle, /\/node_modules\/@p2plabs\/peer-llm\/node_modules\/(?:hyperswarm|hyperdht|protomux|sodium-universal|sodium-native|udx-native|@hyperswarm|@p2plabs)\//)
 })

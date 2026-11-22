@@ -289,7 +289,7 @@ test('the app never loads the AI mesh SDK itself: the backend runs it', async ()
   const root = new URL('../../app/', import.meta.url)
   const files = (await readdir(root, { recursive: true })).filter((name) => /\.(?:ts|tsx|mjs)$/.test(name) && name !== 'app.bundle.mjs')
   for (const name of files) {
-    assert.doesNotMatch(await readFile(new URL(name, root), 'utf8'), /(?:from|import\(|require\()\s*['"]@p2plabs\/ai-mesh/, name)
+    assert.doesNotMatch(await readFile(new URL(name, root), 'utf8'), /(?:from|import\(|require\()\s*['"]@p2plabs\/peer-llm/, name)
   }
 })
 

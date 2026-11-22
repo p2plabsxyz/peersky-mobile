@@ -42,7 +42,7 @@ export function checkedPng (bytes) {
 export async function picturePromptFor (text) {
   const words = typeof text === 'string' ? text.slice(0, 4000) : ''
   try {
-    const { picturePrompt } = await import('@p2plabs/ai-mesh/web')
+    const { picturePrompt } = await import('@p2plabs/peer-llm/web')
     return picturePrompt(words) || words
   } catch {
     return words

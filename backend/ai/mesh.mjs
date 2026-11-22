@@ -1203,7 +1203,7 @@ async function loadFetch () {
 }
 
 async function loadSDK () {
-  if (!sdk) sdk = await import('@p2plabs/ai-mesh')
+  if (!sdk) sdk = await import('@p2plabs/peer-llm')
   return sdk
 }
 

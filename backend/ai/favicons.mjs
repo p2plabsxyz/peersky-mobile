@@ -1,4 +1,4 @@
-import { faviconUrl, imageDataUrl, MAX_ICON_BYTES } from '@p2plabs/ai-mesh/web'
+import { faviconUrl, imageDataUrl, MAX_ICON_BYTES } from '@p2plabs/peer-llm/web'
 
 // The small icons beside AI Chat's sources, as PeerSky Desktop shows them:
 // each site's icon from DuckDuckGo's icon service (the SDK's faviconUrl),

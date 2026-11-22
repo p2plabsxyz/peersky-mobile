@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet.js'
-import { decodeInvite, encodeInvite, MemoryStorage, Mesh } from '@p2plabs/ai-mesh'
+import { decodeInvite, encodeInvite, MemoryStorage, Mesh } from '@p2plabs/peer-llm'
 import {
   BACKGROUND_GRACE_MS,
   cancelAIChat,

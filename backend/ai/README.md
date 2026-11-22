@@ -1,6 +1,6 @@
 # AI mesh on the phone
 
-The phone joins an AI mesh a desktop made, lists the mesh's devices and the models they run, and sends chats to them. With a model downloaded it runs it too, in the app through llama.rn, for its own chats and for the person's other devices. It uses the runtime-neutral core of `@p2plabs/ai-mesh` (`Mesh` from the package root) and `@p2plabs/ai-mesh/web`, never `@p2plabs/ai-mesh/node`.
+The phone joins an AI mesh a desktop made, lists the mesh's devices and the models they run, and sends chats to them. With a model downloaded it runs it too, in the app through llama.rn, for its own chats and for the person's other devices. It uses the runtime-neutral core of `@p2plabs/peer-llm` (`Mesh` from the package root) and `@p2plabs/peer-llm/web`, never `@p2plabs/peer-llm/node`.
 
 - `mesh.mjs`: the client and the RPC handlers.
 - `engine.mjs`: the engine the Mesh asks for, which asks the app to run the model (`RPC_APP_AI_ENGINE`), the memory it gives a model, and when it lends.

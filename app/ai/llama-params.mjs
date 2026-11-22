@@ -1,7 +1,7 @@
 // The plain parts of the phone's engine (ai-engine-host.ts), kept apart so
 // they can be tested: what llama.rn is asked for a chat the mesh sends, how
 // its tokens become the pieces the backend reads, and how it reports the end.
-// The mesh cleaned the request already (@p2plabs/ai-mesh lib/body.js); this
+// The mesh cleaned the request already (@p2plabs/peer-llm lib/body.js); this
 // takes only what llama.rn understands.
 
 const MAX_PREDICT = 32768

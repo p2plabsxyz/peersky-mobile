@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
-import { MemoryStorage, Mesh } from '@p2plabs/ai-mesh'
+import { MemoryStorage, Mesh } from '@p2plabs/peer-llm'
 import { AUTO_MODEL, createAIMeshClient } from '../../backend/ai/mesh.mjs'
 
 // Model 'auto' and answers carried on by another device, as the phone runs

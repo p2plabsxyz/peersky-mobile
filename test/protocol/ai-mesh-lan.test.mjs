@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { describe, it } from 'node:test'
 import HyperDHTmDNS from '@p2plabs/hyperdht-mdns'
 import createTestnet from 'hyperdht/testnet.js'
-import { MemoryStorage, Mesh } from '@p2plabs/ai-mesh'
+import { MemoryStorage, Mesh } from '@p2plabs/peer-llm'
 import { MeshLAN } from '../../backend/ai/lan.mjs'
 import { createAIMeshClient } from '../../backend/ai/mesh.mjs'
 

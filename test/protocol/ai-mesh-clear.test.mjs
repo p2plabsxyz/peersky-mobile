@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { after, it } from 'node:test'
 // Loaded before the Bare global below: the Mesh loads the SDK as AI starts,
 // and some packages take that global to mean they run in Bare.
-import '@p2plabs/ai-mesh'
+import '@p2plabs/peer-llm'
 import { closeAIMesh, enableAIMesh, getAIMeshStatus } from '../../backend/ai/mesh.mjs'
 import { AI_MESH_FOLDER } from '../../backend/ai/storage.mjs'
 import { beginP2pReset, finishP2pReset, listP2pResetTargets } from '../../backend/hyper/p2p-reset.mjs'

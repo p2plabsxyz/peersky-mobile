@@ -2,7 +2,7 @@
 
 PeerSky Desktop can pool a person's computers into an AI mesh. Each computer says which language models it holds and how much memory it can lend. A chat goes to the one that can run it, or is split across several when the model is too big for one. The phone joins that mesh and uses it, and it can run a small model itself: for its own chats, and, while the person lets it, for their other devices.
 
-The mesh comes from the SDK, [`@p2plabs/ai-mesh`](https://github.com/p2plabsxyz/ai-mesh). The phone runs its runtime-neutral core from the package root (`Mesh`, and `encodeInvite` and `decodeInvite` for codes), and `@p2plabs/ai-mesh/web` for web search, in the Bare worklet (`backend/ai/`). `@p2plabs/ai-mesh/node`, with llama-server, the desktop model store and the local API, is for desktops, and nothing here imports it. The SDK loads with the first start of AI, not with the backend, so a phone that never turns AI on never loads it.
+The mesh comes from the SDK, [`@p2plabs/peer-llm`](https://github.com/p2plabsxyz/peer-llm). The phone runs its runtime-neutral core from the package root (`Mesh`, and `encodeInvite` and `decodeInvite` for codes), and `@p2plabs/peer-llm/web` for web search, in the Bare worklet (`backend/ai/`). `@p2plabs/peer-llm/node`, with llama-server, the desktop model store and the local API, is for desktops, and nothing here imports it. The SDK loads with the first start of AI, not with the backend, so a phone that never turns AI on never loads it.
 
 llama.cpp runs in the app, through [llama.rn](https://github.com/mybigday/llama.rn) 0.12.9 (MIT, llama.cpp b10256), not in the worklet. The backend is the engine the Mesh asks for (`backend/ai/engine.mjs`), and it asks the app to load a model, run a chat and stop, over the worklet's IPC (`RPC_APP_AI_ENGINE`). The app answers in `app/ai/ai-engine-host.ts`.
 
@@ -106,7 +106,7 @@ The phone never leads a split model and never holds a part of one: its engine re
 
 ## Web search
 
-**Search the web** in the AI app answers from the web with the model the chat uses, as AI Chat on PeerSky Desktop does, with the SDK's `webSearch` (`@p2plabs/ai-mesh/web`):
+**Search the web** in the AI app answers from the web with the model the chat uses, as AI Chat on PeerSky Desktop does, with the SDK's `webSearch` (`@p2plabs/peer-llm/web`):
 
 1. The model writes short search queries from the question, with thinking off, or says none would help. The question itself is searched too, since a small model may answer it instead of writing queries; three in all at most. A greeting or a thanks on its own skips the web without asking the model.
 2. The phone asks DuckDuckGo's HTML page for each at once (`https://html.duckduckgo.com/html/`), with no account and no key.
@@ -208,7 +208,7 @@ Device and model names come from the other devices and are shown as they are, ne
 
 ## Building
 
-`package.json` takes the SDK as `file:../ai-mesh` for now, so its repository has to sit beside this one. Install it with `npm install --install-links --ignore-scripts ../ai-mesh` and then `npx patch-package`, and again after every change to it. A copy that is already there is not replaced when the version stays the same, so delete `node_modules/@p2plabs/ai-mesh` first. That copies the package in rather than linking it, so bare-pack bundles real files and the SDK shares hyperswarm, udx and sodium with the app's own copies. `npm run bundle:bare` has to pass after it.
+`package.json` takes the SDK as `file:../peer-llm` for now, so its repository has to sit beside this one. Install it with `npm install --install-links --ignore-scripts ../peer-llm` and then `npx patch-package`, and again after every change to it. A copy that is already there is not replaced when the version stays the same, so delete `node_modules/@p2plabs/peer-llm` first. That copies the package in rather than linking it, so bare-pack bundles real files and the SDK shares hyperswarm, udx and sodium with the app's own copies. `npm run bundle:bare` has to pass after it.
 
 ## Key files
 

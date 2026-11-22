@@ -4,7 +4,7 @@
 import { t, tp } from '../i18n/i18n.mjs'
 
 // A mesh code is 'aimesh1' and 55 z32 letters: the 32-byte mesh secret and a
-// 2-byte checksum (@p2plabs/ai-mesh lib/secret.js). The checksum needs
+// 2-byte checksum (@p2plabs/peer-llm lib/secret.js). The checksum needs
 // BLAKE2b, so the backend checks it; here only the shape is.
 export const AI_MESH_CODE_PREFIX = 'aimesh1'
 const AI_MESH_CODE = /^aimesh1[ybndrfg8ejkmcpqxot1uwisza345h769]{55}$/
@@ -608,7 +608,7 @@ function countOf (value) {
  * picked. The mesh's own codes start with ERR_ and the phone's may not, so
  * both are read the same. `reason` says why there was no route, when the
  * backend says (aiNoRouteReason). The codes are the backend's
- * (backend/ai/README.md), those of the mesh on this phone (@p2plabs/ai-mesh
+ * (backend/ai/README.md), those of the mesh on this phone (@p2plabs/peer-llm
  * lib/), and those a desktop sends back when the answer failed there (its
  * engine, lib/node/llama/).
  */
@@ -714,7 +714,7 @@ export function describeAIError (code, reason = '') {
   }
 }
 
-// The finer causes the mesh finds behind a reason (@p2plabs/ai-mesh
+// The finer causes the mesh finds behind a reason (@p2plabs/peer-llm
 // lib/mesh.js) that are put into words here. 'no-head': no device that has
 // the model can lead a split, which says no more than no route at all.
 const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine'])

@@ -37,7 +37,7 @@ import {
   shapeAIModelSearch
 } from '../../app/settings/ai-state.mjs'
 
-// A code the way @p2plabs/ai-mesh writes one: 'aimesh1', then the 32-byte
+// A code the way @p2plabs/peer-llm writes one: 'aimesh1', then the 32-byte
 // secret and a 2-byte checksum in z32. The checksum is the backend's to check.
 function meshCode () {
   return 'aimesh1' + z32.encode(randomBytes(34))
@@ -117,9 +117,9 @@ describe('mesh codes', () => {
   })
 
   test('codes the mesh itself makes pass, when the SDK is installed', async (t) => {
-    const sdk = await import('@p2plabs/ai-mesh').catch(() => null)
+    const sdk = await import('@p2plabs/peer-llm').catch(() => null)
     if (!sdk?.encodeInvite) {
-      t.skip('@p2plabs/ai-mesh is not installed')
+      t.skip('@p2plabs/peer-llm is not installed')
       return
     }
     for (let i = 0; i < 20; i++) {
@@ -442,13 +442,13 @@ describe('errors', () => {
   // The mesh this phone runs fails an answer with its own codes, and passes
   // on the code a desktop sent back: the mesh's, or its engine's.
   test('every code the mesh can tell this phone is put into words', (t) => {
-    const sdk = new URL('../../node_modules/@p2plabs/ai-mesh/', import.meta.url)
+    const sdk = new URL('../../node_modules/@p2plabs/peer-llm/', import.meta.url)
     const files = []
     try {
       for (const name of readdirSync(new URL('lib/', sdk)).filter((file) => file.endsWith('.js'))) files.push(new URL(`lib/${name}`, sdk))
       files.push(new URL('lib/node/llama/engine.js', sdk))
     } catch {
-      t.skip('@p2plabs/ai-mesh is not installed')
+      t.skip('@p2plabs/peer-llm is not installed')
       return
     }
     const codes = files.flatMap((file) => codesIn(readFileSync(file, 'utf8')))
