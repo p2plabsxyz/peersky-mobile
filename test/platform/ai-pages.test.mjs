@@ -9,6 +9,7 @@ import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
 import {
   addAIMemory,
   aiMemoryContext,
+  aiAsksMemory,
   aiMemoryContextFor,
   aiMemoryHistory,
   aiMemoryNews,
@@ -168,7 +169,7 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.doesNotMatch(pack, /P2PMD|release/)
     // A name, or two words that say what it is about, bring what was said.
     const host = aiMemoryContextFor(entries, 'How does the P2PMD host keep a room open?')
-    assert.match(host, /picked for this question, oldest first and newest last \(p2pmd lines are P2PMD notes: [^)]*\)\. Use them only if the question needs them:/)
+    assert.match(host, /picked for this question, newest first \(p2pmd lines are P2PMD notes: [^)]*\)\. Use them only if the question needs them:/)
     assert.match(host, /\[p2pmd 2026-11-17T09:02\] user: Write the next part of my note on the P2PMD host\./)
     assert.doesNotMatch(host, /hiking/)
     const hike = aiMemoryContextFor(entries, 'Which hiking trip near Pune did you suggest?')
@@ -201,8 +202,9 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
       assert.match(context, /Party shopping/, question)
       assert.match(context, /p2pmd lines are P2PMD notes/, question)
       assert.doesNotMatch(context, /France|Spanish/, question)
-      // Newest last, as the header says.
-      assert.ok(context.indexOf('Garden club') > context.indexOf('Party shopping'), question)
+      // Newest first, as the header says: a small model took the first one
+      // listed for the last.
+      assert.ok(context.indexOf('Garden club') < context.indexOf('Party shopping'), question)
     }
     // Naming the app alone brings its newest notes too.
     assert.match(aiMemoryContextFor(entries, 'Summarize my P2PMD notes.'), /Garden club/)
@@ -220,6 +222,20 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.match(room, /user: Note 8/)
     assert.doesNotMatch(room, /user: Note [1-4]\b/)
     assert.ok(room.length <= RELEVANT_CHARS + 400)
+  })
+
+  // With the globe on, "what did I write last in P2PMD?" was searched, and
+  // the model answered from a page about P2PMD on the web, or with "[1]".
+  test('a question about what you did before is asked of memory, not the web', async () => {
+    for (const ask of ['I mean what was the last thing we worked on in P2PMD?', 'what did I write last in P2PMD?', 'What are my latest notes?', 'What did I ask you last time?']) {
+      assert.equal(aiAsksMemory(ask), true, ask)
+    }
+    for (const ask of ['How do P2PMD rooms sync?', 'What is the latest news?', 'How long does milk last?', 'best cafes in Pune']) {
+      assert.equal(aiAsksMemory(ask), false, ask)
+    }
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /const fromMemory = keep && files\.length === 0 && aiAsksMemory\(question\)\n\s+if \(fromMemory\) \{\n\s+search = false\n\s+run\.auto = false/)
+    assert.match(chat, /files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \? \{\} :/)
   })
 
   test('reads back only what it wrote, and stays under its size', () => {

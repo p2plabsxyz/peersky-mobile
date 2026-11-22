@@ -155,7 +155,7 @@ describe('the chat screen', () => {
     assert.match(chat, /saveAISettings\(\{ \.\.\.readAISettings\(\), web: on \}\)/)
     assert.match(chat, /accessibilityLabel=\{t\('Search the web'\)\}\n\s+accessibilityRole='switch'\n\s+accessibilityState=\{\{ checked: webSearch \}\}/)
     // A question with files is about them, and never searched.
-    assert.match(chat, /\.\.\.\(files\.length > 0 \|\| askMode === 'first' \? \{\} : search \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
+    assert.match(chat, /\.\.\.\(files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \? \{\} : search \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
     assert.match(chat, /\(webSearch \? t\('Search or chat'\) : t\('Message'\)\)/)
   })
 

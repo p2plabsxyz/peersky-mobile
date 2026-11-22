@@ -66,6 +66,7 @@ import {
   stopAIAnswer
 } from './ai-chat.mjs'
 import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
+import { aiAsksMemory } from './ai-memory.mjs'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
@@ -574,6 +575,13 @@ export function AIChatScreen ({
     // chat neither reads nor writes memory.
     const chatId = chatIdRef.current
     const keep = isAIMemoryOn() && !isIncognitoChat(chatId)
+    // A question about what the person did before is memory's: never
+    // searched, where the pages found buried what memory had.
+    const fromMemory = keep && files.length === 0 && aiAsksMemory(question)
+    if (fromMemory) {
+      search = false
+      run.auto = false
+    }
     // A personal ask with nothing to go on ("plan a hike trip"): the model
     // asks one short question first, and answers for what it is told in
     // the turn after (ai-chat.mjs aiNeedsDetails). Not searched: there is
@@ -638,7 +646,7 @@ export function AIChatScreen ({
         // Pages are asked for in the language PeerSky shows. A question with
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
-        ...(files.length > 0 || askMode === 'first' ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        ...(files.length > 0 || askMode === 'first' || fromMemory ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote).

@@ -118,6 +118,18 @@ const RECENT = /\b(?:last|latest|newest|recent(?:ly)?|lately)\b/i
 const PERSON = /\b(?:i|we|my|our|me|us)\b/i
 
 /**
+ * Whether a question asks about the person's own past in PeerSky: what
+ * came last ("what did I write last in P2PMD?") or what was said before.
+ * Memory answers it; the web knows nothing of it, and with the globe on
+ * the pages found buried what memory had.
+ */
+export function aiAsksMemory (question) {
+  const text = String(question || '').slice(0, 4000)
+  const apps = APP_NAMES.some((app) => app.name.test(text))
+  return (RECENT.test(text) && (apps || PERSON.test(text))) || POINTS_BACK.test(text)
+}
+
+/**
  * The memory that bears on a question, as context for its system prompt,
  * or '' when none does. An exchange counts when it shares two words that
  * say what it is about with the question, or one name ("Kyoto", "P2PMD"),
@@ -125,8 +137,8 @@ const PERSON = /\b(?:i|we|my|our|me|us)\b/i
  * A question that names an app ("in P2PMD") gets that app's newest
  * exchanges, and one about what came last ("the last thing we worked on")
  * the newest ones, of the app it names or of any. A question that points
- * back with no such words gets the newest exchange. The newest go first
- * when there is no room for all.
+ * back with no such words gets the newest exchange. The newest are kept
+ * when there is no room for all, and listed first.
  */
 export function aiMemoryContextFor (entries, question) {
   if (!Array.isArray(entries) || entries.length === 0) return ''
@@ -171,7 +183,8 @@ export function aiMemoryContextFor (entries, question) {
   }
   if (picked.size === 0) return ''
   // The closest first, then the newest: what is kept when there is no room
-  // for all. Shown oldest first.
+  // for all. Shown newest first: listed oldest first, Qwen3.5 0.8B took the
+  // first one for the last thing done.
   const ranked = [...picked.values()]
     .sort((a, b) => b.shared - a.shared || b.group.index - a.group.index)
     .slice(0, RELEVANT_EXCHANGES)
@@ -188,9 +201,9 @@ export function aiMemoryContextFor (entries, question) {
     if (lines.length > 0) shown.set(group, lines)
   }
   if (shown.size === 0) return ''
-  const lines = [...shown.entries()].sort((a, b) => a[0].index - b[0].index).flatMap(([, list]) => list)
+  const lines = [...shown.entries()].sort((a, b) => b[0].index - a[0].index).flatMap(([, list]) => list)
   const kinds = APP_NAMES.filter((app) => [...shown.keys()].some((group) => group.appId === app.appId)).map((app) => app.label)
-  return "\n\nFrom the person's earlier chats in PeerSky, picked for this question, oldest first and newest last (" + kinds.join('; ') + '). Use them only if the question needs them:\n' + lines.join('\n')
+  return "\n\nFrom the person's earlier chats in PeerSky, picked for this question, newest first (" + kinds.join('; ') + '). Use them only if the question needs them:\n' + lines.join('\n')
 }
 
 /** One app's past prompts, newest first, each with its answer. */
