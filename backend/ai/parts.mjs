@@ -64,3 +64,40 @@ export function cleanChatMessages (messages) {
   if (b4a.byteLength(JSON.stringify(clean)) > MAX_PICTURE_CHAT_BYTES) throw aiError('ERR_TOO_LARGE', 'This chat is too long')
   return clean
 }
+
+// A note from AI Chat for one answer, at most this long.
+export const MAX_ANSWER_NOTE = 600
+
+/**
+ * The note in a chat start, as plain text, or '': a word to the model on
+ * this answer alone, such as which services to name. Control characters
+ * become spaces.
+ */
+export function cleanAnswerNote (note) {
+  if (typeof note !== 'string') return ''
+  let out = ''
+  for (const ch of note.slice(0, MAX_ANSWER_NOTE * 2)) {
+    const c = ch.codePointAt(0)
+    out += c < 32 || (c >= 0x7f && c <= 0x9f) ? ' ' : ch
+  }
+  return out.replace(/\s+/g, ' ').trim().slice(0, MAX_ANSWER_NOTE)
+}
+
+/**
+ * The chat with a note after its last question, where a small model
+ * follows it: what the answer is asked for with, never what the web search
+ * writes its queries from, so the note is never searched for.
+ */
+export function withAnswerNote (messages, note) {
+  if (!note || !Array.isArray(messages)) return messages
+  const list = messages.slice()
+  let last = list.length - 1
+  while (last >= 0 && list[last]?.role !== 'user') last--
+  if (last < 0) return messages
+  const question = list[last]
+  const text = `\n\n(${note})`
+  list[last] = Array.isArray(question.content)
+    ? { ...question, content: [...question.content, { type: 'text', text }] }
+    : { ...question, content: `${question.content}${text}` }
+  return list
+}

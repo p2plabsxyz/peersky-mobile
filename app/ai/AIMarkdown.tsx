@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react'
 import { Platform, ScrollView, StyleSheet, Text, type TextStyle, View } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
+import { aiPrivateMapLink } from './ai-chat.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown } from './markdown.mjs'
 
 // An answer's Markdown drawn as React Native text (markdown.mjs reads it):
@@ -131,6 +132,11 @@ function BlockView ({ block, context, depth }: { block: Block, context: Context,
   }
 }
 
+// A link's words, as plain text.
+function inlineText (nodes: Inline[]): string {
+  return (nodes || []).map((node) => typeof node.text === 'string' ? node.text : inlineText(node.children || [])).join('')
+}
+
 function renderInline (nodes: Inline[], context: Context): any[] {
   const { colors, bySource, onOpenUrl } = context
   const out: any[] = []
@@ -154,18 +160,23 @@ function renderInline (nodes: Inline[], context: Context): any[] {
       case 'br':
         out.push('\n')
         break
-      case 'link':
+      case 'link': {
+        // A link to another maps service opens the place in DuckDuckGo
+        // Maps, and says so where its words name a maps service.
+        const label = inlineText(node.children)
+        const maps = aiPrivateMapLink(node.href, label)
         out.push(
           <Text
             key={index}
             accessibilityRole='link'
             style={[styles.link, { color: colors.accent }]}
-            onPress={() => onOpenUrl(node.href)}
+            onPress={() => onOpenUrl(maps ? maps.href : node.href)}
           >
-            {renderInline(node.children, context)}
+            {maps && (/\bmaps?\b/i.test(label) || /^https?:/i.test(label)) ? 'DuckDuckGo Maps' : renderInline(node.children, context)}
           </Text>
         )
         break
+      }
       default: {
         // A web search's [n]: a small number that opens its source.
         if (bySource.size === 0 || !node.text.includes('[')) {

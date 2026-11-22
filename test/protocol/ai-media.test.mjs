@@ -236,7 +236,7 @@ describe('questions with pictures', () => {
     const mesh = await read('backend/ai/mesh.mjs')
     assert.match(mesh, /const messages = cleanChatMessages\(payload\.messages\)/)
     assert.match(mesh, /if \(!pictures && \(payload\.search === true \|\| payload\.autoSearch === true\)\)/)
-    assert.match(mesh, /if \(pictures\) \{\n\s+pump\(running, stream, request\)/)
+    assert.match(mesh, /if \(pictures\) \{\n\s+pump\(running, stream, noted\(request, note\)\)/)
     // Pictures stop with the mesh, and when PeerSky goes to the background.
     assert.match(mesh, /images\.stopAll\('ERR_CLOSED', 'PeerSky went to the background'\)/)
   })

@@ -678,6 +678,26 @@ describe('the phone in an AI mesh', () => {
       assert.ok(web.asked.some((entry) => entry.method === 'POST'))
     })
 
+    // Which services to name goes after the question, for the answer only:
+    // in the system text a small model named what the web results named.
+    // The web search never writes its queries from it.
+    it('puts AI Chat\'s note after the question for the answer, never in the search', async () => {
+      const web = webTable()
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      const note = 'When you name a service, name DuckDuckGo Maps.\u0007'
+      const runs = engine.runs.length
+      await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: 'Which animal is fastest?' }], search: true, note })).streamId)
+      const [queries, answer] = engine.runs.slice(runs)
+      assert.doesNotMatch(JSON.stringify(queries.body.messages), /DuckDuckGo Maps/)
+      assert.match(answer.body.messages.at(-1).content, /Which animal is fastest\?\n\n\(When you name a service, name DuckDuckGo Maps\.\)$/)
+      // Without a search, the same; with none, nothing is added.
+      const plain = engine.runs.length
+      await readAll(client, (await client.chatStart({ messages: HI, note: 'Name DuckDuckGo Maps.' })).streamId)
+      assert.match(engine.runs[plain].body.messages.at(-1).content, /\n\n\(Name DuckDuckGo Maps\.\)$/)
+      await readAll(client, (await client.chatStart({ messages: HI, note: 42 })).streamId)
+      assert.equal(engine.runs.at(-1).body.messages.at(-1).content, HI.at(-1).content)
+    })
+
     // "Plan a hike trip", "Where?", "Near Pune, this Sunday": the reply is
     // searched because of what it answers (about), with the globe off too.
     // Without it the same words are left to the model, which says no here.

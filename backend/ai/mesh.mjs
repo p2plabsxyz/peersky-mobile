@@ -19,7 +19,7 @@ import {
 } from './chat.mjs'
 import { cleanDeviceState, createAppEngineHost, lendingState, PHONE_CONTEXT, PhoneEngine } from './engine.mjs'
 import { MeshLAN } from './lan.mjs'
-import { cleanChatMessages, hasPictures } from './parts.mjs'
+import { cleanAnswerNote, cleanChatMessages, hasPictures, withAnswerNote } from './parts.mjs'
 import { createImageJobs, imageModelsOf, picturePromptFor } from './media.mjs'
 import {
   catalogModel,
@@ -817,11 +817,14 @@ export function createAIMeshClient (options = {}) {
     // The ask this turn answers a question about, when AI Chat asked first
     // ("Plan a hike trip", "Where?", "Near Pune"): only for that turn.
     const about = typeof payload.about === 'string' ? payload.about.slice(0, 4000) : ''
+    // A note from AI Chat for this answer: after the question, never in
+    // what the web search writes its queries from (parts.mjs withAnswerNote).
+    const note = cleanAnswerNote(payload.note)
     if (pictures) {
-      pump(running, stream, request)
+      pump(running, stream, noted(request, note))
     } else if (payload.search === true) {
       stream.setSearch({ step: 'queries' })
-      searchFirst(running, stream, request, locale, { about })
+      searchFirst(running, stream, request, locale, { about, note })
     } else if (payload.autoSearch === true) {
       // The globe is off: only a question that clearly needs the web is
       // searched (the SDK's strict search), and the app turns the globe on
@@ -829,11 +832,16 @@ export function createAIMeshClient (options = {}) {
       // gets a map, and the pages about the place with it.
       const place = (await import('./search.mjs')).askedForPlace(lastQuestion(messages))?.sure === true
       if (place) stream.setSearch({ step: 'queries' })
-      searchFirst(running, stream, request, locale, { strict: !place, about })
+      searchFirst(running, stream, request, locale, { strict: !place, about, note })
     } else {
-      pump(running, stream, request)
+      pump(running, stream, noted(request, note))
     }
     return { streamId: stream.id, model: plan.model }
+  }
+
+  // The request with the note after its last question.
+  function noted (request, note) {
+    return note ? { ...request, body: { ...request.body, messages: withAnswerNote(request.body.messages, note) } } : request
   }
 
   // AI Chat's web search, before the answer: the model writes search
@@ -842,7 +850,7 @@ export function createAIMeshClient (options = {}) {
   // search; P2PMD and window.llm never do, so no page can make the phone
   // open web pages. The queries and the page requests are all that leave:
   // the question and the answer stay with the person's own model.
-  async function searchFirst (running, stream, request, locale, { strict = false, about = '' } = {}) {
+  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '' } = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
     let began = !strict
@@ -875,7 +883,7 @@ export function createAIMeshClient (options = {}) {
       stream.fail('ERR_TOO_LARGE', 'This chat is too long')
       return
     }
-    pump(running, stream, { ...request, body: { ...request.body, messages: result.messages } })
+    pump(running, stream, noted({ ...request, body: { ...request.body, messages: result.messages } }, note))
   }
 
   // One short reply as text, thinking off: the web search's queries.

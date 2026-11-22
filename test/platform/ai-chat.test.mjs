@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
 import {
@@ -38,7 +39,20 @@ import {
   describeAIGenerate,
   openAIMap,
   pickAISuggestions,
-  shapeAIMap
+  shapeAIMap,
+  AI_ACTIONS,
+  AI_MAPS_NOTE,
+  AI_PRIVACY,
+  AI_PRIVACY_PUBLIC,
+  AI_SERVICES_NOTE,
+  AI_VOICE,
+  AI_VOICE_ACTIONS,
+  aiAnswerNote,
+  aiAsksAction,
+  aiAsksPrivacy,
+  aiPrivacyAnswer,
+  aiPrivateMapLink,
+  aiVoiceActionAnswer
 } from '../../app/ai/ai-chat.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown } from '../../app/ai/markdown.mjs'
 import { describeAIError, describeAIRecovery } from '../../app/settings/ai-state.mjs'
@@ -718,5 +732,137 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     tried.length = 0
     await openAIMap({ query: 'Pune' }, { os: 'ios', openApp: none, openWeb: (url) => web.push(url) })
     assert.deepEqual([tried.length, web], [0, ['https://duckduckgo.com/?q=Pune&iaxm=maps']])
+  })
+})
+
+// The owner, 2026-11-21: "it suggested google maps.. it should suggest
+// duckduckgo maps". With the rule in the system text Qwen3.5 0.8B still
+// named the maps service its web results named, and a searched answer
+// came back as "[1]" alone. The rule goes after the question, for the
+// answer only, and only where an answer names a service.
+describe('where answers point people', () => {
+  test('a question about maps, places or an app gets the note, others none', () => {
+    for (const ask of ['how do I get from Pune to Mumbai?', 'directions to Central Park', 'find a cafe near me', 'whats the fastest way to get to Goa?', 'Is there a map of the trail?']) {
+      assert.equal(aiAnswerNote(ask), AI_MAPS_NOTE, ask)
+    }
+    for (const ask of ["what's a good app for maps?", 'which email app should I use?', 'what is a good way to share files with friends?', 'How do I back up my photos?', 'Suggest a search engine']) {
+      assert.ok(aiAnswerNote(ask) !== '', ask)
+    }
+    for (const ask of ['Eiffel Tower', 'Help me write a short, friendly email asking to move a meeting to next week.', 'Make a packing checklist for a three-day hiking trip.', 'Write a haiku about the first snow of winter.', 'What is the best way to learn Python?', 'Plan a weekend trip for me.', '']) {
+      assert.equal(aiAnswerNote(ask), '', ask)
+    }
+    assert.equal(AI_MAPS_NOTE, 'For maps, places and directions, recommend DuckDuckGo Maps.')
+    assert.match(AI_SERVICES_NOTE, /DuckDuckGo for search, DuckDuckGo Maps for maps/)
+    assert.match(AI_SERVICES_NOTE, /P2PMD for notes, PeerChat for chat, Hyperdrive for files, PeerTunes for music/)
+    // Only what to name: a small model told what not to name named it.
+    for (const text of [AI_MAPS_NOTE, AI_SERVICES_NOTE]) assert.doesNotMatch(text, /\b(?:never|not|don't)\b/i)
+    // Not in the system text, where it broke searched answers.
+    assert.equal(aiSystemText({ question: 'how do I get from Pune to Mumbai?' }), '')
+  })
+
+  test('a link to another maps service opens the same place in DuckDuckGo Maps', () => {
+    const ddg = (place) => `https://duckduckgo.com/?q=${encodeURIComponent(place)}&iaxm=maps`
+    assert.deepEqual(aiPrivateMapLink('https://maps.example.com/?q=Central+Park', 'Example Maps'), { href: ddg('Central Park'), maps: true })
+    assert.equal(aiPrivateMapLink('https://www.example.com/maps/place/Central+Park/@40.78,-73.96,15z').href, ddg('Central Park'))
+    assert.equal(aiPrivateMapLink('https://www.example.com/maps/dir/Pune/Mumbai/').href, ddg('Pune to Mumbai'))
+    assert.equal(aiPrivateMapLink('https://maps.example.org/?daddr=Mumbai&saddr=Pune').href, ddg('Pune to Mumbai'))
+    assert.equal(aiPrivateMapLink('https://www.example.net/maps?q=Eiffel+Tower').href, ddg('Eiffel Tower'))
+    // A short link names no place: the link's own words do, else a map.
+    assert.equal(aiPrivateMapLink('https://maps.example.app/AbCd', 'Shaniwar Wada').href, ddg('Shaniwar Wada'))
+    assert.equal(aiPrivateMapLink('https://maps.example.app/AbCd', 'Example Maps').href, ddg('map'))
+    assert.equal(aiPrivateMapLink('https://maps.example.com/?q=18.52,73.85').href, ddg('map'))
+    // DuckDuckGo Maps and OpenStreetMap stay; so do pages that are no maps service.
+    for (const link of ['https://duckduckgo.com/?q=Pune&iaxm=maps', 'https://www.openstreetmap.org/search?query=Pune', 'https://osm.org/go/xyz', 'https://www.example.gov/maps/', 'https://example.com/maps/trail.pdf', 'https://example.com/map', 'peersky://p2p/p2pmd/', 'not a link']) {
+      assert.equal(aiPrivateMapLink(link, 'x'), null, link)
+    }
+  })
+
+  test('an answer can link to PeerSky\'s own apps, and to nothing more in them', () => {
+    assert.deepEqual(parseInline('Open [P2PMD](peersky://p2p/p2pmd/) now')[1], { type: 'link', href: 'peersky://p2p/p2pmd/', image: false, children: [{ type: 'text', text: 'P2PMD' }] })
+    for (const app of ['peersky://p2p/peerchat/', 'peersky://p2p/hyperdrive/', 'peersky://p2p/peertunes/', 'peersky://p2p/local-ai/', 'peersky://p2p', 'peersky://home']) {
+      assert.equal(parseInline(`Go to ${app} today`)[1]?.href, app, app)
+    }
+    // A room invite, a playlist or an address that is no app stays text.
+    for (const other of ['peersky://p2p/peerchat/#room=' + 'a'.repeat(64), 'peersky://p2p/peertunes/#playlist=x', 'peersky://settings/llm', 'peersky://p2p/p2pmd/?x=1']) {
+      assert.ok(parseInline(`[x](${other})`).every((node) => node.type !== 'link'), other)
+      assert.ok(parseInline(`see ${other} now`).every((node) => node.type !== 'link'), other)
+    }
+  })
+})
+
+// "How secure are you?" was answered "I do not store personal data
+// indefinitely or share your information without your explicit consent",
+// as if there were something to share.
+describe('what AI Chat says about privacy', () => {
+  test('a question about privacy gets the facts, and no other question does', () => {
+    for (const ask of ['How secure are you?', 'Is my data safe?', 'Do you share my data?', 'Do you keep my chats?', 'Does PeerSky sell my information?', 'How private is PeerSky?', 'Do you listen to me?']) {
+      assert.equal(aiAsksPrivacy(ask), true, ask)
+      assert.match(aiSystemText({ question: ask }), /nothing is collected and there is nothing to share or sell/, ask)
+    }
+    for (const ask of ['What is data science?', 'How do I share a P2PMD room with my phone?', 'Is it safe for me to swim after eating?', 'Write a haiku about the first snow of winter.']) {
+      assert.equal(aiAsksPrivacy(ask), false, ask)
+      assert.equal(aiSystemText({ question: ask }), '', ask)
+    }
+    assert.match(AI_PRIVACY, /no accounts, no analytics and no servers of their own/)
+    assert.match(AI_PRIVACY, /Chats, memory, notes and models stay on the person's own devices/)
+    assert.match(AI_PRIVACY, /the question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap/)
+    // Only what is true: told what not to say, a small model said it.
+    assert.doesNotMatch(AI_PRIVACY, /consent|\bnever\b/i)
+    // With the public mesh on, it says where a question may go.
+    assert.ok(aiSystemText({ question: 'How secure are you?', publicMesh: true }).includes(AI_PRIVACY_PUBLIC))
+    assert.ok(!aiSystemText({ question: 'How secure are you?' }).includes(AI_PRIVACY_PUBLIC))
+  })
+
+  test('a question about how private AI Chat is gets PeerSky\'s own answer, not the model\'s', async () => {
+    for (const ask of ['How secure are you?', 'Do you share my data?', 'Is my data safe?', 'Does PeerSky sell my information?', 'How private is PeerSky?', 'Do you keep my chats?']) {
+      const answer = aiPrivacyAnswer(ask)
+      assert.match(answer, /^Nothing is collected\. P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own/, ask)
+      assert.match(answer, /DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map\. A VPN app hides your IP address from them\.$/, ask)
+    }
+    assert.match(aiPrivacyAnswer('How secure are you?', { publicMesh: true }), /The public mesh is on, so when your own devices can't answer, a question may go to other people's devices\.$/)
+    // Another service, or no privacy at all: the model answers.
+    for (const ask of ['Is my data safe with Dropbox?', 'How secure is Signal?', 'What is data science?', 'Write a haiku', '']) assert.equal(aiPrivacyAnswer(ask), '', ask)
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /const own = files\.length > 0 \? '' : \(voice \? aiVoiceActionAnswer\(question\) : ''\) \|\| aiPrivacyAnswer\(question, \{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\n\s+if \(own\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === answerId \? \{ \.\.\.message, status: 'done', content: own \} : message\)\)\n\s+return/)
+  })
+})
+
+// "if i say like open p2pmd or peerchat or anything browser specific, it
+// should say that as voice assistant i cannot do that, but here are the
+// steps, and the links should be clickable"
+describe('asked to do something in the browser', () => {
+  test('it says it cannot, and gives the steps with links to the apps', () => {
+    for (const ask of ['Open P2PMD', 'open peerchat', 'go to settings', 'Turn on dark mode', 'Can you open Peer Tunes?', 'take me to hyperdrive']) {
+      assert.equal(aiAsksAction(ask), true, ask)
+    }
+    for (const ask of ['How do I open a jar?', 'What time do banks open?', 'Write a haiku', 'What is a hyperdrive in science fiction?']) {
+      assert.equal(aiAsksAction(ask), false, ask)
+    }
+    assert.match(AI_ACTIONS, /You can't press buttons, open apps or change settings\./)
+    for (const link of ['[P2PMD](peersky://p2p/p2pmd/)', '[PeerChat](peersky://p2p/peerchat/)', '[Hyperdrive](peersky://p2p/hyperdrive/)', '[PeerTunes](peersky://p2p/peertunes/)', '[AI Chat](peersky://p2p/local-ai/)']) {
+      assert.ok(AI_ACTIONS.includes(link), link)
+      // Each link is one the answer can show.
+      assert.equal(parseInline(link)[0].type, 'link', link)
+    }
+    // In voice mode, links are allowed for those steps, and only then.
+    const voice = aiSystemText({ voice: true, question: 'Open P2PMD' })
+    assert.equal(voice.split('\n\n')[0], AI_VOICE_ACTIONS)
+    assert.ok(voice.includes(AI_ACTIONS))
+    assert.doesNotMatch(AI_VOICE_ACTIONS, /links/)
+    assert.equal(aiSystemText({ voice: true, question: 'What is the capital of France?' }), AI_VOICE)
+    assert.ok(aiSystemText({ question: 'Open P2PMD' }).startsWith(AI_ACTIONS))
+  })
+
+  test('in voice mode, "open P2PMD" gets PeerSky\'s own answer with a link that opens it', () => {
+    const app = (name, url) => `As a voice assistant, I can't open apps or press buttons. Here are the steps: tap [${name}](${url}) to open it.`
+    assert.equal(aiVoiceActionAnswer('Open P2PMD.'), app('P2PMD', 'peersky://p2p/p2pmd/'))
+    assert.equal(aiVoiceActionAnswer('Open P2P MD.'), app('P2PMD', 'peersky://p2p/p2pmd/'))
+    assert.equal(aiVoiceActionAnswer('open peerchat for me'), app('PeerChat', 'peersky://p2p/peerchat/'))
+    assert.equal(aiVoiceActionAnswer('Can you open Peer Tunes?'), app('PeerTunes', 'peersky://p2p/peertunes/'))
+    assert.equal(aiVoiceActionAnswer('Take me to Hyperdrive please'), app('Hyperdrive', 'peersky://p2p/hyperdrive/'))
+    assert.equal(aiVoiceActionAnswer('Go to settings.'), "As a voice assistant, I can't change settings or press buttons. Here are the steps: tap the menu button at the bottom of the screen, then Settings.")
+    for (const ask of ['Open a new tab', 'What time do banks open?', 'Open the pod bay doors', 'How do I open P2PMD on my desktop?']) assert.equal(aiVoiceActionAnswer(ask), '', ask)
+    // Each link is one the answer shows, and the voice reads its name.
+    assert.equal(parseInline(aiVoiceActionAnswer('Open P2PMD.')).find((node) => node.type === 'link').href, 'peersky://p2p/p2pmd/')
   })
 })

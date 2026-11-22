@@ -41,12 +41,15 @@ import {
   AI_MAX_PROMPT_CHARS,
   AI_READ_WAIT_MS,
   AI_VOICE_MAX_TOKENS,
+  aiAnswerNote,
   aiIconHosts,
   aiNeedsDetails,
+  aiPrivacyAnswer,
   aiStartTitle,
   aiSystemText,
   aiThinkingLabel,
   aiTrustLine,
+  aiVoiceActionAnswer,
   applyAIChatRead,
   buildAIChatMessages,
   createAIAnswerMessage,
@@ -594,10 +597,26 @@ export function AIChatScreen ({
       updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, asked: true } as AIMessage : message))
     }
     try {
+      // PeerSky's own answer, where a small model got it wrong whatever it
+      // was told (ai-chat.mjs): how private AI Chat is, and in voice mode
+      // "open P2PMD", which it can't do, with the steps.
+      const own = files.length > 0 ? '' : (voice ? aiVoiceActionAnswer(question) : '') || aiPrivacyAnswer(question, { publicMesh: status?.local?.settings?.publicUse === true })
+      if (own) {
+        updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content: own } : message))
+        return
+      }
       // Only the memory that bears on this question (ai-memory.mjs
       // aiMemoryContextFor): a reply to AI Chat's own question goes with
-      // the ask it answers.
-      const context = aiSystemText({ ask: askMode, voice, memory: keep ? await getAIMemory().context([about, question].filter(Boolean).join('\n')) : '' })
+      // the ask it answers. The question picks the notes that go with it:
+      // the facts about privacy, or the steps for something only the
+      // person can do in the browser.
+      const context = aiSystemText({
+        ask: askMode,
+        voice,
+        question,
+        publicMesh: status?.local?.settings?.publicUse === true,
+        memory: keep ? await getAIMemory().context([about, question].filter(Boolean).join('\n')) : ''
+      })
       const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
       // the model reads at once (the desktop's limits, attachments.mjs).
@@ -621,6 +640,9 @@ export function AIChatScreen ({
         // from a file would take some of it to the search engine.
         ...(files.length > 0 || askMode === 'first' ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
+        // Which services to name, after the question, for this answer
+        // alone: the web search never sees it (aiAnswerNote).
+        ...(aiAnswerNote(question) ? { note: aiAnswerNote(question) } : {}),
         ...(voice ? { maxTokens: AI_VOICE_MAX_TOKENS, think: false } : {})
       })
       if (run.stopped) {

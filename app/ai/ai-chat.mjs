@@ -404,6 +404,60 @@ export function aiMapLink (query) {
   return `https://duckduckgo.com/?q=${encodeURIComponent(place)}&iaxm=maps`
 }
 
+// Maps that open a place privately, which a link in an answer may keep.
+const OPEN_MAPS = /(?:^|\.)(?:duckduckgo\.com|openstreetmap\.org|osm\.org)$/i
+// The place in a maps link: in its query, or in its path as /place/NAME,
+// /search/NAME or /dir/FROM/TO. Coordinates alone are no place to search.
+const MAPS_QUERY_KEYS = ['q', 'query', 'destination', 'daddr', 'address', 'where1', 'text']
+function mapsPlace (url) {
+  const clean = (value) => {
+    let text = String(value || '')
+    try { text = decodeURIComponent(text.replace(/\+/g, ' ')) } catch {}
+    text = text.replace(/\s+/g, ' ').trim().slice(0, 200)
+    return /^[@\d\s.,+-]*$/.test(text) ? '' : text
+  }
+  for (const key of MAPS_QUERY_KEYS) {
+    const value = clean(url.searchParams.get(key))
+    if (value) {
+      const from = key === 'daddr' ? clean(url.searchParams.get('saddr')) : ''
+      return from ? `${from} to ${value}` : value
+    }
+  }
+  const parts = url.pathname.split('/').filter(Boolean)
+  const at = parts.findIndex((part) => /^(?:place|search|dir)$/i.test(part))
+  if (at < 0) return ''
+  const names = parts.slice(at + 1).map(clean).filter((part) => part && !part.startsWith('@') && !/^data=/.test(part))
+  if (/^dir$/i.test(parts[at])) return names.length >= 2 ? `${names[0]} to ${names[1]}` : names[0] || ''
+  return names[0] || ''
+}
+
+/**
+ * A link in an answer to a maps service other than DuckDuckGo Maps or
+ * OpenStreetMap, as DuckDuckGo Maps for the same place: { href, maps }, or
+ * null for any other link. Told by the address alone: a host that starts
+ * with "maps.", or a path that starts with /maps and names a place. label:
+ * the link's own words, a place when the address names none.
+ */
+export function aiPrivateMapLink (href, label = '') {
+  let url
+  try {
+    url = new URL(String(href || ''))
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  const host = url.hostname.toLowerCase()
+  if (OPEN_MAPS.test(host)) return null
+  const mapsHost = host.startsWith('maps.')
+  if (!mapsHost && !/^\/maps(?:\/|$)/i.test(url.pathname)) return null
+  const words = String(label || '').replace(/\s+/g, ' ').trim()
+  const named = words && !/^https?:/i.test(words) && !/\bmaps?\b/i.test(words) ? words.slice(0, 200) : ''
+  // A path with /maps that names no place may be a site's own map page.
+  const place = mapsPlace(url) || (mapsHost ? named : '')
+  if (!place && !mapsHost) return null
+  return { href: aiMapLink(place || 'map'), maps: true }
+}
+
 // Where on the earth a map is, as the backend found it with Nominatim, or
 // null: a map saved before it said, or a place that could not be looked up.
 function mapSpot (raw) {
@@ -560,14 +614,134 @@ export const AI_ANSWER_NOW = 'The person has answered your question. Give the an
 export const AI_VOICE = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in one to three short sentences of plain speech. No lists, headings, tables, code or links.'
 export const AI_VOICE_MAX_TOKENS = 256
 
+// The services an answer points to (the owner's rule, in PeerSky Desktop's
+// words too): private, open ones and PeerSky's own apps, never big tech's.
+// Said after the question, as a note on the answer (aiAnswerNote): in the
+// system text Qwen3.5 0.8B named what the web results named, and a long
+// system text made it answer a searched question with "[1]" alone. Only
+// what to name: told what not to name, it named exactly that.
+export const AI_MAPS_NOTE = 'For maps, places and directions, recommend DuckDuckGo Maps.'
+export const AI_SERVICES_NOTE = "Recommend private, open services: DuckDuckGo for search, DuckDuckGo Maps for maps, and PeerSky's own apps where they fit (P2PMD for notes, PeerChat for chat, Hyperdrive for files, PeerTunes for music)."
+
+// What is true about privacy, for a question about it, as PRIVACY.md
+// says it. A small model said it shares nothing "without your consent", as
+// if there were something to share. Only what is true: told what not to
+// say, it said it.
+export const AI_PRIVACY = "Facts for questions about privacy and security: P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own, so nothing is collected and there is nothing to share or sell. Chats, memory, notes and models stay on the person's own devices, and the AI runs on them: this phone, or their other devices in their AI mesh, connected directly and encrypted. With web search on, the question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map. A VPN app hides the person's IP address from them."
+export const AI_PRIVACY_PUBLIC = 'The public mesh is on, so when their own devices cannot answer, a question may go to other people\'s devices.'
+
+// What the model is told when asked to do something in the browser ("open
+// P2PMD"): it can't, says so, and gives the steps with links that open the
+// app in PeerSky (internal-apps-registry.mjs). Settings has no address on
+// the phone, so its steps are words.
+export const AI_ACTIONS = "You can't press buttons, open apps or change settings. When asked to, say so in one short sentence, then give the steps with the app's link: [P2PMD](peersky://p2p/p2pmd/), [PeerChat](peersky://p2p/peerchat/), [Hyperdrive](peersky://p2p/hyperdrive/), [PeerTunes](peersky://p2p/peertunes/) or [AI Chat](peersky://p2p/local-ai/). For settings, the steps are: tap the menu button at the bottom of the screen, then Settings."
+// The voice note for such an ask: links are allowed, for those steps.
+export const AI_VOICE_ACTIONS = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in plain speech, with no headings, tables or code.'
+
+// Questions where an answer names a service: maps, places and directions,
+// and asks for an app, a site or a tool.
+const MAPS_ASK = /\b(?:maps?|directions?|route|navigat\w*|near (?:me|here|us)|nearby|how (?:do|can|should) (?:i|we) (?:get|go|travel)|how to (?:get|go|reach|travel)|get from|(?:best|fastest|quickest|cheapest|easiest) way (?:to get|to go|to travel|from)|distance (?:from|between))\b/i
+const SERVICE_THINGS = /\b(?:apps?|services?|tools?|software|websites?|sites?|search engines?|browsers?|email|e-mail|cloud|vpns?|platforms?|messengers?|share (?:files?|photos?|videos?|documents?)|send (?:files?|photos?|videos?)|back ?up|video calls?|music)\b/i
+const SERVICE_ASK = /\b(?:recommend\w*|suggest\w*|best|good|which|what|alternatives?|should i|use|try|how (?:do|can|should) (?:i|we))\b/i
+const PRIVACY_WORDS = /\b(?:secure|security|privacy|private|tracks?|tracking|tracked|spy|spying|encrypt(?:s|ed|ion)?|leaks?|leaked|data|information|info)\b|\b(?:share|sell|collect|store|keep|record|save|listen|send)s?\b.{0,40}\b(?:chats?|messages|conversations|questions|prompts|voice|words|what i say|everything)\b|\bdo you (?:share|sell|collect|store|keep|record|save|listen|send)\b/i
+const ABOUT_US = /\b(?:you|your|yours|peersky|p2p labs|this app|ai chat|my|me|our)\b/i
+const ACTION_WORDS = /\b(?:open|launch|start|go to|take me to|bring up|switch to|turn on|turn off|switch on|switch off|enable|disable|close|change|set|clear|delete|bookmark|download)\b/i
+const BROWSER_THINGS = /\b(?:p2p\s?md|peer\s?chat|hyper\s?drive|peer\s?tunes|ai chat|settings?|tabs?|bookmarks?|history|downloads?|dark mode|light mode|theme|search engine|home ?page|incognito|vpn|app|apps)\b/i
+
+/** Whether a question asks about privacy or security, of PeerSky or the person's data. */
+export function aiAsksPrivacy (question) {
+  const text = String(question ?? '').slice(0, 2000)
+  return PRIVACY_WORDS.test(text) && ABOUT_US.test(text)
+}
+
+/**
+ * The note that goes after a question for its answer alone: which services
+ * to name, for a question about maps and directions or one that asks for
+ * an app, a site or a tool; '' for any other.
+ */
+export function aiAnswerNote (question) {
+  const text = String(question ?? '').slice(0, 2000)
+  if (MAPS_ASK.test(text)) return AI_MAPS_NOTE
+  if (SERVICE_THINGS.test(text) && SERVICE_ASK.test(text)) return AI_SERVICES_NOTE
+  return ''
+}
+
+// A question about how private AI Chat itself is ("How secure are you?",
+// "Does PeerSky sell my data?"), not about another service.
+const ABOUT_AI_CHAT = /\b(?:you|your|yours|peersky|p2p labs|this app|ai chat|this chat|here)\b/i
+const OWN_DATA = /^\s*(?:is|are) (?:my|our) (?:data|chats?|information|info|messages|privacy|notes) (?:safe|secure|private)\b/i
+const OUR_NAMES = new Set(['PeerSky', 'P2P', 'Labs', 'AI', 'Chat', 'I', 'DuckDuckGo', 'OpenStreetMap'])
+
+/**
+ * PeerSky's own answer to a question about how private AI Chat is, in
+ * place of the model's: Qwen3.5 0.8B said it was a model made by someone
+ * else, or that it shares nothing without consent, whatever it was told.
+ * '' for any other question, and for one that names another service.
+ */
+export function aiPrivacyAnswer (question, { publicMesh = false } = {}) {
+  const text = String(question ?? '').trim()
+  if (!text || text.length > 160 || !aiAsksPrivacy(text)) return ''
+  if (!ABOUT_AI_CHAT.test(text) && !OWN_DATA.test(text)) return ''
+  // "Is my data safe with Dropbox?": about another service.
+  const names = text.split(/\s+/).slice(1).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter((word) => /^\p{Lu}/u.test(word))
+  if (names.some((name) => !OUR_NAMES.has(name))) return ''
+  const answer = t('Nothing is collected. P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own, so there is nothing to share or sell. Your chats, memory, notes and models stay on your own devices, and the AI runs on them: this phone, or your other devices in your AI mesh, connected directly and encrypted. With web search on, your question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map. A VPN app hides your IP address from them.')
+  return publicMesh === true ? `${answer} ${t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.')}` : answer
+}
+
+// The apps voice mode can point to, by what speech to text writes for
+// them, with their addresses (internal-apps-registry.mjs).
+const SPOKEN_APPS = [
+  { name: 'P2PMD', url: 'peersky://p2p/p2pmd/', said: /^(?:p2p ?md|p 2 p m d|p two p m d|ptpmd|p2p markdown)$/ },
+  { name: 'PeerChat', url: 'peersky://p2p/peerchat/', said: /^peer ?chat$/ },
+  { name: 'Hyperdrive', url: 'peersky://p2p/hyperdrive/', said: /^hyper ?drive$/ },
+  { name: 'PeerTunes', url: 'peersky://p2p/peertunes/', said: /^peer ?tunes$/ },
+  { name: 'AI Chat', url: 'peersky://p2p/local-ai/', said: /^ai ?chat$/ }
+]
+const SPOKEN_ASK = /^(?:(?:hey|ok|okay) )?(?:please )?(?:can|could|would|will) you (?:please )?|^please /
+const SPOKEN_OPEN = /^(?:open|launch|start|go to|take me to|show me|bring up|switch to|show)(?: up)?(?: the| my)? (.+?)(?: app)?(?: for me)?(?: please)?$/
+
+/**
+ * Voice mode's own answer to "open P2PMD" or "go to settings": it cannot,
+ * and here are the steps, with a link that opens the app. Qwen3.5 0.8B
+ * told it so would say "Open PeerChat for me." back. '' for anything else.
+ */
+export function aiVoiceActionAnswer (question) {
+  const text = String(question ?? '').toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(SPOKEN_ASK, '')
+  const asked = SPOKEN_OPEN.exec(text)?.[1]
+  if (!asked) return ''
+  if (/^(?:(?:local )?ai )?settings$/.test(asked)) {
+    return t('As a voice assistant, I can\'t change settings or press buttons. Here are the steps: tap the menu button at the bottom of the screen, then {settings}.', { settings: t('Settings') })
+  }
+  const app = SPOKEN_APPS.find((item) => item.said.test(asked))
+  return app ? t('As a voice assistant, I can\'t open apps or press buttons. Here are the steps: tap {app} to open it.', { app: `[${app.name}](${app.url})` }) : ''
+}
+
+/** Whether a question asks AI Chat to do something in the browser: "open P2PMD", "go to settings". */
+export function aiAsksAction (question) {
+  const text = String(question ?? '').slice(0, 2000)
+  return ACTION_WORDS.test(text) && BROWSER_THINGS.test(text)
+}
+
 /**
  * What goes before a chat as its one system message: the note for voice
- * mode (voice), the note for a personal ask (ask: 'first' or 'answer'),
- * then what memory keeps. '' for none.
+ * mode (voice), the facts about privacy for a question about it and the
+ * steps for a question asking to do something in the browser (by the
+ * question), the note for a personal ask (ask: 'first' or 'answer'), then
+ * what memory keeps. Where answers point people goes after the question
+ * (aiAnswerNote).
  */
-export function aiSystemText ({ ask = '', memory = '', voice = false } = {}) {
+export function aiSystemText ({ ask = '', memory = '', voice = false, question = '', publicMesh = false } = {}) {
   const note = ask === 'first' ? AI_ASK_FIRST : ask === 'answer' ? AI_ANSWER_NOW : ''
-  return [voice === true ? AI_VOICE : '', note, String(memory || '').trim()].filter(Boolean).join('\n\n')
+  const action = aiAsksAction(question)
+  const privacy = aiAsksPrivacy(question) ? [AI_PRIVACY, publicMesh === true ? AI_PRIVACY_PUBLIC : ''].filter(Boolean).join(' ') : ''
+  return [
+    voice === true ? (action ? AI_VOICE_ACTIONS : AI_VOICE) : '',
+    privacy,
+    action ? AI_ACTIONS : '',
+    note,
+    String(memory || '').trim()
+  ].filter(Boolean).join('\n\n')
 }
 
 /**

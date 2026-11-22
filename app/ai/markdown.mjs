@@ -5,8 +5,8 @@
 // parseBlocks and parseInline are PeerSky Desktop's (src/pages/p2p/ai-chat/
 // markdown.js there), so an answer reads the same on both. What a model
 // writes stays text: nothing here becomes markup, links open only for web,
-// mail and P2P addresses, and an image is only ever a link, so an answer
-// never loads anything by itself.
+// mail and P2P addresses and PeerSky's own apps, and an image is only ever
+// a link, so an answer never loads anything by itself.
 //
 // An answer can carry text a web page shaped, so every pass is linear in the
 // answer's length: patterns are anchored and never scan twice, each paragraph
@@ -17,6 +17,11 @@
 // shows while the rest is on its way.
 
 const LINK_SCHEMES = /^(https?:|mailto:|hyper:|ipfs:|ipns:)/i
+// PeerSky's own apps, which an answer links to for something only the
+// person can do ("open P2PMD"). Only the apps themselves: never an address
+// with more in it, such as a PeerChat room invite, which a web page could
+// have put in the answer.
+const PEERSKY_APP = /^peersky:\/\/(?:home|p2p(?:\/(?:p2pmd|peerchat|hyperdrive|peertunes|local-ai))?)\/?$/i
 const PUNCTUATION = /[!-/:-@[-`{-~]/
 const BLANK = /^[ \t]*$/
 // Quotes and lists inside each other, and emphasis, links and math groups
@@ -31,7 +36,7 @@ const TASK = /^\[([ xX])\][ \t]+/
 const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 const MATH_OPEN = /^ {0,3}(\$\$|\\\[)(.*)$/
 // Bare web addresses become links; what ends a sentence stays out of them.
-const BARE_URL = /(?:https?:\/\/)[^\s<>"'`]+/iy
+const BARE_URL = /(?:https?:\/\/|peersky:\/\/)[^\s<>"'`]+/iy
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©', reg: '®', trade: '™', hellip: '…', mdash: '—', ndash: '–', rarr: '→', larr: '←', times: '×', divide: '÷', deg: '°', plusmn: '±' }
 
 // --- Blocks ---
@@ -318,6 +323,7 @@ function decodeEntities (text) {
 
 export function safeHref (href) {
   const url = String(href || '').trim()
+  if (PEERSKY_APP.test(url)) return url
   return LINK_SCHEMES.test(url) && !/[\s<>"]/.test(url) ? url : null
 }
 
@@ -573,13 +579,13 @@ export function parseInline (src, depth = 0, budget = null) {
 
     if (c === '<') {
       const rest = src.slice(i, i + 4096)
-      const auto = /^<((?:https?|mailto|hyper|ipfs|ipns):[^\s<>]*)>/i.exec(rest)
+      const auto = /^<((?:https?|mailto|hyper|ipfs|ipns|peersky):[^\s<>]*)>/i.exec(rest)
       if (auto && safeHref(auto[1])) { push({ type: 'link', href: auto[1], children: [{ type: 'text', text: auto[1] }] }); i += auto[0].length; continue }
       const br = /^<br[ \t]*\/?>/i.exec(rest)
       if (br) { push({ type: 'br' }); i += br[0].length; continue }
     }
 
-    if ((c === 'h' || c === 'H') && !/[\p{L}\p{N}/]/u.test(src[i - 1] || '')) {
+    if ((c === 'h' || c === 'H' || c === 'p' || c === 'P') && !/[\p{L}\p{N}/]/u.test(src[i - 1] || '')) {
       BARE_URL.lastIndex = i
       const m = BARE_URL.exec(src)
       if (m) {

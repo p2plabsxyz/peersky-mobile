@@ -258,7 +258,7 @@ describe('voice mode on a phone with little memory', () => {
     const chat = await read('app/ai/AIChatScreen.tsx')
     assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{\n\s+voice: true,/)
     assert.match(chat, /if \(voice\) search = false/)
-    assert.match(chat, /aiSystemText\(\{ ask: askMode, voice, memory:/)
+    assert.match(chat, /aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,/)
     assert.match(chat, /\.\.\.\(voice \? \{ maxTokens: AI_VOICE_MAX_TOKENS, think: false \} : \{\}\)/)
   })
 })
@@ -467,17 +467,6 @@ describe('the voice engine in builds', () => {
   })
 })
 
-describe('PeerSky\'s names in the voice', () => {
-  // "The voice is pronouncing it as PeerSkii, it should say Peer-Sky.."
-  test('PeerSky\'s names are said right, and shown as they are', () => {
-    assert.equal(sayNames('PeerSky, PeerChat, PeerPad, PeerTunes and P2PMD'), 'Peer Sky, Peer Chat, Peer Pad, Peer Tunes and P 2 P M D')
-    assert.equal(spokenSentence('Open [P2PMD](peersky://p2p/p2pmd/) in PeerSky.', 'en'), 'Open P two P M D in Peer Sky.')
-    assert.equal(spokenSentence('PeerSky is peer to peer (P2P).', 'en'), 'Peer Sky is peer to peer (P two P).')
-    // Words that only hold the names stay as they are.
-    assert.equal(sayNames('PeerSkyline and p2pmdx'), 'PeerSkyline and p2pmdx')
-  })
-})
-
 // The owner, 2026-11-21: "while i say something in voice mode, it should
 // also show those words as i say", and "i should be able to interrupt
 // while it's thinking.., it will just add those words".
@@ -610,9 +599,16 @@ describe('voice mode as it hears', () => {
     for (let i = 0; i < 6; i++) await tick()
     assert.deepEqual(asked, ['Tell me about Pune', 'Stop, tell me about Goa'])
   })
+
+  test('the answer shows whole, so a link in it is never cut in half', () => {
+    assert.equal(shownAnswer('Open [P2PMD](peersky://p2p/p2pmd/).'), 'Open [P2PMD](peersky://p2p/p2pmd/).')
+    const long = 'word '.repeat(SHOWN_ANSWER_CHARS)
+    const shown = shownAnswer(long)
+    assert.ok(shown.length <= SHOWN_ANSWER_CHARS && shown.startsWith('word'))
+  })
 })
 
-describe('voice mode hears as you talk, on the phone', () => {
+describe('voice mode on the phone, round 13', () => {
   test('the phone writes down what is said so far and voice mode shows it', async () => {
     const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
     assert.match(swift, /emit\?\("onPartial", \["path": url\.path, "ms": /)
@@ -629,24 +625,6 @@ describe('voice mode hears as you talk, on the phone', () => {
     assert.match(view, /transcribeLive: \(path: string\) => transcribeLive\(stt, path, 'auto'\)/)
   })
 
-  test('a question added to replaces the one it stopped, and the answer is heard from the start', async () => {
-    const chat = await read('app/ai/AIChatScreen.tsx')
-    // The answer is heard from the start: PeerSky's own answer ends at once,
-    // and voice mode waited in Thinking for good when it was told too late.
-    assert.match(chat, /onAsked\?\.\(answer\.id\)\n\s+void ask\(history, answer\.id/)
-    assert.match(chat, /onAsked: \(answerId\) => \{\n\s+voiceTapRef\.current = \{ answerId, tap \}/)
-    // A question added to replaces the one it stopped, with its answer.
-    assert.match(chat, /if \(again && last && !runRef\.current && [^\n]+\) \{\n\s+updateMessages\(\(list\) => list\.slice\(0, -2\)\)/)
-  })
-})
-
-describe('voice mode waits and links as AI Chat does', () => {
-  test('the answer shows whole, so a link in it is never cut in half', () => {
-    assert.equal(shownAnswer('Open [P2PMD](peersky://p2p/p2pmd/).'), 'Open [P2PMD](peersky://p2p/p2pmd/).')
-    const long = 'word '.repeat(SHOWN_ANSWER_CHARS)
-    const shown = shownAnswer(long)
-    assert.ok(shown.length <= SHOWN_ANSWER_CHARS && shown.startsWith('word'))
-  })
   test('while it thinks long, voice mode says local models take longer, as typed chat does', async () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /\{state === 'thinking' && slow && \(\n\s+<Text style=\{\[styles\.slow, \{ color: colors\.muted \}\]\}>\n\s+\{t\('Local models run on your devices, so this can take a little longer\. Thanks for waiting\.'\)\}/)
@@ -660,6 +638,21 @@ describe('voice mode waits and links as AI Chat does', () => {
     assert.match(view, /<AIMarkdown[\s\S]{0,400}text=\{view\.said\}[\s\S]{0,120}onOpenUrl=\{onOpenUrl\}/)
     const chat = await read('app/ai/AIChatScreen.tsx')
     assert.match(chat, /onOpenUrl=\{\(url\) => \{\n\s+setVoiceVisible\(false\)\n\s+onOpenUrl\(url\)\n\s+\}\}/)
+    // The answer is heard from the start: PeerSky's own answer ends at once,
+    // and voice mode waited in Thinking for good when it was told too late.
+    assert.match(chat, /onAsked\?\.\(answer\.id\)\n\s+void ask\(history, answer\.id/)
+    assert.match(chat, /onAsked: \(answerId\) => \{\n\s+voiceTapRef\.current = \{ answerId, tap \}/)
+    // A question added to replaces the one it stopped, with its answer.
+    assert.match(chat, /if \(again && last && !runRef\.current && [^\n]+\) \{\n\s+updateMessages\(\(list\) => list\.slice\(0, -2\)\)/)
+  })
+
+  // "The voice is pronouncing it as PeerSkii, it should say Peer-Sky.."
+  test('PeerSky\'s names are said right, and shown as they are', () => {
+    assert.equal(sayNames('PeerSky, PeerChat, PeerPad, PeerTunes and P2PMD'), 'Peer Sky, Peer Chat, Peer Pad, Peer Tunes and P 2 P M D')
+    assert.equal(spokenSentence('Open [P2PMD](peersky://p2p/p2pmd/) in PeerSky.', 'en'), 'Open P two P M D in Peer Sky.')
+    assert.equal(spokenSentence('PeerSky is peer to peer (P2P).', 'en'), 'Peer Sky is peer to peer (P two P).')
+    // Words that only hold the names stay as they are.
+    assert.equal(sayNames('PeerSkyline and p2pmdx'), 'PeerSkyline and p2pmdx')
   })
 })
 
