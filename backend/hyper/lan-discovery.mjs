@@ -230,7 +230,9 @@ export async function followNetworkChange (runtime, options = {}) {
   if (!host) return getLANDiscoveryStatus()
   if (lanOpening) await lanOpening.catch(() => {})
 
-  if (lan && !lan.destroyed && lan.host !== host) {
+  // Made again on a new address, and when it could not come back from a
+  // suspend on its own (restartHyperRuntimeNetwork).
+  if (lan && !lan.destroyed && (lan.host !== host || lan.suspended)) {
     const previous = lan
     lan = null
     attachedRuntime = null

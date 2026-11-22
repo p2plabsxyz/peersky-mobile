@@ -44,7 +44,7 @@ import {
   HYPERDRIVE_DEVICE_DRIVE_NAME,
   HYPERDRIVE_PRIVATE_DRIVE_NAME
 } from './storage-core.mjs'
-import { refreshHyperRuntimeNetwork } from './network-refresh.mjs'
+import { refreshHyperRuntimeNetwork, restartHyperRuntimeNetwork, watchHyperRuntimeWake } from './network-refresh.mjs'
 import { shareDriveOpens } from './shared-drive-opens.mjs'
 import { blockReportedDrives } from './blocked-drives.mjs'
 import {
@@ -88,6 +88,8 @@ const linkedPrivateDrivesById = new Map()
 const adoptingLinkedDrives = new Map()
 const privateDriveWarnings = new Map()
 let networkRefresh = null
+let networkRestart = null
+let stopWakeWatch = null
 let deviceSync = null
 let deviceSyncMetered = false
 const runtimeCoordinator = createRuntimeCoordinator()
@@ -312,6 +314,10 @@ export async function getHyperRuntime () {
         await startLANDiscovery(runtime).catch((error) => {
           console.warn('[LAN] Local discovery did not start:', error?.message || error)
         })
+        // Woken after the phone stopped the app, the network starts over
+        // (restartHyperNetworking).
+        stopWakeWatch?.()
+        stopWakeWatch = watchHyperRuntimeWake(runtime, () => restartHyperNetworking(runtime))
         sdk = runtime
         return runtime
       })
@@ -596,6 +602,8 @@ export function ensureLANDiscovery () {
 }
 
 export function refreshHyperNetworking () {
+  // A restart refreshes everything as well.
+  if (networkRestart) return networkRestart
   if (!networkRefresh) {
     networkRefresh = withHyperRuntimeOperation(async (runtime) => {
       // On a new network the LAN instances are made again on its address.
@@ -608,6 +616,35 @@ export function refreshHyperNetworking () {
       .finally(() => { networkRefresh = null })
   }
   return networkRefresh
+}
+
+/**
+ * The network from the start, on new sockets, after the phone stopped the app
+ * (see restartHyperRuntimeNetwork): what made every PeerChat peer show as
+ * offline after an iPhone slept, until PeerSky was restarted. Called when the
+ * DHT says it slept, which it does only after the app could not run for a
+ * while, so the connections it closes were gone already.
+ */
+export function restartHyperNetworking (woken = sdk) {
+  if (!networkRestart) {
+    const refreshing = networkRefresh
+    networkRestart = (async () => {
+      await refreshing?.catch(() => {})
+      // Only the store that woke, still open: never one opened for this.
+      if (!woken || sdk !== woken) return { restarted: 0 }
+      return withHyperRuntimeOperation(async (runtime) => {
+        if (runtime !== woken) return { restarted: 0 }
+        const restart = await restartHyperRuntimeNetwork(runtime)
+        // A local network instance that could not come back on its address
+        // is made again.
+        await followNetworkChange(runtime).catch((error) => {
+          console.warn('[LAN] Could not follow the network change:', error?.message || error)
+        })
+        return { ...restart, ...(await refreshHyperRuntimeNetwork(runtime)) }
+      })
+    })().finally(() => { networkRestart = null })
+  }
+  return networkRestart
 }
 
 export { getLANDiscoveryStatus }
@@ -627,6 +664,8 @@ export function getPrivateDriveWarningForDriveId (driveId) {
 }
 
 export async function closeHyperRuntime () {
+  stopWakeWatch?.()
+  stopWakeWatch = null
   const closingSync = deviceSync
   deviceSync = null
   await closingSync?.close().catch(() => {})
@@ -659,6 +698,7 @@ export async function closeHyperRuntime () {
     resetLinkedPrivateDrivesCache()
     resetDeviceSyncStateCache()
     networkRefresh = null
+    networkRestart = null
     resetLANDiscovery()
   }
 }
