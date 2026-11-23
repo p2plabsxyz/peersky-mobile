@@ -2249,5 +2249,18 @@
   "Mesh name": "Nama mesh",
   "Mesh {n}": "Mesh {n}",
   "Rejoin": "Bergabung lagi",
-  "To join it again, you will need a code from PeerSky Desktop.": "Untuk bergabung lagi, Anda memerlukan kode dari PeerSky Desktop."
+  "To join it again, you will need a code from PeerSky Desktop.": "Untuk bergabung lagi, Anda memerlukan kode dari PeerSky Desktop.",
+  "Search the web or type an address": "Cari di web atau ketik alamat",
+  "P2P apps that work device to device": "Aplikasi P2P yang bekerja dari perangkat ke perangkat",
+  "Nearby devices, no internet needed": "Perangkat di sekitar, tanpa perlu internet",
+  "Burn tabs, history and cache": "Bakar tab, riwayat, dan cache",
+  "Settings and more": "Pengaturan dan lainnya",
+  "Ask AI that runs on your own devices": "Tanyakan pada AI yang berjalan di perangkat Anda sendiri",
+  "Your past chats": "Obrolan lama Anda",
+  "Pick a model, or keep Automatic": "Pilih model, atau tetap Otomatis",
+  "Models and AI settings": "Model dan pengaturan AI",
+  "Web search on or off": "Nyalakan atau matikan pencarian web",
+  "Talk instead of typing": "Bicara, tidak perlu mengetik",
+  "Tips: {tips}": "Tips: {tips}",
+  "Closes the tips": "Menutup tips"
 }

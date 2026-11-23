@@ -2379,5 +2379,18 @@
   "Mesh name": "मेश-जालस्य नाम",
   "Mesh {n}": "मेश-जालम् {n}",
   "Rejoin": "पुनः सम्मिलतु",
-  "To join it again, you will need a code from PeerSky Desktop.": "पुनः सम्मिलितुं PeerSky Desktop इत्यस्मात् सङ्केतः आवश्यकः भविष्यति।"
+  "To join it again, you will need a code from PeerSky Desktop.": "पुनः सम्मिलितुं PeerSky Desktop इत्यस्मात् सङ्केतः आवश्यकः भविष्यति।",
+  "Search the web or type an address": "जाले अन्विष्यतु अथवा जालसङ्केतं लिखतु",
+  "P2P apps that work device to device": "उपकरणात् उपकरणं चलन्ति P2P-अनुप्रयोगाः",
+  "Nearby devices, no internet needed": "समीपस्थानि उपकरणानि, अन्तर्जालं विना",
+  "Burn tabs, history and cache": "पत्रकाणि, इतिहासं, संग्रहं च दहतु",
+  "Settings and more": "विन्यासाः अन्यत् च",
+  "Ask AI that runs on your own devices": "भवतः स्वकीयेषु उपकरणेषु चलत् AI पृच्छतु",
+  "Your past chats": "भवतः पूर्वतनाः वार्तालापाः",
+  "Pick a model, or keep Automatic": "प्रतिरूपं चिनोतु, अथवा स्वचालितम् एव स्थापयतु",
+  "Models and AI settings": "प्रतिरूपाणि AI-विन्यासाः च",
+  "Web search on or off": "जाल-अन्वेषणम् आरभतु वा स्थगयतु वा",
+  "Talk instead of typing": "टङ्कनस्य स्थाने वदतु",
+  "Tips: {tips}": "सूचनाः: {tips}",
+  "Closes the tips": "सूचनाः पिदधाति"
 }

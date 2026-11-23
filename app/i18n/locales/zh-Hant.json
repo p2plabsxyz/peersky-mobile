@@ -2249,5 +2249,18 @@
   "Mesh name": "Mesh 網路名稱",
   "Mesh {n}": "Mesh 網路 {n}",
   "Rejoin": "重新加入",
-  "To join it again, you will need a code from PeerSky Desktop.": "要重新加入，你需要 PeerSky Desktop 提供的代碼。"
+  "To join it again, you will need a code from PeerSky Desktop.": "要重新加入，你需要 PeerSky Desktop 提供的代碼。",
+  "Search the web or type an address": "搜尋網路或輸入網址",
+  "P2P apps that work device to device": "裝置對裝置直接執行的 P2P 應用程式",
+  "Nearby devices, no internet needed": "鄰近裝置，無需連網",
+  "Burn tabs, history and cache": "清除分頁、瀏覽記錄和快取",
+  "Settings and more": "設定及更多",
+  "Ask AI that runs on your own devices": "向在你自己裝置上執行的 AI 提問",
+  "Your past chats": "你過去的聊天",
+  "Pick a model, or keep Automatic": "選擇模型，或保持自動",
+  "Models and AI settings": "模型和 AI 設定",
+  "Web search on or off": "開啟或關閉網路搜尋",
+  "Talk instead of typing": "用說的，不用打字",
+  "Tips: {tips}": "提示：{tips}",
+  "Closes the tips": "關閉提示"
 }

@@ -2249,5 +2249,18 @@
   "Mesh name": "메시 이름",
   "Mesh {n}": "메시 {n}",
   "Rejoin": "다시 참여",
-  "To join it again, you will need a code from PeerSky Desktop.": "다시 참여하려면 PeerSky Desktop의 코드가 필요해요."
+  "To join it again, you will need a code from PeerSky Desktop.": "다시 참여하려면 PeerSky Desktop의 코드가 필요해요.",
+  "Search the web or type an address": "웹을 검색하거나 주소를 입력하세요",
+  "P2P apps that work device to device": "기기와 기기 사이에서 바로 작동하는 P2P 앱",
+  "Nearby devices, no internet needed": "근처 기기, 인터넷 없이도 돼요",
+  "Burn tabs, history and cache": "탭, 방문 기록, 캐시 삭제",
+  "Settings and more": "설정 등",
+  "Ask AI that runs on your own devices": "내 기기에서 실행되는 AI에게 물어보세요",
+  "Your past chats": "지난 채팅",
+  "Pick a model, or keep Automatic": "모델을 고르거나 자동으로 두세요",
+  "Models and AI settings": "모델 및 AI 설정",
+  "Web search on or off": "웹 검색 켜기 또는 끄기",
+  "Talk instead of typing": "입력 대신 말로 하기",
+  "Tips: {tips}": "도움말: {tips}",
+  "Closes the tips": "도움말을 닫습니다"
 }

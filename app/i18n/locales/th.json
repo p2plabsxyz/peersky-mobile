@@ -2249,5 +2249,18 @@
   "Mesh name": "ชื่อเครือข่ายเมช",
   "Mesh {n}": "เครือข่ายเมช {n}",
   "Rejoin": "เข้าร่วมอีกครั้ง",
-  "To join it again, you will need a code from PeerSky Desktop.": "หากต้องการเข้าร่วมอีกครั้ง คุณจะต้องใช้รหัสจาก PeerSky Desktop"
+  "To join it again, you will need a code from PeerSky Desktop.": "หากต้องการเข้าร่วมอีกครั้ง คุณจะต้องใช้รหัสจาก PeerSky Desktop",
+  "Search the web or type an address": "ค้นหาบนเว็บหรือพิมพ์ที่อยู่",
+  "P2P apps that work device to device": "แอป P2P ที่ทำงานจากอุปกรณ์สู่อุปกรณ์",
+  "Nearby devices, no internet needed": "อุปกรณ์ที่อยู่ใกล้เคียง ไม่ต้องใช้อินเทอร์เน็ต",
+  "Burn tabs, history and cache": "เผาแท็บ ประวัติ และแคช",
+  "Settings and more": "การตั้งค่าและอื่นๆ",
+  "Ask AI that runs on your own devices": "ถาม AI ที่ทำงานบนอุปกรณ์ของคุณเอง",
+  "Your past chats": "แชทที่ผ่านมาของคุณ",
+  "Pick a model, or keep Automatic": "เลือกโมเดล หรือใช้อัตโนมัติต่อไป",
+  "Models and AI settings": "โมเดลและการตั้งค่า AI",
+  "Web search on or off": "เปิดหรือปิดการค้นหาบนเว็บ",
+  "Talk instead of typing": "พูดแทนการพิมพ์",
+  "Tips: {tips}": "เคล็ดลับ: {tips}",
+  "Closes the tips": "ปิดเคล็ดลับ"
 }

@@ -2314,5 +2314,18 @@
   "Mesh name": "Mesh ağı adı",
   "Mesh {n}": "Mesh ağı {n}",
   "Rejoin": "Yeniden katıl",
-  "To join it again, you will need a code from PeerSky Desktop.": "Yeniden katılmak için PeerSky Desktop'tan bir kod gerekir."
+  "To join it again, you will need a code from PeerSky Desktop.": "Yeniden katılmak için PeerSky Desktop'tan bir kod gerekir.",
+  "Search the web or type an address": "Web'de arayın veya bir adres yazın",
+  "P2P apps that work device to device": "Cihazdan cihaza çalışan P2P uygulamaları",
+  "Nearby devices, no internet needed": "Yakındaki cihazlar, internet gerekmez",
+  "Burn tabs, history and cache": "Sekmeleri, geçmişi ve önbelleği temizleyin",
+  "Settings and more": "Ayarlar ve daha fazlası",
+  "Ask AI that runs on your own devices": "Kendi cihazlarınızda çalışan yapay zekâya sorun",
+  "Your past chats": "Geçmiş sohbetleriniz",
+  "Pick a model, or keep Automatic": "Bir model seçin veya Otomatik bırakın",
+  "Models and AI settings": "Modeller ve yapay zekâ ayarları",
+  "Web search on or off": "Web aramasını açın veya kapatın",
+  "Talk instead of typing": "Yazmak yerine konuşun",
+  "Tips: {tips}": "İpuçları: {tips}",
+  "Closes the tips": "İpuçlarını kapatır"
 }

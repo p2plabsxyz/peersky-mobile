@@ -25,6 +25,7 @@ import {
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
+import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
 import {
   aiChatAvailability,
   aiModelLabel,
@@ -241,6 +242,17 @@ export function AIChatScreen ({
   const askedAtRef = useRef(new Map<string, number>())
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
+  // What the first-run arrows point at (onboarding/onboarding-state.mjs).
+  // They show over a new, empty chat only, never over an answer.
+  const screenTargetRef = useOnboardingTarget('ai-screen')
+  const headerTargetRef = useOnboardingTarget('ai-header')
+  const composerTargetRef = useOnboardingTarget('ai-composer')
+  const startTargetRef = useOnboardingTarget('ai-start')
+  const historyTargetRef = useOnboardingTarget('ai-history')
+  const modelTargetRef = useOnboardingTarget('ai-model')
+  const settingsTargetRef = useOnboardingTarget('ai-settings')
+  const webTargetRef = useOnboardingTarget('ai-web')
+  const voiceTargetRef = useOnboardingTarget('ai-voice')
   // When a message was last sent. iOS may put a pending autocorrection
   // back into the box just after it is emptied ("pune" to "Pune", and the
   // whole question with it): what comes right then is not typing.
@@ -1054,9 +1066,10 @@ export function AIChatScreen ({
   const voiceSlow = voiceAnswer ? isSlowAnswer(voiceAnswer as ChatMessage, askedAtRef.current.get(voiceAnswer.id), clock) : false
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+    <View ref={screenTargetRef} collapsable={false} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View ref={headerTargetRef} collapsable={false} style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable
+          ref={historyTargetRef}
           accessibilityLabel={t('Past chats')}
           accessibilityRole='button'
           hitSlop={6}
@@ -1066,6 +1079,7 @@ export function AIChatScreen ({
           <HistoryIcon width={20} height={20} color={colors.accent} />
         </Pressable>
         <Pressable
+          ref={modelTargetRef}
           accessibilityHint={t('Choose a model')}
           accessibilityLabel={modelTitle}
           accessibilityRole='button'
@@ -1111,6 +1125,7 @@ export function AIChatScreen ({
           <NewChatIcon width={20} height={20} color={colors.accent} />
         </Pressable>
         <Pressable
+          ref={settingsTargetRef}
           accessibilityLabel={t('Local AI settings')}
           accessibilityRole='button'
           hitSlop={6}
@@ -1127,7 +1142,7 @@ export function AIChatScreen ({
             {incognito
               ? <GhostIcon width={52} height={52} color={colors.accent} />
               : <AIChatLogo width={60} height={60} />}
-            <Text style={[styles.startTitle, { color: colors.text }]}>{aiStartTitle({ incognito, web: webSearch })}</Text>
+            <Text ref={startTargetRef} style={[styles.startTitle, { color: colors.text }]}>{aiStartTitle({ incognito, web: webSearch })}</Text>
             <View style={styles.startGrid}>
               {suggestions.map((suggestion: { title: string, prompt: string, ask: boolean }) => (
                 <Pressable
@@ -1281,8 +1296,9 @@ export function AIChatScreen ({
         <Text style={[styles.fileNote, { color: colors.muted, borderTopColor: colors.border }]}>{fileNote}</Text>
       )}
 
-      <View style={[styles.composer, { borderTopColor: colors.border }]}>
+      <View ref={composerTargetRef} collapsable={false} style={[styles.composer, { borderTopColor: colors.border }]}>
         <Pressable
+          ref={webTargetRef}
           accessibilityLabel={t('Search the web')}
           accessibilityRole='switch'
           accessibilityState={{ checked: webSearch }}
@@ -1346,6 +1362,7 @@ export function AIChatScreen ({
           : offerVoice
             ? (
               <Pressable
+                ref={voiceTargetRef}
                 accessibilityLabel={t('Talk with AI Chat')}
                 accessibilityRole='button'
                 accessibilityState={{ disabled: models.length === 0 }}

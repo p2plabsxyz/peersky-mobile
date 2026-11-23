@@ -2574,5 +2574,18 @@
   "Mesh name": "اسم شبكة Mesh",
   "Mesh {n}": "شبكة Mesh {n}",
   "Rejoin": "الانضمام مجددًا",
-  "To join it again, you will need a code from PeerSky Desktop.": "للانضمام إليها مجددًا، ستحتاج إلى رمز من PeerSky Desktop."
+  "To join it again, you will need a code from PeerSky Desktop.": "للانضمام إليها مجددًا، ستحتاج إلى رمز من PeerSky Desktop.",
+  "Search the web or type an address": "ابحث في الويب أو اكتب عنوانًا",
+  "P2P apps that work device to device": "تطبيقات P2P تعمل من جهاز إلى جهاز",
+  "Nearby devices, no internet needed": "الأجهزة القريبة، دون الحاجة إلى الإنترنت",
+  "Burn tabs, history and cache": "احرق علامات التبويب والسجل وذاكرة التخزين المؤقت",
+  "Settings and more": "الإعدادات والمزيد",
+  "Ask AI that runs on your own devices": "اسأل ذكاءً اصطناعيًا يعمل على أجهزتك أنت",
+  "Your past chats": "دردشاتك السابقة",
+  "Pick a model, or keep Automatic": "اختر نموذجًا أو أبقِه على «تلقائي»",
+  "Models and AI settings": "النماذج وإعدادات الذكاء الاصطناعي",
+  "Web search on or off": "تشغيل البحث في الويب أو إيقافه",
+  "Talk instead of typing": "تحدّث بدلًا من الكتابة",
+  "Tips: {tips}": "نصائح: {tips}",
+  "Closes the tips": "يغلق النصائح"
 }

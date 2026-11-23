@@ -2249,5 +2249,18 @@
   "Mesh name": "Mesh 网络名称",
   "Mesh {n}": "Mesh 网络 {n}",
   "Rejoin": "重新加入",
-  "To join it again, you will need a code from PeerSky Desktop.": "要重新加入，你需要 PeerSky Desktop 提供的代码。"
+  "To join it again, you will need a code from PeerSky Desktop.": "要重新加入，你需要 PeerSky Desktop 提供的代码。",
+  "Search the web or type an address": "搜索网络或输入网址",
+  "P2P apps that work device to device": "设备到设备直接运行的 P2P 应用",
+  "Nearby devices, no internet needed": "附近的设备，无需联网",
+  "Burn tabs, history and cache": "清除标签页、历史记录和缓存",
+  "Settings and more": "设置及更多",
+  "Ask AI that runs on your own devices": "向运行在你自己设备上的 AI 提问",
+  "Your past chats": "你过去的聊天",
+  "Pick a model, or keep Automatic": "选择模型，或保持自动",
+  "Models and AI settings": "模型和 AI 设置",
+  "Web search on or off": "开启或关闭网络搜索",
+  "Talk instead of typing": "用说的，不用打字",
+  "Tips: {tips}": "提示：{tips}",
+  "Closes the tips": "关闭提示"
 }

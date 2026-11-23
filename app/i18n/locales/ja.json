@@ -2249,5 +2249,18 @@
   "Mesh name": "メッシュの名前",
   "Mesh {n}": "メッシュ {n}",
   "Rejoin": "もう一度参加",
-  "To join it again, you will need a code from PeerSky Desktop.": "もう一度参加するには、PeerSky Desktop のコードが必要です。"
+  "To join it again, you will need a code from PeerSky Desktop.": "もう一度参加するには、PeerSky Desktop のコードが必要です。",
+  "Search the web or type an address": "ウェブを検索、またはアドレスを入力",
+  "P2P apps that work device to device": "デバイス同士で直接動くP2Pアプリ",
+  "Nearby devices, no internet needed": "付近のデバイス。インターネットは不要",
+  "Burn tabs, history and cache": "タブ、履歴、キャッシュを消去",
+  "Settings and more": "設定など",
+  "Ask AI that runs on your own devices": "自分のデバイスで動くAIに質問",
+  "Your past chats": "過去のチャット",
+  "Pick a model, or keep Automatic": "モデルを選ぶか、自動のままに",
+  "Models and AI settings": "モデルとAIの設定",
+  "Web search on or off": "ウェブ検索のオン・オフ",
+  "Talk instead of typing": "入力せずに話しかける",
+  "Tips: {tips}": "ヒント：{tips}",
+  "Closes the tips": "ヒントを閉じます"
 }

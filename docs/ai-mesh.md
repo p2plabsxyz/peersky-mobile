@@ -43,6 +43,7 @@ AI Chat is `peersky://p2p/local-ai/` (`peersky://p2p/ai/`, its address before 1.
 - While AI is off, the home screen shows no AI at all; AI is turned on in Settings > Local AI.
 - While AI is on, a search bar is in the middle of the home screen: a light bar with a soft shadow, the plain robot, and **Search or chat with local AI**. A question typed there opens AI Chat in the same tab and asks it with **Search the web** on.
 - The first open shows its welcome, the desktop's in a phone's words, and **Start chatting** goes on to Settings > Local AI when AI is off.
+- On a new phone, arrows then point at past chats, the model menu, Local AI settings, the globe and voice over the first new, empty chat, and the home screen's search bar gets one of its own the first time it shows ([Browser shell](browser-shell.md#first-run-arrows)). Never while AI is off.
 - **Open Local AI Chat** in Settings > Local AI opens it too, and the gear at the top right of AI Chat opens Settings > Local AI.
 
 - A new chat shows, as the desktop's does, the logo, **Search or chat** (or **Ask anything** with the globe off), four things to ask picked at random, and one short line on where chats go: "Chats stay on your devices." With the globe on it adds that web search asks DuckDuckGo and reads the pages it finds, and that a VPN app hides the phone's IP address from them.

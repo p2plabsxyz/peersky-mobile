@@ -68,6 +68,8 @@ type BrowserOverflowMenuProps = {
   onSharePage?: () => void
   onShow: () => void
   onToggleDesktopView?: () => void
+  // The menu button, for the first-run arrows.
+  triggerRef?: (node: View | null) => void
   onToggleBookmark?: () => void
 }
 
@@ -100,7 +102,8 @@ export function BrowserOverflowMenu ({
   onSharePage,
   onShow,
   onToggleDesktopView,
-  onToggleBookmark
+  onToggleBookmark,
+  triggerRef
 }: BrowserOverflowMenuProps) {
   const { height: windowHeight } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -252,6 +255,7 @@ export function BrowserOverflowMenu ({
   return (
     <>
       <Pressable
+        ref={triggerRef}
         accessibilityLabel={t('Open browser menu')}
         accessibilityRole='button'
         android_ripple={ICON_RIPPLE}

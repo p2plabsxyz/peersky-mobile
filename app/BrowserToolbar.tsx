@@ -12,6 +12,7 @@ import { BrowserLoadProgress } from './BrowserLoadProgress'
 import { HistorySuggestions, type OneOffSearchEngine } from './history/HistorySuggestions'
 import type { BrowserHistoryItem } from './history/useBrowserHistory'
 import { useSearchSuggestions } from './search/useSearchSuggestions'
+import { useOnboardingTarget } from './onboarding/OnboardingArrows'
 import { dimWhenPressed, ROUND_PRESS, SMALL_ICON_RIPPLE } from './press-feedback'
 import { styles } from './styles'
 import ReloadIcon from '../assets/icons/bootstrap/arrow-clockwise.svg'
@@ -131,6 +132,7 @@ export function BrowserToolbar ({
   const showSiteSecurity = !isAddressFocused && siteSecurity !== SITE_SECURITY.UNKNOWN
   const [barHeight, setBarHeight] = useState(70)
   const addressInputRef = useRef<TextInput>(null)
+  const addressTargetRef = useOnboardingTarget('address')
   const addressActionIconColor = palette.mutedText
   const insets = useSafeAreaInsets()
   const toolbarBackground = isDark ? palette.surface : palette.shell
@@ -201,7 +203,11 @@ export function BrowserToolbar ({
             progress={loadProgress}
           />
         )}
-        <View style={[styles.browserAddressContainer, { backgroundColor: palette.address }]}>
+        <View
+          ref={addressTargetRef}
+          collapsable={false}
+          style={[styles.browserAddressContainer, { backgroundColor: palette.address }]}
+        >
           {isIncognito && (
             <View
               accessible

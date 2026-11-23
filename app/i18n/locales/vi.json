@@ -2249,5 +2249,18 @@
   "Mesh name": "Tên mạng mesh",
   "Mesh {n}": "Mạng mesh {n}",
   "Rejoin": "Tham gia lại",
-  "To join it again, you will need a code from PeerSky Desktop.": "Để tham gia lại, bạn sẽ cần mã từ PeerSky Desktop."
+  "To join it again, you will need a code from PeerSky Desktop.": "Để tham gia lại, bạn sẽ cần mã từ PeerSky Desktop.",
+  "Search the web or type an address": "Tìm trên web hoặc nhập địa chỉ",
+  "P2P apps that work device to device": "Ứng dụng P2P chạy từ thiết bị đến thiết bị",
+  "Nearby devices, no internet needed": "Thiết bị ở gần, không cần internet",
+  "Burn tabs, history and cache": "Đốt tab, lịch sử và bộ nhớ đệm",
+  "Settings and more": "Cài đặt và hơn thế nữa",
+  "Ask AI that runs on your own devices": "Hỏi AI chạy trên chính thiết bị của bạn",
+  "Your past chats": "Các cuộc trò chuyện trước của bạn",
+  "Pick a model, or keep Automatic": "Chọn mô hình, hoặc để Tự động",
+  "Models and AI settings": "Mô hình và cài đặt AI",
+  "Web search on or off": "Bật hoặc tắt tìm kiếm trên web",
+  "Talk instead of typing": "Nói thay vì gõ",
+  "Tips: {tips}": "Mẹo: {tips}",
+  "Closes the tips": "Đóng các mẹo"
 }

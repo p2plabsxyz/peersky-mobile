@@ -2314,5 +2314,18 @@
   "Mesh name": "میش کا نام",
   "Mesh {n}": "میش {n}",
   "Rejoin": "دوبارہ شامل ہوں",
-  "To join it again, you will need a code from PeerSky Desktop.": "دوبارہ شامل ہونے کے لیے آپ کو PeerSky Desktop سے کوڈ درکار ہوگا۔"
+  "To join it again, you will need a code from PeerSky Desktop.": "دوبارہ شامل ہونے کے لیے آپ کو PeerSky Desktop سے کوڈ درکار ہوگا۔",
+  "Search the web or type an address": "ویب پر تلاش کریں یا پتہ لکھیں",
+  "P2P apps that work device to device": "P2P ایپس جو آلے سے آلے تک چلتی ہیں",
+  "Nearby devices, no internet needed": "قریبی آلات، انٹرنیٹ کی ضرورت نہیں",
+  "Burn tabs, history and cache": "ٹیبز، ہسٹری اور کیشے جلائیں",
+  "Settings and more": "ترتیبات اور مزید",
+  "Ask AI that runs on your own devices": "ایسے AI سے پوچھیں جو آپ کے اپنے آلات پر چلتا ہے",
+  "Your past chats": "آپ کی پچھلی چیٹس",
+  "Pick a model, or keep Automatic": "ماڈل منتخب کریں، یا خودکار رہنے دیں",
+  "Models and AI settings": "ماڈلز اور AI کی ترتیبات",
+  "Web search on or off": "ویب تلاش آن یا آف کریں",
+  "Talk instead of typing": "لکھنے کے بجائے بولیں",
+  "Tips: {tips}": "مشورے: {tips}",
+  "Closes the tips": "مشورے بند کرتا ہے"
 }

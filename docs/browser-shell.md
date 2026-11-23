@@ -146,6 +146,35 @@ The current internal routes include P2PMD, Hyperdrive, PeerTunes, and Holesail
 diagnostics. Protocol details are documented separately in [P2PMD](p2pmd.md),
 [PeerTunes](peertunes.md), [Hyper](hyper.md), and [Holesail](holesail.md).
 
+## First-run arrows
+
+Somebody new to PeerSky gets arrows with short labels once the welcome is
+done: on the home screen to the address bar, the P2P apps, Nearby devices,
+Burn (while it is the toolbar button) and the menu; on the home screen's AI
+search bar the first time it shows, once AI is on; and in AI Chat to past
+chats, the model menu, Local AI settings, the web search globe and voice,
+over a new empty chat once its welcome is done. The screen dims, each
+control is lit where it is, and a tap anywhere, the back button or a screen
+reader's escape puts them away for good. Nothing about AI shows while AI is
+off, and nothing shows over a sheet, a menu, the keyboard or a welcome.
+
+- `app/onboarding/onboarding-state.mjs` decides who sees them and keeps
+  `onboarding-arrows.json`. A phone with none of an earlier install's files
+  (`welcome-seen`, `browser-tabs.json`, `browser-preferences.json`,
+  `browser-history.json`) on this version's first start is new; any other
+  phone is an update and gets none. The answer is written down then, so the
+  files that first start writes never change it. Like the welcome markers,
+  the file stays on the phone and only clearing the app's data resets it.
+- `app/onboarding/OnboardingArrows.tsx` draws them. Each control registers
+  itself (`useOnboardingTarget`), and the overlay measures them with
+  `measureInWindow` again and again while it is up, so the arrows follow a
+  turn of the phone, the keyboard, the safe areas and a change of text size.
+  A control that is not on screen gets no arrow.
+- `app/onboarding/onboarding-layout.mjs` places the labels: never on a
+  control, never one arrow over another lit control or label, inside the
+  screen they are about. A label that fits nowhere (the biggest text sizes on
+  a small phone) is left out rather than drawn over something.
+
 ## Settings and privacy
 
 Browser preferences are stored and validated by `app/settings/`. They cover

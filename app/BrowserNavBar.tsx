@@ -5,6 +5,7 @@ import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t, tp } from './i18n/i18n.mjs'
+import { useOnboardingTarget } from './onboarding/OnboardingArrows'
 import { dimWhenPressed, ICON_RIPPLE, ROUND_PRESS } from './press-feedback'
 import { BrowserOverflowMenu } from './settings/BrowserOverflowMenu'
 import type { ToolbarButton } from './settings/useBrowserPreferences'
@@ -132,6 +133,11 @@ export function BrowserNavBar ({
   onToggleFavourite
 }: BrowserNavBarProps) {
   const insets = useSafeAreaInsets()
+  // What the first-run arrows point at (onboarding/onboarding-state.mjs):
+  // the burn button only while it is the one in the middle.
+  const nearbyTargetRef = useOnboardingTarget('nearby')
+  const middleTargetRef = useOnboardingTarget(toolbarButton === 'burn' ? 'burn' : null)
+  const menuTargetRef = useOnboardingTarget('menu')
 
   // iOS will not present the share sheet on top of a modal that is still
   // fading out, and it fails without a word, which is why sharing worked from
@@ -213,6 +219,7 @@ export function BrowserNavBar ({
               icon={DisplayIcon}
               label={t('Nearby devices')}
               palette={palette}
+              targetRef={nearbyTargetRef}
               onPress={() => navigate(onOpenNearby)}
             />
           </>
@@ -243,6 +250,7 @@ export function BrowserNavBar ({
         icon={middleIcon}
         label={middleAction.label}
         palette={palette}
+        targetRef={middleTargetRef}
         onPress={() => navigate(middleAction.onPress)}
       />
 
@@ -302,6 +310,7 @@ export function BrowserNavBar ({
           onCloseMenu()
           onToggleDesktopView()
         }}
+        triggerRef={menuTargetRef}
       />
     </View>
   )
@@ -312,16 +321,19 @@ function NavButton ({
   icon: Icon,
   label,
   palette,
+  targetRef,
   onPress
 }: {
   disabled?: boolean
   icon: ComponentType<SvgProps>
   label: string
   palette: { mutedText: string }
+  targetRef?: (node: View | null) => void
   onPress: () => void
 }) {
   return (
     <Pressable
+      ref={targetRef}
       accessibilityLabel={label}
       accessibilityRole='button'
       accessibilityState={{ disabled }}

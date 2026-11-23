@@ -2314,5 +2314,18 @@
   "Mesh name": "Naam van de mesh",
   "Mesh {n}": "Mesh {n}",
   "Rejoin": "Opnieuw aansluiten",
-  "To join it again, you will need a code from PeerSky Desktop.": "Om weer aan te sluiten heb je een code van PeerSky Desktop nodig."
+  "To join it again, you will need a code from PeerSky Desktop.": "Om weer aan te sluiten heb je een code van PeerSky Desktop nodig.",
+  "Search the web or type an address": "Zoek op het web of typ een adres",
+  "P2P apps that work device to device": "P2P-apps die van apparaat naar apparaat werken",
+  "Nearby devices, no internet needed": "Apparaten in de buurt, geen internet nodig",
+  "Burn tabs, history and cache": "Tabbladen, geschiedenis en cache wissen",
+  "Settings and more": "Instellingen en meer",
+  "Ask AI that runs on your own devices": "Vraag het een AI die op je eigen apparaten draait",
+  "Your past chats": "Je eerdere chats",
+  "Pick a model, or keep Automatic": "Kies een model of laat het op Automatisch",
+  "Models and AI settings": "Modellen en AI-instellingen",
+  "Web search on or off": "Zoeken op het web aan of uit",
+  "Talk instead of typing": "Praat in plaats van te typen",
+  "Tips: {tips}": "Tips: {tips}",
+  "Closes the tips": "Sluit de tips"
 }

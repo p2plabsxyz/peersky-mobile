@@ -206,6 +206,16 @@ import { AppLoading } from './AppLoading'
 import { BrowserWaitPage } from './BrowserWaitPage'
 import { BrowserSiteInfoSheet } from './BrowserSiteInfoSheet'
 import { APP_WELCOME_FILE_NAMES, hasSeenWelcome, markWelcomeSeen, WELCOME_FILE_NAME } from './welcome-state.mjs'
+import { OnboardingArrows, OnboardingTargets, OnboardingTargetsProvider } from './onboarding/OnboardingArrows'
+import {
+  dismissOnboarding,
+  EARLIER_INSTALL_FILES,
+  loadOnboarding,
+  ONBOARDING_FILE_NAME,
+  ONBOARDING_MARKS,
+  onboardingScreenFor,
+  saveOnboarding
+} from './onboarding/onboarding-state.mjs'
 import { AppWelcome } from './AppWelcome'
 import { AI_WELCOME, HYPERDRIVE_WELCOME, P2PMD_WELCOME } from './app-welcomes'
 import { createFunPeerName } from '../backend/p2pmd/peer-names.mjs'
@@ -551,6 +561,16 @@ export default function App () {
   const [showP2pmdWelcome, setShowP2pmdWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('p2pmd')))
   const [showHyperdriveWelcome, setShowHyperdriveWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('hyperdrive')))
   const [showAiWelcome, setShowAiWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('ai')))
+  // The first-run arrows still to show, decided on this version's first start
+  // before anything else writes a file (onboarding/onboarding-state.mjs).
+  const [onboardingPending, setOnboardingPending] = useState<string[]>(() => loadOnboarding(
+    getOnboardingFile(),
+    EARLIER_INSTALL_FILES.map((name) => new File(Paths.document, name))
+  ))
+  // Where arrows were just put away: the next screen's wait until the person
+  // has moved on, so two sets never come one straight after the other.
+  const [onboardingResting, setOnboardingResting] = useState<string | null>(null)
+  const [onboardingTargets] = useState(() => new OnboardingTargets())
   const [restartRequired, setRestartRequired] = useState(false)
   const [siteInfoVisible, setSiteInfoVisible] = useState(false)
   const isKeyboardVisible = useKeyboardVisible()
@@ -4535,6 +4555,32 @@ export default function App () {
   useEffect(() => {
     updateLocalAIWidget(aiSettingOn)
   }, [aiSettingOn])
+  // Arrows show on the home screen and in AI Chat, and only with nothing
+  // else over them: a sheet, a menu, another screen, the keyboard, a welcome.
+  const onboardingPlace = browserSource.kind === 'home'
+    ? 'home'
+    : browserSource.kind === 'app' && activeTab === 'ai' ? 'ai-chat' : null
+  const onboardingBlocked = browserBookmarksVisible || browserHistoryVisible || browserDownloadsVisible ||
+    browserSettingsVisible || browserTabsVisible || browserMenuVisible || siteInfoVisible ||
+    browserZoomVisible || browserMediaTarget !== null || bookmarkFolderUrl !== null || readerPage !== null ||
+    browserBurning || isKeyboardVisible || (onboardingPlace === 'ai-chat' && showAiWelcome)
+  useEffect(() => {
+    if (onboardingBlocked || onboardingPlace !== onboardingResting) setOnboardingResting(null)
+  }, [onboardingBlocked, onboardingPlace])
+  const onboardingScreen = onboardingScreenFor({
+    pending: onboardingPending,
+    place: onboardingPlace,
+    aiOn: aiSettingOn,
+    blocked: onboardingBlocked,
+    resting: onboardingResting !== null && onboardingResting === onboardingPlace
+  }) as keyof typeof ONBOARDING_MARKS | null
+
+  function finishOnboarding (screen: string) {
+    const next = dismissOnboarding(onboardingPending, screen)
+    saveOnboarding(getOnboardingFile(), next)
+    setOnboardingPending(next)
+    setOnboardingResting(onboardingPlace)
+  }
   // An open note hears it too: Create with AI goes or comes back.
   useEffect(() => {
     p2pmdWebViewRef.current?.injectJavaScript(p2pmdAiScript(aiSettingOn))
@@ -5486,7 +5532,9 @@ export default function App () {
           // Kept once drawn and hidden while anything else is open. Built
           // again on every return, the wallpaper and the icons flashed in.
           <View
+            ref={onboardingTargets.ref('home-area')}
             accessibilityElementsHidden={browserSource.kind !== 'home'}
+            collapsable={false}
             importantForAccessibility={browserSource.kind === 'home' ? 'auto' : 'no-hide-descendants'}
             pointerEvents={browserSource.kind === 'home' ? 'auto' : 'none'}
             style={[styles.browserHomeLayer, browserSource.kind === 'home' ? null : styles.browserHomeLayerHidden]}
@@ -5505,14 +5553,18 @@ export default function App () {
                 ]}
                 keyboardDismissMode='on-drag'
               >
-                <View style={styles.browserShortcutGrid}>
-                  {homeShortcuts.map((app) => (
+                <View ref={onboardingTargets.ref('apps')} collapsable={false} style={styles.browserShortcutGrid}>
+                  {homeShortcuts.map((app, index) => (
                     <Pressable
                       key={app.id}
                       style={styles.browserShortcut}
                       onPress={() => void loadBrowserUrl(app.url)}
                     >
-                      <View style={styles.browserShortcutIconFrame}>
+                      <View
+                        ref={onboardingTargets.ref(`apps.${index}`, 'icon')}
+                        collapsable={false}
+                        style={styles.browserShortcutIconFrame}
+                      >
                         <View style={[
                           styles.browserShortcutIcon,
                           app.iconSource ? null : getRuntimeAppIconStyle(app.id)
@@ -5530,6 +5582,7 @@ export default function App () {
                         )}
                       </View>
                       <Text
+                        ref={onboardingTargets.ref(`apps.${index}`, 'title')}
                         numberOfLines={2}
                         style={[
                           styles.browserShortcutTitle,
@@ -6741,13 +6794,23 @@ export default function App () {
   // One shape whether a page is open or not, so opening one never remounts
   // the browser underneath.
   return (
-    <View style={styles.browserShellContent}>
-      {browser}
-      {browserOverlay && <View style={StyleSheet.absoluteFill}>{browserOverlay}</View>}
-      {browserBurning && (
-        <BurnAnimation onBurn={burnBrowserTabs} onDone={() => setBrowserBurning(false)} />
-      )}
-    </View>
+    <OnboardingTargetsProvider value={onboardingTargets}>
+      <View style={styles.browserShellContent}>
+        {browser}
+        {browserOverlay && <View style={StyleSheet.absoluteFill}>{browserOverlay}</View>}
+        {browserBurning && (
+          <BurnAnimation onBurn={burnBrowserTabs} onDone={() => setBrowserBurning(false)} />
+        )}
+        {onboardingScreen && (
+          <OnboardingArrows
+            key={onboardingScreen}
+            isDark={browserIsDark}
+            spec={ONBOARDING_MARKS[onboardingScreen]}
+            onDismiss={() => finishOnboarding(onboardingScreen)}
+          />
+        )}
+      </View>
+    </OnboardingTargetsProvider>
   )
 }
 
@@ -6824,6 +6887,10 @@ function serializeInlineScriptValue (value: string | null) {
 
 function getWelcomeFile () {
   return new File(Paths.document, WELCOME_FILE_NAME)
+}
+
+function getOnboardingFile () {
+  return new File(Paths.document, ONBOARDING_FILE_NAME)
 }
 
 function getAppWelcomeFile (app: keyof typeof APP_WELCOME_FILE_NAMES) {

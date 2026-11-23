@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
+import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
 import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
 import SendIcon from '../../assets/icons/peerchat/send.svg'
 import { AI_MAX_PROMPT_CHARS } from './ai-chat.mjs'
@@ -32,6 +33,7 @@ export function AIHomeSearch ({
 }) {
   const [text, setText] = useState('')
   const inputRef = useRef<TextInput>(null)
+  const targetRef = useOnboardingTarget('ai-search')
   const question = text.trim()
   // Gone while it had the keyboard, as when AI is turned off: the home
   // screen hears that it no longer has it.
@@ -47,7 +49,7 @@ export function AIHomeSearch ({
   }
 
   return (
-    <View style={[styles.bar, isDark ? BAR.dark : BAR.light]}>
+    <View ref={targetRef} collapsable={false} style={[styles.bar, isDark ? BAR.dark : BAR.light]}>
       <Pressable
         accessibilityElementsHidden
         importantForAccessibility='no-hide-descendants'

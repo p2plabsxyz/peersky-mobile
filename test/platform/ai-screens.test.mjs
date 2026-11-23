@@ -42,7 +42,7 @@ describe('the AI app in the browser', () => {
   test('puts a search bar on the home screen while AI is on, and no AI at all while it is off', () => {
     assert.match(index, /const aiSettingOn = useMemo\(\(\) => isAISettingOn\(\), \[aiRevision, browserSettingsVisible\]\)/)
     assert.match(index, /const homeShortcuts = BROWSER_HOME_SHORTCUTS\.filter\(\(app\) => app\.id !== 'ai'\)\n/)
-    assert.match(index, /\{homeShortcuts\.map\(\(app\) => \(/)
+    assert.match(index, /\{homeShortcuts\.map\(\(app, index\) => \(/)
     assert.match(index, /\{aiSettingOn && \(\n\s+<AIHomeSearch\n\s+palette=\{browserChrome\}\n\s+isDark=\{browserIsDark\}\n\s+onAsk=\{askAIFromHome\}/)
     // A question opens AI Chat in this tab and goes with the web search on.
     const ask = index.slice(index.indexOf('function askAIFromHome'), index.indexOf('function openBrowserUrlInNewTab'))
@@ -470,7 +470,7 @@ describe('the home screen\'s search bar', () => {
     assert.doesNotMatch(homeSearch, /borderWidth|borderColor/)
     assert.match(homeSearch, /light: \{ backgroundColor: '#ffffff', shadowColor: '#1f2a44', shadowOpacity: 0\.12 \}/)
     assert.match(homeSearch, /dark: \{ backgroundColor: '#323236', shadowColor: '#000000', shadowOpacity: 0\.4 \}/)
-    assert.match(homeSearch, /<View style=\{\[styles\.bar, isDark \? BAR\.dark : BAR\.light\]\}>/)
+    assert.match(homeSearch, /<View ref=\{targetRef\} collapsable=\{false\} style=\{\[styles\.bar, isDark \? BAR\.dark : BAR\.light\]\}>/)
     assert.match(homeSearch, /placeholder=\{t\('Search or chat with local AI'\)\}/)
   })
 })

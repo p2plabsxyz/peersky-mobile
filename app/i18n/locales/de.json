@@ -2314,5 +2314,18 @@
   "Mesh name": "Name des Mesh",
   "Mesh {n}": "Mesh {n}",
   "Rejoin": "Wieder beitreten",
-  "To join it again, you will need a code from PeerSky Desktop.": "Um wieder beizutreten, brauchst du einen Code von PeerSky Desktop."
+  "To join it again, you will need a code from PeerSky Desktop.": "Um wieder beizutreten, brauchst du einen Code von PeerSky Desktop.",
+  "Search the web or type an address": "Im Web suchen oder Adresse eingeben",
+  "P2P apps that work device to device": "P2P-Apps, die direkt von Gerät zu Gerät laufen",
+  "Nearby devices, no internet needed": "Geräte in der Nähe, ganz ohne Internet",
+  "Burn tabs, history and cache": "Tabs, Verlauf und Cache löschen",
+  "Settings and more": "Einstellungen und mehr",
+  "Ask AI that runs on your own devices": "Frag eine KI, die auf deinen eigenen Geräten läuft",
+  "Your past chats": "Deine früheren Chats",
+  "Pick a model, or keep Automatic": "Modell wählen oder Automatisch lassen",
+  "Models and AI settings": "Modelle und KI-Einstellungen",
+  "Web search on or off": "Websuche ein- oder ausschalten",
+  "Talk instead of typing": "Sprechen statt tippen",
+  "Tips: {tips}": "Tipps: {tips}",
+  "Closes the tips": "Schließt die Tipps"
 }

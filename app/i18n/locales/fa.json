@@ -2314,5 +2314,18 @@
   "Mesh name": "نام شبکه مش",
   "Mesh {n}": "شبکه مش {n}",
   "Rejoin": "پیوستن دوباره",
-  "To join it again, you will need a code from PeerSky Desktop.": "برای پیوستن دوباره، به کدی از PeerSky Desktop نیاز دارید."
+  "To join it again, you will need a code from PeerSky Desktop.": "برای پیوستن دوباره، به کدی از PeerSky Desktop نیاز دارید.",
+  "Search the web or type an address": "در وب جستجو کنید یا نشانی را بنویسید",
+  "P2P apps that work device to device": "برنامه‌های P2P که از دستگاه به دستگاه کار می‌کنند",
+  "Nearby devices, no internet needed": "دستگاه‌های نزدیک، بدون نیاز به اینترنت",
+  "Burn tabs, history and cache": "سوزاندن برگه‌ها، سابقه و حافظهٔ پنهان",
+  "Settings and more": "تنظیمات و موارد بیشتر",
+  "Ask AI that runs on your own devices": "از هوش مصنوعی‌ای بپرسید که روی دستگاه‌های خودتان اجرا می‌شود",
+  "Your past chats": "گفتگوهای قبلی شما",
+  "Pick a model, or keep Automatic": "مدلی انتخاب کنید یا «خودکار» را نگه دارید",
+  "Models and AI settings": "مدل‌ها و تنظیمات هوش مصنوعی",
+  "Web search on or off": "روشن یا خاموش کردن جستجوی وب",
+  "Talk instead of typing": "به جای تایپ، صحبت کنید",
+  "Tips: {tips}": "نکته‌ها: {tips}",
+  "Closes the tips": "نکته‌ها را می‌بندد"
 }

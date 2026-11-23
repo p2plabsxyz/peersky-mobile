@@ -2444,5 +2444,18 @@
   "Mesh name": "Название mesh-сети",
   "Mesh {n}": "Mesh-сеть {n}",
   "Rejoin": "Подключиться снова",
-  "To join it again, you will need a code from PeerSky Desktop.": "Чтобы подключиться снова, понадобится код из PeerSky Desktop."
+  "To join it again, you will need a code from PeerSky Desktop.": "Чтобы подключиться снова, понадобится код из PeerSky Desktop.",
+  "Search the web or type an address": "Ищите в интернете или введите адрес",
+  "P2P apps that work device to device": "P2P-приложения, которые работают напрямую между устройствами",
+  "Nearby devices, no internet needed": "Устройства поблизости, интернет не нужен",
+  "Burn tabs, history and cache": "Сжечь вкладки, историю и кэш",
+  "Settings and more": "Настройки и не только",
+  "Ask AI that runs on your own devices": "Спросите ИИ, который работает на ваших собственных устройствах",
+  "Your past chats": "Ваши прошлые чаты",
+  "Pick a model, or keep Automatic": "Выберите модель или оставьте «Автоматически»",
+  "Models and AI settings": "Модели и настройки ИИ",
+  "Web search on or off": "Включить или выключить поиск в интернете",
+  "Talk instead of typing": "Говорите вместо того, чтобы печатать",
+  "Tips: {tips}": "Подсказки: {tips}",
+  "Closes the tips": "Закрывает подсказки"
 }
