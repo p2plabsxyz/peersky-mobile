@@ -164,3 +164,24 @@ export function videoSampleTimes (duration, samples = VIDEO_FRAME_SAMPLES) {
   const step = length / (count + 1)
   return Array.from({ length: count }, (_, index) => Number((step * (index + 1)).toFixed(3)))
 }
+
+/**
+ * What promise gives, or fallback once ms have gone by, whichever comes first.
+ * A promise that fails gives fallback too. For a wait with an end: a picture
+ * on screen waits on its check.
+ */
+export function settleWithin (promise, ms, fallback) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), Math.max(0, Number(ms) || 0))
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(fallback)
+      }
+    )
+  })
+}
