@@ -276,6 +276,7 @@ import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen
 import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
 import { AIHomeSearch } from './ai/AIHomeSearch'
 import { installAIEngineHost } from './ai/ai-engine-host'
+import { installAIMemoryHost } from './ai/ai-memory-host'
 import { createLlmPageHost } from './ai/llm-page-host'
 import { handleP2pmdAIRequest, stopP2pmdAIJobs } from './ai/p2pmd-ai'
 import { createLlmBridgeScript, withLlmBridgeScript } from './llm-bridge.mjs'
@@ -911,9 +912,11 @@ export default function App () {
   // is swiped away from Recents, where PeerChat stays connected and goes on
   // showing new messages. The screen takes it up again as it opens
   // (app/backend.ts).
-  // The phone's AI engine answers the backend from the start (llama.rn).
+  // The phone's AI engine answers the backend from the start (llama.rn),
+  // and so does its memory, for the person's other devices that ask.
   useEffect(() => {
     installAIEngineHost()
+    installAIMemoryHost()
   }, [])
 
   useEffect(() => {

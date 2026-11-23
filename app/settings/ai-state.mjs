@@ -49,6 +49,9 @@ export const DEFAULT_AI_PHONE_SETTINGS = Object.freeze({
   publicUse: false,
   publicServe: false,
   memory: true,
+  // Share memory with my meshes: what memory keeps, for the person's other
+  // devices in the AI mesh to read. Off until turned on.
+  shareMemory: false,
   web: true,
   model: ''
 })
@@ -75,10 +78,13 @@ export function parseAISettings (text) {
   return out
 }
 
-/** What the backend takes of them: memory stays with the app. */
+/**
+ * What the backend takes of them. Memory stays with the app; the backend
+ * hears only whether it is shared, which it is only while memory is on.
+ */
 export function backendAISettings (settings) {
-  const { lend, onlyCharging, publicUse, publicServe } = { ...DEFAULT_AI_PHONE_SETTINGS, ...settings }
-  return { lend, onlyCharging, publicUse, publicServe }
+  const { lend, onlyCharging, publicUse, publicServe, memory, shareMemory } = { ...DEFAULT_AI_PHONE_SETTINGS, ...settings }
+  return { lend, onlyCharging, publicUse, publicServe, shareMemory: memory === true && shareMemory === true }
 }
 
 /** Whether the phone changed enough to tell the backend again. */
@@ -216,11 +222,49 @@ export function shapeAIStatus (raw) {
     })
   }
 
-  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, models, left, local: shapeAILocal(raw.local) }
+  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, models, left, local: shapeAILocal(raw.local), memoryReaders: shapeMemoryReaders(raw.memoryReaders) }
 }
 
 function failedStatus (code, enabled = false) {
-  return { ok: false, code, enabled, meshes: [], devices: [], models: [], left: [], local: shapeAILocal(null) }
+  return { ok: false, code, enabled, meshes: [], devices: [], models: [], left: [], local: shapeAILocal(null), memoryReaders: shapeMemoryReaders(null) }
+}
+
+// Who can read what this phone remembers while it shares (the SDK's
+// meshMemoryReaders): its meshes, and their devices online and offline.
+function shapeMemoryReaders (raw) {
+  const key = (value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : ''
+  const meshes = []
+  for (const mesh of list(raw?.meshes, MAX_MESHES)) {
+    const id = key(mesh?.id)
+    if (id && !meshes.some((m) => m.id === id)) meshes.push({ id, name: cleanText(mesh.name, AI_MESH_NAME_MAX) })
+  }
+  const devices = []
+  for (const device of list(raw?.devices, MAX_DEVICES)) {
+    const id = key(device?.id)
+    if (id && !devices.some((d) => d.id === id)) devices.push({ id, name: cleanText(device.name, MAX_NAME), online: device.online !== false })
+  }
+  return { meshes, devices }
+}
+
+/**
+ * The line under Share memory with my meshes: which meshes and devices can
+ * read what this phone remembers. on: the switch.
+ */
+export function aiMeshMemoryText (status, { on = false } = {}) {
+  const readers = status?.memoryReaders
+  const meshes = Array.isArray(readers?.meshes) && readers.meshes.length > 0 ? readers.meshes : Array.isArray(status?.meshes) ? status.meshes : []
+  if (meshes.length === 0) return t('Join a mesh first. Then your devices in it can ask what this phone remembers of your chats with AI.')
+  const names = meshes.map((mesh, index) => aiMeshName(mesh, index, meshes.length)).join(t(', '))
+  if (!on) return t('Off. On, the devices in {meshes} can ask what this phone remembers of your chats with AI.', { meshes: names })
+  const devices = (Array.isArray(readers?.devices) ? readers.devices : [])
+    .slice(0, 12)
+    .map((device) => {
+      const name = device.name || t('Device')
+      return device.online === false ? t('{name} (offline)', { name }) : name
+    })
+  return devices.length > 0
+    ? t('While PeerSky is open, the devices in {meshes} can read what this phone remembers of your chats with AI: {devices}. So can any device given one of those codes.', { meshes: names, devices: devices.join(t(', ')) })
+    : t('While PeerSky is open, the devices in {meshes} can read what this phone remembers of your chats with AI. So can any device given one of those codes.', { meshes: names })
 }
 
 // Which of the phone's meshes a device shares, when the backend says.

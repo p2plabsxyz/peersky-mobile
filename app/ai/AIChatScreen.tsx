@@ -21,6 +21,7 @@ import {
   RPC_AI_CHAT_READ,
   RPC_AI_CHAT_START,
   RPC_AI_MEDIA,
+  RPC_AI_MEMORY,
   RPC_AI_WEB
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
@@ -67,7 +68,7 @@ import {
   stopAIAnswer
 } from './ai-chat.mjs'
 import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
-import { aiAsksMemory } from './ai-memory.mjs'
+import { aiAsksMemory, aiWantsMemory } from './ai-memory.mjs'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
@@ -148,6 +149,24 @@ type ChatMessage = AIMessage & {
 }
 
 type ChatSummary = { id: string, title: string, updatedAt: number, count: number }
+
+// The longest AI Chat waits for what the person's other devices remember.
+const DEVICES_WAIT_MS = 3000
+
+// What the person's other devices remember about a question, from those that
+// share their memory with this phone (RPC_AI_MEMORY): asked only for a
+// question memory may answer, and never waited on for long.
+async function askDevicesMemory (call: AICallRpc, question: string): Promise<unknown[]> {
+  if (!aiWantsMemory(question)) return []
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEVICES_WAIT_MS) })
+  try {
+    const reply = await Promise.race([call(RPC_AI_MEMORY, { question: question.slice(0, 500) }).catch(() => null), late])
+    return reply?.ok === true && Array.isArray(reply.items) ? reply.items : []
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 // Every tab's conversation, in memory for as long as the app runs, so
 // switching tabs and back finds it again. Past chats are kept apart, on
@@ -627,15 +646,22 @@ export function AIChatScreen ({
       }
       // Only the memory that bears on this question (ai-memory.mjs
       // aiMemoryContextFor): a reply to AI Chat's own question goes with
-      // the ask it answers. The question picks the notes that go with it:
-      // the facts about privacy, or the steps for something only the
+      // the ask it answers. With the person's other devices sharing their
+      // memory, what they remember about it is picked from too, each line
+      // marked with its device. The question picks the notes that go with
+      // it: the facts about privacy, or the steps for something only the
       // person can do in the browser.
+      const asking = [about, question].filter(Boolean).join('\n')
+      const memory = keep
+        ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking))
+        : { text: '', devices: [] }
+      if (memory.devices.length > 0) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, memoryFrom: memory.devices.slice(0, 4) } : message))
       const context = aiSystemText({
         ask: askMode,
         voice,
         question,
         publicMesh: status?.local?.settings?.publicUse === true,
-        memory: keep ? await getAIMemory().context([about, question].filter(Boolean).join('\n')) : ''
+        memory: memory.text
       })
       const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
@@ -1758,6 +1784,9 @@ function AnswerBubble ({
         )}
         {moved !== '' && (
           <Text style={[styles.note, { color: colors.muted }]}>{moved}</Text>
+        )}
+        {Array.isArray(message.memoryFrom) && message.memoryFrom.length > 0 && message.status !== 'waiting' && (
+          <Text style={[styles.note, { color: colors.muted }]}>{t('From what {device} remembers', { device: message.memoryFrom.join(t(', ')) })}</Text>
         )}
         {message.status === 'waiting' && !pictureStep && (
           <View style={styles.waitingRow}>

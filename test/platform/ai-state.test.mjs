@@ -7,6 +7,7 @@ import z32 from 'z32'
 import { registerCatalogs, setLanguage } from '../../app/i18n/i18n.mjs'
 import {
   AI_DEFAULT_DEVICE_NAME,
+  aiMeshMemoryText,
   aiChatAvailability,
   aiDeviceLabel,
   aiDeviceName,
@@ -44,6 +45,8 @@ function meshCode () {
 }
 
 // This phone's own part, when the backend says nothing of it.
+// Nobody to read this phone's mesh memory.
+const NO_READERS = Object.freeze({ meshes: [], devices: [] })
 const EMPTY_LOCAL = Object.freeze({
   engine: false,
   budget: 0,
@@ -148,13 +151,13 @@ describe('the phone in the mesh', () => {
 describe('status', () => {
   test('a status with nothing in it still has lists to draw', () => {
     for (const raw of [{}, { ok: true }, { ok: true, meshes: 'x', peers: 7, models: null }]) {
-      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
+      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
     }
-    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
-    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
+    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
+    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
     // The router's failure envelope.
     assert.deepEqual(shapeAIStatus({ ok: false, error: 'Locked', code: 'SEAL_KEY_MISSING' }), {
-      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL
+      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS
     })
     assert.equal(shapeAIStatus({ ok: false, error: 'Unsupported command: 85' }).code, 'FAILED')
   })
@@ -232,11 +235,11 @@ describe('status', () => {
 
     // The switch stays on and the screens say why.
     const failed = failedAIStart(off, 'SEAL_KEY_MISSING')
-    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
+    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
     assert.equal(aiChatAvailability(failed), 'error')
     assert.match(describeAIError(failed.code), /secure storage/)
     assert.equal(failedAIStart(off, 'not a code!').code, 'FAILED')
-    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL })
+    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
   })
 
   test('the AI app knows what it can do with it', () => {
@@ -423,7 +426,9 @@ describe('errors', () => {
 
   // A code that comes up here is put into words, or is one of these: a
   // request this phone got wrong, or a failure with nothing more to say.
-  const SAID_PLAINLY = new Set(['ERR_BAD_REQUEST', 'ERR_FAILED', 'ERR_MESH'])
+  // ERR_NOT_SHARING is mesh memory's, which the phone asks only for AI
+  // Chat's memory and shows no failure of.
+  const SAID_PLAINLY = new Set(['ERR_BAD_REQUEST', 'ERR_FAILED', 'ERR_MESH', 'ERR_NOT_SHARING'])
   const codesIn = (text) => [...text.matchAll(/'(ERR_[A-Z0-9_]+)'/g)].map((match) => match[1])
   const unsaid = (codes) => [...new Set(codes)]
     .filter((code) => !SAID_PLAINLY.has(code) && describeAIError(code) === 'Something went wrong')
@@ -484,21 +489,52 @@ describe('in the language picked', () => {
 
 describe('Settings > Local AI keeps', () => {
   test('memory on and the globe on for a new install, and Automatic for new chats', () => {
-    assert.deepEqual(parseAISettings(''), { lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: true, web: true, model: '' })
+    assert.deepEqual(parseAISettings(''), { lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: true, shareMemory: false, web: true, model: '' })
     assert.equal(DEFAULT_AI_PHONE_SETTINGS.memory, true)
     assert.equal(parseAISettings('{not json').memory, true)
   })
 
   test('the person\'s own choice, memory off included', () => {
     const saved = parseAISettings(JSON.stringify({ lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, web: false, model: 'a'.repeat(64) }))
-    assert.deepEqual(saved, { lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, web: false, model: 'a'.repeat(64) })
+    assert.deepEqual(saved, { lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, shareMemory: false, web: false, model: 'a'.repeat(64) })
     // A file from before memory was on to start with says off, and stays off.
     assert.equal(parseAISettings(JSON.stringify({ lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: false })).memory, false)
     // Only a model id: anything else is Automatic.
     assert.equal(parseAISettings(JSON.stringify({ model: '../x' })).model, '')
     assert.equal(parseAISettings(JSON.stringify({ memory: 'yes' })).memory, true)
     // The backend hears only what it uses.
-    assert.deepEqual(backendAISettings(saved), { lend: false, onlyCharging: false, publicUse: true, publicServe: false })
+    assert.deepEqual(backendAISettings(saved), { lend: false, onlyCharging: false, publicUse: true, publicServe: false, shareMemory: false })
+  })
+
+  test('Share memory with my meshes off until turned on, and shared only while memory is on', () => {
+    assert.equal(DEFAULT_AI_PHONE_SETTINGS.shareMemory, false)
+    assert.equal(parseAISettings(JSON.stringify({ shareMemory: true })).shareMemory, true)
+    assert.equal(parseAISettings(JSON.stringify({ shareMemory: 'yes' })).shareMemory, false)
+    assert.equal(backendAISettings({ memory: true, shareMemory: true }).shareMemory, true)
+    assert.equal(backendAISettings({ memory: false, shareMemory: true }).shareMemory, false)
+    assert.equal(backendAISettings({ memory: true }).shareMemory, false)
+  })
+
+  test('says which meshes and devices can read what this phone remembers', () => {
+    const home = { id: 'a'.repeat(64), name: 'Home' }
+    const status = shapeAIStatus({
+      ok: true,
+      enabled: true,
+      meshes: [home],
+      memoryReaders: { meshes: [home, { id: 'nope' }], devices: [{ id: 'b'.repeat(64), name: 'Studio Mac', online: true }, { id: 'c'.repeat(64), name: 'iPad', online: false }, { id: 'x' }] }
+    })
+    assert.deepEqual(status.memoryReaders, { meshes: [home], devices: [{ id: 'b'.repeat(64), name: 'Studio Mac', online: true }, { id: 'c'.repeat(64), name: 'iPad', online: false }] })
+    assert.equal(aiMeshMemoryText(status, { on: true }), 'While PeerSky is open, the devices in Home can read what this phone remembers of your chats with AI: Studio Mac, iPad (offline). So can any device given one of those codes.')
+    assert.equal(aiMeshMemoryText(status, { on: false }), 'Off. On, the devices in Home can ask what this phone remembers of your chats with AI.')
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true, meshes: [home] }), { on: true }), 'While PeerSky is open, the devices in Home can read what this phone remembers of your chats with AI. So can any device given one of those codes.')
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true }), { on: true }), 'Join a mesh first. Then your devices in it can ask what this phone remembers of your chats with AI.')
+    registerCatalogs({ de: () => JSON.parse(readFileSync(new URL('../../app/i18n/locales/de.json', import.meta.url), 'utf8')) })
+    setLanguage('de')
+    try {
+      assert.equal(aiMeshMemoryText(status, { on: false }), 'Aus. Eingeschaltet können die Geräte in Home fragen, was dieses Telefon von deinen Chats mit KI noch weiß.')
+    } finally {
+      setLanguage('en')
+    }
   })
 })
 

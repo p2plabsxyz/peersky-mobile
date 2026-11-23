@@ -174,3 +174,12 @@ export const RPC_APP_AI_ENGINE = 104
 // | 'voice-remove' { id }, { op: 'image-start', prompt } -> { ok, jobId },
 // 'image-read' { jobId, version, waitMs }, 'image-cancel' { jobId }.
 export const RPC_AI_MEDIA = 105
+// What the person's other devices remember (the SDK's mesh memory), from
+// those that share it with this phone: { question } -> { ok, items }, each
+// item with the device it came from.
+export const RPC_AI_MEMORY = 106
+// Backend to app, a call that waits like RPC_APP_AI_ENGINE: another device
+// asks what this phone remembers. { query, limit, from } -> { ok, items },
+// answered only while AI, memory and Share memory with my meshes are on
+// (app/ai/ai-memory-host.ts).
+export const RPC_APP_AI_MEMORY = 107

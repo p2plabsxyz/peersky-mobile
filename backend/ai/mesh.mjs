@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import b4a from 'b4a'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
 import { refreshHyperRuntimeNetwork } from '../hyper/network-refresh.mjs'
-import { RPC_APP_AI_CHANGED, RPC_APP_AI_ENGINE } from '../rpc/commands.mjs'
+import { RPC_APP_AI_CHANGED, RPC_APP_AI_ENGINE, RPC_APP_AI_MEMORY } from '../rpc/commands.mjs'
 import { callApp, notifyApp } from '../rpc/notify.mjs'
 import {
   aiError,
@@ -83,8 +83,17 @@ export const DEFAULT_AI_SETTINGS = Object.freeze({
   lend: true,
   onlyCharging: true,
   publicUse: false,
-  publicServe: false
+  publicServe: false,
+  // Share memory with my meshes: what this phone remembers of chats with AI,
+  // for the person's other devices to read (the SDK's mesh memory). Off
+  // until turned on; the app sends it on only with memory on.
+  shareMemory: false
 })
+// How long the app has to look in its memory for another device, within
+// the SDK's 4 seconds, and how long AI Chat waits for the other devices.
+const MEMORY_LOOK_MS = 3500
+const MEMORY_ASK_MS = 2500
+const MEMORY_QUESTION_CHARS = 500
 // The phone runs one answer for the other devices at a time.
 const MAX_LENT_AT_ONCE = 1
 // The longest answer a chat from the app may ask for.
@@ -128,6 +137,9 @@ export function createAIMeshClient (options = {}) {
     // For tests: makes the checked fetch for icons, maps and Hugging Face's
     // lists, given { accept, maxBytes } (search.mjs makeAssetFetch).
     assetFetch = null,
+    // What this phone remembers for another device's question, from the app,
+    // which keeps the memory: ({ query, limit, from }, { signal }) -> items.
+    memorySearch = null,
     now = Date.now,
     logger = console
   } = options
@@ -254,6 +266,9 @@ export function createAIMeshClient (options = {}) {
         network: !offline,
         share: shareFor(lend),
         public: publicFor(lend),
+        // Off unless the person turned it on, and only while PeerSky is in
+        // front: behind another app, nothing here can look.
+        meshMemory: { share: sharingMemory(), search: searchMemory },
         limits: { maxConcurrent: MAX_LENT_AT_ONCE },
         // Planned with the context the phone runs a model with.
         scheduler: { contextLength: PHONE_CONTEXT, constraints: { maxLatencyMs: MAX_LATENCY_MS } }
@@ -277,6 +292,7 @@ export function createAIMeshClient (options = {}) {
     meshLan = lanRelay
     engine = nextEngine
     models = nextModels
+    sharedMemory = sharingMemory()
     startCollecting()
     // The app may have gone or come back while it started.
     syncNetwork()
@@ -351,6 +367,7 @@ export function createAIMeshClient (options = {}) {
     // phone runs models only while PeerSky is on the screen.
     engine?.setForeground(!away)
     applyLending()
+    applyMeshMemory()
     changed()
     clearTimeout(backgroundTimer)
     backgroundTimer = null
@@ -398,6 +415,9 @@ export function createAIMeshClient (options = {}) {
       models: running.models(),
       // The picture models on the person's own devices (never strangers').
       images: imageModelsOf(running),
+      // Who can read what this phone remembers while it shares: the meshes
+      // and their devices, for the line under its switch.
+      memoryReaders: typeof running.meshMemoryReaders === 'function' ? running.meshMemoryReaders() : { meshes: [], devices: [] },
       streams: liveStreams(),
       local: localStatus()
     }
@@ -461,6 +481,45 @@ export function createAIMeshClient (options = {}) {
     return JSON.stringify([lend.lending, lend.reason, publicFor(lend)])
   }
 
+  // Mesh memory is shared while the person has it on and PeerSky is in front.
+  function sharingMemory () {
+    return settings.shareMemory === true && !background
+  }
+
+  // Another device's question, answered by the app from its memory. What it
+  // gives back the SDK checks and cuts to size.
+  async function searchMemory (ask, { signal, peer } = {}) {
+    if (!sharingMemory() || !memorySearch) return []
+    const reply = await memorySearch({ query: ask.query, limit: ask.limit, from: typeof peer?.name === 'string' ? peer.name.slice(0, 64) : '' }, { signal })
+    return Array.isArray(reply) ? reply : []
+  }
+
+  // On or off at once, in the running Mesh: a question it is looking up
+  // ends there when it goes off.
+  let sharedMemory = null
+  function applyMeshMemory () {
+    const running = mesh
+    if (!running) return
+    const share = sharingMemory()
+    if (sharedMemory === share && sharedMemory !== null) return
+    sharedMemory = share
+    running.configure({ meshMemory: { share } }).catch((error) => {
+      if (error?.code !== 'ERR_CLOSED') logger.warn('[AI mesh] Could not change memory sharing:', error?.message || error)
+    })
+  }
+
+  // What the person's other devices remember about a question, from those
+  // that share it with this phone (AI Chat, RPC_AI_MEMORY). Never written
+  // anywhere here.
+  async function askMeshMemory (payload) {
+    if (!enabled) throw aiError('ERR_AI_DISABLED', 'AI is off on this phone')
+    const question = typeof payload.question === 'string' ? payload.question.slice(0, MEMORY_QUESTION_CHARS) : ''
+    const running = await ensureMesh()
+    if (offline) return { items: [] }
+    const found = await running.askMemory(question, { limit: 8, timeout: MEMORY_ASK_MS })
+    return { items: Array.isArray(found?.items) ? found.items : [] }
+  }
+
   // The running Mesh lends as the settings and the phone say now.
   function applyLending () {
     const running = mesh
@@ -500,6 +559,7 @@ export function createAIMeshClient (options = {}) {
       engine?.setDevice(device)
     }
     applyLending()
+    applyMeshMemory()
     changed()
     const lend = currentLending()
     return { lending: lend.lending, reason: lend.reason }
@@ -1086,6 +1146,7 @@ export function createAIMeshClient (options = {}) {
     modelFind: reply(modelFind),
     webExtras: reply(webExtras),
     media: reply(media),
+    meshMemory: reply(askMeshMemory),
     configure: reply(configure),
     followNetwork: () => followNetwork().catch((error) => logger.warn('[AI mesh] Could not follow the network:', error?.message || error)),
     setBackground,
@@ -1263,6 +1324,11 @@ function aiMesh () {
         gguf: sdk
       }),
       engineHost: () => createAppEngineHost(callApp, RPC_APP_AI_ENGINE),
+      // The app keeps the memory, and answers only while sharing is on there.
+      memorySearch: async (question) => {
+        const reply = await callApp(RPC_APP_AI_MEMORY, question, { timeoutMs: MEMORY_LOOK_MS })
+        return reply?.ok === true && Array.isArray(reply.items) ? reply.items : []
+      },
       voice: async () => new VoiceStore({ dir: join(getDefaultIdentityStoragePath(), AI_VOICE_FOLDER), fetch: await loadFetch() })
     })
   }
@@ -1283,6 +1349,7 @@ export const configureAIMesh = (payload) => aiMesh().configure(payload)
 export const findAIModels = (payload) => aiMesh().modelFind(payload)
 export const getAIWebExtras = (payload) => aiMesh().webExtras(payload)
 export const getAIMedia = (payload) => aiMesh().media(payload)
+export const askAIMemory = (payload) => aiMesh().meshMemory(payload)
 
 /** RPC_HYPER_REFRESH: never fails, and does nothing while AI is not running. */
 export function followAIMeshNetwork () {

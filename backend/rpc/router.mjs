@@ -92,7 +92,8 @@ import {
   RPC_AI_CONFIGURE,
   RPC_AI_MODEL_FIND,
   RPC_AI_WEB,
-  RPC_AI_MEDIA
+  RPC_AI_MEDIA,
+  RPC_AI_MEMORY
 } from './commands.mjs'
 import {
   cancelAIChat,
@@ -103,6 +104,7 @@ import {
   findAIModels,
   followAIMeshNetwork,
   getAIMedia,
+  askAIMemory,
   getAIMeshStatus,
   getAIWebExtras,
   joinAIMesh,
@@ -855,6 +857,12 @@ export async function routeRpcRequest (req) {
     // picture read is a long poll, as a chat read is.
     if (req.command === RPC_AI_MEDIA) {
       replyJson(req, await getAIMedia(parseJsonMessage(req.data)))
+      return
+    }
+
+    // What the person's other devices remember, for AI Chat's memory.
+    if (req.command === RPC_AI_MEMORY) {
+      replyJson(req, await askAIMemory(parseJsonMessage(req.data)))
       return
     }
 

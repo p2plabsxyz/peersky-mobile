@@ -40,6 +40,7 @@ import {
   AI_MESH_NAME_MAX,
   aiDeviceLabel,
   aiMeshDevices,
+  aiMeshMemoryText,
   aiMeshName,
   backendAISettings,
   describeAILeft,
@@ -326,13 +327,15 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     saveAISettings(next)
   }
 
-  // Kept by the app, and the backend told at once; memory stays with the app.
+  // Kept by the app, and the backend told at once; memory stays with the
+  // app, and the backend hears only whether it is shared.
   async function changeSetting (key: Exclude<keyof AIPhoneSettings, 'model' | 'web'>, value: boolean) {
     // Read again: AI Chat keeps its globe in the same file.
     const next = { ...readAISettings(), ...phoneSettings, web: readAISettings().web, [key]: value }
+    // Only what memory keeps can be shared: memory off takes sharing with it.
+    if (key === 'memory' && !value) next.shareMemory = false
     setPhoneSettings(next)
     saveAISettings(next)
-    if (key === 'memory') return
     try {
       await call(RPC_AI_CONFIGURE, { settings: backendAISettings(next) })
     } catch {}
@@ -782,6 +785,21 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
               thumbColor={phoneSettings.memory ? ACCENT : '#ffffff'}
             />
           </View>
+          {phoneSettings.memory && (
+            <View style={[styles.switchRow, styles.rowDivider, isDark ? darkStyles.rowDivider : null]}>
+              <SettingCopy
+                title={t('Share memory with my meshes')}
+                description={aiMeshMemoryText(status, { on: phoneSettings.shareMemory })}
+              />
+              <Switch
+                accessibilityLabel={t('Share memory with my meshes')}
+                value={phoneSettings.shareMemory}
+                onValueChange={(value) => void changeSetting('shareMemory', value)}
+                trackColor={{ false: '#bac3d2', true: '#7eb2ee' }}
+                thumbColor={phoneSettings.shareMemory ? ACCENT : '#ffffff'}
+              />
+            </View>
+          )}
           <AIRow
             danger
             divider

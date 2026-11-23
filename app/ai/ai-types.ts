@@ -52,6 +52,8 @@ export type AIPhoneSettings = {
   publicServe: boolean
   // AI Chat and P2PMD keep prompts and answers (ai-memory.mjs).
   memory: boolean
+  // Share memory with my meshes: the person's other devices may read it.
+  shareMemory: boolean
   // AI Chat's globe: search the web first.
   web: boolean
   // The model AI Chat starts new chats with, '' for Automatic.
@@ -83,6 +85,8 @@ export type AIStatus = {
   models: AIModel[]
   left: AILeftMesh[]
   local: AILocal
+  // Who can read what this phone remembers while it shares it.
+  memoryReaders: { meshes: AIMesh[], devices: Array<{ id: string, name: string, online: boolean }> }
 }
 
 export type AIAvailability = 'loading' | 'error' | 'off' | 'no-mesh' | 'waiting' | 'not-lending' | 'no-models' | 'ready'
@@ -139,6 +143,8 @@ export type AIMessage = {
   // A question for a picture or audio, which a text model cannot make:
   // answered by PeerSky, not sent to the model.
   generate?: '' | 'image' | 'audio'
+  // The person's other devices whose memory went with the question.
+  memoryFrom?: string[]
 }
 
 // A map beside an answer (backend/ai/maps.mjs): a window of width by

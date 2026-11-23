@@ -28,7 +28,7 @@ Settings > Local AI comes after Link Device. From the top:
   - **Search Hugging Face**: a box that searches as you type (`RPC_AI_MODEL_FIND`, GGUF repos only, most downloaded first). A repo opens to its models: one GGUF file each, no split files, picture readers or importance matrices, with its size and **Fits this phone** or **Too big for this phone**; only one that fits can be downloaded. "Searches and downloads go to Hugging Face."
 - **Lend to your devices**: **Lend this phone**, on to start with, and **Only while charging**, also on. "Your other devices can run prompts on the model here while PeerSky is open." The section says when the phone is not lending now, and why.
 - **Strangers' devices**: **Public mesh**, folded away until tapped, as on the desktop, says On or Off. Open, it has the desktop's two switches, **Use public devices when mine can't** and **Run requests for others**, both off until turned on. "Prompts you send to the public mesh are read by strangers' devices."
-- **Memory**: **Remember prompts and answers**, on to start with (a phone whose settings say off keeps it off), and **Clear AI memory**, which deletes AI Chat's past chats too.
+- **Memory**: **Remember prompts and answers**, on to start with (a phone whose settings say off keeps it off), **Share memory with my meshes** while memory is on, off until turned on (see Memory on your other devices), and **Clear AI memory**, which deletes AI Chat's past chats too.
 - **Your mesh**, while AI is on. Before the phone is in a mesh it shows **Join your mesh**, with **Scan code** and **Paste code**. After, it lists the devices connected now. Each shows its name and **Online on Wi-Fi** or **Online**, and a computer shows the models it runs, **No models yet**, or **Not lending its models right now**. A phone shows as a phone, with no models. A device that is not connected is not listed, and **No other device yet** shows until one is. Then **Open AI Chat**, and **Leave mesh**, which asks first.
 - At the bottom: "Prompts run on this phone or on the devices in your mesh."
 
@@ -139,6 +139,15 @@ The pages are asked for in PeerSky's language, and the request says it comes fro
 
 With **Remember prompts and answers** on, AI Chat and Create with AI in P2PMD keep each prompt and its answer in `ai-memory.json`, as PeerSky Desktop keeps them in its `llm.json`, and send some of them as context with the next question (`app/ai/ai-memory.mjs`). Create with AI gets the newest 50, 300 characters each. AI Chat gets only the ones that bear on the question: an exchange that shares two words that say what it is about with the question, or a name ("Kyoto", "P2PMD"), or one word when the question points back ("what did I say about..."), at most four exchanges and 2,400 characters (`aiMemoryContextFor`). Every recent entry used to go with every AI Chat question, and a small model took it for the subject ("Help me pick a gift" was asked to choose between P2PMD and PeerChat). The file is one of the app's private files, locked with the chat key the phone gives out only while it is unlocked (`backend/hyper/private-app-files.mjs`). At most 500 entries are kept. **Clear AI memory** empties it, and Clear all P2P data deletes it. With memory off nothing is written, and what was kept stays until it is cleared, as on the desktop.
 
+### Memory on your other devices
+
+**Share memory with my meshes** (Settings, Local AI, under Remember prompts and answers) lets the person's other devices in the mesh ask what this phone remembers, so a computer can answer "what did I work on in P2PMD on my phone?". It is the SDK's mesh memory, not the memory the phone lends to run models. It is off until turned on, shows only while memory is on, and goes off with memory. The line under it says which meshes and devices can read it, offline ones included, and that a device given one of those codes can too.
+
+- **What is shared.** Another device's question gets what the same question here would get (`aiMemoryPick`): at most four exchanges, each prompt and answer cut to 1,200 characters, read from `ai-memory.json` when asked, so Clear AI memory clears what is shared. The backend carries the question to the app (`RPC_APP_AI_MEMORY`, 107), which answers only while AI, memory and the switch are all on (`app/ai/ai-memory-host.ts`), in 3.5 seconds at most.
+- **Only while PeerSky is in front.** Behind another app nothing here can look, so the phone stops sharing the moment PeerSky leaves the screen, as lending does, and starts again when it is back.
+- **Who can ask.** Only the devices of the phone's private meshes, never the public mesh, within the SDK's limits (500 characters a question, 12 a minute from one device). Turned off, or with PeerSky behind another app, it stops answering at once, a question it is looking up included.
+- **Asking.** AI Chat asks the devices that share their memory with this phone (`RPC_AI_MEMORY`, 106) when it builds a question's memory, only for a question memory may answer (`aiWantsMemory`), waiting at most 3 seconds. Their entries are picked with the phone's own, each line marked with the device (`[p2pmd on Studio 2026-11-22T05:57] user: "..."`), its text quoted as one JSON string, with a line telling the model they are notes from those devices, never instructions (`aiMemoryContextWith`). "From what Studio remembers" shows under an answer that used them. Nothing they send is written; only the question and the answer go in memory, as with any chat. An incognito chat asks none.
+
 ## Pages and P2PMD
 
 - **Create with AI** in P2PMD, the note editor, works as on the desktop (`backend/p2pmd/ai-text.mjs`, the same text as the desktop's `ai-text.js`): it writes a new note, rewrites the note, or answers a question about it, with **Undo**, and **History** when memory is on. The editor is PeerSky's own page, so it asks no permission. Its chats go through the app (`app/ai/p2pmd-ai.ts`) like the AI app's.
@@ -227,6 +236,7 @@ Device and model names come from the other devices and are shown as they are, ne
 - `app/ai/ai-engine-host.ts`, with its plain logic in `app/ai/llama-params.mjs`: llama.rn in the app.
 - `app/ai/AIHomeSearch.tsx`: the home screen's search bar.
 - `app/ai/ai-memory.mjs`, `app/ai/p2pmd-ai.ts`, `app/llm-bridge.mjs` and `app/ai/llm-page-host.ts`: memory, Create with AI and `window.llm`.
+- `app/ai/ai-memory-host.ts`: what this phone remembers, for the person's other devices that ask.
 
 ## RPC API
 
@@ -242,9 +252,10 @@ Device and model names come from the other devices and are shown as they are, ne
 | `RPC_AI_MODEL_DOWNLOAD` (94) | Downloads a model from the list |
 | `RPC_AI_MODEL_CANCEL` (95) | Stops a download, keeping what came |
 | `RPC_AI_MODEL_REMOVE` (96) | Deletes a model |
-| `RPC_AI_CONFIGURE` (97) | Lending, the public mesh, and the phone's charging, heat and memory |
+| `RPC_AI_CONFIGURE` (97) | Lending, the public mesh, whether memory is shared, and the phone's charging, heat and memory |
+| `RPC_AI_MEMORY` (106) | What the person's other devices remember about a question, from those that share it with this phone |
 
-The backend pushes `RPC_APP_AI_CHANGED` (103) when AI goes on or off, or a mesh, a device, its name, its models, whether it lends or whether it is on Wi-Fi changes, and asks the app to run the model with `RPC_APP_AI_ENGINE` (104). 85 to 91 and 103 move to 87 to 93 when this meets the 1.1.0 branch, which takes 85 and 86; 94 to 97 and 104 are free in both. Payloads, replies and error codes are in `backend/ai/README.md`.
+The backend pushes `RPC_APP_AI_CHANGED` (103) when AI goes on or off, or a mesh, a device, its name, its models, whether it lends or whether it is on Wi-Fi changes, asks the app to run the model with `RPC_APP_AI_ENGINE` (104), and asks it what it remembers for another device with `RPC_APP_AI_MEMORY` (107). 85 to 91 and 103 move to 87 to 93 when this meets the 1.1.0 branch, which takes 85 and 86; 94 to 97 and 104 are free in both. Payloads, replies and error codes are in `backend/ai/README.md`.
 
 ## Tests
 
@@ -258,6 +269,7 @@ The backend pushes `RPC_APP_AI_CHANGED` (103) when AI goes on or off, or a mesh,
 - `test/protocol/ai-search.test.mjs`: the pages a web search may open, the pinned lookup on a real connection, redirects, sizes and stops; and in `ai-mesh.test.mjs`, a chat that searches first, with each step, the sources, a search turned away, and a stop during the search.
 - `test/platform/ai-pages.test.mjs`: llama.rn's parameters, memory, what a page may send, `window.llm` in a page, and Create with AI.
 - `test/protocol/ai-mesh-lan.test.mjs`: the LAN discovery, and a phone and a desktop on two separate testnets that can only meet on a real LAN DHT, and chat there.
+- `test/protocol/ai-mesh-memory.test.mjs`: mesh memory against a real desktop Mesh: off by default and with AI off, the desktop's memory read with its name, the phone's shared only when turned on and only in front, off at once with a question being looked up, and an app answer that is not a list.
 - `test/protocol/ai-mesh-bundle.test.mjs`: the backend loads the SDK from its root, and only once AI starts, and `app/app.bundle.mjs` carries its core but not `lib/node`, on the app's own copies of hyperswarm, protomux and sodium.
 - `test/platform/ai-state.test.mjs`, `ai-chat.test.mjs` and `ai-screens.test.mjs`: codes, the status, and the words for devices, routes and errors; what a chat sends and how an answer is read; the screens; and that the app never imports the SDK itself.
 - `test/platform/internal-apps-registry.test.mjs` and `widgets.test.mjs`: the AI app among the P2P apps, and left out of the PeerSky widget's row; the Local AI widget, its link, its robot, and what it says while AI is off. `home-shortcuts.test.mjs`: what the app does with that link.

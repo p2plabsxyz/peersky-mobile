@@ -38,7 +38,7 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 
 | Command | Payload | Reply |
 |---|---|---|
-| `RPC_AI_STATUS` (85) | `{}` | `{ enabled, running, id, name, meshes, peers, offline, left, models, streams, error? }` |
+| `RPC_AI_STATUS` (85) | `{}` | `{ enabled, running, id, name, meshes, peers, offline, left, models, streams, memoryReaders, error? }` |
 | `RPC_AI_ENABLE` (86) | `{ enabled, name?, version? }` | `{ enabled, id?, name? }` |
 | `RPC_AI_JOIN` (87) | `{ code, name? }`, or `{ id }` to join a left mesh again with no code | `{ id, name }` |
 | `RPC_AI_LEAVE` (88) | `{ id }`, kept under left; `{ id, forget: true }` forgets a left one and its secret | `{}`, or `{ forgotten }` |
@@ -48,10 +48,12 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 | `RPC_AI_MODEL_DOWNLOAD` (94) | `{ id }`, or `{ repo, file }` for a model found on Hugging Face (its commit, size and SHA-256 are read from Hugging Face here) | `{}`, at once; the download goes on and the status shows it |
 | `RPC_AI_MODEL_CANCEL` (95) | `{ id }` | `{ found }` |
 | `RPC_AI_MODEL_REMOVE` (96) | `{ id }` | `{ removed }` |
-| `RPC_AI_CONFIGURE` (97) | `{ settings?: { lend, onlyCharging, publicUse, publicServe }, device?: { charging, lowPower, thermal, available, total } }`, or `{ rename: { id, name } }` for a mesh's name on this phone | `{ lending, reason }`, or `{ id, name }` |
+| `RPC_AI_CONFIGURE` (97) | `{ settings?: { lend, onlyCharging, publicUse, publicServe, shareMemory }, device?: { charging, lowPower, thermal, available, total } }`, or `{ rename: { id, name } }` for a mesh's name on this phone | `{ lending, reason }`, or `{ id, name }` |
 | `RPC_AI_MODEL_FIND` (98) | `{ op: 'search', query }` or `{ op: 'files', repo }` | `{ results: [{ repo, downloads, gated }] }`, or `{ repo, gated, files: [{ id, file, name, quant, bytes, fits, downloaded }] }` |
 | `RPC_AI_WEB` (99) | `{ op: 'icons', hosts }` or `{ op: 'map', question, locale }` (the place named in that language) | `{ icons: { [host]: dataUrl \| null } }`, or `{ map }` (`favicons.mjs`, `maps.mjs`) |
 | `RPC_AI_MEDIA` (105) | `{ op: 'voice-status' }`, `{ op: 'voice-download' \| 'voice-cancel' \| 'voice-remove', id }`; `{ op: 'picture-info' }`; `{ op: 'image-start', prompt }`, `{ op: 'image-read', jobId, version, waitMs }`, `{ op: 'image-cancel', jobId }` | `{ packs }` (`voice.mjs`), `{ vision, images }`, `{ jobId, models }`, then `{ version, device, progress, waiting, done, error, picture? }` with the PNG in base64 once done (`media.mjs`) |
+| `RPC_AI_MEMORY` (106) | `{ question }`, cut to 500 characters | `{ items: [{ text, role, app?, at?, title?, device: { id, name } }] }` from the devices that share their memory with this phone (the SDK's `askMemory`, 2.5 seconds at most), `[]` behind another app. Nothing is kept. |
+| `RPC_APP_AI_MEMORY` (107, push with reply) | `{ query, limit, from }`: another device asks what this phone remembers | `{ ok, items }` from the app's memory (`app/ai/ai-memory-host.ts`), `[]` unless AI, memory and Share memory with my meshes are on. The backend waits 3.5 seconds. |
 | `RPC_APP_AI_CHANGED` (103, push) | `{}` | AI went on or off, or a mesh, a device, its name, its models, a download or whether it is on Wi-Fi changed. Debounced. |
 | `RPC_APP_AI_ENGINE` (104, push with reply) | `{ op: 'info' \| 'run' \| 'read' \| 'stop' \| 'release', ... }` | The app's llama.rn: whether it is there, a run started, the words since an offset, a stop, the model let go. |
 
@@ -59,6 +61,7 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 - The status has `local: { engine, budget, models, lending, reason, settings }`: whether llama.cpp is in this build, the bytes it can give a model, the models it can download with `fits`, `recommended`, `downloaded` and `download`, and whether it lends now and why not.
 - `meshes`, `peers`, `offline`, `left` and `models` are the SDK's `meshes()`, `peers()`, `offline()`, `leftMeshes()` and `models()`. Every peer listed is connected, `lan` says it is on the local network, and `meshes` which of the phone's meshes it shares. `offline` lists the devices met before that are out of reach now. With AI on but the Mesh not starting, `running` is false and `error` is `{ code, message }`.
 - `name` is the device name, 64 characters at most. Without one the phone is `Phone`.
+- Mesh memory: `settings.shareMemory` turns sharing on in the Mesh (`meshMemory.share`), only while PeerSky is in front; going behind another app turns it off at once, and coming back on again. `memoryReaders` in the status is the SDK's `meshMemoryReaders()`: the meshes and their devices that can read it while it shares. Each peer's `meshMemory` says it shares with this phone.
 - Voice models for AI Chat's voice mode (`voice.mjs`): Whisper base or small for speech to text and Supertonic 3 for the voice, each file pinned to a Hugging Face commit, size and SHA-256, under `Documents/ai-voice/<pack>/` with a `.done.json` once all are checked. Silero voice detection ships with the app (`modules/peersky-voice/assets`). The app runs them (whisper.rn, `modules/peersky-voice`).
 - Pictures (`media.mjs`): `image-start` asks the SDK's `mesh.image` for a picture, which only the person's own devices make, one at a time. The phone checks the PNG and the app checks the picture again with its picture check before it shows it (`app/ai/pictures.ts`).
 - A chat with pictures (`parts.mjs`): only a question may carry them, JPEG or PNG as data addresses, 16 at most, the whole chat 3.5 MB at most; it skips the web search and goes to a model that reads pictures.
