@@ -151,7 +151,7 @@ import { pickUploads, screenUploadBytes } from '../media/upload-gate'
 import type { UploadAsset, UploadSource } from '../media/upload-gate'
 import { deleteChatPictureCopies, prepareChatPictures } from '../media/chat-picture-copies'
 import { scanMedia } from '../media/NsfwScanner'
-import { isRefusedMedia, MEDIA_GRAPHIC } from '../media/media-moderation.mjs'
+import { isRefusedMedia, MEDIA_GRAPHIC, MEDIA_UNSCANNED } from '../media/media-moderation.mjs'
 import { AppLoading } from '../AppLoading'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { tapFeedback } from '../haptics'
@@ -5191,7 +5191,10 @@ function PeerChatAttachment ({
     if (revealedAttachments.has(item.message)) return
     let cancelled = false
     setIsScreening(true)
+    // Whatever happens to the check, the picture leaves "Checking this
+    // picture": one that never answered kept it there for good.
     void scanMedia({ uri: mediaUrl, mimeType: getPeerChatAttachmentMimeType(item.fileName || ''), size: item.fileSize })
+      .catch(() => MEDIA_UNSCANNED)
       .then((verdict) => {
         if (cancelled) return
         setHiddenAs(isRefusedMedia(verdict) ? verdict : null)
