@@ -36,6 +36,7 @@ import { Licenses } from './Licenses'
 import { P2PStorage } from './P2PStorage'
 import { SiteData } from './SiteData'
 import { AddressBarButtonSettings } from './AddressBarButton'
+import { settingsBackTarget } from './settings-back.mjs'
 import {
   SettingCopy,
   SettingsSection,
@@ -83,15 +84,6 @@ export type SettingsPage =
   | 'toolbar-button'
   | 'address-bar-button'
   | 'site-data'
-
-// Pages opened from another page, which back returns to: the licenses from
-// About, the toolbar button from Appearance, and site data from Data Clearing.
-const SETTINGS_PARENT_PAGES: Partial<Record<SettingsPage, SettingsPage>> = {
-  licenses: 'about',
-  'toolbar-button': 'appearance',
-  'address-bar-button': 'appearance',
-  'site-data': 'data-clearing'
-}
 
 type StorageFileItem = {
   name: string
@@ -327,6 +319,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
   pageRef.current = page
   const { registerGoBack } = props
   let content
+  // The arrow at the top of a page takes the same step as the edge swipe and
+  // Android's button: up a page, or out of settings when it was opened
+  // straight onto this page from somewhere else.
+  const goBack = () => {
+    if (!goBackOnePage()) props.onClose()
+  }
 
   // Settings closes to show the link, so back has nothing of settings left to
   // return to. Naming the page it was opened from is what lets the browser put
@@ -347,7 +345,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={t('Toolbar Button')}
-        onBack={() => changePage('appearance', -1)}
+        onBack={goBack}
       >
         <ToolbarButtonSettings selected={props.toolbarButton} onSelect={props.onToolbarButtonChange} />
       </SettingsSubpage>
@@ -356,7 +354,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={t('Address Bar Button')}
-        onBack={() => changePage('appearance', -1)}
+        onBack={goBack}
       >
         <AddressBarButtonSettings selected={props.addressBarButton} onSelect={props.onAddressBarButtonChange} />
       </SettingsSubpage>
@@ -365,7 +363,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={t('Cookies and site data')}
-        onBack={() => changePage('data-clearing', -1)}
+        onBack={goBack}
       >
         <SiteData getSiteDataHosts={props.getSiteDataHosts} />
       </SettingsSubpage>
@@ -377,7 +375,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       <SettingsSubpage
         title={t('Open-source licenses')}
         scrollable={false}
-        onBack={() => changePage('about', -1)}
+        onBack={goBack}
       >
         <Licenses onOpenUrl={openUrl} />
       </SettingsSubpage>
@@ -386,7 +384,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={getSettingsPageTitle(page)}
-        onBack={() => changePage('main', -1)}
+        onBack={goBack}
       >
         {page === 'general' && <General {...props} />}
         {page === 'accessibility' && <Accessibility {...props} />}
@@ -458,14 +456,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
   // P2P data and every other subpage sits inside this screen, so going back
   // from one used to close settings altogether and land on the page behind it.
   const goBackOnePage = useCallback(() => {
-    if (pageRef.current === 'main') return false
-    // Opened straight onto this page from outside, so back means leave, not
-    // "up to a list the person never came through".
-    if (props.closeOnBack && pageRef.current === props.initialPage) return false
+    const target = settingsBackTarget({ page: pageRef.current, initialPage: props.initialPage, closeOnBack: props.closeOnBack })
+    if (target === null) return false
     transition.stopAnimation()
     transition.setValue(reduceMotion ? 1 : 0)
     setTransitionDirection(-1)
-    setPage(SETTINGS_PARENT_PAGES[pageRef.current] || 'main')
+    setPage(target)
     return true
   }, [props.closeOnBack, props.initialPage, reduceMotion, transition])
 

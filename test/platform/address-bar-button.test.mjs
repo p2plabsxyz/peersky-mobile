@@ -48,7 +48,9 @@ test('Appearance opens the address bar button page, and back returns there', asy
   assert.ok(appearance.indexOf("title={t('Address bar button')}") > appearance.indexOf("title={t('Toolbar button')}"))
   const settings = await read('app/settings/SettingsScreen.tsx')
   assert.match(settings, /onOpenAddressBarButton=\{\(\) => changePage\('address-bar-button', 1\)\}/)
-  assert.match(settings, /'address-bar-button': 'appearance'/)
+  // Back from it goes up to Appearance (app/settings/settings-back.mjs).
+  const back = await read('app/settings/settings-back.mjs')
+  assert.match(back, /'address-bar-button': 'appearance'/)
   const page = await read('app/settings/AddressBarButton.tsx')
   assert.match(page, /accessibilityRole='radio'/)
   assert.match(page, /onPress=\{\(\) => onSelect\(button\.id as AddressBarButton\)\}/)

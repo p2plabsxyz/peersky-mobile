@@ -100,5 +100,6 @@ test('Data Clearing leads to the list, and clearing there still keeps cookies', 
   assert.match(clearing, /onPress=\{onOpenSiteData\}/)
   const settings = await read('app/settings/SettingsScreen.tsx')
   assert.match(settings, /onOpenSiteData=\{\(\) => changePage\('site-data', 1\)\}/)
-  assert.match(settings, /'site-data': 'data-clearing'/)
+  const back = await read('app/settings/settings-back.mjs')
+  assert.match(back, /'site-data': 'data-clearing'/)
 })

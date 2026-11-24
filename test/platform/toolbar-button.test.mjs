@@ -53,9 +53,11 @@ test('Appearance opens the toolbar button page, and back returns there', async (
 
   const settings = await read('app/settings/SettingsScreen.tsx')
   assert.match(settings, /<Appearance\s+\{\.\.\.props\}[\s\S]{0,160}onOpenToolbarButton=\{\(\) => changePage\('toolbar-button', 1\)\}/)
-  assert.match(settings, /title=\{t\('Toolbar Button'\)\}\s+onBack=\{\(\) => changePage\('appearance', -1\)\}/)
-  assert.match(settings, /'toolbar-button': 'appearance'/)
-  assert.match(settings, /setPage\(SETTINGS_PARENT_PAGES\[pageRef\.current\] \|\| 'main'\)/)
+  // Its arrow takes the step back gestures take: up to Appearance.
+  assert.match(settings, /title=\{t\('Toolbar Button'\)\}\s+onBack=\{goBack\}/)
+  const back = await read('app/settings/settings-back.mjs')
+  assert.match(back, /'toolbar-button': 'appearance'/)
+  assert.match(back, /return SETTINGS_PARENT_PAGES\[page\] \|\| 'main'/)
 
   const page = await read('app/settings/ToolbarButton.tsx')
   // The bar drawn small, with the chosen place picked out, over the list.
