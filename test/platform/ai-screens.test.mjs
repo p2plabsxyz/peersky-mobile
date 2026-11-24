@@ -481,4 +481,13 @@ describe('the home screen\'s search bar', () => {
     assert.match(homeSearch, /<View ref=\{targetRef\} collapsable=\{false\} style=\{\[styles\.bar, isDark \? BAR\.dark : BAR\.light\]\}>/)
     assert.match(homeSearch, /placeholder=\{t\('Search or chat with local AI'\)\}/)
   })
+
+  // Typed fast and sent with return, the question went to AI Chat cut short:
+  // the text kept in state was a render behind the box.
+  test('return asks with the words in the box, not the text a render behind', () => {
+    assert.match(homeSearch, /onSubmitEditing=\{\(event\) => ask\(event\.nativeEvent\.text\)\}/)
+    assert.doesNotMatch(homeSearch, /onSubmitEditing=\{ask\}/)
+    assert.match(homeSearch, /function ask \(typed: string = text\) \{\n\s+const words = typed\.trim\(\)\n\s+if \(!words\) return/)
+    assert.match(homeSearch, /onAsk\(words\)/)
+  })
 })

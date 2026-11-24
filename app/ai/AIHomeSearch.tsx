@@ -41,11 +41,15 @@ export function AIHomeSearch ({
   onFocusChangeRef.current = onFocusChange
   useEffect(() => () => onFocusChangeRef.current?.(false), [])
 
-  function ask () {
-    if (!question) return
+  // Return asks with the words in the box as it saw them. The text kept
+  // here can be a render behind: typed fast and sent at once, the question
+  // went out cut short ("What is" of "What is a peer to peer network?").
+  function ask (typed: string = text) {
+    const words = typed.trim()
+    if (!words) return
     inputRef.current?.blur()
     setText('')
-    onAsk(question)
+    onAsk(words)
   }
 
   return (
@@ -75,7 +79,7 @@ export function AIHomeSearch ({
         onBlur={() => onFocusChange?.(false)}
         onChangeText={setText}
         onFocus={() => onFocusChange?.(true)}
-        onSubmitEditing={ask}
+        onSubmitEditing={(event) => ask(event.nativeEvent.text)}
       />
       {question !== '' && (
         <Pressable
@@ -83,7 +87,7 @@ export function AIHomeSearch ({
           accessibilityRole='button'
           hitSlop={6}
           style={({ pressed }) => [styles.send, { backgroundColor: palette.accent }, pressed ? styles.pressed : null]}
-          onPress={ask}
+          onPress={() => ask()}
         >
           <SendIcon width={18} height={18} color='#ffffff' />
         </Pressable>
