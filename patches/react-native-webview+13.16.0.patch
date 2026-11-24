@@ -98,3 +98,173 @@ index 07f73fd..6629ab6 100644
  
          if (ContextCompat.checkSelfPermission(this.mWebView.getThemedReactContext(), Manifest.permission.ACCESS_FINE_LOCATION)
                  != PackageManager.PERMISSION_GRANTED) {
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+index f83033b..0d4fb85 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+@@ -172,6 +172,10 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+                         // but that breaks the Modal's styles and layout, so we need this to render
+                         // in the main View hierarchy regardless
+                         val rootView = rootView
++                        // PeerSky: the wrapper keeps the screen on for a video
++                        // while the WebView is hidden (RNCWebViewWrapper.kt).
++                        (view.parent as? ViewGroup)?.removeView(view)
++                        (mWebView.parent as? RNCWebViewWrapper)?.enteredFullscreen(view)
+                         rootView.addView(mVideoView, FULLSCREEN_LAYOUT_PARAMS)
+ 
+                         // Different root views, we are in a Modal
+@@ -199,6 +203,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+                         }
+                         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                         rootView.removeView(mVideoView)
++                        (mWebView.parent as? RNCWebViewWrapper)?.leftFullscreen()
+                         mCustomViewCallback.onCustomViewHidden()
+                         mVideoView = null
+                         mCustomViewCallback = null
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt
+index 9f9d6f3..400d687 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewWrapper.kt
+@@ -3,8 +3,11 @@ package com.reactnativecommunity.webview
+ import android.content.Context
+ import android.graphics.Color
+ import android.view.View
++import android.view.ViewGroup
++import android.view.ViewTreeObserver
+ import android.webkit.WebView
+ import android.widget.FrameLayout
++import com.facebook.react.uimanager.ThemedReactContext
+ 
+ /**
+  * A [FrameLayout] container to hold the [RNCWebView].
+@@ -13,15 +16,130 @@ import android.widget.FrameLayout
+  * The WebView will then create an empty offscreen surface and NPE.
+  */
+ class RNCWebViewWrapper(context: Context, webView: RNCWebView) : FrameLayout(context) {
++  // PeerSky: a WebView keeps the screen on for a playing video by calling
++  // setKeepScreenOn(true) on the view it draws in when the video starts: the
++  // WebView itself, or in full screen a view inside the one handed to
++  // onShowCustomView. Android only counts a view that is on screen. Full
++  // screen hides the WebView, and leaving it takes the other view away, so the
++  // screen went off in the middle of a video. This empty view stays on screen
++  // with the tab and asks for whatever those views ask for, until the WebView
++  // lets go.
++  private val screenOnHolder = View(context)
++  // The view handed to onShowCustomView and the views inside it, while full
++  // screen is up.
++  private var fullscreenViews: List<View> = emptyList()
++  // Out of sight. A full screen view that still keeps the screen on waits here
++  // after full screen ends, attached, so the WebView letting go of it is seen.
++  private val fullscreenParking = FrameLayout(context)
++  private var syncing = false
++  private val syncBeforeDraw = ViewTreeObserver.OnPreDrawListener {
++    syncKeepScreenOn()
++    true
++  }
++
+   init {
+     // We make the WebView as transparent on top of the container,
+     // and let React Native sets background color for the container.
+     webView.setBackgroundColor(Color.TRANSPARENT)
+     addView(webView)
++    addView(screenOnHolder, LayoutParams(0, 0))
++    fullscreenParking.visibility = View.GONE
++    addView(fullscreenParking, LayoutParams(0, 0))
+   }
+ 
+   val webView: RNCWebView = getChildAt(0) as RNCWebView
+ 
++  fun enteredFullscreen(view: View) {
++    val views = mutableListOf<View>()
++    collect(view, views)
++    fullscreenViews = views
++    syncKeepScreenOn()
++  }
++
++  fun leftFullscreen() {
++    for (view in fullscreenViews) {
++      if (!view.keepScreenOn || view.isAttachedToWindow) continue
++      (view.parent as? ViewGroup)?.removeView(view)
++      fullscreenParking.addView(view, LayoutParams(0, 0))
++    }
++    fullscreenViews = emptyList()
++    syncKeepScreenOn()
++  }
++
++  private fun collect(view: View, into: MutableList<View>) {
++    into.add(view)
++    if (view is ViewGroup) {
++      for (index in 0 until view.childCount) collect(view.getChildAt(index), into)
++    }
++  }
++
++  private fun asksToKeepScreenOn(view: View?): Boolean {
++    if (view == null) return false
++    if (view.keepScreenOn) return true
++    if (view !is ViewGroup) return false
++    for (index in 0 until view.childCount) {
++      if (asksToKeepScreenOn(view.getChildAt(index))) return true
++    }
++    return false
++  }
++
++  private fun syncKeepScreenOn() {
++    if (syncing) return
++    syncing = true
++    try {
++      var wanted = asksToKeepScreenOn(getChildAt(0)) || fullscreenViews.any { it.keepScreenOn }
++      for (index in fullscreenParking.childCount - 1 downTo 0) {
++        val parked = fullscreenParking.getChildAt(index)
++        if (asksToKeepScreenOn(parked)) {
++          wanted = true
++        } else {
++          post { if (parked.parent === fullscreenParking) fullscreenParking.removeView(parked) }
++        }
++      }
++      if (screenOnHolder.keepScreenOn != wanted) {
++        screenOnHolder.keepScreenOn = wanted
++        if (!wanted) post { letWindowGo() }
++      }
++    } finally {
++      syncing = false
++    }
++  }
++
++  // When an activity resumes, Android can hand the window's current flags back
++  // as the ones the app set, a view's keep screen on included. The screen then
++  // stayed on after the video stopped, until something else changed the
++  // window. Giving the window its own attributes again drops that copy and
++  // keeps what the app did ask for, such as expo-keep-awake's flag.
++  private fun letWindowGo() {
++    val window = (context as? ThemedReactContext)?.currentActivity?.window ?: return
++    window.attributes = window.attributes
++  }
++
++  override fun recomputeViewAttributes(child: View?) {
++    super.recomputeViewAttributes(child)
++    syncKeepScreenOn()
++  }
++
++  // A request made while the screen is about to redraw anyway is not passed
++  // up to this view, so it is looked at again before each frame.
++  override fun onAttachedToWindow() {
++    super.onAttachedToWindow()
++    syncing = false
++    viewTreeObserver.addOnPreDrawListener(syncBeforeDraw)
++    syncKeepScreenOn()
++  }
++
++  // A tab taken off the screen holds nothing, whatever its WebView still asks.
++  override fun onDetachedFromWindow() {
++    viewTreeObserver.removeOnPreDrawListener(syncBeforeDraw)
++    syncing = true
++    if (screenOnHolder.keepScreenOn) {
++      screenOnHolder.keepScreenOn = false
++      letWindowGo()
++    }
++    super.onDetachedFromWindow()
++  }
++
+   companion object {
+     /**
+      * A helper to get react tag id by given WebView

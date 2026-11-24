@@ -224,6 +224,34 @@ app asks, through a patch to react-native-webview
 them to any site once the app held the Android permission, as it does after a
 QR code scan.
 
+## Video and the screen
+
+The screen stays on while the tab in front plays a video with sound, inline
+or in full screen, in the page or in a frame inside it. The web view decides
+this by its own rule: a paused, ended or muted video, one with no sound track
+and an app in the background do not keep the screen on. The tab left behind
+when another comes to the front is paused (`PAUSE_TAB_MEDIA_SCRIPT` in
+`app/browser-tabs.mjs`). Pages have no way to ask PeerSky for it, so there is
+nothing for a site to fake.
+
+On iOS WebKit holds the screen under a reason of its own, apart from the flag
+the app sets, so `expo-keep-awake` letting go (AI Chat, voice mode, Link
+Device) never drops a video's hold, and a video ending never drops theirs.
+
+On Android the WebView asks for it on the view it draws in when the video
+starts: the WebView, or in full screen a view inside the one
+react-native-webview puts on top. Android only counts a view that is on
+screen. Full screen hid the WebView and leaving it took the other view away,
+so the screen went off in the middle of a full screen video, and again after
+going back to the page. A patch to react-native-webview
+(`patches/react-native-webview+13.16.0.patch`) gives each tab an empty view
+that asks for whatever those views ask for, keeps a full screen view that
+still holds the screen attached out of sight until the WebView lets go of it,
+and then hands the window its own flags again: when the app comes back to the
+front, Android can copy a view's request into the flags the app set, and the
+screen stayed on after the video had stopped. A video muted while it plays
+keeps the screen on until it pauses or ends, as the WebView does.
+
 ## Native generation
 
 Native browser code is generated during Expo prebuild by the tracked config
