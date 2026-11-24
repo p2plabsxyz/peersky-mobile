@@ -2269,5 +2269,9 @@
   "Web search on or off": "웹 검색 켜기 또는 끄기",
   "Talk instead of typing": "입력 대신 말로 하기",
   "Tips: {tips}": "도움말: {tips}",
-  "Closes the tips": "도움말을 닫습니다"
+  "Closes the tips": "도움말을 닫습니다",
+  "A device in your mesh has a model but is not lending it now.": "메시의 한 기기에 모델이 있지만 지금은 빌려주지 않아요.",
+  "{device} has a model but has lending turned off.": "{device}에 모델이 있지만 빌려주기가 꺼져 있어요.",
+  "{device} has a model but does not lend it on battery.": "{device}에 모델이 있지만 배터리로 작동할 때는 빌려주지 않아요.",
+  "{device} has a model but is not lending it now.": "{device}에 모델이 있지만 지금은 빌려주지 않아요."
 }

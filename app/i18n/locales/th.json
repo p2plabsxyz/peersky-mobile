@@ -2269,5 +2269,9 @@
   "Web search on or off": "เปิดหรือปิดการค้นหาบนเว็บ",
   "Talk instead of typing": "พูดแทนการพิมพ์",
   "Tips: {tips}": "เคล็ดลับ: {tips}",
-  "Closes the tips": "ปิดเคล็ดลับ"
+  "Closes the tips": "ปิดเคล็ดลับ",
+  "A device in your mesh has a model but is not lending it now.": "อุปกรณ์หนึ่งในเมชของคุณมีโมเดล แต่ตอนนี้ไม่ได้ให้ยืม",
+  "{device} has a model but has lending turned off.": "{device} มีโมเดล แต่ปิดการให้ยืมไว้",
+  "{device} has a model but does not lend it on battery.": "{device} มีโมเดล แต่จะไม่ให้ยืมขณะใช้แบตเตอรี่",
+  "{device} has a model but is not lending it now.": "{device} มีโมเดล แต่ตอนนี้ไม่ได้ให้ยืม"
 }

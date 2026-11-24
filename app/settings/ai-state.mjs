@@ -654,9 +654,13 @@ function countOf (value) {
  * backend says (aiNoRouteReason). The codes are the backend's
  * (backend/ai/README.md), those of the mesh on this phone (@p2plabs/peer-llm
  * lib/), and those a desktop sends back when the answer failed there (its
- * engine, lib/node/llama/).
+ * engine, lib/node/llama/). `detail` names the device that has a model
+ * but lends nothing now, and why, for reason 'not-lending'.
+ * @param {unknown} code
+ * @param {string} [reason]
+ * @param {Record<string, any> | null} [detail]
  */
-export function describeAIError (code, reason = '') {
+export function describeAIError (code, reason = '', detail = null) {
   switch (bareCode(code)) {
     case 'BAD_CODE':
       return t('This code has a typo or is cut short. Copy it again from PeerSky Desktop.')
@@ -667,7 +671,7 @@ export function describeAIError (code, reason = '') {
     case 'TOO_MANY_MESHES':
       return t('This phone is in too many meshes. Leave one first.')
     case 'NO_ROUTE':
-      return describeNoRoute(reason)
+      return describeNoRoute(reason, detail)
     case 'NO_MODEL':
       return t('No device in your mesh has this model now.')
     case 'NOT_CONNECTED':
@@ -761,7 +765,7 @@ export function describeAIError (code, reason = '') {
 // The finer causes the mesh finds behind a reason (@p2plabs/peer-llm
 // lib/mesh.js) that are put into words here. 'no-head': no device that has
 // the model can lead a split, which says no more than no route at all.
-const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine'])
+const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine', 'not-lending'])
 
 /**
  * Why a reply says there was no route: the mesh's cause when it is one of
@@ -773,8 +777,17 @@ export function aiNoRouteReason (reply) {
   return typeof reply?.reason === 'string' ? reply.reason : ''
 }
 
-function describeNoRoute (reason) {
+function describeNoRoute (reason, detail) {
   switch (reason) {
+    // A device of the person's has a model but lends nothing now: which,
+    // and why when it says.
+    case 'not-lending': {
+      const device = deviceName('', detail?.device)
+      if (!device) return t('A device in your mesh has a model but is not lending it now.')
+      if (detail.why === 'off') return t('{device} has a model but has lending turned off.', { device })
+      if (detail.why === 'battery') return t('{device} has a model but does not lend it on battery.', { device })
+      return t('{device} has a model but is not lending it now.', { device })
+    }
     case 'not-enough-memory':
     case 'memory':
       return t('Your devices do not have enough memory for this model.')

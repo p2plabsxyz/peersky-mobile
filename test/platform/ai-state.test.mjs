@@ -411,6 +411,15 @@ describe('errors', () => {
     }
     // A cause is read for no route only.
     assert.equal(describeAIError('ERR_TIMEOUT', 'latency'), 'The device answering stopped responding.')
+    // One of the person's devices has a model and lends nothing now: it is
+    // named, with why when it says, never "no device has this model".
+    const idle = (device, why) => ({ reason: 'no-model', cause: 'not-lending', device, why })
+    assert.equal(aiNoRouteReason(idle('Studio', 'off')), 'not-lending')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'not-lending', idle('Studio', 'off')), 'Studio has a model but has lending turned off.')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'not-lending', idle('Studio', 'battery')), 'Studio has a model but does not lend it on battery.')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'not-lending', idle('Studio', 'hot')), 'Studio has a model but is not lending it now.')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'not-lending', idle('Device 1a2b3c')), 'Device 1a2b3c has a model but is not lending it now.')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'not-lending'), 'A device in your mesh has a model but is not lending it now.')
   })
 
   test('a stop is not a failure, and anything unknown is said plainly', () => {

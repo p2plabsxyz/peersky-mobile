@@ -102,7 +102,7 @@ export function createLlmPageHost ({
       // A page names no model: the mesh picks one, as for the desktop's
       // pages that are not PeerSky's own.
       const reply = await startPageChat(call, owner, { messages, think: args.think === true, ...pageChatOptions(args) })
-      if (!reply?.ok) throw new Error(describeAIError(reply?.code, aiNoRouteReason(reply)))
+      if (!reply?.ok) throw new Error(describeAIError(reply?.code, aiNoRouteReason(reply), reply))
       return { stream: reply.streamId }
     }
 

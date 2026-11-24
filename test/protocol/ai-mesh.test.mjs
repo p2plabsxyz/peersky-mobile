@@ -1204,6 +1204,23 @@ describe('the phone in an AI mesh', () => {
     assert.equal(unknown.code, 'ERR_NO_ROUTE')
     assert.equal(unknown.reason, 'unknown-model')
 
+    // The desktop has a model but lends nothing while it is on battery: the
+    // phone hears which device and why, not that no device has one.
+    await desktop.configure({ share: { enabled: false, why: 'battery' } })
+    desktop.advertise()
+    try {
+      await until(async () => (await client.status({})).models.length === 0, { what: 'the desktop to stop lending' })
+      const idle = await client.chatStart({ messages: HI })
+      assert.equal(idle.code, 'ERR_NO_ROUTE')
+      assert.equal(idle.cause, 'not-lending')
+      assert.equal(idle.device, 'Studio Mac')
+      assert.equal(idle.why, 'battery')
+    } finally {
+      await desktop.configure({ share: { enabled: true } })
+      desktop.advertise()
+    }
+    await until(async () => (await client.status({})).models.length > 0, { what: 'the desktop to lend again' })
+
     const alone = phone()
     await alone.client.enable({ enabled: true })
     const none = await alone.client.chatStart({ messages: HI })

@@ -46,7 +46,10 @@ export function errorReply (error) {
     code: errorCode(error),
     error: typeof error?.message === 'string' && error.message ? error.message : 'It did not work',
     ...(typeof error?.reason === 'string' && WHY.test(error.reason) && { reason: error.reason }),
-    ...(typeof error?.cause === 'string' && WHY.test(error.cause) && { cause: error.cause })
+    ...(typeof error?.cause === 'string' && WHY.test(error.cause) && { cause: error.cause }),
+    // The device that has a model but lends nothing now, and why.
+    ...(typeof error?.device === 'string' && error.device.trim() && { device: shortName(error.device) }),
+    ...(typeof error?.why === 'string' && WHY.test(error.why) && { why: error.why })
   }
 }
 

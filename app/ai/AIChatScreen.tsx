@@ -710,7 +710,7 @@ export function AIChatScreen ({
         return
       }
       if (!reply?.ok || typeof reply.streamId !== 'string' || !reply.streamId) {
-        updateMessages((current) => failAIAnswer(current, answerId, reply?.code, aiNoRouteReason(reply)) as AIMessage[])
+        updateMessages((current) => failAIAnswer(current, answerId, reply?.code, aiNoRouteReason(reply), reply) as AIMessage[])
         return
       }
       run.streamId = reply.streamId
@@ -1817,7 +1817,7 @@ function AnswerBubble ({
         )}
         {message.status === 'error' && (
           <View style={styles.errorBlock}>
-            <Text style={[styles.note, { color: colors.danger }]}>{describeAIError(message.error, message.reason)}</Text>
+            <Text style={[styles.note, { color: colors.danger }]}>{describeAIError(message.error, message.reason, message)}</Text>
             {isLast && (
               <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
                 <Text style={[styles.retry, { color: colors.accent }]}>{t('Try again')}</Text>

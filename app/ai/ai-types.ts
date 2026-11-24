@@ -135,6 +135,10 @@ export type AIMessage = {
   // why there was no route when it says.
   error: string
   reason: string
+  // A device that has a model but lends nothing now, and why, when that is
+  // why there was no route.
+  device?: string
+  why?: string
   // How a finished answer ended: 'stop', or 'length' at the model's limit.
   finish: string
   search: AISearch | null

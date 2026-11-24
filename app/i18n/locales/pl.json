@@ -2464,5 +2464,9 @@
   "Web search on or off": "Włącz lub wyłącz wyszukiwanie w sieci",
   "Talk instead of typing": "Mów zamiast pisać",
   "Tips: {tips}": "Wskazówki: {tips}",
-  "Closes the tips": "Zamyka wskazówki"
+  "Closes the tips": "Zamyka wskazówki",
+  "A device in your mesh has a model but is not lending it now.": "Urządzenie w twoim meshu ma model, ale teraz go nie udostępnia.",
+  "{device} has a model but has lending turned off.": "{device} ma model, ale udostępnianie jest tam wyłączone.",
+  "{device} has a model but does not lend it on battery.": "{device} ma model, ale nie udostępnia go na baterii.",
+  "{device} has a model but is not lending it now.": "{device} ma model, ale teraz go nie udostępnia."
 }

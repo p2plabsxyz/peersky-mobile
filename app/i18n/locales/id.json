@@ -2269,5 +2269,9 @@
   "Web search on or off": "Nyalakan atau matikan pencarian web",
   "Talk instead of typing": "Bicara, tidak perlu mengetik",
   "Tips: {tips}": "Tips: {tips}",
-  "Closes the tips": "Menutup tips"
+  "Closes the tips": "Menutup tips",
+  "A device in your mesh has a model but is not lending it now.": "Sebuah perangkat di mesh kamu punya model, tetapi sedang tidak meminjamkannya.",
+  "{device} has a model but has lending turned off.": "{device} punya model, tetapi peminjaman dimatikan di sana.",
+  "{device} has a model but does not lend it on battery.": "{device} punya model, tetapi tidak meminjamkannya saat memakai baterai.",
+  "{device} has a model but is not lending it now.": "{device} punya model, tetapi sedang tidak meminjamkannya."
 }

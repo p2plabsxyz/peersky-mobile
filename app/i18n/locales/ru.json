@@ -2464,5 +2464,9 @@
   "Web search on or off": "Включить или выключить поиск в интернете",
   "Talk instead of typing": "Говорите вместо того, чтобы печатать",
   "Tips: {tips}": "Подсказки: {tips}",
-  "Closes the tips": "Закрывает подсказки"
+  "Closes the tips": "Закрывает подсказки",
+  "A device in your mesh has a model but is not lending it now.": "У устройства в вашем меше есть модель, но сейчас оно ею не делится.",
+  "{device} has a model but has lending turned off.": "У {device} есть модель, но там выключено предоставление.",
+  "{device} has a model but does not lend it on battery.": "У {device} есть модель, но от батареи оно ею не делится.",
+  "{device} has a model but is not lending it now.": "У {device} есть модель, но сейчас оно ею не делится."
 }

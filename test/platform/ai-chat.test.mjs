@@ -334,6 +334,15 @@ describe('answers that end early', () => {
     const [unknown] = failAIAnswer([waiting], waiting.id, undefined, 'Not A Reason!')
     assert.equal(unknown.error, 'FAILED')
     assert.equal(unknown.reason, '')
+    // A device that has a model but lends nothing now: which, and why, on
+    // one line.
+    const [idle] = failAIAnswer([waiting], waiting.id, 'ERR_NO_ROUTE', 'not-lending', { device: 'Studio\nMac', why: 'battery' })
+    assert.equal(idle.device, 'Studio Mac')
+    assert.equal(idle.why, 'battery')
+    assert.equal(describeAIError(idle.error, idle.reason, idle), 'Studio Mac has a model but does not lend it on battery.')
+    const [plain] = failAIAnswer([waiting], waiting.id, 'ERR_NO_ROUTE', 'no-model', { device: 7, why: 'On Fire' })
+    assert.equal('device' in plain, false)
+    assert.equal('why' in plain, false)
   })
 })
 

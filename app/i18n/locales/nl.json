@@ -2334,5 +2334,9 @@
   "Web search on or off": "Zoeken op het web aan of uit",
   "Talk instead of typing": "Praat in plaats van te typen",
   "Tips: {tips}": "Tips: {tips}",
-  "Closes the tips": "Sluit de tips"
+  "Closes the tips": "Sluit de tips",
+  "A device in your mesh has a model but is not lending it now.": "Een apparaat in je mesh heeft een model, maar leent het nu niet uit.",
+  "{device} has a model but has lending turned off.": "{device} heeft een model, maar uitlenen staat daar uit.",
+  "{device} has a model but does not lend it on battery.": "{device} heeft een model, maar leent het niet uit op de accu.",
+  "{device} has a model but is not lending it now.": "{device} heeft een model, maar leent het nu niet uit."
 }

@@ -2334,5 +2334,9 @@
   "Web search on or off": "Activa o desactiva la búsqueda web",
   "Talk instead of typing": "Habla en lugar de escribir",
   "Tips: {tips}": "Consejos: {tips}",
-  "Closes the tips": "Cierra los consejos"
+  "Closes the tips": "Cierra los consejos",
+  "A device in your mesh has a model but is not lending it now.": "Un dispositivo de tu mesh tiene un modelo, pero no lo está prestando ahora.",
+  "{device} has a model but has lending turned off.": "{device} tiene un modelo, pero tiene el préstamo desactivado.",
+  "{device} has a model but does not lend it on battery.": "{device} tiene un modelo, pero no lo presta cuando funciona con batería.",
+  "{device} has a model but is not lending it now.": "{device} tiene un modelo, pero no lo está prestando ahora."
 }

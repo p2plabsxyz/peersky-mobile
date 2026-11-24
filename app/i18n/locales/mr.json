@@ -2334,5 +2334,9 @@
   "Web search on or off": "वेब शोध चालू किंवा बंद करा",
   "Talk instead of typing": "टाइप करण्याऐवजी बोला",
   "Tips: {tips}": "टिप्स: {tips}",
-  "Closes the tips": "टिप्स बंद करते"
+  "Closes the tips": "टिप्स बंद करते",
+  "A device in your mesh has a model but is not lending it now.": "तुमच्या मेशमधील एका डिव्हाइसकडे मॉडेल आहे, पण ते सध्या शेअर करत नाही.",
+  "{device} has a model but has lending turned off.": "{device} कडे मॉडेल आहे, पण तिथे शेअर करणे बंद आहे.",
+  "{device} has a model but does not lend it on battery.": "{device} कडे मॉडेल आहे, पण बॅटरीवर असताना ते शेअर करत नाही.",
+  "{device} has a model but is not lending it now.": "{device} कडे मॉडेल आहे, पण ते सध्या शेअर करत नाही."
 }

@@ -2269,5 +2269,9 @@
   "Web search on or off": "ウェブ検索のオン・オフ",
   "Talk instead of typing": "入力せずに話しかける",
   "Tips: {tips}": "ヒント：{tips}",
-  "Closes the tips": "ヒントを閉じます"
+  "Closes the tips": "ヒントを閉じます",
+  "A device in your mesh has a model but is not lending it now.": "メッシュ内のデバイスにモデルがありますが、今は貸し出していません。",
+  "{device} has a model but has lending turned off.": "{device} にはモデルがありますが、貸し出しがオフになっています。",
+  "{device} has a model but does not lend it on battery.": "{device} にはモデルがありますが、バッテリー駆動中は貸し出しません。",
+  "{device} has a model but is not lending it now.": "{device} にはモデルがありますが、今は貸し出していません。"
 }

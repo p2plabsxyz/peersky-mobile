@@ -148,11 +148,11 @@ describe('the chat screen', () => {
   test('shows the model an answer used and where it ran, and its reasoning folded away', () => {
     assert.match(chat, /where=\{\[item\.model, describeAIRoute\(item\.route, devices\)\]\.filter\(Boolean\)\.join\(' · '\)\}/)
     assert.match(chat, /thinkingOpen \? t\('Hide thinking'\) : t\('Show thinking'\)/)
-    assert.match(chat, /describeAIError\(message\.error, message\.reason\)/)
+    assert.match(chat, /describeAIError\(message\.error, message\.reason, message\)/)
   })
 
   test('says why nothing could run a question, by the mesh\'s finer cause when there is one', () => {
-    assert.match(chat, /failAIAnswer\(current, answerId, reply\?\.code, aiNoRouteReason\(reply\)\)/)
+    assert.match(chat, /failAIAnswer\(current, answerId, reply\?\.code, aiNoRouteReason\(reply\), reply\)/)
   })
 
   test('searches the web first while the globe is on, as it is to start with and as it was left', () => {

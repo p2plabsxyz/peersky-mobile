@@ -2334,5 +2334,9 @@
   "Web search on or off": "ویب تلاش آن یا آف کریں",
   "Talk instead of typing": "لکھنے کے بجائے بولیں",
   "Tips: {tips}": "مشورے: {tips}",
-  "Closes the tips": "مشورے بند کرتا ہے"
+  "Closes the tips": "مشورے بند کرتا ہے",
+  "A device in your mesh has a model but is not lending it now.": "آپ کے میش کے ایک آلے میں ماڈل ہے، لیکن وہ اس وقت اسے شیئر نہیں کر رہا۔",
+  "{device} has a model but has lending turned off.": "{device} میں ماڈل ہے، لیکن وہاں شیئر کرنا بند ہے۔",
+  "{device} has a model but does not lend it on battery.": "{device} میں ماڈل ہے، لیکن بیٹری پر چلتے ہوئے وہ اسے شیئر نہیں کرتا۔",
+  "{device} has a model but is not lending it now.": "{device} میں ماڈل ہے، لیکن وہ اس وقت اسے شیئر نہیں کر رہا۔"
 }

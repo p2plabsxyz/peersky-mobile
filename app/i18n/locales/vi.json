@@ -2269,5 +2269,9 @@
   "Web search on or off": "Bật hoặc tắt tìm kiếm trên web",
   "Talk instead of typing": "Nói thay vì gõ",
   "Tips: {tips}": "Mẹo: {tips}",
-  "Closes the tips": "Đóng các mẹo"
+  "Closes the tips": "Đóng các mẹo",
+  "A device in your mesh has a model but is not lending it now.": "Một thiết bị trong mesh của bạn có mô hình nhưng hiện không cho mượn.",
+  "{device} has a model but has lending turned off.": "{device} có mô hình nhưng đã tắt cho mượn.",
+  "{device} has a model but does not lend it on battery.": "{device} có mô hình nhưng không cho mượn khi chạy bằng pin.",
+  "{device} has a model but is not lending it now.": "{device} có mô hình nhưng hiện không cho mượn."
 }

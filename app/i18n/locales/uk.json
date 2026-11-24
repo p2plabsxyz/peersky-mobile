@@ -2464,5 +2464,9 @@
   "Web search on or off": "Увімкнути чи вимкнути пошук в інтернеті",
   "Talk instead of typing": "Говоріть замість того, щоб друкувати",
   "Tips: {tips}": "Підказки: {tips}",
-  "Closes the tips": "Закриває підказки"
+  "Closes the tips": "Закриває підказки",
+  "A device in your mesh has a model but is not lending it now.": "Пристрій у вашому меші має модель, але зараз нею не ділиться.",
+  "{device} has a model but has lending turned off.": "{device} має модель, але там вимкнено надання.",
+  "{device} has a model but does not lend it on battery.": "{device} має модель, але від батареї нею не ділиться.",
+  "{device} has a model but is not lending it now.": "{device} має модель, але зараз нею не ділиться."
 }

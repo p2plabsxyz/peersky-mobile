@@ -101,6 +101,12 @@ describe('AI chat messages from the app', () => {
     assert.deepEqual(errorReply(aiError('ERR_NO_ROUTE', 'Too far', { reason: 'not-enough-memory', cause: 'latency' })), {
       ok: false, code: 'ERR_NO_ROUTE', error: 'Too far', reason: 'not-enough-memory', cause: 'latency'
     })
+    // A device that has a model but lends nothing now, and why.
+    assert.deepEqual(errorReply(aiError('ERR_NO_ROUTE', 'Not lending', { reason: 'no-model', cause: 'not-lending', device: 'Studio', why: 'battery' })), {
+      ok: false, code: 'ERR_NO_ROUTE', error: 'Not lending', reason: 'no-model', cause: 'not-lending', device: 'Studio', why: 'battery'
+    })
+    assert.equal(errorReply(aiError('ERR_NO_ROUTE', 'x', { device: 'S'.repeat(500) })).device.length, 64)
+    assert.equal('why' in errorReply(aiError('ERR_NO_ROUTE', 'x', { why: 'On Fire' })), false)
     // An error's own cause is an error, never sent.
     assert.equal('cause' in errorReply(Object.assign(new Error('Locked'), { code: 'SEALED_FILE_LOCKED', cause: new Error('Not opened') })), false)
     assert.equal('reason' in errorReply(aiError('ERR_NO_ROUTE', 'x', { reason: 'Not A Reason' })), false)

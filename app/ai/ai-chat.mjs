@@ -324,10 +324,21 @@ export function setAIAnswerModel (messages, id, model) {
   return messages.map((message) => message.id === id && !message.model ? { ...message, model: name } : message)
 }
 
-/** An answer that failed before it was asked for, with the backend's code. */
-export function failAIAnswer (messages, id, code, reason) {
+/**
+ * An answer that failed before it was asked for, with the backend's code,
+ * and the device that has a model but lends nothing now, when that is why.
+ * @param {any[]} messages
+ * @param {string} id
+ * @param {unknown} code
+ * @param {unknown} [reason]
+ * @param {Record<string, any> | null} [detail]
+ */
+export function failAIAnswer (messages, id, code, reason, detail = null) {
+  // A device that has a model but lends nothing now, and why: from the reply.
+  const device = typeof detail?.device === 'string' ? detail.device.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 64) : '' // eslint-disable-line no-control-regex
+  const why = cleanReason(detail?.why)
   return messages.map((message) => message.id === id
-    ? { ...message, status: 'error', error: cleanCode(code) || 'FAILED', reason: cleanReason(reason) }
+    ? { ...message, status: 'error', error: cleanCode(code) || 'FAILED', reason: cleanReason(reason), ...(device && { device }), ...(why && { why }) }
     : message)
 }
 

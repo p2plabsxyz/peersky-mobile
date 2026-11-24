@@ -33,7 +33,7 @@ const jobs = createP2pmdAIJobs({
   start: async (body: object) => {
     if (!jobCall) return { ok: false, error: 'Something went wrong' }
     const reply = await startPageChat(jobCall, OWNER, body)
-    if (!reply?.ok) return { ok: false, error: describeAIError(reply?.code, aiNoRouteReason(reply)), settings: needsSettings(reply?.code) }
+    if (!reply?.ok) return { ok: false, error: describeAIError(reply?.code, aiNoRouteReason(reply), reply), settings: needsSettings(reply?.code) }
     return { ok: true, streamId: reply.streamId }
   },
   read: async (streamId: string, from: number, waitMs: number) => {

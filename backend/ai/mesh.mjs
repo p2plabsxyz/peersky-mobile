@@ -858,7 +858,8 @@ export function createAIMeshClient (options = {}) {
     if (!plan.ok) {
       throw aiError('ERR_NO_ROUTE', noRouteMessage(plan), {
         reason: plan.reason || 'no-route',
-        ...(typeof plan.cause === 'string' && { cause: plan.cause })
+        ...(typeof plan.cause === 'string' && { cause: plan.cause }),
+        ...idleDevice(plan)
       })
     }
     const stream = new ChatStream(b4a.toString(randomBytes(16), 'hex'), { now })
@@ -1279,9 +1280,20 @@ function waitingForRoundTrip (running, plan, { withModels = false } = {}) {
   return plan.reasons.some((entry) => entry?.reason === 'latency' && unmeasured.has(entry.id))
 }
 
+// One of the person's devices has a model but lends nothing now (the SDK's
+// cause 'not-lending'): its name, and why when every such device says the
+// same (off, battery, low-power, hot, closed, memory, no-engine).
+function idleDevice (plan) {
+  const idle = plan?.cause === 'not-lending' && Array.isArray(plan.idle) ? plan.idle.filter((d) => d && typeof d.name === 'string') : []
+  if (idle.length === 0) return {}
+  const whys = [...new Set(idle.map((d) => d.why))]
+  return { device: idle[0].name, ...(whys.length === 1 && typeof whys[0] === 'string' && { why: whys[0] }) }
+}
+
 // English, for logs. The app words it from reason and cause.
 function noRouteMessage ({ reason, cause }) {
   if (cause === 'latency') return 'The devices in your mesh with that model are too far away now'
+  if (cause === 'not-lending') return 'A device in your mesh has a model but lends nothing now'
   switch (reason) {
     case 'no-model': return 'No device in your mesh has a model yet'
     case 'unknown-model': return 'No device in your mesh has that model'
