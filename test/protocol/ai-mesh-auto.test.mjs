@@ -261,6 +261,19 @@ describe('the phone with model auto and two desktops', () => {
   it('reads one whole answer when the desktop running it fails partway, and says where it went on', async () => {
     const studioRuns = studio.engine.runs.length
     const laptopRuns = laptop.engine.runs.length
+    // The phone picks the desktop for the small model by the speed it saw
+    // from each one: a run's time on the clock over its tokens. The greeting
+    // in the first test ran on Studio, so Studio's speed is however busy this
+    // computer was then, and the Laptop, which ran nothing, is rated by its
+    // compute, about 3 ms a token. In the whole suite those four tokens often
+    // took longer than that, the plan picked the Laptop, the answer finished
+    // there with nothing broken, and recovered was missing. Both speeds are
+    // set, Studio well ahead, so Studio is picked every time, in any order
+    // and on any machine.
+    assert.ok(client.mesh.observed instanceof Map, 'the SDK keeps the speeds it saw in mesh.observed')
+    client.mesh.observed.set(`${studio.mesh.id}:${SMALL.id}`, 1)
+    client.mesh.observed.set(`${laptop.mesh.id}:${SMALL.id}`, 50)
+    assert.equal(client.mesh.plan({ model: AUTO_MODEL, messages: HI }).executor, studio.mesh.id)
     // Studio's llama-server dies after the first token.
     studio.engine.failAfter = 1
     const started = await client.chatStart({ messages: HI })
