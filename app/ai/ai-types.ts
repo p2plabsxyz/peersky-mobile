@@ -85,8 +85,9 @@ export type AIStatus = {
   models: AIModel[]
   left: AILeftMesh[]
   local: AILocal
-  // Who can read what this phone remembers while it shares it.
-  memoryReaders: { meshes: AIMesh[], devices: Array<{ id: string, name: string, online: boolean }> }
+  // The mesh memory pool as this phone has it: the meshes, and their devices,
+  // pool true for those that have it on now.
+  memoryReaders: { meshes: AIMesh[], devices: Array<{ id: string, name: string, online: boolean, pool: boolean }> }
 }
 
 export type AIAvailability = 'loading' | 'error' | 'off' | 'no-mesh' | 'waiting' | 'not-lending' | 'no-models' | 'ready'

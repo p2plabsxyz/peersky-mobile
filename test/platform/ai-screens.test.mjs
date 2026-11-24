@@ -102,9 +102,11 @@ describe('the chat screen', () => {
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
     assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n\s+const memory = keep\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking\)\)\n\s+: \{ text: '', devices: \[\] \}/)
     assert.match(chat, /const context = aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,\n\s+question,\n\s+publicMesh: status\?\.local\?\.settings\?\.publicUse === true,\n\s+memory: memory\.text\n\s+\}\)/)
-    // Other devices are asked only for a question memory may answer, and
-    // the answer says whose memory it used.
-    assert.match(chat, /if \(!aiWantsMemory\(question\)\) return \[\]/)
+    // Other devices are asked only with this phone's own Share memory with
+    // my meshes on (it is a pool), only for a question memory may answer,
+    // and the answer says whose memory it used.
+    const ask = chat.slice(chat.indexOf('async function askDevicesMemory'), chat.indexOf('// Every tab\'s conversation'))
+    assert.match(ask, /const settings = readAISettings\(\)\n\s+if \(settings\.memory !== true \|\| settings\.shareMemory !== true\) return \[\]\n\s+if \(!aiWantsMemory\(question\)\) return \[\]/)
     assert.match(chat, /t\('From what \{device\} remembers', \{ device: message\.memoryFrom\.join\(t\(', '\)\) \}\)/)
     assert.match(chat, /getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: chatId,/)
   })

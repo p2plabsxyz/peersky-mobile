@@ -16,6 +16,7 @@ import {
   aiMemoryHistory,
   aiMemoryPick,
   aiMemoryWithDevices,
+  aiPointsBack,
   aiWantsMemory,
   aiMemoryNews,
   aiMemoryNewest,
@@ -305,6 +306,37 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.ok(aiMemoryPick(entries, 'P2PMD long note').every((item) => item.text.length <= 1200))
     const theirs = aiMemoryFromDevices([{ text: 'P2PMD from the Mac', role: 'user', app: 'p2pmd', at: 5, device: { id: 'a'.repeat(64), name: 'Studio' } }])
     assert.deepEqual(aiMemoryPick(theirs, 'P2PMD'), [])
+  })
+
+  // What the multi-device tester found: a one-word recall found nothing,
+  // and "did I ask about ... on my Studio?" did not count as pointing back.
+  test('a one-word recall finds its exchange, whole, and "did I ask ... on my Studio?" points back', () => {
+    let entries = []
+    entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: 'c1', prompt: 'Name three rivers.', answer: 'The Nile, the Amazon and the Yangtze.' }, at(1))
+    entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: 'c2', prompt: 'Plan a hike near Pune', answer: 'Try Sinhagad fort.' }, at(2))
+    // Another device recalls it by one word ("peer-llm recall rivers").
+    assert.deepEqual(aiMemoryPick(entries, 'rivers').map((item) => item.text), ['Name three rivers.', 'The Nile, the Amazon and the Yangtze.'])
+    // Asked here, one word still needs to be a name, or the question to point back.
+    assert.equal(aiMemoryContextFor(entries, 'rivers'), '')
+    for (const ask of ['Which rivers did I ask about on my Studio?', 'Which rivers did I ask about?', 'the rivers on my Mac', 'rivers from my laptop']) {
+      assert.equal(aiPointsBack(ask), true, ask)
+      assert.equal(aiAsksMemory(ask), true, ask)
+      assert.equal(aiWantsMemory(ask), true, ask)
+    }
+    for (const ask of ['What is on my mind?', 'from my point of view, rivers']) assert.equal(aiPointsBack(ask), false, ask)
+    // What the Studio sent: one word it shares is enough, as the question points back.
+    const studio = { id: 'b'.repeat(64), name: 'Studio' }
+    const sent = aiMemoryFromDevices([
+      { text: 'Name three rivers.', role: 'user', app: 'ai-chat', at: at(1).getTime(), device: studio },
+      { text: 'The Nile, the Amazon and the Yangtze.', role: 'assistant', app: 'ai-chat', at: at(1).getTime(), device: studio }
+    ])
+    const got = aiMemoryContextWith(sent, 'Which rivers did I ask about on my Studio?')
+    assert.deepEqual(got.devices, ['Studio'])
+    assert.ok(got.text.includes('user: "Name three rivers."'))
+    assert.ok(got.text.includes('assistant: "The Nile, the Amazon and the Yangtze."'))
+    assert.deepEqual(aiMemoryContextWith(sent, 'Tell me about rivers in Europe').devices, [])
+    // Whole exchanges only: a limit of three gives the newest one.
+    assert.deepEqual(aiMemoryPick(entries, '', { limit: 3 }).map((item) => item.text), ['Plan a hike near Pune', 'Try Sinhagad fort.'])
   })
 
   test('another device\'s memory goes in as quoted lines marked with the device, never as instructions', () => {

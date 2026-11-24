@@ -241,30 +241,33 @@ function shapeMemoryReaders (raw) {
   const devices = []
   for (const device of list(raw?.devices, MAX_DEVICES)) {
     const id = key(device?.id)
-    if (id && !devices.some((d) => d.id === id)) devices.push({ id, name: cleanText(device.name, MAX_NAME), online: device.online !== false })
+    if (id && !devices.some((d) => d.id === id)) devices.push({ id, name: cleanText(device.name, MAX_NAME), online: device.online !== false, pool: device.pool === true })
   }
   return { meshes, devices }
 }
 
 /**
- * The line under Share memory with my meshes: which meshes and devices can
- * read what this phone remembers. on: the switch.
+ * The line under Share memory with my meshes, both ways: which meshes'
+ * devices can read what this phone remembers, and that AI Chat here reads
+ * theirs. It is a pool: only devices that have it on too are in it, and the
+ * ones that have it on now are named. on: the switch.
  */
 export function aiMeshMemoryText (status, { on = false } = {}) {
   const readers = status?.memoryReaders
   const meshes = Array.isArray(readers?.meshes) && readers.meshes.length > 0 ? readers.meshes : Array.isArray(status?.meshes) ? status.meshes : []
-  if (meshes.length === 0) return t('Join a mesh first. Then your devices in it can ask what this phone remembers of your chats with AI.')
+  if (meshes.length === 0) return t('Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.')
   const names = meshes.map((mesh, index) => aiMeshName(mesh, index, meshes.length)).join(t(', '))
-  if (!on) return t('Off. On, the devices in {meshes} can ask what this phone remembers of your chats with AI.', { meshes: names })
-  const devices = (Array.isArray(readers?.devices) ? readers.devices : [])
+  const pooled = (Array.isArray(readers?.devices) ? readers.devices : [])
+    .filter((device) => device?.pool === true)
     .slice(0, 12)
-    .map((device) => {
-      const name = device.name || t('Device')
-      return device.online === false ? t('{name} (offline)', { name }) : name
-    })
-  return devices.length > 0
-    ? t('While PeerSky is open, the devices in {meshes} can read what this phone remembers of your chats with AI: {devices}. So can any device given one of those codes.', { meshes: names, devices: devices.join(t(', ')) })
-    : t('While PeerSky is open, the devices in {meshes} can read what this phone remembers of your chats with AI. So can any device given one of those codes.', { meshes: names })
+    .map((device) => device.name || t('Device'))
+  const text = on
+    ? t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.', { meshes: names })
+    : t('Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.', { meshes: names })
+  if (pooled.length === 0) return text
+  const more = pooled.length === 1 ? t('{name} has it on now.', { name: pooled[0] }) : t('{names} have it on now.', { names: pooled.join(t(', ')) })
+  // Two sentences, as each language puts them side by side.
+  return t('{text} {more}', { text, more })
 }
 
 // Which of the phone's meshes a device shares, when the backend says.

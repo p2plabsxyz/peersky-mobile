@@ -527,23 +527,50 @@ describe('Settings > Local AI keeps', () => {
     assert.equal(backendAISettings({ memory: true }).shareMemory, false)
   })
 
-  test('says which meshes and devices can read what this phone remembers', () => {
+  test('says both ways which meshes and devices share what they remember with this phone', () => {
     const home = { id: 'a'.repeat(64), name: 'Home' }
     const status = shapeAIStatus({
       ok: true,
       enabled: true,
       meshes: [home],
-      memoryReaders: { meshes: [home, { id: 'nope' }], devices: [{ id: 'b'.repeat(64), name: 'Studio Mac', online: true }, { id: 'c'.repeat(64), name: 'iPad', online: false }, { id: 'x' }] }
+      memoryReaders: {
+        meshes: [home, { id: 'nope' }],
+        devices: [
+          { id: 'b'.repeat(64), name: 'Studio Mac', online: true, pool: true },
+          { id: 'c'.repeat(64), name: 'iPad', online: true, pool: true },
+          // Its own switch off, or offline: not in the pool now. A pool that
+          // is not true is not taken for one.
+          { id: 'd'.repeat(64), name: 'Laptop', online: true, pool: false },
+          { id: 'e'.repeat(64), name: 'Tablet', online: false, pool: 'yes' },
+          { id: 'x' }
+        ]
+      }
     })
-    assert.deepEqual(status.memoryReaders, { meshes: [home], devices: [{ id: 'b'.repeat(64), name: 'Studio Mac', online: true }, { id: 'c'.repeat(64), name: 'iPad', online: false }] })
-    assert.equal(aiMeshMemoryText(status, { on: true }), 'While PeerSky is open, the devices in Home can read what this phone remembers of your chats with AI: Studio Mac, iPad (offline). So can any device given one of those codes.')
-    assert.equal(aiMeshMemoryText(status, { on: false }), 'Off. On, the devices in Home can ask what this phone remembers of your chats with AI.')
-    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true, meshes: [home] }), { on: true }), 'While PeerSky is open, the devices in Home can read what this phone remembers of your chats with AI. So can any device given one of those codes.')
-    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true }), { on: true }), 'Join a mesh first. Then your devices in it can ask what this phone remembers of your chats with AI.')
-    registerCatalogs({ de: () => JSON.parse(readFileSync(new URL('../../app/i18n/locales/de.json', import.meta.url), 'utf8')) })
+    assert.deepEqual(status.memoryReaders, {
+      meshes: [home],
+      devices: [
+        { id: 'b'.repeat(64), name: 'Studio Mac', online: true, pool: true },
+        { id: 'c'.repeat(64), name: 'iPad', online: true, pool: true },
+        { id: 'd'.repeat(64), name: 'Laptop', online: true, pool: false },
+        { id: 'e'.repeat(64), name: 'Tablet', online: false, pool: false }
+      ]
+    })
+    assert.equal(aiMeshMemoryText(status, { on: true }), 'While PeerSky is open, your devices in Home that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes. Studio Mac, iPad have it on now.')
+    assert.equal(aiMeshMemoryText(status, { on: false }), 'Off. With it on, your devices in Home that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. Studio Mac, iPad have it on now.')
+    const one = { ...status, memoryReaders: { ...status.memoryReaders, devices: status.memoryReaders.devices.slice(1) } }
+    assert.match(aiMeshMemoryText(one, { on: true }), / iPad has it on now\.$/)
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true, meshes: [home] }), { on: true }), 'While PeerSky is open, your devices in Home that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.')
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true }), { on: true }), 'Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.')
+    registerCatalogs({
+      de: () => JSON.parse(readFileSync(new URL('../../app/i18n/locales/de.json', import.meta.url), 'utf8')),
+      ja: () => JSON.parse(readFileSync(new URL('../../app/i18n/locales/ja.json', import.meta.url), 'utf8'))
+    })
     setLanguage('de')
     try {
-      assert.equal(aiMeshMemoryText(status, { on: false }), 'Aus. Eingeschaltet können die Geräte in Home fragen, was dieses Telefon von deinen Chats mit KI noch weiß.')
+      assert.equal(aiMeshMemoryText(status, { on: false }), 'Aus. Ist es an, können deine Geräte in Home, die es auch eingeschaltet haben, lesen, was dieses Telefon von deinen Chats mit KI noch weiß, und AI Chat hier liest, was sie noch wissen. Studio Mac, iPad haben es gerade an.')
+      // Sentences side by side as Japanese puts them: no space between.
+      setLanguage('ja')
+      assert.match(aiMeshMemoryText(one, { on: true }), /読めます。今は iPad でオンになっています。$/)
     } finally {
       setLanguage('en')
     }

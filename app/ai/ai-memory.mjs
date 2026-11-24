@@ -89,8 +89,19 @@ export const RELEVANT_EXCHANGES = 4
 export const RELEVANT_CHARS = 2400
 // Words that say what is asked for, not what it is about.
 const ASK_WORDS = new Set('help pick choose give show tell list lists create build find explain describe idea ideas short simple quick easy best kind sort type please could would make write plan plans start'.split(' '))
-// A question that points back at what was said before.
-const POINTS_BACK = /\b(?:remember|recall|earlier|last time|previous(?:ly)?|you (?:said|told|wrote|suggested|gave)|i (?:said|told you|asked|wrote|mentioned)|we (?:talked|discussed|spoke)|what did (?:i|you|we))\b/i
+// A question that points back at what was said before: "did I ask about
+// rivers?" too.
+const POINTS_BACK = /\b(?:remember|recall|earlier|last time|previous(?:ly)?|you (?:said|told|wrote|suggested|gave)|i (?:said|told you|asked|wrote|mentioned)|we (?:talked|discussed|spoke)|what did (?:i|you|we)|did (?:i|we) (?:ask|say|write|mention|tell|talk|discuss))\b/i
+// Or that names another of the person's devices: "on my Studio", "from my
+// Mac". A name must be capitalized, so "on my mind" is not one.
+const OTHER_DEVICE = /\b(?:on|from) my (?:phone|laptop|computer|desktop|tablet|mac|macbook|iphone|ipad|pc|other devices?)\b/i
+const OTHER_DEVICE_NAME = /\b[Oo]n [Mm]y \p{Lu}|\b[Ff]rom [Mm]y \p{Lu}/u
+
+/** Whether a question points back at what was said before, here or on another device. */
+export function aiPointsBack (question) {
+  const text = String(question || '').slice(0, 4000)
+  return POINTS_BACK.test(text) || OTHER_DEVICE.test(text) || OTHER_DEVICE_NAME.test(text)
+}
 
 // The words of a question or an exchange that can say what it is about.
 function topicWords (text) {
@@ -126,7 +137,7 @@ const PERSON = /\b(?:i|we|my|our|me|us)\b/i
 export function aiAsksMemory (question) {
   const text = String(question || '').slice(0, 4000)
   const apps = APP_NAMES.some((app) => app.name.test(text))
-  return (RECENT.test(text) && (apps || PERSON.test(text))) || POINTS_BACK.test(text)
+  return (RECENT.test(text) && (apps || PERSON.test(text))) || aiPointsBack(text)
 }
 
 /**
@@ -188,12 +199,14 @@ function memoryLine (entry) {
 }
 
 // The exchanges that bear on a question, closest first: [{ group, shared }],
-// or null for none.
-function pickGroups (entries, question) {
+// or null for none. least: how many words an exchange must share with the
+// question, when it shares no name and the question does not point back.
+// Another device's ask (aiMemoryPick) is a recall: one is enough.
+function pickGroups (entries, question, { least = 2 } = {}) {
   if (!Array.isArray(entries) || entries.length === 0) return null
   const text = String(question || '').slice(0, 4000)
   const asked = topicWords(text)
-  const back = POINTS_BACK.test(text)
+  const back = aiPointsBack(text)
   const apps = APP_NAMES.filter((app) => app.name.test(text)).map((app) => app.appId)
   const recent = RECENT.test(text) && (apps.length > 0 || PERSON.test(text))
   if (asked.size === 0 && !back && apps.length === 0 && !recent) return null
@@ -223,7 +236,7 @@ function pickGroups (entries, question) {
         shared++
         if (asked.get(word).name) name = true
       }
-      if (shared >= 2 || name || (back && shared >= 1)) picked.set(group, { group, shared, newest: picked.has(group) })
+      if (shared >= Math.max(1, least) || name || (back && shared >= 1)) picked.set(group, { group, shared, newest: picked.has(group) })
     }
   }
   if (picked.size === 0 && back) {
@@ -242,7 +255,7 @@ function pickGroups (entries, question) {
 /** Whether a question is one memory may answer at all: "hi" is not. Only these go to the person's other devices. */
 export function aiWantsMemory (question) {
   const text = String(question || '').slice(0, 4000)
-  return topicWords(text).size > 0 || POINTS_BACK.test(text) || APP_NAMES.some((app) => app.name.test(text)) || RECENT.test(text)
+  return topicWords(text).size > 0 || aiPointsBack(text) || APP_NAMES.some((app) => app.name.test(text)) || RECENT.test(text)
 }
 
 // What this phone gives another of the person's devices that asks what it
@@ -253,7 +266,10 @@ const SHARED_CHARS = 1200
 /**
  * The exchanges that bear on another device's question, as mesh memory
  * items: [{ text, role, app, at }], oldest first, at most `limit`. '' asks
- * for the newest exchanges. What came from other devices is never passed on.
+ * for the newest exchanges. The ask is a recall, so one word it shares is
+ * enough ("rivers"). A prompt goes with its answer, whole exchanges only,
+ * the newest kept when not all fit. What came from other devices is never
+ * passed on.
  */
 export function aiMemoryPick (entries, question, { limit = SHARED_ITEMS } = {}) {
   if (!Array.isArray(entries) || entries.length === 0) return []
@@ -268,22 +284,32 @@ export function aiMemoryPick (entries, question, { limit = SHARED_ITEMS } = {}) 
     })
     groups = [...byKey.values()].slice(-RELEVANT_EXCHANGES)
   } else {
-    groups = (pickGroups(own, question) || []).map(({ group }) => group).sort((a, b) => a.index - b.index)
+    groups = (pickGroups(own, question, { least: 1 }) || []).map(({ group }) => group).sort((a, b) => a.index - b.index)
   }
-  const items = []
-  for (const group of groups) {
-    for (const entry of group.entries) {
-      const at = Date.parse(entry.ts)
+  const max = Math.max(1, Math.min(16, Number.isInteger(limit) ? limit : SHARED_ITEMS))
+  const kept = []
+  let count = 0
+  for (const group of [...groups].reverse()) {
+    const at = Date.parse(group.entries[0]?.ts)
+    const items = group.entries.map((entry) => {
       const text = entry.content.trim()
-      items.push({
+      return {
         text: text.length > SHARED_CHARS ? text.slice(0, SHARED_CHARS - 1).trimEnd() + '…' : text,
         role: entry.role,
         app: entry.appId,
         ...(Number.isFinite(at) && at > 0 ? { at } : {})
-      })
+      }
+    }).filter((item) => item.text)
+    if (items.length === 0) continue
+    if (count + items.length > max) {
+      // One exchange longer than the limit: its first items.
+      if (kept.length === 0) kept.unshift(items.slice(0, max))
+      break
     }
+    kept.unshift(items)
+    count += items.length
   }
-  return items.slice(-Math.max(1, Math.min(16, Number.isInteger(limit) ? limit : SHARED_ITEMS))).filter((item) => item.text)
+  return kept.flat()
 }
 
 /**

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
-import { MemoryStorage, Mesh } from '@p2plabs/peer-llm'
+import { MemoryStorage, Mesh, TYPES } from '@p2plabs/peer-llm'
 import { createAIMeshClient, DEFAULT_AI_SETTINGS } from '../../backend/ai/mesh.mjs'
 
 // Mesh memory on the phone: what it remembers of chats with AI, read by the
-// person's other devices, and what theirs remember, for AI Chat. Against a
-// real core Mesh, a desktop on a local hyperdht testnet. Not the memory the
-// phone lends to run models.
+// person's other devices, and what theirs remember, for AI Chat. A pool: the
+// phone shares and asks only with its own switch on. Against a real core
+// Mesh, a desktop on a local hyperdht testnet. Not the memory the phone
+// lends to run models.
 
 const PORT = 25601
 const GiB = 1024 ** 3
@@ -29,6 +30,8 @@ describe('mesh memory on the phone', () => {
   let code = ''
   let meshId = ''
   const asked = []
+  // Every question that reached the desktop, on the wire.
+  const frames = []
   const clients = []
 
   before(async () => {
@@ -48,6 +51,8 @@ describe('mesh memory on the phone', () => {
     })
     await desktop.ready()
     const created = await desktop.create('Home')
+    // Its private side exists once it is in a mesh.
+    desktop.private.manager.on('frame', (peer, type) => { if (type === TYPES.MESH_MEMORY_ASK) frames.push(peer.advert?.name || '') })
     code = created.code
     meshId = created.id
     await desktop.private.swarm.flush()
@@ -92,22 +97,44 @@ describe('mesh memory on the phone', () => {
     assert.equal(asked.length, 0)
   })
 
-  it('asks the desktop that shares, and gets its memory marked with its name', async () => {
+  it('asks nothing with its own switch off, though the desktop shares, and is not asked', async () => {
     const { client, looked } = await joined()
+    const before = asked.length
+    const off = await client.meshMemory({ question: 'What did I work on in P2PMD on my Mac?' })
+    assert.deepEqual(off, { ok: true, items: [], reason: 'off' })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    assert.equal(asked.length, before)
+    assert.deepEqual(frames.filter((name) => name === 'Test iPhone'), [])
+    // Out of the pool, the phone shares nothing either.
+    const back = await desktop.askMemory('anything')
+    assert.deepEqual(back.devices.filter((d) => d.name === 'Test iPhone'), [])
+    assert.deepEqual(looked, [])
+    // The pool as the phone has it: the desktop is in it, waiting.
+    const status = await client.status({})
+    assert.deepEqual(status.memoryReaders.meshes, [{ id: meshId, name: 'Home' }])
+    assert.deepEqual(status.memoryReaders.devices.filter((d) => d.name === 'Studio Mac').map((d) => d.pool), [true])
+    assert.deepEqual(desktop.meshMemoryReaders().devices.filter((d) => d.name === 'Test iPhone').map((d) => d.pool), [false])
+  })
+
+  it('in the pool, asks the desktop and gets its memory marked with its name', async () => {
+    const { client } = await joined({ name: 'Pool iPhone' })
+    assert.equal((await client.configure({ settings: { shareMemory: true } })).ok, true)
+    await until(() => desktop.peers().find((p) => p.name === 'Pool iPhone')?.meshMemory === true, { what: 'the desktop to see the phone in the pool' })
     const reply = await client.meshMemory({ question: 'What did I work on in P2PMD on my Mac? ' + 'x'.repeat(900) })
     assert.equal(reply.ok, true)
     assert.equal(reply.items.length, 1)
     assert.deepEqual(reply.items[0], { ...NOTE, device: { id: desktop.id, name: 'Studio Mac' } })
     // The question went cut to 500 characters, from the phone by its name.
     assert.equal(asked.at(-1).query.length, 500)
-    assert.equal(asked.at(-1).from, 'Test iPhone')
-    // The phone shares nothing of its own unless turned on.
-    const back = await desktop.askMemory('anything')
-    assert.deepEqual(back.devices.filter((d) => d.name === 'Test iPhone'), [])
-    assert.deepEqual(looked, [])
-    const status = await client.status({})
-    assert.deepEqual(status.memoryReaders.meshes, [{ id: meshId, name: 'Home' }])
-    assert.ok(status.memoryReaders.devices.some((d) => d.name === 'Studio Mac'))
+    assert.equal(asked.at(-1).from, 'Pool iPhone')
+    assert.deepEqual(frames.filter((name) => name === 'Pool iPhone'), ['Pool iPhone'])
+    // Turned off: it asks nothing again, at once.
+    const count = asked.length
+    await client.configure({ settings: { shareMemory: false } })
+    assert.deepEqual(await client.meshMemory({ question: 'p2pmd' }), { ok: true, items: [], reason: 'off' })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    assert.equal(asked.length, count)
+    assert.deepEqual(frames.filter((name) => name === 'Pool iPhone'), ['Pool iPhone'])
   })
 
   it('shares when turned on, only while PeerSky is in front, and stops at once', async () => {

@@ -481,7 +481,9 @@ export function createAIMeshClient (options = {}) {
     return JSON.stringify([lend.lending, lend.reason, publicFor(lend)])
   }
 
-  // Mesh memory is shared while the person has it on and PeerSky is in front.
+  // Mesh memory is a pool: while the person has it on and PeerSky is in
+  // front, this phone shares what it remembers with the devices that have it
+  // on too, and asks them. Off, it does neither.
   function sharingMemory () {
     return settings.shareMemory === true && !background
   }
@@ -509,10 +511,12 @@ export function createAIMeshClient (options = {}) {
   }
 
   // What the person's other devices remember about a question, from those
-  // that share it with this phone (AI Chat, RPC_AI_MEMORY). Never written
-  // anywhere here.
+  // in the pool with this phone (AI Chat, RPC_AI_MEMORY). Only while its own
+  // switch is on: off, it is out of the pool, asks no one and starts no
+  // mesh for it. Never written anywhere here.
   async function askMeshMemory (payload) {
     if (!enabled) throw aiError('ERR_AI_DISABLED', 'AI is off on this phone')
+    if (!sharingMemory()) return { items: [], reason: 'off' }
     const question = typeof payload.question === 'string' ? payload.question.slice(0, MEMORY_QUESTION_CHARS) : ''
     const running = await ensureMesh()
     if (offline) return { items: [] }

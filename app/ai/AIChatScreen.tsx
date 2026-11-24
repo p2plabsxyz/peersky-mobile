@@ -153,10 +153,13 @@ type ChatSummary = { id: string, title: string, updatedAt: number, count: number
 // The longest AI Chat waits for what the person's other devices remember.
 const DEVICES_WAIT_MS = 3000
 
-// What the person's other devices remember about a question, from those that
-// share their memory with this phone (RPC_AI_MEMORY): asked only for a
-// question memory may answer, and never waited on for long.
+// What the person's other devices remember about a question, from those in
+// the pool with this phone (RPC_AI_MEMORY): asked only with its own Share
+// memory with my meshes on, only for a question memory may answer, and never
+// waited on for long.
 async function askDevicesMemory (call: AICallRpc, question: string): Promise<unknown[]> {
+  const settings = readAISettings()
+  if (settings.memory !== true || settings.shareMemory !== true) return []
   if (!aiWantsMemory(question)) return []
   let timer: ReturnType<typeof setTimeout> | null = null
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEVICES_WAIT_MS) })
