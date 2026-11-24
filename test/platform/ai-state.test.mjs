@@ -272,7 +272,10 @@ describe('devices and models in words', () => {
     assert.equal(aiDeviceLabel({ id: STUDIO, name: 'Studio Mac' }), 'Studio Mac')
     assert.equal(aiDeviceLabel({ id: LAPTOP, name: '' }), 'Device bbbbbb')
     assert.equal(aiDeviceLabel({}), 'Device')
-    assert.equal(describeAIDeviceConnection({ lan: true }), 'Online on Wi-Fi')
+    // On the local network: over Wi-Fi only when this phone is on Wi-Fi.
+    assert.equal(describeAIDeviceConnection({ lan: true }), 'Online on the local network')
+    assert.equal(describeAIDeviceConnection({ lan: true }, { wifi: true }), 'Online on Wi-Fi')
+    assert.equal(describeAIDeviceConnection({ lan: false }, { wifi: true }), 'Online')
     assert.equal(describeAIDeviceConnection({ lan: false }), 'Online')
   })
 

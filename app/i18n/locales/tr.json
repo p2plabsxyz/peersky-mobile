@@ -2338,5 +2338,6 @@
   "A device in your mesh has a model but is not lending it now.": "Mesh'indeki bir cihazda model var ama şu anda ödünç vermiyor.",
   "{device} has a model but has lending turned off.": "{device} cihazında model var ama ödünç verme kapalı.",
   "{device} has a model but does not lend it on battery.": "{device} cihazında model var ama pilde çalışırken ödünç vermiyor.",
-  "{device} has a model but is not lending it now.": "{device} cihazında model var ama şu anda ödünç vermiyor."
+  "{device} has a model but is not lending it now.": "{device} cihazında model var ama şu anda ödünç vermiyor.",
+  "Online on the local network": "Yerel ağ üzerinden çevrimiçi"
 }

@@ -2273,5 +2273,6 @@
   "A device in your mesh has a model but is not lending it now.": "你的網格中有一台裝置有模型，但目前未共享。",
   "{device} has a model but has lending turned off.": "{device} 有模型，但已關閉共享。",
   "{device} has a model but does not lend it on battery.": "{device} 有模型，但使用電池時不共享。",
-  "{device} has a model but is not lending it now.": "{device} 有模型，但目前未共享。"
+  "{device} has a model but is not lending it now.": "{device} 有模型，但目前未共享。",
+  "Online on the local network": "透過區域網路在線上"
 }

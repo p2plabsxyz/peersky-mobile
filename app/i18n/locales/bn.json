@@ -2338,5 +2338,6 @@
   "A device in your mesh has a model but is not lending it now.": "আপনার মেশের একটি ডিভাইসে মডেল আছে, কিন্তু সেটি এখন শেয়ার করছে না।",
   "{device} has a model but has lending turned off.": "{device}-এ মডেল আছে, কিন্তু সেখানে শেয়ার করা বন্ধ।",
   "{device} has a model but does not lend it on battery.": "{device}-এ মডেল আছে, কিন্তু ব্যাটারিতে চলার সময় সেটি শেয়ার করে না।",
-  "{device} has a model but is not lending it now.": "{device}-এ মডেল আছে, কিন্তু সেটি এখন শেয়ার করছে না।"
+  "{device} has a model but is not lending it now.": "{device}-এ মডেল আছে, কিন্তু সেটি এখন শেয়ার করছে না।",
+  "Online on the local network": "লোকাল নেটওয়ার্কে অনলাইন"
 }

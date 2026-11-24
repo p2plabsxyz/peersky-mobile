@@ -2338,5 +2338,6 @@
   "A device in your mesh has a model but is not lending it now.": "Um dispositivo da sua mesh tem um modelo, mas não está emprestando agora.",
   "{device} has a model but has lending turned off.": "{device} tem um modelo, mas o empréstimo está desligado lá.",
   "{device} has a model but does not lend it on battery.": "{device} tem um modelo, mas não o empresta na bateria.",
-  "{device} has a model but is not lending it now.": "{device} tem um modelo, mas não está emprestando agora."
+  "{device} has a model but is not lending it now.": "{device} tem um modelo, mas não está emprestando agora.",
+  "Online on the local network": "On-line na rede local"
 }

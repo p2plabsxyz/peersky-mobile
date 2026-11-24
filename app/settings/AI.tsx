@@ -84,6 +84,8 @@ const STATUS_REFRESH_MS = 5000
 // desktop made and see its devices, and say whether this phone lends its
 // model to them, whether strangers come in, and what is remembered.
 export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl }: AISettingsProps) {
+  // A device on the local network is on Wi-Fi only when this phone is.
+  const onWifi = Network.useNetworkState().type === Network.NetworkStateType.WIFI
   const isDark = useSettingsDarkMode()
   const [status, setStatus] = useState<AIStatus | null>(null)
   const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | 'rename' | null>(null)
@@ -613,7 +615,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                       divider={index > 0}
                       icon={device.phone ? PhoneIcon : DisplayIcon}
                       title={aiDeviceLabel(device)}
-                      description={describeAIDeviceConnection(device)}
+                      description={describeAIDeviceConnection(device, { wifi: onWifi })}
                       detail={device.phone || device.offline ? undefined : describeAIDeviceModels(device)}
                       online={!device.offline}
                       muted={device.offline === true}

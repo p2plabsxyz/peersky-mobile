@@ -2338,5 +2338,6 @@
   "A device in your mesh has a model but is not lending it now.": "Een apparaat in je mesh heeft een model, maar leent het nu niet uit.",
   "{device} has a model but has lending turned off.": "{device} heeft een model, maar uitlenen staat daar uit.",
   "{device} has a model but does not lend it on battery.": "{device} heeft een model, maar leent het niet uit op de accu.",
-  "{device} has a model but is not lending it now.": "{device} heeft een model, maar leent het nu niet uit."
+  "{device} has a model but is not lending it now.": "{device} heeft een model, maar leent het nu niet uit.",
+  "Online on the local network": "Online via het lokale netwerk"
 }

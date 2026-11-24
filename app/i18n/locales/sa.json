@@ -2403,5 +2403,6 @@
   "A device in your mesh has a model but is not lending it now.": "तव मेश्-मध्ये एकस्य उपकरणस्य प्रतिरूपम् अस्ति, किन्तु तत् सम्प्रति तत् न वितरति।",
   "{device} has a model but has lending turned off.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु तत्र वितरणं निष्क्रियम्।",
   "{device} has a model but does not lend it on battery.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु विद्युत्कोशेन चलति चेत् तत् न वितरति।",
-  "{device} has a model but is not lending it now.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु तत् सम्प्रति तत् न वितरति।"
+  "{device} has a model but is not lending it now.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु तत् सम्प्रति तत् न वितरति।",
+  "Online on the local network": "स्थानीयजालेन संयुक्तम्"
 }

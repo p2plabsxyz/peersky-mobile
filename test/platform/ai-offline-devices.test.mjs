@@ -26,7 +26,7 @@ describe('devices offline in the mesh', () => {
       ]
     })
     assert.deepEqual(status.devices.map((d) => [d.name, d.offline === true, describeAIDeviceConnection(d)]), [
-      ['Studio', false, 'Online on Wi-Fi'],
+      ['Studio', false, 'Online on the local network'],
       ['Pixel', true, 'Offline'],
       ['Laptop', true, 'Offline']
     ])

@@ -2273,5 +2273,6 @@
   "A device in your mesh has a model but is not lending it now.": "메시의 한 기기에 모델이 있지만 지금은 빌려주지 않아요.",
   "{device} has a model but has lending turned off.": "{device}에 모델이 있지만 빌려주기가 꺼져 있어요.",
   "{device} has a model but does not lend it on battery.": "{device}에 모델이 있지만 배터리로 작동할 때는 빌려주지 않아요.",
-  "{device} has a model but is not lending it now.": "{device}에 모델이 있지만 지금은 빌려주지 않아요."
+  "{device} has a model but is not lending it now.": "{device}에 모델이 있지만 지금은 빌려주지 않아요.",
+  "Online on the local network": "로컬 네트워크로 온라인"
 }

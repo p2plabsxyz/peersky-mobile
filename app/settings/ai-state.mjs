@@ -521,10 +521,16 @@ export function aiDeviceLabel (device) {
   return id ? t('Device {id}', { id: id.slice(0, 6) }) : t('Device')
 }
 
-/** Only connected devices are listed, so this says how. */
-export function describeAIDeviceConnection (device) {
+/**
+ * How a device is reached. Over the local network is over Wi-Fi only when
+ * this phone is on Wi-Fi; a cable or another link is the local network.
+ * @param {any} device
+ * @param {{ wifi?: boolean }} [network] wifi: this phone is on Wi-Fi now.
+ */
+export function describeAIDeviceConnection (device, { wifi = false } = {}) {
   if (device?.offline === true) return t('Offline')
-  return device?.lan ? t('Online on Wi-Fi') : t('Online')
+  if (!device?.lan) return t('Online')
+  return wifi ? t('Online on Wi-Fi') : t('Online on the local network')
 }
 
 export function aiModelLabel (model) {
