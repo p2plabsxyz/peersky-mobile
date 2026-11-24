@@ -363,22 +363,52 @@ const RARE_FROM = 8
 const MAX_SHARE = 0.5
 const MAX_NEWS_CHARS = 120000
 
+// What may come before the first word of a line: list marks and numbers.
+const LIST_MARKS = /^\s*(?:[-*+#>]+\s*|\d+[.)]\s*)*$/
+const SPACE = /\s/
+
+// Whether only blanks lie between a sentence's end (. ! ? :) and `at`, on
+// the line that starts at `start`.
+function endsSentence (value, start, at) {
+  let i = at - 1
+  while (i >= start && SPACE.test(value[i])) i--
+  return i >= start && '.!?:'.includes(value[i])
+}
+
 // Each word once, lower case, with the note's own spelling of it and where
 // it first comes. A capital only at the start of a line or a sentence is
 // not the word's own ("Cheese or crackers" is about cheese), one in the
 // middle of a sentence is ("Kyoto").
+//
+// One pass: the line a word is on is followed as the words go, never looked
+// for again from each word. Looked for from each word, a long line cost its
+// length for every word on it: seconds for a note of 120,000 characters on
+// one line, on the app's only thread.
 function words (text) {
   const out = new Map()
   const value = String(text || '').slice(0, MAX_NEWS_CHARS)
+  // Where the line of the words now starts, where the next one does, and
+  // whether a word with a letter in it came before on it (then no word
+  // after it on that line can open it).
+  let lineStart = 0
+  let nextBreak = value.indexOf('\n')
+  let wordBefore = false
   for (const match of value.matchAll(WORD)) {
+    const at = match.index
+    if (nextBreak !== -1 && nextBreak < at) {
+      lineStart = value.lastIndexOf('\n', at - 1) + 1
+      nextBreak = value.indexOf('\n', at)
+      wordBefore = false
+    }
+    const first = !wordBefore
+    if (!/^\d+$/.test(match[0])) wordBefore = true
     const raw = match[0].replace(/['’-]+$/, '')
     const word = raw.toLowerCase()
     if (word.length < MIN_WORD || COMMON_WORDS.has(word) || /^\d+$/.test(word)) continue
-    const before = value.slice(Math.max(0, value.lastIndexOf('\n', match.index - 1) + 1), match.index)
-    const opening = /^\s*(?:[-*+#>]+\s*|\d+[.)]\s*)*$/.test(before) || /[.!?:]\s*$/.test(before)
+    const opening = (first && LIST_MARKS.test(value.slice(lineStart, at))) || endsSentence(value, lineStart, at)
     const spelled = raw === word || opening ? word : raw
     const known = out.get(word)
-    if (!known) out.set(word, { raw: spelled, at: match.index })
+    if (!known) out.set(word, { raw: spelled, at })
     else if (spelled !== word && known.raw === word) known.raw = spelled
   }
   return out

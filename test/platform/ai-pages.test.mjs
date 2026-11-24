@@ -786,6 +786,24 @@ describe('AI memory has something new about a note', () => {
     assert.equal(aiMemoryNews(list, { since, text: '* Cheese or crackers\n* Pickles' }).topic, 'cheese and crackers')
   })
 
+  // Each word looked back for its line, so a long line cost its length for
+  // every word on it: almost 2 seconds on a computer, more on a phone, for
+  // a note of 120,000 characters on one line, which anyone in the note's
+  // room can write, on the app's only thread.
+  test('reads a note that is one long line in one pass, and tells names from sentence starts as before', () => {
+    const line = 'Kyoto garden lantern temples, '.repeat(4000).slice(0, 120000)
+    const started = performance.now()
+    assert.equal(aiMemoryNews(later, { since, text: line }).topic, 'Kyoto and temples')
+    assert.ok(aiMemoryPick([...entries, ...addAIMemory([], { appId: 'ai-chat', prompt: line.slice(0, 8000), answer: 'ok' }, minute(6))], 'What about the Kyoto temples?').length > 0)
+    assert.ok(performance.now() - started < 500, `${Math.round(performance.now() - started)} ms`)
+    // A capital inside a sentence is the word's own; at a line's start,
+    // after a list mark or a number, or after a sentence's end, it is not.
+    assert.equal(aiMemoryNews(later, { since, text: 'We saw the Temples of Kyoto' }).topic, 'Temples and Kyoto')
+    for (const text of ['Temples of Kyoto', '- Temples of Kyoto', '12. Temples of Kyoto', 'We went. Temples of Kyoto', 'Seen:  Temples of Kyoto']) {
+      assert.equal(aiMemoryNews(later, { since, text }).topic, 'temples and Kyoto', text)
+    }
+  })
+
   test('nothing newer, nothing shared, or only common words: no news', () => {
     assert.equal(aiMemoryNews(entries, { since, text: note }), null)
     assert.equal(aiMemoryNews(later, { since, text: '# Shopping list\n- apples\n- bread' }), null)
