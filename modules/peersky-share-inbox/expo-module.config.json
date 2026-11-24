@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PeerSkyShareInboxModule"]
+  },
+  "android": {
+    "modules": ["xyz.p2plabs.peersky.shareinbox.PeerSkyShareInboxModule"]
+  }
+}

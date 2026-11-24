@@ -145,5 +145,11 @@
     "license": "MIT",
     "copyright": "2020-present Silero Team",
     "url": "https://github.com/snakers4/silero-vad"
+  },
+  {
+    "name": "Chromium search engine list",
+    "license": "BSD-3-Clause",
+    "copyright": "2014 The Chromium Authors",
+    "url": "https://chromium.googlesource.com/external/search_engines_data"
   }
 ]

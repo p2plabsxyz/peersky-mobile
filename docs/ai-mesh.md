@@ -243,20 +243,20 @@ Device and model names come from the other devices and are shown as they are, ne
 
 | Command | What it does |
 |---|---|
-| `RPC_AI_STATUS` (85) | Whether AI is on, this phone's id and name, its meshes, the devices connected and the models they run |
-| `RPC_AI_ENABLE` (86) | Turns AI on or off, with the name and version the other devices see |
-| `RPC_AI_JOIN` (87) | Joins a mesh with its code |
-| `RPC_AI_LEAVE` (88) | Leaves a mesh |
-| `RPC_AI_CHAT_START` (89) | Sends a chat, and gives the id of its answer and the model picked |
-| `RPC_AI_CHAT_READ` (90) | Reads an answer from an offset, waiting up to 10 seconds for more |
-| `RPC_AI_CHAT_CANCEL` (91) | Stops an answer, here and on the device running it |
+| `RPC_AI_STATUS` (87) | Whether AI is on, this phone's id and name, its meshes, the devices connected and the models they run |
+| `RPC_AI_ENABLE` (88) | Turns AI on or off, with the name and version the other devices see |
+| `RPC_AI_JOIN` (89) | Joins a mesh with its code |
+| `RPC_AI_LEAVE` (90) | Leaves a mesh |
+| `RPC_AI_CHAT_START` (91) | Sends a chat, and gives the id of its answer and the model picked |
+| `RPC_AI_CHAT_READ` (92) | Reads an answer from an offset, waiting up to 10 seconds for more |
+| `RPC_AI_CHAT_CANCEL` (93) | Stops an answer, here and on the device running it |
 | `RPC_AI_MODEL_DOWNLOAD` (94) | Downloads a model from the list |
 | `RPC_AI_MODEL_CANCEL` (95) | Stops a download, keeping what came |
 | `RPC_AI_MODEL_REMOVE` (96) | Deletes a model |
 | `RPC_AI_CONFIGURE` (97) | Lending, the public mesh, whether memory is shared, and the phone's charging, heat and memory |
 | `RPC_AI_MEMORY` (106) | What the person's other devices remember about a question, from those in the pool with this phone; nothing while its own switch is off |
 
-The backend pushes `RPC_APP_AI_CHANGED` (103) when AI goes on or off, or a mesh, a device, its name, its models, whether it lends or whether it is on Wi-Fi changes, asks the app to run the model with `RPC_APP_AI_ENGINE` (104), and asks it what it remembers for another device with `RPC_APP_AI_MEMORY` (107). 85 to 91 and 103 move to 87 to 93 when this meets the 1.1.0 branch, which takes 85 and 86; 94 to 97 and 104 are free in both. Payloads, replies and error codes are in `backend/ai/README.md`.
+The backend pushes `RPC_APP_AI_CHANGED` (103) when AI goes on or off, or a mesh, a device, its name, its models, whether it lends or whether it is on Wi-Fi changes, asks the app to run the model with `RPC_APP_AI_ENGINE` (104), and asks it what it remembers for another device with `RPC_APP_AI_MEMORY` (107). 85 and 86 are P2P Data's (`RPC_HYPER_ARCHIVE_REMOVE`, `RPC_P2P_STORAGE_SUMMARY`). Payloads, replies and error codes are in `backend/ai/README.md`.
 
 ## Tests
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 
 import {
   parsePeerChatUiState,
@@ -12,8 +13,17 @@ import {
   PEERCHAT_UI_STATE_MAX_BYTES,
   serializePeerChatUiState,
   setPeerChatDraft,
-  setPeerChatTabRoom
+  setPeerChatReply,
+  setPeerChatTabRoom,
+  PEERCHAT_MAX_REPLIES,
+  PEERCHAT_REPLY_LIMITS
 } from '../../app/peerchat/ui-state.mjs'
+import {
+  MAX_PEERCHAT_PROFILE_NAME_LENGTH,
+  MAX_PEERCHAT_REPLY_ID_LENGTH,
+  MAX_PEERCHAT_REPLY_SENDER_LENGTH,
+  MAX_PEERCHAT_REPLY_TEXT_LENGTH
+} from '../../backend/peerchat/protocol.mjs'
 
 const ROOM_A = 'ab'.repeat(32)
 const ROOM_B = 'cd'.repeat(32)
@@ -28,7 +38,8 @@ test('PeerChat UI state restores an active room and its draft', () => {
     activeRoomKey: ROOM_A,
     drafts: { [ROOM_A]: 'Unsent message' },
     recentEmojis: [],
-    tabRooms: {}
+    tabRooms: {},
+    replies: {}
   })
 })
 
@@ -74,7 +85,8 @@ test('a file from before drafts were per chat keeps its one draft', () => {
     activeRoomKey: ROOM_A,
     drafts: { [ROOM_B]: 'Unsent' },
     recentEmojis: [],
-    tabRooms: null
+    tabRooms: null,
+    replies: {}
   })
 })
 
@@ -87,7 +99,8 @@ test('PeerChat UI state rejects malformed room keys and stale draft metadata', (
     activeRoomKey: null,
     drafts: {},
     recentEmojis: [],
-    tabRooms: null
+    tabRooms: null,
+    replies: {}
   })
   assert.equal(parsePeerChatUiState('{invalid').activeRoomKey, null)
   assert.deepEqual(parsePeerChatUiState('x'.repeat(PEERCHAT_UI_STATE_MAX_BYTES + 1)).drafts, {})
@@ -334,4 +347,91 @@ test('going back to the chat list puts the keyboard away first', async () => {
   // Every way back to the list goes through it.
   assert.equal(screen.match(/setActiveRoom\(null\)/g).length, 1)
   assert.match(screen, /setSearchQuery\(''\)\s+showChatList\(\)\s+return true\s+\}, \[showChatList\]\)/)
+})
+
+// A reply in progress went when you opened another chat, and only the words
+// came back. It is kept with the draft now, in the same locked file.
+const REPLY_1 = { id: 'a8d69a45df7c74c2a1e14715ad4cae57', sender: 'peer-1', sn: 'Ada', text: 'Hello from Room A' }
+const REPLY_2 = { id: '0f9f2b7ffa827b3cb87743aa64fc42c5', sender: 'peer-2', sn: 'Bo', text: 'Hello from Room B' }
+
+test('every chat keeps what its draft replies to until it is sent or cancelled', () => {
+  let replies = setPeerChatReply({}, ROOM_A, REPLY_1)
+  replies = setPeerChatReply(replies, ROOM_B, REPLY_2)
+  assert.deepEqual(replies, { [ROOM_B]: REPLY_2, [ROOM_A]: REPLY_1 })
+  assert.deepEqual(Object.keys(setPeerChatReply(replies, ROOM_A, REPLY_2)), [ROOM_A, ROOM_B])
+  // Sending or cancelling clears that chat's reply only.
+  assert.deepEqual(setPeerChatReply(replies, ROOM_B, null), { [ROOM_A]: REPLY_1 })
+  assert.deepEqual(setPeerChatReply(replies, 'not a room', REPLY_1), replies)
+
+  const restored = parsePeerChatUiState(serializePeerChatUiState({
+    activeRoomKey: ROOM_A,
+    drafts: { [ROOM_A]: 'my answer' },
+    replies
+  }))
+  assert.deepEqual(restored.replies, replies)
+  assert.equal(restored.drafts[ROOM_A], 'my answer')
+})
+
+test('a reply is kept as the backend would send it, and nothing else', () => {
+  assert.deepEqual(PEERCHAT_REPLY_LIMITS, {
+    id: MAX_PEERCHAT_REPLY_ID_LENGTH,
+    sender: MAX_PEERCHAT_REPLY_SENDER_LENGTH,
+    sn: MAX_PEERCHAT_PROFILE_NAME_LENGTH,
+    text: MAX_PEERCHAT_REPLY_TEXT_LENGTH
+  })
+  const long = setPeerChatReply({}, ROOM_A, { ...REPLY_1, sn: '', text: ` ${'😀'.repeat(300)} `, extra: 'dropped' })
+  assert.deepEqual(Object.keys(long[ROOM_A]), ['id', 'sender', 'sn', 'text'])
+  assert.equal(long[ROOM_A].sn, REPLY_1.sender)
+  assert.equal(Array.from(long[ROOM_A].text).length, PEERCHAT_REPLY_LIMITS.text)
+  assert.equal(Array.from(long[ROOM_A].text)[0], '😀')
+  for (const bad of [null, 'text', [], { ...REPLY_1, id: '' }, { ...REPLY_1, sender: 5 }, { ...REPLY_1, text: '  ' }]) {
+    assert.deepEqual(setPeerChatReply({}, ROOM_A, bad), {})
+  }
+  assert.deepEqual(parsePeerChatUiState(JSON.stringify({
+    version: 2,
+    drafts: {},
+    replies: { [ROOM_A]: REPLY_1, invalid: REPLY_2, [ROOM_B]: 'x' }
+  })).replies, { [ROOM_A]: REPLY_1 })
+  // A file from before replies were kept has none.
+  assert.deepEqual(parsePeerChatUiState(JSON.stringify({ version: 2, drafts: {} })).replies, {})
+})
+
+test('the replies are bounded, and go with their drafts when the file is full', () => {
+  let replies = {}
+  for (let index = 0; index < PEERCHAT_MAX_REPLIES + 5; index += 1) {
+    replies = setPeerChatReply(replies, index.toString(16).padStart(64, '0'), REPLY_1)
+  }
+  assert.equal(Object.keys(replies).length, PEERCHAT_MAX_REPLIES)
+
+  const big = 'x'.repeat(PEERCHAT_DRAFT_MAX_CHARACTERS)
+  const keys = Array.from({ length: 10 }, (_, index) => index.toString(16).padStart(64, 'a'))
+  const serialized = serializePeerChatUiState({
+    activeRoomKey: null,
+    drafts: Object.fromEntries(keys.map((key) => [key, big])),
+    replies: Object.fromEntries(keys.map((key) => [key, REPLY_1]))
+  })
+  assert.ok(serialized.length <= PEERCHAT_UI_STATE_MAX_BYTES)
+  const kept = JSON.parse(serialized)
+  assert.deepEqual(Object.keys(kept.replies), Object.keys(kept.drafts))
+})
+
+test('the chat screen shows the reply of the chat it opens, and clears it only when sent or cancelled', () => {
+  const screen = readFileSync(new URL('../../app/peerchat/PeerChatScreen.tsx', import.meta.url), 'utf8')
+  const openRoom = screen.slice(screen.indexOf('  function openRoom (room: PeerChatRoom) {'), screen.indexOf('    setActiveRoom(room)\n', screen.indexOf('  function openRoom (room: PeerChatRoom) {')))
+  assert.match(openRoom, /composerRoomKeyRef\.current = room\.roomKey\n\s*\/\/ And what it replies to\.\n\s*setReplyTarget\(repliesRef\.current\[room\.roomKey\] \|\| null\)/)
+  assert.doesNotMatch(openRoom, /setReplyTarget\(null\)/)
+  assert.match(screen, /function setRoomReply \(roomKey: string, reply: PeerChatReply \| null\) \{\n\s*repliesRef\.current = setPeerChatReply\(repliesRef\.current, roomKey, reply\)/)
+  assert.match(screen, /setRoomReply\(roomKey, \{\n\s*id: message\.id,/)
+  // Sent: the reply goes with the message, from the chat it was typed in.
+  assert.match(screen, /const replyKey = composerRoomKeyRef\.current/)
+  assert.match(screen, /setComposer\(''\)\n\s*if \(replyKey\) setRoomReply\(replyKey, null\)/)
+  // Cancelled with its x.
+  assert.match(screen, /onPress=\{\(\) => \{ if \(composerRoomKeyRef\.current\) setRoomReply\(composerRoomKeyRef\.current, null\) \}\}/)
+  // Reacting to a message leaves the reply alone.
+  const react = screen.slice(screen.indexOf('  function sendMessageActionReaction ('), screen.indexOf('\n  }\n', screen.indexOf('  function sendMessageActionReaction (')))
+  assert.doesNotMatch(react, /setReplyTarget/)
+  // Saved with the drafts, and back after a restart.
+  assert.match(screen, /replies: repliesRef\.current\n\s*\}\n\s*uiStateRef\.current = nextState/)
+  assert.match(screen, /\}, \[activeRoom\?\.roomKey, composer, recentEmojis, replyTarget\]\)/)
+  assert.match(screen, /setReplyTarget\(restoredRoom \? replies\[restoredRoom\.roomKey\] \|\| null : null\)/)
 })

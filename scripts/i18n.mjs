@@ -8,7 +8,8 @@
 //                                  each language's iOS prompts and quick actions,
 //                                  its Android notification text and the list
 //                                  of languages in app/i18n/native,
-//                                  and the widgets' Localizable.xcstrings
+//                                  and the widgets' and the share extension's
+//                                  Localizable.xcstrings
 //   node scripts/i18n.mjs --check  also says what each catalog is missing or has wrong
 //
 // Only files that import t, tp or msg from app/i18n/i18n.mjs are read, the
@@ -22,7 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LANGUAGES, SOURCE_LANGUAGE } from '../app/i18n/languages.mjs'
-import { ANDROID_TEXT, INFO_PLIST_TEXT, SHORTCUT_TEXT, WIDGET_NAMES, WIDGET_TEXT } from '../app/i18n/native-strings.mjs'
+import { ANDROID_TEXT, INFO_PLIST_TEXT, SHARE_EXTENSION_TEXT, SHORTCUT_TEXT, WIDGET_NAMES, WIDGET_TEXT } from '../app/i18n/native-strings.mjs'
 import { PLURAL_CATEGORIES } from '../app/i18n/plural.mjs'
 import { PEERTUNES_OWN_KEYS } from '../app/peertunes/peertunes-screen.mjs'
 
@@ -285,6 +286,7 @@ export function collectStrings (files = [...sourceFiles(), ...viewerSourceFiles(
     ...Object.values(INFO_PLIST_TEXT),
     ...Object.values(SHORTCUT_TEXT),
     ...WIDGET_TEXT,
+    ...SHARE_EXTENSION_TEXT,
     ...Object.values(ANDROID_TEXT)
   ]))
 }
@@ -421,10 +423,10 @@ function writeNativeFiles () {
 // into the widget extension and, as it sits in _shared, into the app too, for
 // the PeerTunes buttons' titles. Written the way Xcode writes one, keys in
 // order and a space before each colon, so a build that reads it leaves it be.
-export function widgetCatalog () {
+export function widgetCatalog (texts = WIDGET_TEXT, names = WIDGET_NAMES) {
   const strings = {}
-  for (const name of WIDGET_NAMES) strings[name] = { shouldTranslate: false }
-  for (const text of WIDGET_TEXT) {
+  for (const name of names) strings[name] = { shouldTranslate: false }
+  for (const text of texts) {
     const localizations = {}
     for (const { code } of LANGUAGES) {
       if (code === SOURCE_LANGUAGE) continue
@@ -445,6 +447,16 @@ function writeWidgetCatalog () {
   writeFileSync(join(ROOT, 'targets', 'widgets', '_shared', 'Localizable.xcstrings'), widgetCatalog())
 }
 
+// The share extension's words, the same way. It is a target of its own, so it
+// has its own catalog.
+export function shareExtensionCatalog () {
+  return widgetCatalog(SHARE_EXTENSION_TEXT, ['PeerSky'])
+}
+
+function writeShareExtensionCatalog () {
+  writeFileSync(join(ROOT, 'targets', 'share', 'Localizable.xcstrings'), shareExtensionCatalog())
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const collected = collectStrings()
   if (collected.problems.length) {
@@ -456,6 +468,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     writeCatalogLoaders()
     writeNativeFiles()
     writeWidgetCatalog()
+    writeShareExtensionCatalog()
   }
   console.log(`${collected.strings.length} strings and ${collected.plurals.length} plurals`)
 

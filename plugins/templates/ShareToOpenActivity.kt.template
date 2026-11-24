@@ -1,21 +1,46 @@
 package __PACKAGE_NAME__
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
+import android.os.Process
 import android.widget.Toast
+import java.util.UUID
 
-// Text shared to PeerSky from another app: the first web, hyper:// or
-// peersky:// link in it goes to MainActivity as an ordinary link, which opens
-// it in a tab. A PeerChat invite is a peersky:// link, and messengers on
-// Android do not make it tappable, so sharing it here is how it opens. This
-// activity has no window and is gone at once.
+// Something shared to PeerSky from another app. Files, photos and videos go to
+// PeerChat's send screen: MainActivity gets them as content:// uris it may
+// read, with peersky://share-inbox as the link that tells the app to look, and
+// modules/peersky-share-inbox copies them in from there. Nothing is read here.
+//
+// Text goes the way it always has: the first web, hyper:// or peersky:// link
+// in it goes to MainActivity as an ordinary link, which opens it in a tab. A
+// PeerChat invite is a peersky:// link, and messengers on Android do not make
+// it tappable, so sharing it here is how it opens. This activity has no window
+// and is gone at once.
 class ShareToOpenActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    val link = if (intent?.action == Intent.ACTION_SEND) {
-      sharedLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+    val shared = intent
+    val files = sharedFiles(shared)
+    if (files.isNotEmpty()) {
+      // Only what the other app gave leave to read is passed on. Passing on
+      // one it did not would throw, and that ended PeerSky.
+      val readable = keepFiles(files.map { it.scheme to it }).map { it.second }.filter { canRead(it) }
+      try {
+        startActivity(filesIntent(readable, files.size - readable.size))
+      } catch (_: SecurityException) {
+        startActivity(filesIntent(emptyList(), files.size))
+      }
+      finish()
+      return
+    }
+    val link = if (shared?.action == Intent.ACTION_SEND) {
+      sharedLink(shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
     } else {
       null
     }
@@ -30,9 +55,64 @@ class ShareToOpenActivity : Activity() {
     finish()
   }
 
+  private fun canRead(uri: Uri): Boolean =
+    checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+      PackageManager.PERMISSION_GRANTED
+
+  // Passed on with leave to read them, which MainActivity holds for as long
+  // as it runs. Only the first few go: the rest are counted, and so are the
+  // ones that could not be read, and the send screen says so.
+  private fun filesIntent(files: List<Uri>, unreadable: Int): Intent {
+    val kept = files.take(MAX_FILES)
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(WAKE_URL), this, MainActivity::class.java)
+      .putExtra(EXTRA_SHARE_ID, UUID.randomUUID().toString())
+      .putExtra(EXTRA_SKIPPED, files.size - kept.size)
+      .putExtra(EXTRA_FAILED, unreadable)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (kept.isEmpty()) return intent
+    val clip = ClipData.newRawUri("", kept.first())
+    kept.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+    intent.clipData = clip
+    return intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+
+  @Suppress("DEPRECATION")
+  private fun sharedFiles(shared: Intent?): List<Uri> {
+    shared ?: return emptyList()
+    val streams: List<Uri> = when (shared.action) {
+      Intent.ACTION_SEND -> listOfNotNull(
+        if (Build.VERSION.SDK_INT >= 33) {
+          shared.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          shared.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri
+        }
+      )
+      Intent.ACTION_SEND_MULTIPLE -> (
+        if (Build.VERSION.SDK_INT >= 33) {
+          shared.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          shared.getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM)?.mapNotNull { it as? Uri }
+        }
+      ).orEmpty()
+      else -> emptyList()
+    }
+    return streams
+  }
+
   companion object {
     private val LINK = Regex("(?:https?|hyper|peersky)://[^\\s<>\"]+", RegexOption.IGNORE_CASE)
     private const val MAX_LINK_LENGTH = 8192
+    // The same as modules/peersky-share-inbox, which checks it again.
+    const val MAX_FILES = 10
+    const val WAKE_URL = "peersky://share-inbox"
+    const val EXTRA_SHARE_ID = "xyz.p2plabs.peersky.extra.SHARE_ID"
+    const val EXTRA_SKIPPED = "xyz.p2plabs.peersky.extra.SHARE_SKIPPED"
+    const val EXTRA_FAILED = "xyz.p2plabs.peersky.extra.SHARE_FAILED"
+
+    // Only content:// uris, which another app hands over with leave to read
+    // them. A file:// path could name one of PeerSky's own files.
+    fun <T> keepFiles(streams: List<Pair<String?, T>>): List<Pair<String?, T>> =
+      streams.filter { it.first.equals("content", ignoreCase = true) }
 
     // A link at the end of a sentence keeps the sentence's full stop out, and
     // a bracket around it, but not one that belongs to it, as in

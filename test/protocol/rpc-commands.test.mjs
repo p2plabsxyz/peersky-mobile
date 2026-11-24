@@ -180,7 +180,7 @@ test('the AI mesh commands have numbers of their own and each reaches its handle
     commands.RPC_AI_CHAT_START,
     commands.RPC_AI_CHAT_READ,
     commands.RPC_AI_CHAT_CANCEL
-  ], [85, 86, 87, 88, 89, 90, 91])
+  ], [87, 88, 89, 90, 91, 92, 93])
   assert.equal(commands.RPC_APP_AI_CHANGED, 103)
 
   const router = await readFile(new URL('../../backend/rpc/router.mjs', import.meta.url), 'utf8')

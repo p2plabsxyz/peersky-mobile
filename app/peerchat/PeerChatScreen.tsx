@@ -43,6 +43,7 @@ import {
   recordRecentEmoji,
   serializePeerChatUiState,
   setPeerChatDraft,
+  setPeerChatReply,
   setPeerChatTabRoom
 } from './ui-state.mjs'
 import { assessLink, describeLinkRisk, extractFirstLink, LINK_SUSPICIOUS } from './link-safety.mjs'
@@ -56,6 +57,7 @@ import {
   PEERCHAT_SEARCH_QUERY_MAX_CHARACTERS,
   splitPeerChatSearchMatch
 } from './message-search.mjs'
+import { holdPeerChatMemberOrder, peerChatMemberKey } from './member-order.mjs'
 import { messageFromMentioned, normalizePeerChatMentionSpacing, peerChatMentionNames, splitPeerChatMessageParts } from './message-text.mjs'
 import { createOpenedMessages, isLongMessage } from './read-more.mjs'
 import {
@@ -80,6 +82,9 @@ import {
   MAX_PEERCHAT_AVATAR_FILE_BYTES
 } from './avatar.mjs'
 import { describeForwarding, forwardGapMs, forwardItems, isForwardable } from './forwarding.mjs'
+import { needsSharedScreening, sendSharedFiles, shareTargets } from './shared-files.mjs'
+import { PeerChatShareScreen, type PeerChatShareProgress } from './PeerChatShareScreen'
+import { discardSharedFiles, type SharedBatch } from '../share-inbox'
 import { groupPeerChatMessages } from './message-groups.mjs'
 import { fitPeerChatMedia } from './media-fit.mjs'
 import { canSavePeerChatMedia, peerChatMediaType } from './media-save.mjs'
@@ -145,9 +150,9 @@ import {
   splitPeerChatDirectPeer
 } from './peerchat-invite.mjs'
 import { PRE_JOINED_PEERCHAT_ROOM_KEY } from '../../backend/peerchat/rooms.mjs'
-import { mentionQueryStart, personName } from '../../backend/peerchat/mentions.mjs'
+import { mentionQueryStart, orderMentionCandidates, personName } from '../../backend/peerchat/mentions.mjs'
 import { QrCodeView } from '../settings/QrCodeView'
-import { pickUploads, screenUploadBytes } from '../media/upload-gate'
+import { pickUploads, screenUploadBytes, screenUploads } from '../media/upload-gate'
 import type { UploadAsset, UploadSource } from '../media/upload-gate'
 import { deleteChatPictureCopies, prepareChatPictures } from '../media/chat-picture-copies'
 import { scanMedia } from '../media/NsfwScanner'
@@ -286,6 +291,8 @@ type PeerChatMember = {
   online: boolean
   // Online but away: their app in the background, or their computer idle.
   idle?: boolean
+  // When they joined the room, from their own join.
+  joinedAt?: number
 }
 
 type PeerChatMediaTarget = {
@@ -415,6 +422,11 @@ type PeerChatScreenProps = {
   tabId?: string | null
   // The open chat's name, for the tab's title, or null on the list.
   onRoomTitleChange?: (title: string | null) => void
+  // Files another app shared to PeerSky, for the send screen. Shown once
+  // PeerChat is set up; taken off the browser's hands when they are sent or
+  // cancelled, which also removes the copies.
+  sharedFiles?: SharedBatch | null
+  onSharedFilesTaken?: (batch: SharedBatch) => void
 }
 
 const POLL_INTERVAL_MS = 1500
@@ -463,13 +475,16 @@ type PeerChatUiState = {
   recentEmojis: string[]
   // The chat each browser tab is on. Null in a file from before tabs had one.
   tabRooms: Record<string, string> | null
+  // What each chat's unsent message replies to, kept with its draft.
+  replies: Record<string, PeerChatReply>
 }
 
 const EMPTY_UI_STATE: PeerChatUiState = {
   activeRoomKey: null,
   drafts: {},
   recentEmojis: [],
-  tabRooms: null
+  tabRooms: null,
+  replies: {}
 }
 
 // What was typed and not sent in each chat, and the chat each tab is on,
@@ -534,7 +549,9 @@ export function PeerChatScreen ({
   requestedPeerId,
   onRequestedPeerHandled,
   tabId = null,
-  onRoomTitleChange
+  onRoomTitleChange,
+  sharedFiles = null,
+  onSharedFilesTaken
 }: PeerChatScreenProps) {
   const colors = isDark ? darkColors : lightColors
   const callRpcRef = useRef(onCallRpc)
@@ -559,6 +576,9 @@ export function PeerChatScreen ({
   const mountedRef = useRef(true)
   const composerRoomKeyRef = useRef<string | null>(null)
   const draftsRef = useRef<Record<string, string>>({})
+  // What each chat's unsent message replies to, by the same key as its draft.
+  // Opening another chat used to drop it and keep only the words.
+  const repliesRef = useRef<Record<string, PeerChatReply>>({})
   const uiStateRef = useRef<PeerChatUiState>(EMPTY_UI_STATE)
   const uiStateRestoredRef = useRef(false)
   // The tab whose chat this screen is showing. One screen serves every
@@ -623,6 +643,9 @@ export function PeerChatScreen ({
   // modal is presented over another, and a back button reads better anyway.
   const [settingsPage, setSettingsPage] = useState<'main' | 'about'>('main')
   const [showRoomInfo, setShowRoomInfo] = useState(false)
+  // The order Room info's people had when it opened, for the room it opened
+  // on. See member-order.mjs.
+  const roomInfoOrderRef = useRef<{ roomKey: string, keys: string[] } | null>(null)
   const pendingModalRef = useRef<(() => void) | null>(null)
   const pendingModalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [memberSearchQuery, setMemberSearchQuery] = useState('')
@@ -637,6 +660,11 @@ export function PeerChatScreen ({
   // forwarded a moment apart. Errors have their own line.
   const [chatNote, setChatNote] = useState<string | null>(null)
   const chatNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Shared files going out, and how far they have got. They stay on the send
+  // screen until every one has gone.
+  const [sharing, setSharing] = useState<{ batch: SharedBatch, progress: PeerChatShareProgress | null } | null>(null)
+  const shareStopRef = useRef(false)
+  const cancelShareRef = useRef<(() => boolean) | null>(null)
   // The message request being accepted, until its chat opens.
   const [acceptingRoomKey, setAcceptingRoomKey] = useState<string | null>(null)
   // The request being accepted, kept on screen with its spinner until the chat
@@ -716,8 +744,13 @@ export function PeerChatScreen ({
     ) as PeerChatMember[]
     : []
   const myInviteUrl = buildPeerChatDirectInviteUrl(profile?.key || '')
+  const heldOrder = activeRoom && roomInfoOrderRef.current?.roomKey === activeRoom.roomKey
+    ? roomInfoOrderRef.current.keys
+    : null
+  const roomInfoMembers = holdPeerChatMemberOrder(heldOrder, activeRoom?.members || [])
+  roomInfoOrderRef.current = activeRoom ? { roomKey: activeRoom.roomKey, keys: roomInfoMembers.keys } : null
   const visibleMembers = filterPeerChatMembers(
-    activeRoom?.members || [],
+    roomInfoMembers.members,
     memberSearchQuery
   ) as PeerChatMember[]
   const visibleEmoji = useMemo(
@@ -744,6 +777,16 @@ export function PeerChatScreen ({
   // Nothing sent from here would be passed on, so the composer says so rather
   // than letting messages go nowhere.
   const isRemovedFromRoom = activeRoom?.removedByCreator === true
+  // Files another app shared, once PeerChat is set up: the rules agreed to and
+  // a name chosen. Until then the usual welcome comes first, and they wait.
+  const shownShare = sharing?.batch ||
+    (sharedFiles && isIntroReady && !showIntro && isInitialized && profile?.username ? sharedFiles : null)
+  cancelShareRef.current = shownShare
+    ? () => {
+        cancelShare()
+        return true
+      }
+    : null
 
   useEffect(() => {
     callRpcRef.current = onCallRpc
@@ -834,6 +877,9 @@ export function PeerChatScreen ({
   // Leaving a chat is a back step of its own. The browser owns the gesture and
   // the Android button, so it is handed a way to take that step first.
   const leaveActiveRoom = useCallback(() => {
+    // The send screen for shared files is a step of its own, over the list or
+    // a chat, and back cancels it.
+    if (cancelShareRef.current?.()) return true
     if (!activeRoomRef.current) return false
     setReplyTarget(null)
     setIsSearching(false)
@@ -848,8 +894,8 @@ export function PeerChatScreen ({
   }, [leaveActiveRoom, registerGoBack])
 
   useEffect(() => {
-    onRoomOpenChange?.(Boolean(activeRoom))
-  }, [activeRoom, onRoomOpenChange])
+    onRoomOpenChange?.(Boolean(activeRoom) || Boolean(shownShare))
+  }, [activeRoom, onRoomOpenChange, shownShare])
 
   // A tab on a chat is named after it, so two PeerChat tabs can be told apart.
   useEffect(() => {
@@ -888,12 +934,13 @@ export function PeerChatScreen ({
       activeRoomKey: activeRoom?.roomKey || null,
       drafts: draftsRef.current,
       recentEmojis,
-      tabRooms: setPeerChatTabRoom(uiStateRef.current.tabRooms, shownTabIdRef.current, activeRoom?.roomKey || null)
+      tabRooms: setPeerChatTabRoom(uiStateRef.current.tabRooms, shownTabIdRef.current, activeRoom?.roomKey || null),
+      replies: repliesRef.current
     }
     uiStateRef.current = nextState
     const timer = setTimeout(() => persistPeerChatUiState(nextState), UI_STATE_PERSIST_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [activeRoom?.roomKey, composer, recentEmojis])
+  }, [activeRoom?.roomKey, composer, recentEmojis, replyTarget])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -1045,6 +1092,11 @@ export function PeerChatScreen ({
         .map(([roomKey, draft]) => [shownKey(roomKey), draft])
         .filter(([roomKey]) => roomKeys.has(roomKey))
     )
+    const replies: Record<string, PeerChatReply> = Object.fromEntries(
+      Object.entries(restoredUiState.replies || {})
+        .map(([roomKey, reply]) => [shownKey(roomKey), reply] as const)
+        .filter(([roomKey]) => roomKeys.has(roomKey))
+    )
     // The chat this tab was on. An invite being opened comes first.
     const savedRoomKey = requestedRoomKey ? null : peerChatRoomForTab(restoredUiState, tabId)
     const restoredRoomKey = savedRoomKey ? shownKey(savedRoomKey) : null
@@ -1053,8 +1105,10 @@ export function PeerChatScreen ({
       : null
 
     draftsRef.current = drafts
+    repliesRef.current = replies
     composerRoomKeyRef.current = restoredRoom?.roomKey || null
     setComposer(restoredRoom ? drafts[restoredRoom.roomKey] || '' : '')
+    setReplyTarget(restoredRoom ? replies[restoredRoom.roomKey] || null : null)
     if (restoredRoom) {
       versionRef.current = -1
       observedMessageIdsRef.current = null
@@ -1069,7 +1123,8 @@ export function PeerChatScreen ({
       activeRoomKey: restoredRoom?.roomKey || null,
       drafts,
       recentEmojis: restoredUiState.recentEmojis || [],
-      tabRooms: restoredUiState.tabRooms || {}
+      tabRooms: restoredUiState.tabRooms || {},
+      replies
     }
     uiStateRestoredRef.current = true
   }, [isInitialized, restoredUiState, rooms])
@@ -1491,6 +1546,8 @@ export function PeerChatScreen ({
     // Each chat keeps what you had typed in it until you send it.
     if (composerRoomKeyRef.current !== room.roomKey) setComposer(draftsRef.current[room.roomKey] || '')
     composerRoomKeyRef.current = room.roomKey
+    // And what it replies to.
+    setReplyTarget(repliesRef.current[room.roomKey] || null)
     versionRef.current = -1
     observedMessageIdsRef.current = null
     roomOpenedAtRef.current = Date.now()
@@ -1502,7 +1559,6 @@ export function PeerChatScreen ({
     historyLoadedRef.current = false
     setHighlightedMessageId(null)
     setMessages([])
-    setReplyTarget(null)
     setIsSearching(false)
     setSearchQuery('')
     setShowRoomInfo(false)
@@ -1729,9 +1785,15 @@ export function PeerChatScreen ({
     })
   }
 
+  // Sorted afresh each time it opens, and held while it is open.
+  function openRoomInfo () {
+    roomInfoOrderRef.current = null
+    setShowRoomInfo(true)
+  }
+
   function openHeaderDetails () {
     if (!activeRoom?.isDM) {
-      setShowRoomInfo(true)
+      openRoomInfo()
       return
     }
     const peer = activeRoom.members.find((member) => !member.self && (
@@ -1752,7 +1814,7 @@ export function PeerChatScreen ({
       })
       return
     }
-    setShowRoomInfo(true)
+    openRoomInfo()
   }
 
   /**
@@ -1975,10 +2037,12 @@ export function PeerChatScreen ({
       setPendingDirectMessages(fresh.pendingDirectMessages || [])
       setBlockedPeers(fresh.blockedPeers || [])
       draftsRef.current = {}
+      repliesRef.current = {}
       composerRoomKeyRef.current = null
       setComposer('')
+      setReplyTarget(null)
       // The chat every tab was on, kept by its key, goes with the rest.
-      uiStateRef.current = { ...uiStateRef.current, activeRoomKey: null, drafts: {}, tabRooms: {} }
+      uiStateRef.current = { ...uiStateRef.current, activeRoomKey: null, drafts: {}, tabRooms: {}, replies: {} }
       persistPeerChatUiState(uiStateRef.current)
       versionRef.current = -1
       onStatus(t('Your PeerChat profile was deleted from this device'))
@@ -2104,6 +2168,7 @@ export function PeerChatScreen ({
       : ''
     if (!activeRoom || !message || isBusy) return
     const selectedReply = replyTarget
+    const replyKey = composerRoomKeyRef.current
 
     void runAction(async () => {
       const response = await callRpc(RPC_PEERCHAT_SEND, {
@@ -2114,7 +2179,7 @@ export function PeerChatScreen ({
       if (!response.ok) throw new Error(response.error || t('Unable to send PeerChat message.'))
       if (!mountedRef.current) return
       setComposer('')
-      setReplyTarget(null)
+      if (replyKey) setRoomReply(replyKey, null)
       if (response.sent) {
         sentCountRef.current += 1
         setMessages((current) => current.some((item) => item.id === response.sent?.id)
@@ -2223,23 +2288,114 @@ export function PeerChatScreen ({
       onStatus(assets.length === 1
         ? t('Uploading {name}', { name: asset.name })
         : t('Uploading {number} of {count}: {name}', { number: index + 1, count: assets.length, name: asset.name }))
-      const upload = await withUploadTimeout(callRpc(RPC_PEERCHAT_ATTACHMENT_UPLOAD, {
-        roomKey: activeRoom.roomKey,
-        fileUri: asset.uri,
-        byteLength: asset.size
-      }), asset.name, asset.size)
-      if (!upload.ok || !upload.item) throw new Error(upload.error || t('Unable to upload attachment.'))
-
-      const response = await callRpc(RPC_PEERCHAT_SEND, {
-        roomKey: activeRoom.roomKey,
-        message: upload.item.url,
-        fileName: asset.name,
-        fileSize: upload.item.byteLength ?? asset.size,
-        fileEnc: true,
-        ...(upload.item.fileKey && { fileKey: upload.item.fileKey })
-      })
-      if (!response.ok) throw new Error(response.error || t('Unable to send attachment.'))
+      await sendAttachmentTo(activeRoom.roomKey, asset)
     }
+  }
+
+  // One file into one chat: sealed for it, then sent as a message there.
+  async function sendAttachmentTo (roomKey: string, asset: UploadAsset) {
+    const upload = await withUploadTimeout(callRpc(RPC_PEERCHAT_ATTACHMENT_UPLOAD, {
+      roomKey,
+      fileUri: asset.uri,
+      byteLength: asset.size
+    }), asset.name, asset.size)
+    if (!upload.ok || !upload.item) throw new Error(upload.error || t('Unable to upload attachment.'))
+
+    const response = await callRpc(RPC_PEERCHAT_SEND, {
+      roomKey,
+      message: upload.item.url,
+      fileName: asset.name,
+      fileSize: upload.item.byteLength ?? asset.size,
+      fileEnc: true,
+      ...(upload.item.fileKey && { fileKey: upload.item.fileKey })
+    })
+    if (!response.ok) throw new Error(response.error || t('Unable to send attachment.'))
+  }
+
+  /**
+   * Files another app shared, sent into every chat picked, the way a file
+   * picked in that chat goes: screened first when a group is among them,
+   * photos as clean copies, and a moment apart under each chat's spam limit.
+   * The copies go once it is over, sent, stopped or refused.
+   */
+  function sendSharedFilesTo (roomKeys: string[]) {
+    const batch = sharedFiles
+    if (!batch || sharing || actionInFlightRef.current) return
+    const picked = new Set(roomKeys)
+    const targets = shareTargets(rooms, blockedPeers.map((blocked) => blocked.peerId))
+      .filter((room: PeerChatRoom) => picked.has(room.roomKey)) as PeerChatRoom[]
+    if (!targets.length || !batch.files.length) return
+    onSharedFilesTaken?.(batch)
+    shareStopRef.current = false
+    setSharing({ batch, progress: null })
+    void runAction(async () => {
+      let copies: string[] = []
+      let result: Awaited<ReturnType<typeof sendSharedFiles>> | null = null
+      try {
+        let assets: UploadAsset[] = batch.files.map((file) => ({ uri: file.uri, name: file.name, size: file.size, mimeType: file.mimeType }))
+        if (needsSharedScreening(targets)) {
+          onStatus(assets.length === 1
+            ? t('Checking {name}', { name: assets[0].name })
+            : tp({ one: 'Checking {count} file', other: 'Checking {count} files' }, assets.length))
+          assets = await screenUploads(assets)
+        }
+        // Photos go as clean copies, as one picked from the photo library
+        // does: no location from their EXIF, and no HEIC a desktop cannot
+        // show. See app/media/chat-picture.mjs.
+        const prepared = await prepareChatPictures(assets, 'library')
+        copies = prepared.copies
+        result = await sendSharedFiles({
+          files: prepared.assets,
+          targets,
+          send: (asset: UploadAsset, target: PeerChatRoom) => sendAttachmentTo(target.roomKey, asset),
+          gapFor: (target: PeerChatRoom) => forwardGapMs(target.moderation?.spamRateLimit),
+          sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+          now: () => Date.now(),
+          onProgress: ({ file, number, total }: { file: UploadAsset, number: number, total: number }) => {
+            if (mountedRef.current) setSharing((current) => current && { ...current, progress: { number, total, name: file.name } })
+            onStatus(t('Uploading {number} of {count}: {name}', { number, count: total, name: file.name }))
+          },
+          isCancelled: () => shareStopRef.current || !mountedRef.current
+        })
+      } finally {
+        deleteChatPictureCopies(copies)
+        discardSharedFiles(batch)
+        if (mountedRef.current) setSharing(null)
+      }
+      const outcome = result
+      if (!mountedRef.current || !outcome) return
+      const reached = targets.filter((target) => !outcome.failed.has(target.roomKey))
+      if (outcome.sent > 0 && soundsEnabled) playPeerChatSound('send', require('../../assets/sounds/peerchat/send.mp3'))
+      // One chat opens, as a forward does; several leave the list in view.
+      if (targets.length === 1 && reached.length === 1) openRoom(reached[0])
+      else showChatList()
+      versionRef.current = -1
+      void refreshRoom(true)
+      const failures = targets.filter((target) => outcome.failed.has(target.roomKey)).map((target) => {
+        const cause = outcome.failed.get(target.roomKey)
+        return t('Could not send to {name}: {reason}', {
+          name: target.name,
+          reason: cause instanceof Error ? cause.message : String(cause)
+        })
+      })
+      if (failures.length) throw new Error(failures.join(' '))
+      if (outcome.cancelled) return
+      onStatus(targets.length === 1
+        ? tp({ one: 'Sent {count} file', other: 'Sent {count} files' }, batch.files.length)
+        : tp({ one: 'Sent to {count} chat', other: 'Sent to {count} chats' }, targets.length))
+    })
+  }
+
+  // Cancel before anything goes leaves nothing behind. While they go out, it
+  // stops after the one going, and what went stays in the chat.
+  function cancelShare () {
+    if (sharing) {
+      shareStopRef.current = true
+      return
+    }
+    if (!sharedFiles) return
+    onSharedFilesTaken?.(sharedFiles)
+    discardSharedFiles(sharedFiles)
   }
 
   /**
@@ -2296,6 +2452,7 @@ export function PeerChatScreen ({
       if (!mountedRef.current) return
       setRooms((current) => current.filter((item) => item.roomKey !== room.roomKey))
       draftsRef.current = setPeerChatDraft(draftsRef.current, room.roomKey, '')
+      repliesRef.current = setPeerChatReply(repliesRef.current, room.roomKey, null)
       if (composerRoomKeyRef.current === room.roomKey) {
         composerRoomKeyRef.current = null
         setComposer('')
@@ -2574,12 +2731,21 @@ export function PeerChatScreen ({
 
   function replyToMessage (message: PeerChatMessage) {
     setMessageActionTarget(null)
-    setReplyTarget({
+    const roomKey = composerRoomKeyRef.current
+    if (!roomKey) return
+    setRoomReply(roomKey, {
       id: message.id,
       sender: message.sender,
       sn: message.senderName,
       text: messagePreviewText(message)
     })
+  }
+
+  // A chat's reply, set or cancelled (null), kept until it is sent. Shown when
+  // it is the chat being typed in.
+  function setRoomReply (roomKey: string, reply: PeerChatReply | null) {
+    repliesRef.current = setPeerChatReply(repliesRef.current, roomKey, reply)
+    if (composerRoomKeyRef.current === roomKey) setReplyTarget(repliesRef.current[roomKey] || null)
   }
 
   function copyMessageCode (code: string) {
@@ -2652,7 +2818,6 @@ export function PeerChatScreen ({
 
   function sendMessageActionReaction (messageId: string, emoji: string) {
     setMessageActionTarget(null)
-    setReplyTarget(null)
     sendReaction(messageId, emoji)
   }
 
@@ -2816,6 +2981,21 @@ export function PeerChatScreen ({
             : <Text style={styles.introContinueText}>{t('Continue')}</Text>}
         </Pressable>
       </KeyboardAvoidingView>
+    )
+  }
+
+  if (shownShare) {
+    return (
+      <PeerChatShareScreen
+        batch={shownShare}
+        busy={isBusy && !sharing}
+        colors={colors}
+        onCancel={cancelShare}
+        onSend={sendSharedFilesTo}
+        progress={sharing?.progress ?? null}
+        sending={Boolean(sharing)}
+        targets={shareTargets(rooms, blockedPeers.map((blocked) => blocked.peerId)) as PeerChatRoom[]}
+      />
     )
   }
 
@@ -3013,7 +3193,7 @@ export function PeerChatScreen ({
                   <Pressable
                     accessibilityHint={t('Opens peer profile')}
                     accessibilityRole='button'
-                    key={member.id}
+                    key={peerChatMemberKey(member)}
                     onPress={() => replaceModal(() => setShowRoomInfo(false), () => setProfileTarget(member))}
                     style={[styles.memberRow, { backgroundColor: colors.input }]}
                   >
@@ -3541,7 +3721,7 @@ export function PeerChatScreen ({
               accessibilityLabel={t('Cancel reply')}
               accessibilityRole='button'
               hitSlop={8}
-              onPress={() => setReplyTarget(null)}
+              onPress={() => { if (composerRoomKeyRef.current) setRoomReply(composerRoomKeyRef.current, null) }}
               style={styles.cancelReply}
             >
               <Text style={[styles.cancelReplyText, { color: colors.muted }]}>x</Text>
@@ -5912,21 +6092,27 @@ function getMentionCandidates (
   }
   for (const message of messages) {
     if (isDM) break
+    // A notice such as "Ana joined" is from PeerChat, not from someone to name.
+    if (message.system || !message.sender) continue
     if (message.self || message.sender === localId || candidates.has(message.sender)) continue
+    // Only seen writing here, so not taken to be online.
     candidates.set(message.sender, {
       id: message.sender,
       username: message.senderName,
       bio: '',
       avatar: null,
       self: false,
-      online: true
+      online: false
     })
   }
 
+  // Closer matches first, then whoever is online or away, the newest in the
+  // room first. Desktop offers them in the same order.
   const normalizedQuery = query.toLocaleLowerCase()
-  return [...candidates.values()]
-    .filter((member) => member.username.toLocaleLowerCase().includes(normalizedQuery))
-    .slice(0, 5)
+  return (orderMentionCandidates(
+    [...candidates.values()].filter((member) => member.username.toLocaleLowerCase().includes(normalizedQuery)),
+    query
+  ) as PeerChatMember[]).slice(0, 5)
 }
 
 function insertMention (composer: string, username: string) {

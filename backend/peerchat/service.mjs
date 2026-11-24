@@ -5096,7 +5096,11 @@ export class PeerChatService {
       })
     }
     const room = this.rooms.get(roomKey)
+    // When each one joined, as their own join said when this phone first heard
+    // it (rememberRoomMember). @ lists the newest first.
+    const joinedAt = new Map()
     for (const member of room?.members || []) {
+      if (Number.isFinite(member.joinedAt) && member.joinedAt > 0) joinedAt.set(member.id, member.joinedAt)
       if (members.has(member.id)) continue
       members.set(member.id, {
         id: member.id,
@@ -5104,7 +5108,8 @@ export class PeerChatService {
         bio: member.bio,
         avatar: member.avatar,
         self: false,
-        online: false
+        online: false,
+        ...(joinedAt.has(member.id) && { joinedAt: joinedAt.get(member.id) })
       })
     }
     for (const peer of this.peers.values()) {
@@ -5118,7 +5123,8 @@ export class PeerChatService {
         bio: peer.bio || '',
         avatar: peer.avatar || null,
         self: false,
-        online: true
+        online: true,
+        ...(joinedAt.has(id) && { joinedAt: joinedAt.get(id) })
       })
     }
     // Someone removed is not in the room, so they are not in its list. Without

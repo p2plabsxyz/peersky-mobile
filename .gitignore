@@ -26,3 +26,6 @@ assets/content-blocking/manifest.json
 # scripts/fetch-voice-android.mjs), pinned by SHA-256.
 /modules/peersky-voice/ios/Frameworks/
 /modules/peersky-voice/android/libs/
+
+# Local Expo modules built by Gradle for their own tests.
+/modules/*/android/build/

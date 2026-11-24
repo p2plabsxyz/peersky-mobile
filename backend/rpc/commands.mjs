@@ -117,27 +117,32 @@ export const RPC_CHAT_SEAL_KEY = 82
 export const RPC_PRIVATE_APP_FILE_READ = 83
 // { name, text }: the same file written, locked with the chat key.
 export const RPC_PRIVATE_APP_FILE_WRITE = 84
+// { url }: that entry taken off the Hyper archive in Settings, P2P Data. The
+// drive and its files stay. { ok }
+export const RPC_HYPER_ARCHIVE_REMOVE = 85
+// {}: how much space P2P data takes on this phone, by part.
+// { ok, total, parts: { hyper, hyperPrivate, deviceOnly, other } }
+export const RPC_P2P_STORAGE_SUMMARY = 86
 // The AI mesh (backend/ai/): the phone joins a mesh a desktop made and uses
 // the models its devices run. See backend/ai/README.md.
 // {} -> { ok, enabled, meshes, peers, models }
-export const RPC_AI_STATUS = 85
+export const RPC_AI_STATUS = 87
 // { enabled, name } -> { ok }: start or stop the phone's part of the mesh.
-export const RPC_AI_ENABLE = 86
+export const RPC_AI_ENABLE = 88
 // { code } -> { ok, id }: join with the code a desktop shows. { id } -> { ok,
 // id, name }: join a mesh this phone left again, with no code.
-export const RPC_AI_JOIN = 87
+export const RPC_AI_JOIN = 89
 // { id } -> { ok }: leave a mesh, kept to join again. { id, forget: true }
 // -> { ok, forgotten }: forget a left one, secret and all.
-export const RPC_AI_LEAVE = 88
+export const RPC_AI_LEAVE = 90
 // { messages, model, think } -> { ok, streamId }; think: true lets a model
 // that thinks do so first
-export const RPC_AI_CHAT_START = 89
+export const RPC_AI_CHAT_START = 91
 // { streamId, from, waitMs } -> { ok, text, reasoning, next, done, route, error }
-export const RPC_AI_CHAT_READ = 90
+export const RPC_AI_CHAT_READ = 92
 // { streamId } -> { ok }
-export const RPC_AI_CHAT_CANCEL = 91
-// The models this phone runs itself (backend/ai/models.mjs). 92 and 93 are
-// left for the AI commands above, which move up by two at the 1.1.0 merge.
+export const RPC_AI_CHAT_CANCEL = 93
+// The models this phone runs itself (backend/ai/models.mjs).
 // { id } -> { ok }: start downloading one from Hugging Face.
 export const RPC_AI_MODEL_DOWNLOAD = 94
 // { id } -> { ok }: stop a download, keeping what came in.

@@ -38,13 +38,13 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 
 | Command | Payload | Reply |
 |---|---|---|
-| `RPC_AI_STATUS` (85) | `{}` | `{ enabled, running, id, name, meshes, peers, offline, left, models, streams, memoryReaders, error? }` |
-| `RPC_AI_ENABLE` (86) | `{ enabled, name?, version? }` | `{ enabled, id?, name? }` |
-| `RPC_AI_JOIN` (87) | `{ code, name? }`, or `{ id }` to join a left mesh again with no code | `{ id, name }` |
-| `RPC_AI_LEAVE` (88) | `{ id }`, kept under left; `{ id, forget: true }` forgets a left one and its secret | `{}`, or `{ forgotten }` |
-| `RPC_AI_CHAT_START` (89) | `{ messages, model?, think?, maxTokens?, temperature?, search?, autoSearch?, locale? }`: `search` searches the web first; `autoSearch` (the globe off) only when the question clearly needs it | `{ streamId, model: { id, name, alias } }`, or `{ generate: 'image' \| 'audio' }` with no stream when AI Chat asked a text model to make a picture or audio |
-| `RPC_AI_CHAT_READ` (90) | `{ streamId, from, waitMs, searchVersion? }` | `{ text, reasoning, next, done, route, error, finish, usage, recovered?, search?, waiting? }` |
-| `RPC_AI_CHAT_CANCEL` (91) | `{ streamId }` | `{ found }` |
+| `RPC_AI_STATUS` (87) | `{}` | `{ enabled, running, id, name, meshes, peers, offline, left, models, streams, memoryReaders, error? }` |
+| `RPC_AI_ENABLE` (88) | `{ enabled, name?, version? }` | `{ enabled, id?, name? }` |
+| `RPC_AI_JOIN` (89) | `{ code, name? }`, or `{ id }` to join a left mesh again with no code | `{ id, name }` |
+| `RPC_AI_LEAVE` (90) | `{ id }`, kept under left; `{ id, forget: true }` forgets a left one and its secret | `{}`, or `{ forgotten }` |
+| `RPC_AI_CHAT_START` (91) | `{ messages, model?, think?, maxTokens?, temperature?, search?, autoSearch?, locale? }`: `search` searches the web first; `autoSearch` (the globe off) only when the question clearly needs it | `{ streamId, model: { id, name, alias } }`, or `{ generate: 'image' \| 'audio' }` with no stream when AI Chat asked a text model to make a picture or audio |
+| `RPC_AI_CHAT_READ` (92) | `{ streamId, from, waitMs, searchVersion? }` | `{ text, reasoning, next, done, route, error, finish, usage, recovered?, search?, waiting? }` |
+| `RPC_AI_CHAT_CANCEL` (93) | `{ streamId }` | `{ found }` |
 | `RPC_AI_MODEL_DOWNLOAD` (94) | `{ id }`, or `{ repo, file }` for a model found on Hugging Face (its commit, size and SHA-256 are read from Hugging Face here) | `{}`, at once; the download goes on and the status shows it |
 | `RPC_AI_MODEL_CANCEL` (95) | `{ id }` | `{ found }` |
 | `RPC_AI_MODEL_REMOVE` (96) | `{ id }` | `{ removed }` |

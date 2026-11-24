@@ -9,6 +9,8 @@
 
   const ROW_H = 14.9; // in --u units (1% of screen height)
   const VISIBLE = 6;
+  // Songs gets its search field once there are more than this many.
+  const SEARCH_AFTER = 10;
   // How often a kept playlist on screen asks how its songs are doing, and how
   // long before it asks the host to keep its folder again.
   const KEEP_CHECK_MS = 3000;
@@ -110,6 +112,7 @@
 
       this.wheel.addEventListener("scroll", (e) => this._onScroll(e.detail.dir));
       this.wheel.addEventListener("press", (e) => this._onPress(e.detail.btn));
+      this.wheel.addEventListener("type", (e) => { if (this._onType(e.detail.key)) e.preventDefault(); });
 
       this.lib.addEventListener("changed", () => {
         const top = this.top();
@@ -198,6 +201,14 @@
       if (s && s.onScroll) s.onScroll(dir, this);
     }
 
+    // A key typed with no field in focus: a screen with a search field takes
+    // it there. True when it did.
+    _onType(key) {
+      if (this._dialog) return false;
+      const s = this.top();
+      return !!(s && s.onType && s.onType(key));
+    }
+
     // ---------- remember the page across a refresh ----------
 
     // each screen carries a small `route` like ["album", key]; we persist the
@@ -206,7 +217,9 @@
       const out = [];
       for (const s of this.stack) {
         if (!s.route) { if (s.name === "root") continue; else break; }
-        const pos = typeof s.sel === "number" ? s.sel : (typeof s.idx === "number" ? s.idx : 0);
+        // A row of a search's results is not that row once the search is
+        // gone, which it is when the page is made again.
+        const pos = s.query ? undefined : typeof s.sel === "number" ? s.sel : (typeof s.idx === "number" ? s.idx : 0);
         out.push({ r: s.route, pos });
       }
       return out;
@@ -347,33 +360,59 @@
 
     // ---------- list screen factory ----------
 
+    // opts.search, for a list that can be searched: { show() } says when the
+    // field is there, { none } is what an empty search says, and { start() }
+    // is the row to land on after the words change. rows() reads this.query.
     list(opts) {
       const ui = this;
+      const search = opts.search || null;
       return {
         name: opts.name,
         title: opts.title,
         route: opts.route || null,
         refreshOnLibrary: !!opts.refreshOnLibrary,
-        onMenu: opts.onMenu,
+        // MENU takes the words away first, then goes back.
+        onMenu: search
+          ? function () { if (this.query) this.setQuery(""); else ui.pop(); }
+          : opts.onMenu,
         rows: opts.rows,
         sel: 0,
         first: 0,
+        query: "",
+        visible: VISIBLE,
+        // Whether the field is there: words in it keep it there.
+        canSearch() {
+          return !!search && (!!this.query || search.show());
+        },
         render(page) {
           this.page = page;
+          // The field takes one row's room, so one row fewer shows.
+          const searching = this.canSearch();
+          this.visible = searching ? VISIBLE - 1 : VISIBLE;
+          this.input = null;
+          this.results = page;
+          if (searching) {
+            page.appendChild(this._searchBar());
+            this.results = h("div", "search-results");
+            page.appendChild(this.results);
+          }
+          this._fill(this.results);
+        },
+        _fill(body) {
           this.data = opts.rows();
           if (opts.onRender) opts.onRender(this);
           if (!this.data.length) {
-            page.appendChild(msgEl(opts.empty || { big: t("Nothing Here"), small: "" }));
+            body.appendChild(msgEl(this.query && search ? search.none : (opts.empty || { big: t("Nothing Here"), small: "" })));
             return;
           }
-          let host = page;
+          let host = body;
           if (opts.split) {
             const grid = h("div", "split");
             host = h("div", "list-host");
             grid.appendChild(host);
             const pane = h("div", "artpane");
             grid.appendChild(pane);
-            page.appendChild(grid);
+            body.appendChild(grid);
             if (opts.artPane) opts.artPane(pane);
           }
           const listEl = h("div", "list");
@@ -393,26 +432,104 @@
           this.page.innerHTML = "";
           this.render(this.page);
         },
+        // The field above the rows. It is made again with the page, as after a
+        // song is added, and keeps the words and the keyboard when it is.
+        _searchBar() {
+          const bar = h("div", "searchbar");
+          const field = h("label", "search-field");
+          field.appendChild(h("span", "search-icon", PT.icons.search));
+          const input = h("input");
+          input.type = "search";
+          input.dir = "auto";
+          input.maxLength = 80;
+          input.autocomplete = "off";
+          input.spellcheck = false;
+          input.setAttribute("autocapitalize", "off");
+          input.setAttribute("autocorrect", "off");
+          input.setAttribute("enterkeyhint", "search");
+          input.placeholder = t("Search");
+          input.setAttribute("aria-label", t("Search"));
+          input.value = this.query;
+          field.appendChild(input);
+          // A drawn cross, centred whatever the font: a × character sat low.
+          const clear = h("button", "search-clear", PT.icons.clear);
+          clear.type = "button";
+          clear.title = t("Clear search");
+          clear.setAttribute("aria-label", t("Clear search"));
+          clear.hidden = !this.query;
+          field.appendChild(clear);
+          bar.appendChild(field);
+          input.addEventListener("input", () => this.setQuery(input.value, { fromField: true }));
+          input.addEventListener("keydown", (e) => {
+            // Up and down move through what was found, typing stays put.
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              this.onScroll(e.key === "ArrowDown" ? 1 : -1);
+            } else if (e.key === "Enter") {
+              // Done typing: the keyboard goes, the songs found stay.
+              e.preventDefault();
+              input.blur();
+            }
+          });
+          input.addEventListener("focus", () => { this._typing = true; });
+          input.addEventListener("blur", () => { this._typing = false; });
+          clear.addEventListener("click", () => { this.setQuery(""); input.focus(); });
+          this.input = input;
+          this.clearButton = clear;
+          if (this._typing) setTimeout(() => this._focusEnd(), 0);
+          return bar;
+        },
+        _focusEnd() {
+          const input = this.input;
+          if (!input || !input.isConnected) return;
+          input.focus();
+          const end = input.value.length;
+          try { input.setSelectionRange(end, end); } catch {}
+        },
+        setQuery(value, { fromField = false } = {}) {
+          const query = String(value || "").slice(0, 80);
+          if (query === this.query && !fromField) return;
+          this.query = query;
+          if (this.input && !fromField) this.input.value = query;
+          if (this.clearButton) this.clearButton.hidden = !query;
+          this.first = 0;
+          this.sel = search && search.start ? search.start(this) : 0;
+          if (!this.results) return;
+          // Only the rows are made again, so the field keeps its place.
+          this.results.innerHTML = "";
+          this._fill(this.results);
+          ui._saveRouteSoon();
+        },
+        // A letter typed with the field out of focus starts a search there.
+        onType(key) {
+          if (!this.input || !this.input.isConnected) return false;
+          this.setQuery(this.query + key);
+          this._focusEnd();
+          return true;
+        },
         paint() {
           const n = this.data.length;
           if (!n) return;
+          const visible = this.visible;
           if (this.sel < this.first) this.first = this.sel;
-          if (this.sel > this.first + VISIBLE - 1) this.first = this.sel - VISIBLE + 1;
-          this.first = Math.max(0, Math.min(this.first, Math.max(0, n - VISIBLE)));
+          if (this.sel > this.first + visible - 1) this.first = this.sel - visible + 1;
+          this.first = Math.max(0, Math.min(this.first, Math.max(0, n - visible)));
           const start = Math.max(0, this.first - 8);
-          const end = Math.min(n, this.first + VISIBLE + 8);
+          const end = Math.min(n, this.first + visible + 8);
           this.inner.innerHTML = "";
           this.inner.style.top = u((start - this.first) * ROW_H);
           for (let i = start; i < end; i++) {
             this.inner.appendChild(this._row(this.data[i], i));
           }
-          const hasRail = n > VISIBLE;
+          const hasRail = n > visible;
           this.listEl.classList.toggle("has-rail", hasRail);
           if (hasRail) {
+            // The rail runs the height of the rows shown.
+            const railH = 89.5 - (VISIBLE - visible) * ROW_H;
             const knob = this.rail.firstChild;
-            const kh = Math.max(8, (VISIBLE / n) * 89.5);
+            const kh = Math.max(8, (visible / n) * railH);
             knob.style.height = u(kh);
-            knob.style.top = u((this.first / Math.max(1, n - VISIBLE)) * (89.5 - kh));
+            knob.style.top = u((this.first / Math.max(1, n - visible)) * (railH - kh));
           }
           // With the rail in place, which narrows the rows. The first paint is
           // before the page is on screen, which fits it then.
@@ -472,7 +589,7 @@
           listEl.addEventListener("pointerdown", (e) => { startY = e.clientY; lastMoved = 0; this._dragged = false; });
           listEl.addEventListener("pointermove", (e) => {
             if (startY == null) return;
-            const rowPx = listEl.getBoundingClientRect().height / VISIBLE;
+            const rowPx = listEl.getBoundingClientRect().height / this.visible;
             if (!rowPx) return;
             const moved = Math.round((startY - e.clientY) / rowPx);
             if (moved !== lastMoved) {
@@ -696,7 +813,9 @@
             label: track.title,
             tnum: track.track || i + 1,
             action: () => ui.playAndShow(a.tracks, i),
-            hold: () => ui.push(ui.songActionsScreen(track)),
+            hold: () => ui.push(ui.songActionsScreen(track, {
+              tracks: () => (ui.lib.album(key) || { tracks: [] }).tracks,
+            })),
           })), [{
             label: t("Delete Album…"),
             dim: true,
@@ -777,24 +896,38 @@
 
     songsScreen(fixed = null, title = t("Songs"), route = null) {
       const ui = this;
+      // Shuffle sits above the songs, so the first song is one row down.
+      const firstSong = (count) => (count > 1 ? 1 : 0);
       const screen = this.list({
         name: "songs",
         title,
         route: route || (fixed ? null : ["songs"]),
-        refreshOnLibrary: !fixed,
+        refreshOnLibrary: true,
         rows: () => {
-          const songs = fixed || ui.lib.getSongs();
-          return ui._shuffleRow(songs).concat(songs.map((track, i) => ({
+          // An artist's or a genre's songs as they were picked, less any
+          // deleted since, which stayed in the list.
+          const current = () => (fixed ? fixed.filter((track) => ui.lib.tracks.has(track.id)) : ui.lib.getSongs());
+          const all = current();
+          // What a search found plays as its own list, from the song picked.
+          const query = screen.query;
+          const songs = query ? all.filter((track) => PT.songMatches(track, query)) : all;
+          return (query ? [] : ui._shuffleRow(songs)).concat(songs.map((track, i) => ({
             label: track.title,
             sub: [track.artist, track.album].filter(Boolean).join(" — "),
             action: () => ui.playAndShow(songs, i),
-            hold: () => ui.push(ui.songActionsScreen(track)),
+            hold: () => ui.push(ui.songActionsScreen(track, { tracks: current })),
           })));
         },
         empty: { big: t("No Songs"), small: t("Add some music first.") },
+        // All the songs get a search field once they run past a few screens.
+        search: fixed ? null : {
+          show: () => ui.lib.count > SEARCH_AFTER,
+          none: { big: t("No songs found"), small: t("Try another search term.") },
+          start: (s) => (s.query ? 0 : firstSong(ui.lib.count)),
+        },
       });
       // land on the first song, Shuffle stays one scroll up
-      if ((fixed ? fixed.length : ui.lib.count) > 1) screen.sel = 1;
+      screen.sel = firstSong(fixed ? fixed.length : ui.lib.count);
       return screen;
     }
 
@@ -869,14 +1002,10 @@
               tnum: i + 1,
               sub: track.artist,
               action: () => ui.playAndShow(tracks, i),
-              hold: () => ui.dialog({
-                msg: t("Remove from {name}?", { name: p.name }),
-                sub: track.title,
-                buttons: [
-                  { label: t("Remove"), action: () => ui.lib.removeFromPlaylist(id, track.id) },
-                  { label: t("Cancel") },
-                ],
-              }),
+              hold: () => ui.push(ui.songActionsScreen(track, {
+                tracks: () => ui.lib.playlistTracks(id),
+                playlistId: id,
+              })),
             };
             if (kept) {
               const here = kept.here.has(track.id);
@@ -979,42 +1108,198 @@
       return screen;
     }
 
-    // On-The-Go: hold the center button (or long press a song) to land here
-    // Hold a song to reach this: add it to a playlist, or remove it for good.
-    songActionsScreen(track) {
+    // Hold a song, with the center button or a long press, to reach this:
+    // share it, add it to a playlist, take it out of the playlist it is in,
+    // remove it for good, or pick more songs to do one of those with.
+    // `from` is the list the song was held in, as `tracks()` (read again each
+    // time, so deleted songs drop out) and the playlist's id when it is one.
+    songActionsScreen(track, from = null) {
       const ui = this;
+      const pl = from && from.playlistId ? ui.lib.playlist(from.playlistId) : null;
       return this.list({
         name: "songactions",
         title: track.title,
-        rows: () => [
-          {
-            label: t("Add to Playlist…"),
-            chevron: true,
-            action: () => { ui.pop(); ui.push(ui.pickPlaylistScreen(track)); },
-          },
-          {
+        rows: () => {
+          const rows = [
+            {
+              label: t("Share Song…"),
+              action: () => { ui.popIf("songactions"); ui.shareSong(track); },
+            },
+            {
+              label: t("Add to Playlist…"),
+              chevron: true,
+              action: () => { ui.pop(); ui.push(ui.pickPlaylistScreen([track])); },
+            },
+          ];
+          if (pl) {
+            rows.push({
+              label: t("Remove from {name}…", { name: pl.name }),
+              action: () => ui._confirmRemove(pl.id, [track], () => ui.popIf("songactions")),
+            });
+          }
+          rows.push({
             label: t("Delete Song…"),
-            action: () => ui.dialog({
-              msg: t("Delete this song?"),
-              sub: track.title,
-              buttons: [
-                {
-                  label: t("Delete"),
-                  action: async () => {
-                    await ui.lib.deleteTrack(track.id);
-                    ui.popIf("songactions");
-                  },
-                },
-                { label: t("Cancel") },
-              ],
-            }),
+            action: () => ui._confirmDelete([track], () => ui.popIf("songactions")),
+          });
+          if (from) {
+            rows.push({
+              label: t("Select Songs…"),
+              chevron: true,
+              action: () => { ui.pop(); ui.push(ui.selectSongsScreen(from, [track.id])); },
+            });
+          }
+          return rows;
+        },
+      });
+    }
+
+    // The songs of a list with a mark on each one picked. Tap or hold a song
+    // to pick it or let it go; what to do with the songs picked sits above
+    // them, the way a playlist's actions do. Sharing is for one song only.
+    selectSongsScreen(from, pickedIds = []) {
+      const ui = this;
+      const picked = new Set(pickedIds);
+      const pl = from.playlistId ? ui.lib.playlist(from.playlistId) : null;
+      const done = () => ui.popIf("selectsongs");
+      const titleFor = (n) => (n ? tp({ one: "{count} Selected", other: "{count} Selected" }, n) : t("Select Songs"));
+      const screen = this.list({
+        name: "selectsongs",
+        title: titleFor(picked.size),
+        refreshOnLibrary: true,
+        rows: () => {
+          const tracks = from.tracks();
+          // a song deleted or taken out of the list is no longer picked
+          const here = new Set(tracks.map((track) => track.id));
+          for (const id of picked) if (!here.has(id)) picked.delete(id);
+          const chosen = tracks.filter((track) => picked.has(track.id));
+          const n = chosen.length;
+          const actions = [];
+          if (n === 1) {
+            actions.push({ label: t("Share Song…"), dim: true, action: () => { done(); ui.shareSong(chosen[0]); } });
+          }
+          if (n) {
+            actions.push({ label: t("Add to Playlist…"), dim: true, chevron: true, action: () => ui.push(ui.pickPlaylistScreen(chosen, done)) });
+            if (pl) {
+              actions.push({ label: t("Remove from {name}…", { name: pl.name }), dim: true, action: () => ui._confirmRemove(pl.id, chosen, done) });
+            }
+            actions.push({
+              label: n === 1 ? t("Delete Song…") : tp({ one: "Delete {count} Song…", other: "Delete {count} Songs…" }, n),
+              dim: true,
+              action: () => ui._confirmDelete(chosen, done),
+            });
+          }
+          const all = tracks.length > 0 && n === tracks.length;
+          actions.push({
+            label: all ? t("Deselect All") : t("Select All"),
+            dim: true,
+            action: () => {
+              if (all) picked.clear();
+              else for (const track of tracks) picked.add(track.id);
+              redraw();
+            },
+          });
+          screen.actionCount = actions.length;
+          screen.title = titleFor(n);
+          const toggle = (id) => {
+            if (picked.has(id)) picked.delete(id);
+            else picked.add(id);
+            redraw();
+          };
+          return actions.concat(tracks.map((track) => ({
+            label: track.title,
+            sub: [track.artist, track.album].filter(Boolean).join(" — "),
+            value: picked.has(track.id) ? "✓" : "",
+            action: () => toggle(track.id),
+            hold: () => toggle(track.id),
+          })));
+        },
+        empty: { big: t("No Songs"), small: "" },
+      });
+      // Share comes and goes above the songs, so the cursor and the view move
+      // with the rows: whatever row was under it stays under it.
+      function redraw() {
+        const before = screen.actionCount;
+        const at = screen.sel;
+        screen.refresh();
+        const delta = screen.actionCount - before;
+        if (at >= before) {
+          screen.sel = at + delta;
+          screen.first = Math.max(0, screen.first + delta);
+        } else if (at === before - 1) {
+          screen.sel = screen.actionCount - 1;
+        }
+        screen.paint();
+        ui._retitle(screen);
+      }
+      // land on the song that was held
+      const tracks = from.tracks();
+      const index = tracks.findIndex((track) => picked.has(track.id));
+      screen.actionCount = 0;
+      screen.rows();
+      if (index >= 0) screen.sel = screen.actionCount + index;
+      return screen;
+    }
+
+    // The status bar names the screen on top; a screen whose title changes
+    // while it is open says so here.
+    _retitle(screen) {
+      if (this.top() !== screen || !this.sbTitle) return;
+      this.sbTitle.textContent = screen.title || "PeerTunes";
+      this._fitTitle();
+    }
+
+    shareSong(track) {
+      this._publishAndShare(track.title, [track], "song-" + track.id);
+    }
+
+    _confirmDelete(tracks, after) {
+      const one = tracks.length === 1;
+      this.dialog({
+        msg: one ? t("Delete this song?") : tp({ one: "Delete {count} song?", other: "Delete {count} songs?" }, tracks.length),
+        sub: one ? tracks[0].title : tp({ one: "{count} song will be removed from this device.", other: "{count} songs will be removed from this device." }, tracks.length),
+        buttons: [
+          {
+            label: t("Delete"),
+            action: async () => {
+              for (const track of tracks) await this.lib.deleteTrack(track.id);
+              if (after) after();
+            },
           },
+          { label: t("Cancel") },
         ],
       });
     }
 
-    pickPlaylistScreen(track) {
+    _confirmRemove(id, tracks, after) {
+      const p = this.lib.playlist(id);
+      if (!p) return;
+      this.dialog({
+        msg: t("Remove from {name}?", { name: p.name }),
+        sub: tracks.length === 1 ? tracks[0].title : tp({ one: "{count} song", other: "{count} songs" }, tracks.length),
+        buttons: [
+          {
+            label: t("Remove"),
+            action: async () => {
+              for (const track of tracks) await this.lib.removeFromPlaylist(id, track.id);
+              if (after) after();
+            },
+          },
+          { label: t("Cancel") },
+        ],
+      });
+    }
+
+    // Adds one song or several. `after` runs once they are in, before the
+    // note saying so.
+    pickPlaylistScreen(tracks, after = null) {
       const ui = this;
+      if (!Array.isArray(tracks)) tracks = [tracks];
+      const addAll = async (id) => {
+        let added = 0;
+        for (const track of tracks) if (await ui.lib.addToPlaylist(id, track.id)) added++;
+        return added;
+      };
+      const what = (count) => (tracks.length === 1 ? tracks[0].title : tp({ one: "{count} song", other: "{count} songs" }, count));
       return this.list({
         name: "pickpl",
         title: t("Add to Playlist"),
@@ -1026,10 +1311,11 @@
               placeholder: t("My Mixtape"),
               onDone: async (name) => {
                 const pl = await ui.lib.createPlaylist(name);
-                await ui.lib.addToPlaylist(pl.id, track.id);
+                const added = await addAll(pl.id);
                 ui.pop();
                 ui.popIf("pickpl");
-                ui.dialog({ msg: t("Added to {name}", { name: pl.name }), sub: track.title, buttons: [{ label: t("OK") }] });
+                if (after) after();
+                ui.dialog({ msg: t("Added to {name}", { name: pl.name }), sub: what(added), buttons: [{ label: t("OK") }] });
               },
             })),
           },
@@ -1037,11 +1323,12 @@
           label: pl.name,
           value: formatNumber(pl.trackIds.length),
           action: async () => {
-            const ok = await ui.lib.addToPlaylist(pl.id, track.id);
+            const added = await addAll(pl.id);
             ui.popIf("pickpl");
+            if (after) after();
             ui.dialog({
-              msg: ok ? t("Added to {name}", { name: pl.name }) : t("Already in {name}", { name: pl.name }),
-              sub: track.title,
+              msg: added ? t("Added to {name}", { name: pl.name }) : t("Already in {name}", { name: pl.name }),
+              sub: what(added || tracks.length),
               buttons: [{ label: t("OK") }],
             });
           },
@@ -1227,13 +1514,17 @@
           const onTrack = () => this.paintTrack();
           const onTime = () => this.paintTime();
           const onState = () => this.paintBadges();
+          // The phone's volume answers a turn of the wheel a moment later.
+          const onVolume = () => this.paintVolume();
           ui.player.addEventListener("trackchange", onTrack);
           ui.player.addEventListener("time", onTime);
           ui.player.addEventListener("state", onState);
+          ui.player.addEventListener("volume", onVolume);
           cleanup = [
             () => ui.player.removeEventListener("trackchange", onTrack),
             () => ui.player.removeEventListener("time", onTime),
             () => ui.player.removeEventListener("state", onState),
+            () => ui.player.removeEventListener("volume", onVolume),
             () => clearTimeout(this._shufTimer),
           ];
           // A tap on the mark turns Shuffle on or off. So does the wheel, on
@@ -1248,6 +1539,8 @@
           this._bindScrub(np.querySelector(".np-progress"));
           this.paintTrack();
           this.paintTime();
+          this.paintVolume();
+          ui.player.refreshVolume();
         },
         destroy() { cleanup.forEach((f) => f()); },
         // Touch and hold the bar to scrub: the fill follows your finger and
@@ -1328,6 +1621,9 @@
           this.els.tEl.textContent = fmtTime(cur);
           this.els.tRem.textContent = Number.isFinite(d) ? "-" + fmtTime(Math.max(0, d - cur)) : "--:--";
         },
+        paintVolume() {
+          this.els.vfill.style.width = `${ui.player.volume * 100}%`;
+        },
         _volTimer: null,
         _shufTimer: null,
         // The wheel on the Shuffle stop: forward is on, back is off.
@@ -1367,8 +1663,8 @@
           }
           this.mode = "vol";
           this.np.classList.add("volmode");
-          ui.player.setVolume(ui.player.audio.volume + dir * 0.05);
-          this.els.vfill.style.width = `${ui.player.audio.volume * 100}%`;
+          ui.player.stepVolume(dir * 0.05);
+          this.paintVolume();
           ui.wheel.tick();
           clearTimeout(this._volTimer);
           this._volTimer = setTimeout(() => {
@@ -2008,6 +2304,7 @@
   }
 
   PT.barFraction = barFraction;
+  PT.SONG_SEARCH_AFTER = SEARCH_AFTER;
   PT.fitLines = fitLines;
   PT.keepView = keepView;
   PT.UI = UI;

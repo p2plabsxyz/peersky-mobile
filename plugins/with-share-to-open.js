@@ -2,22 +2,26 @@ const { withAndroidManifest, withDangerousMod } = require('@expo/config-plugins'
 const fs = require('node:fs')
 const path = require('node:path')
 
-// A link shared to PeerSky from another app opens in PeerSky, the way other
-// browsers take one from the share sheet. A small activity with no window
-// takes the share, finds the link in it, and opens the app with that link
-// as if it had been tapped, which app/incoming-links.ts already handles.
+// What another app shares to PeerSky. Files, photos and videos, one or many
+// and of any type, go to PeerChat's send screen; a link opens in PeerSky, the
+// way other browsers take one from the share sheet. A small activity with no
+// window takes the share and opens the app: with the files, which
+// modules/peersky-share-inbox copies in, or with the link as if it had been
+// tapped, which app/incoming-links.ts already handles. One activity for both,
+// so PeerSky is in the share sheet once.
 //
-// Android only. iOS takes a share extension for this.
+// Android only. On iOS the share extension in targets/share takes files.
 const ACTIVITY_NAME = '.ShareToOpenActivity'
 const TEMPLATE_DIRECTORY = path.join(__dirname, 'templates')
 const SOURCE_FILE = 'ShareToOpenActivity.kt'
 const TEST_FILE = 'ShareToOpenActivityTest.kt'
+const SHARE_ACTIONS = ['android.intent.action.SEND', 'android.intent.action.SEND_MULTIPLE']
 
 function addShareToOpenActivity (manifest) {
   const application = manifest.manifest.application?.[0]
   if (!application) throw new Error('Unable to find the application to open shared links in.')
   application.activity = application.activity || []
-  if (application.activity.some((activity) => activity.$?.['android:name'] === ACTIVITY_NAME)) return manifest
+  application.activity = application.activity.filter((activity) => activity.$?.['android:name'] !== ACTIVITY_NAME)
 
   application.activity.push({
     $: {
@@ -28,11 +32,11 @@ function addShareToOpenActivity (manifest) {
       'android:taskAffinity': '',
       'android:theme': '@android:style/Theme.Translucent.NoTitleBar'
     },
-    'intent-filter': [{
-      action: [{ $: { 'android:name': 'android.intent.action.SEND' } }],
+    'intent-filter': SHARE_ACTIONS.map((action) => ({
+      action: [{ $: { 'android:name': action } }],
       category: [{ $: { 'android:name': 'android.intent.category.DEFAULT' } }],
-      data: [{ $: { 'android:mimeType': 'text/plain' } }]
-    }]
+      data: [{ $: { 'android:mimeType': '*/*' } }]
+    }))
   })
   return manifest
 }
