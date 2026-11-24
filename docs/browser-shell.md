@@ -237,6 +237,24 @@ nothing for a site to fake.
 On iOS WebKit holds the screen under a reason of its own, apart from the flag
 the app sets, so `expo-keep-awake` letting go (AI Chat, voice mode, Link
 Device) never drops a video's hold, and a video ending never drops theirs.
+WebKit holds nothing for a video that loops, and YouTube Shorts loop, so the
+phone slept in the middle of one. On iOS the page also tells the app what
+plays (`app/browser-video-awake.mjs`): a script run before the page's own
+looks at each video with the browser's getters, taken before any page script
+ran, and says playing while one plays with sound (not paused or ended, not
+muted, a volume above nothing, a sound track, its time moving on) and shows
+at least 64 points each way on screen, in full screen or in Picture in
+Picture, on a page that is showing. It sends through the bridge's sealed
+sender with the tab's token, again every 10 seconds while it plays. The app
+then holds the screen with an `expo-keep-awake` tag of its own,
+`browser-video`, only for the tab in front showing a web page and only while
+PeerSky is active, and lets go when the video pauses, ends or is muted, when
+the page navigates or its process ends, when another tab or an app screen
+comes to the front, on burn, in the background, or 25 seconds after the page
+last said so. A page cannot hold it with a video that does not really play
+with sound, nor with a hidden or tiny one. Videos in frames inside a page
+are not seen (the script runs in the page's own frame only); WebKit's own
+hold still covers the ones that do not loop.
 
 On Android the WebView asks for it on the view it draws in when the video
 starts: the WebView, or in full screen a view inside the one

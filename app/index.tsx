@@ -27,6 +27,7 @@ import {
   useWindowDimensions,
   View
 } from 'react-native'
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import * as Crypto from 'expo-crypto'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { File, Paths } from 'expo-file-system'
@@ -232,6 +233,12 @@ import {
   parseBrowserLinkActionMessage,
   parseBrowserMediaMessage
 } from './browser-media.mjs'
+import {
+  BROWSER_VIDEO_KEEP_AWAKE_TAG,
+  createBrowserVideoAwake,
+  createBrowserVideoScript,
+  parseBrowserVideoMessage
+} from './browser-video-awake.mjs'
 import { BookmarksScreen } from './bookmarks/BookmarksScreen'
 import { canBookmarkBrowserPage } from './bookmarks/browser-bookmarks.mjs'
 import {
@@ -1354,6 +1361,34 @@ export default function App () {
       browserTabsState.activeTabId
     ))
   }, [browserSource.kind, browserTabsState.activeTabId])
+
+  // The screen stays on while the tab in front plays a video with sound. On
+  // iOS WebKit does it only for a video that does not loop, so YouTube Shorts
+  // let the phone sleep; the page says what plays and the app holds the
+  // screen with a tag of its own (app/browser-video-awake.mjs). Android's
+  // WebView does it by itself.
+  const browserVideoAwakeRef = useRef<ReturnType<typeof createBrowserVideoAwake> | null>(null)
+  if (Platform.OS === 'ios' && !browserVideoAwakeRef.current) {
+    browserVideoAwakeRef.current = createBrowserVideoAwake({
+      activate: () => { void activateKeepAwakeAsync(BROWSER_VIDEO_KEEP_AWAKE_TAG).catch(() => {}) },
+      deactivate: () => { void deactivateKeepAwake(BROWSER_VIDEO_KEEP_AWAKE_TAG).catch(() => {}) }
+    })
+  }
+  useEffect(() => {
+    browserVideoAwakeRef.current?.setFront(browserTabsState.activeTabId, isBrowserWebViewSource(browserSource))
+  }, [browserTabsState.activeTabId, browserSource])
+  useEffect(() => {
+    browserVideoAwakeRef.current?.keepTabs(browserTabsState.tabs.map((tab) => tab.id))
+  }, [browserTabsState.tabs])
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      browserVideoAwakeRef.current?.setActive(nextState === 'active')
+    })
+    return () => {
+      subscription.remove()
+      browserVideoAwakeRef.current?.close()
+    }
+  }, [])
 
   // The tab you leave stays loaded behind the new one, so its sound stops here
   // rather than playing on where you cannot see it.
@@ -6340,6 +6375,8 @@ export default function App () {
             // pages, each as a site of its own.
             createHyperBridgeScript(browserMediaToken),
             createLlmBridgeScript(browserMediaToken),
+            // After the bridge, whose sealed sender it uses.
+            Platform.OS === 'ios' ? createBrowserVideoScript({ token: browserMediaToken }) : '',
             browserAccessibilityScript,
             browserContentBlockingScript,
             browserMediaScript,
@@ -6439,6 +6476,7 @@ export default function App () {
               // Same reclaim as the note editor: a backgrounded tab comes back
               // blank unless it is reloaded when its content process is killed.
               onContentProcessDidTerminate={() => {
+                browserVideoAwakeRef.current?.forgetTab(tab.id)
                 browserWebViewRefs.current.get(tab.id)?.reload()
               }}
               onRenderProcessGone={() => {
@@ -6457,8 +6495,10 @@ export default function App () {
               onLoadStart={(event) => {
                 browserLoadStartsRef.current.add(event.nativeEvent)
                 // Another page: what the last one was allowed to ask the AI,
-                // and the answers it was reading, end with it.
+                // and the answers it was reading, end with it, and so does
+                // the video it was playing.
                 llmPageHostRef.current?.forgetTab(tab.id)
+                browserVideoAwakeRef.current?.forgetTab(tab.id)
                 const startTag = getNativeViewTag(event)
                 if (startTag !== null) browserWebViewTabsRef.current.set(startTag, tab.id)
                 // Android starts a load only for a navigation that committed.
@@ -6565,6 +6605,14 @@ export default function App () {
               onMessage={(event) => {
                 if ((browserWebViewGenerationsRef.current.get(tab.id) || 0) !== webViewGeneration) return
                 if (!isCurrentBrowserTabEntry(browserTabsStateRef.current, tab.id, entry)) return
+
+                if (Platform.OS === 'ios') {
+                  const video = parseBrowserVideoMessage(event.nativeEvent.data, browserMediaToken)
+                  if (video) {
+                    browserVideoAwakeRef.current?.report(tab.id, video.playing)
+                    return
+                  }
+                }
 
                 if (Platform.OS === 'android') {
                   const pull = parsePullRefreshMessage(event.nativeEvent.data, browserMediaToken, PixelRatio.get())
