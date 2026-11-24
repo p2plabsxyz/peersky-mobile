@@ -251,7 +251,7 @@ export function createAIMeshClient (options = {}) {
       }
       const host = createEngineHost ? createEngineHost() : null
       // Planned with the SDK's own numbers (engine.mjs, phonePlan).
-      nextEngine = new PhoneEngine({ store: nextModels || emptyModels(), host, memory, platform, layers: sdk.DEFAULT_LAYERS, logger })
+      nextEngine = new PhoneEngine({ store: nextModels || emptyModels(), host, memory, platform, layers: sdk.DEFAULT_LAYERS, memoryNeed: sdk.memoryNeed, logger })
       nextEngine.setForeground(!background)
       nextEngine.setDevice(device)
       if (host && nextModels) await nextEngine.open()

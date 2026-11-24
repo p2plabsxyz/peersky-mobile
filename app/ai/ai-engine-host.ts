@@ -182,7 +182,10 @@ async function read (payload: Record<string, unknown>) {
     done: run.done,
     ...(run.done && run.result ? { result: run.result } : {}),
     ...(run.done && run.error ? { error: run.error } : {}),
-    ...(loadedModel ? { loaded: loadedModel } : {})
+    // As the backend reads it (backend/ai/engine.mjs, _sawLoaded): the model
+    // under `model`. Sent under `id`, it was never seen, so the model in
+    // memory never counted as room for itself.
+    ...(loadedModel ? { loaded: { model: loadedModel.id, bytes: loadedModel.bytes } } : {})
   }
 }
 

@@ -31,19 +31,28 @@ const PHONE_COMPUTE = 30
 // A read waits this long for more of an answer before it asks again.
 const READ_WAIT_MS = 5000
 const THERMAL = new Set(['nominal', 'fair', 'serious', 'critical'])
+// The app lets a model go after this long without a question
+// (app/ai/ai-engine-host.ts, IDLE_RELEASE_MS), and when PeerSky leaves the
+// screen; after that it holds nothing for it.
+const APP_IDLE_RELEASE_MS = 5 * 60 * 1000
 
 /**
  * The bytes a phone may give a model now. iOS says how much more memory the
- * app may take before it is stopped (`available`, 0 where there is no such
- * limit, as on the simulator). The model loaded now is part of what the app
- * holds, so it counts as room for itself.
+ * app may take before it is stopped, and Android how much the system has
+ * free (`available`, 0 where there is no such limit, as on the simulator).
+ * The model loaded now is part of what the app holds, so its file counts as
+ * room for itself. holds: what the model in memory needs to run. It has that
+ * already, so the budget never falls below it: on Android its context and
+ * buffers left the system less free memory than the model needs, and the
+ * next question to the same model was refused for memory.
  */
-export function modelBudget ({ platform = '', total = 0, available = 0, loaded = 0 } = {}) {
+export function modelBudget ({ platform = '', total = 0, available = 0, loaded = 0, holds = 0 } = {}) {
   const share = String(platform).startsWith('ios') ? MEMORY_SHARE.ios : MEMORY_SHARE.android
   const ceiling = total > 0 ? Math.floor(total * share) : 0
-  if (!(available > 0)) return ceiling
+  const own = Number.isFinite(holds) && holds > 0 ? Math.floor(ceiling > 0 ? Math.min(ceiling, holds) : holds) : 0
+  if (!(available > 0)) return Math.max(ceiling, own)
   const room = Math.max(0, Math.floor(available + Math.max(0, loaded) - MEMORY_MARGIN))
-  return ceiling > 0 ? Math.min(ceiling, room) : room
+  return Math.max(own, ceiling > 0 ? Math.min(ceiling, room) : room)
 }
 
 /**
@@ -133,10 +142,13 @@ export function createAppEngineHost (callApp, command) {
 }
 
 export class PhoneEngine extends EventEmitter {
-  constructor ({ store, host, platform = () => 'unknown', memory = () => ({ total: 0, free: 0 }), contextLength = PHONE_CONTEXT, layers = SDK_LAYERS, logger = console } = {}) {
+  constructor ({ store, host, platform = () => 'unknown', memory = () => ({ total: 0, free: 0 }), contextLength = PHONE_CONTEXT, layers = SDK_LAYERS, memoryNeed = null, now = Date.now, logger = console } = {}) {
     super()
     // The SDK's planning numbers, which phonePlan counts against.
     this.layers = layers || SDK_LAYERS
+    // The SDK's memoryNeed, as its scheduler counts a plan.
+    this.memoryNeed = typeof memoryNeed === 'function' ? memoryNeed : null
+    this.now = now
     this.store = store
     this.host = host
     this.platform = platform
@@ -146,7 +158,7 @@ export class PhoneEngine extends EventEmitter {
     this.hostInfo = { available: false }
     this.foreground = true
     this.device = cleanDeviceState()
-    // { model, bytes } once the app said it loaded one; null before.
+    // { model, bytes, seen } once the app said it loaded one; null before.
     this.loaded = null
     this.runs = new Map()
     this.closed = false
@@ -169,6 +181,12 @@ export class PhoneEngine extends EventEmitter {
 
   setForeground (foreground) {
     this.foreground = foreground !== false
+    // Behind another app the app lets the model go (ai-engine-host.ts).
+    if (!this.foreground && this.loaded) {
+      const loaded = this.loaded
+      this.loaded = null
+      this.emit('instance', { model: loaded.model, key: 'local', state: 'stopped' })
+    }
   }
 
   setDevice (device) {
@@ -189,8 +207,29 @@ export class PhoneEngine extends EventEmitter {
       platform: this.platform(),
       total: this.device.total > 0 ? this.device.total : total,
       available: this.device.available,
-      loaded: this.loaded?.bytes || 0
+      loaded: this.loaded?.bytes || 0,
+      holds: this.loadedNeed()
     })
+  }
+
+  /**
+   * What the model in memory needs to run, as the SDK's scheduler counts it
+   * against capabilities (usable is the budget and the reserve difference),
+   * else the least memory it was offered with. 0 with none loaded.
+   */
+  loadedNeed () {
+    const id = this.loaded?.model
+    if (!id || !(this.now() - this.loaded.seen < APP_IDLE_RELEASE_MS)) return 0
+    const plan = this.memoryNeed ? this.modelPlan(id) : null
+    if (plan) {
+      try {
+        const need = this.memoryNeed(plan, { contextLength: this.contextLength }).total
+        const extra = Math.max(0, this.layers.reserve - PHONE_RUN.reserve)
+        if (Number.isFinite(need) && need > 0) return Math.ceil(Math.max(0, need - extra))
+      } catch {}
+    }
+    const model = typeof this.store?.model === 'function' ? this.store.model(id) : null
+    return Number.isFinite(model?.minMemory) && model.minMemory > 0 ? model.minMemory : 0
   }
 
   async capabilities () {
@@ -307,8 +346,11 @@ export class PhoneEngine extends EventEmitter {
 
   _sawLoaded (loaded) {
     if (!loaded || typeof loaded !== 'object' || typeof loaded.model !== 'string') return
-    if (this.loaded?.model === loaded.model) return
-    this.loaded = { model: loaded.model, bytes: Number.isSafeInteger(loaded.bytes) ? loaded.bytes : 0 }
+    if (this.loaded?.model === loaded.model) {
+      this.loaded.seen = this.now()
+      return
+    }
+    this.loaded = { model: loaded.model, bytes: Number.isSafeInteger(loaded.bytes) ? loaded.bytes : 0, seen: this.now() }
     this.emit('instance', { model: loaded.model, key: 'local', state: 'ready' })
   }
 

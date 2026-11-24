@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
 import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/peer-llm'
@@ -143,6 +144,20 @@ describe('how much a phone gives a model', () => {
     // The simulator says nothing of what is left: the share alone.
     assert.equal(modelBudget({ platform: 'ios-x64-simulator', total: 16 * GiB, available: 0 }), Math.floor(16 * GiB * 0.45))
     assert.equal(modelBudget({}), 0)
+  })
+
+  it('never falls below what the model in memory needs to run', () => {
+    // A 4 GB Android phone with Qwen3.5 0.8B loaded: its context and buffers
+    // left the system 760 MB free, so the budget came to 756 MB and the next
+    // question to the same model was refused for memory.
+    const loaded = { platform: 'android-arm64', total: 3.87 * GiB, available: 760 * MiB, loaded: 508 * MiB }
+    assert.equal(modelBudget(loaded), 756 * MiB)
+    assert.equal(modelBudget({ ...loaded, holds: 971 * MiB }), 971 * MiB)
+    // More free memory still counts as it did; the share still caps it.
+    assert.equal(modelBudget({ ...loaded, available: 2 * GiB, holds: 971 * MiB }), Math.floor(3.87 * GiB * 0.5))
+    assert.equal(modelBudget({ platform: 'android-arm64', total: 1 * GiB, available: 100 * MiB, holds: 971 * MiB }), 512 * MiB)
+    assert.equal(modelBudget({ platform: 'ios-x64-simulator', total: 0, available: 0, holds: 971 * MiB }), 971 * MiB)
+    assert.equal(modelBudget({ ...loaded, holds: -1 }), 756 * MiB)
   })
 })
 
@@ -328,6 +343,59 @@ describe('how the mesh plans a model on the phone', () => {
     const need = memoryNeed(engine.modelPlan(MODEL_ID), { contextLength: 8192 }).total
     assert.ok(need <= caps.memory.usable)
     assert.ok(memoryNeed(qwenSmallPlan(), { contextLength: 8192 }).total > caps.memory.usable)
+  })
+
+  it('hears from the app which model it holds, under the name it reads', async () => {
+    // The app's read reply (app/ai/ai-engine-host.ts) said { id, bytes }
+    // and this side reads { model, bytes }: the loaded model was never seen.
+    const source = await readFile(new URL('../../app/ai/ai-engine-host.ts', import.meta.url), 'utf8')
+    assert.match(source, /loaded: \{ model: loadedModel\.id, bytes: loadedModel\.bytes \}/)
+    assert.doesNotMatch(source, /\{ loaded: loadedModel \}/)
+    const engine = new PhoneEngine({ store: new FakeStore(), host: fakeApp().host, logger: { warn () {} } })
+    engine._sawLoaded({ model: MODEL_ID, bytes: 5 })
+    assert.deepEqual(engine.running(), [{ model: MODEL_ID, key: 'local', state: 'ready', active: 0 }])
+  })
+
+  it('keeps room for the model it holds, until the app lets it go', async () => {
+    const store = new FakeStore([{ ...phoneModel(), bytes: 508 * MiB }])
+    store.plan = (id) => (store.has(id) ? qwenSmallPlan() : null)
+    let clock = 1000
+    const app = fakeApp()
+    const engine = new PhoneEngine({
+      store,
+      host: app.host,
+      platform: () => 'android-arm64',
+      memory: () => ({ total: 3.87 * GiB, free: GiB }),
+      layers: DEFAULT_LAYERS,
+      memoryNeed,
+      now: () => clock,
+      logger: { warn () {} }
+    })
+    await engine.open()
+    engine.setDevice({ total: 3.87 * GiB, available: 1.7 * GiB })
+    const need = memoryNeed(engine.modelPlan(MODEL_ID), { contextLength: 8192 }).total
+    assert.ok(need <= (await engine.capabilities()).memory.usable)
+    // One answer loads the model; its context and buffers leave Android
+    // 760 MB free.
+    for await (const part of engine.run(MODEL_ID, { body: { messages: [{ role: 'user', content: 'Hi' }] } })) assert.ok(part)
+    engine.setDevice({ total: 3.87 * GiB, available: 760 * MiB })
+    // The scheduler still finds room for the model in memory.
+    assert.ok(need <= (await engine.capabilities()).memory.usable)
+    assert.equal(engine.loadedNeed(), Math.ceil(need - (DEFAULT_LAYERS.reserve - PHONE_RUN.reserve)))
+    // Five minutes unused, the app has let it go: free memory counts alone.
+    clock += 5 * 60 * 1000
+    assert.equal(engine.loadedNeed(), 0)
+    assert.equal(engine.budget(), 756 * MiB)
+    // Asked again, it is loaded again.
+    for await (const part of engine.run(MODEL_ID, { body: { messages: [{ role: 'user', content: 'Hi' }] } })) assert.ok(part)
+    assert.ok(engine.loadedNeed() > 0)
+    // Behind another app the app lets it go at once.
+    const stopped = []
+    engine.on('instance', (event) => stopped.push(event))
+    engine.setForeground(false)
+    assert.equal(engine.loadedNeed(), 0)
+    assert.deepEqual(stopped, [{ model: MODEL_ID, key: 'local', state: 'stopped' }])
+    assert.deepEqual(engine.running(), [])
   })
 })
 
