@@ -2340,5 +2340,15 @@
   "{device} has a model but has lending turned off.": "{device} cihazında model var ama ödünç verme kapalı.",
   "{device} has a model but does not lend it on battery.": "{device} cihazında model var ama pilde çalışırken ödünç vermiyor.",
   "{device} has a model but is not lending it now.": "{device} cihazında model var ama şu anda ödünç vermiyor.",
-  "Online on the local network": "Yerel ağ üzerinden çevrimiçi"
+  "Online on the local network": "Yerel ağ üzerinden çevrimiçi",
+  "{device} is short of memory, waiting…": "{device} cihazında bellek yetersiz, bekleniyor…",
+  "{devices} are short of memory, waiting…": "{devices} cihazlarında bellek yetersiz, bekleniyor…",
+  "{device} is loading the model, waiting…": "{device} modeli yüklüyor, bekleniyor…",
+  "{devices} are loading the model, waiting…": "{devices} modeli yüklüyor, bekleniyor…",
+  "{device} is busy with other requests, waiting…": "{device} başka isteklerle meşgul, bekleniyor…",
+  "{devices} are busy with other requests, waiting…": "{devices} başka isteklerle meşgul, bekleniyor…",
+  "Waiting: your devices are busy…": "Bekleniyor: cihazların meşgul…",
+  "Waiting for another answer on {device} to finish…": "{device} üzerinde başka bir yanıtın bitmesi bekleniyor…",
+  "Waiting for another answer to finish…": "Başka bir yanıtın bitmesi bekleniyor…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} cihazında bellek yetersiz. Orada birkaç uygulamayı kapat ya da daha küçük bir model seç."
 }

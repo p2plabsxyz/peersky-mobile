@@ -2340,5 +2340,15 @@
   "{device} has a model but has lending turned off.": "{device} heeft een model, maar uitlenen staat daar uit.",
   "{device} has a model but does not lend it on battery.": "{device} heeft een model, maar leent het niet uit op de accu.",
   "{device} has a model but is not lending it now.": "{device} heeft een model, maar leent het nu niet uit.",
-  "Online on the local network": "Online via het lokale netwerk"
+  "Online on the local network": "Online via het lokale netwerk",
+  "{device} is short of memory, waiting…": "{device} heeft te weinig geheugen, wachten…",
+  "{devices} are short of memory, waiting…": "{devices} hebben te weinig geheugen, wachten…",
+  "{device} is loading the model, waiting…": "{device} laadt het model, wachten…",
+  "{devices} are loading the model, waiting…": "{devices} laden het model, wachten…",
+  "{device} is busy with other requests, waiting…": "{device} is bezig met andere verzoeken, wachten…",
+  "{devices} are busy with other requests, waiting…": "{devices} zijn bezig met andere verzoeken, wachten…",
+  "Waiting: your devices are busy…": "Wachten: je apparaten zijn bezig…",
+  "Waiting for another answer on {device} to finish…": "Wachten tot een ander antwoord op {device} klaar is…",
+  "Waiting for another answer to finish…": "Wachten tot een ander antwoord klaar is…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} heeft te weinig geheugen. Sluit daar een paar apps of kies een kleiner model."
 }

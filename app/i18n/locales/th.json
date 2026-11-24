@@ -2275,5 +2275,15 @@
   "{device} has a model but has lending turned off.": "{device} มีโมเดล แต่ปิดการให้ยืมไว้",
   "{device} has a model but does not lend it on battery.": "{device} มีโมเดล แต่จะไม่ให้ยืมขณะใช้แบตเตอรี่",
   "{device} has a model but is not lending it now.": "{device} มีโมเดล แต่ตอนนี้ไม่ได้ให้ยืม",
-  "Online on the local network": "ออนไลน์ผ่านเครือข่ายภายใน"
+  "Online on the local network": "ออนไลน์ผ่านเครือข่ายภายใน",
+  "{device} is short of memory, waiting…": "{device} หน่วยความจำไม่พอ กำลังรอ…",
+  "{devices} are short of memory, waiting…": "{devices} หน่วยความจำไม่พอ กำลังรอ…",
+  "{device} is loading the model, waiting…": "{device} กำลังโหลดโมเดล กำลังรอ…",
+  "{devices} are loading the model, waiting…": "{devices} กำลังโหลดโมเดล กำลังรอ…",
+  "{device} is busy with other requests, waiting…": "{device} กำลังทำคำขออื่นอยู่ กำลังรอ…",
+  "{devices} are busy with other requests, waiting…": "{devices} กำลังทำคำขออื่นอยู่ กำลังรอ…",
+  "Waiting: your devices are busy…": "กำลังรอ: อุปกรณ์ของคุณไม่ว่าง…",
+  "Waiting for another answer on {device} to finish…": "กำลังรอให้คำตอบอื่นบน {device} เสร็จ…",
+  "Waiting for another answer to finish…": "กำลังรอให้คำตอบอื่นเสร็จ…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} หน่วยความจำไม่พอ ปิดแอปบางตัวที่นั่น หรือเลือกโมเดลที่เล็กกว่า"
 }

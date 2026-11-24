@@ -2275,5 +2275,15 @@
   "{device} has a model but has lending turned off.": "{device} にはモデルがありますが、貸し出しがオフになっています。",
   "{device} has a model but does not lend it on battery.": "{device} にはモデルがありますが、バッテリー駆動中は貸し出しません。",
   "{device} has a model but is not lending it now.": "{device} にはモデルがありますが、今は貸し出していません。",
-  "Online on the local network": "ローカルネットワークでオンライン"
+  "Online on the local network": "ローカルネットワークでオンライン",
+  "{device} is short of memory, waiting…": "{device} のメモリが不足しています。待機中…",
+  "{devices} are short of memory, waiting…": "{devices} のメモリが不足しています。待機中…",
+  "{device} is loading the model, waiting…": "{device} がモデルを読み込み中です。待機中…",
+  "{devices} are loading the model, waiting…": "{devices} がモデルを読み込み中です。待機中…",
+  "{device} is busy with other requests, waiting…": "{device} は他のリクエストを処理中です。待機中…",
+  "{devices} are busy with other requests, waiting…": "{devices} は他のリクエストを処理中です。待機中…",
+  "Waiting: your devices are busy…": "待機中: お使いのデバイスは使用中です…",
+  "Waiting for another answer on {device} to finish…": "{device} で別の回答が終わるのを待っています…",
+  "Waiting for another answer to finish…": "別の回答が終わるのを待っています…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} のメモリが不足しています。そちらでアプリをいくつか閉じるか、小さいモデルを選んでください。"
 }

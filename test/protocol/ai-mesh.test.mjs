@@ -1198,6 +1198,75 @@ describe('the phone in an AI mesh', () => {
     assert.equal((await client.chatStart({ messages: [{ role: 'user', content: longest + 'x' }] })).code, 'ERR_TOO_LARGE')
   })
 
+  it('says which device a chat waits on and why, while that device is short of memory', async () => {
+    const { client } = await joined()
+    // The desktop's system says memory is short and its model is not loaded.
+    engine.memoryPressure = async () => 'warn'
+    let waited = null
+    let started = null
+    try {
+      started = await client.chatStart({ messages: HI })
+      assert.equal(started.ok, true)
+      await until(async () => {
+        const read = await client.chatRead({ streamId: started.streamId, from: 0, waitMs: 2000 })
+        waited = read.waiting || null
+        return waited !== null
+      }, { what: 'the wait to say why' })
+    } finally {
+      delete engine.memoryPressure
+    }
+    assert.deepEqual(waited, { reason: 'busy', ahead: 0, why: 'memory', devices: [{ name: 'Studio Mac', why: 'memory' }] })
+    // Memory came back: asked again, it answers, and the wait is over.
+    const read = await readAll(client, started.streamId)
+    assert.equal(read.error, null)
+    assert.equal(read.text, 'Hello, phone')
+    const last = await client.chatRead({ streamId: started.streamId, from: 0 })
+    assert.equal('waiting' in last, false)
+  })
+
+  it('says what it waits on while the web search decides, and stops at once when that wait ends short of memory', async () => {
+    const nothing = () => async (url) => ({ status: 200, url, type: 'text/html', text: '' })
+    const { client } = await joined({ searchFetch: nothing })
+    engine.memoryPressure = async () => 'warn'
+    let waited = null
+    try {
+      // With the globe off, a question that needs the web asks the model
+      // first whether to search: that waits on the desktop too.
+      const started = await client.chatStart({ messages: [{ role: 'user', content: 'What is the weather in Tokyo today?' }], autoSearch: true })
+      assert.equal(started.ok, true)
+      const since = Date.now()
+      await until(async () => {
+        const read = await client.chatRead({ streamId: started.streamId, from: 0, waitMs: 1000 })
+        waited = read.waiting || null
+        return waited !== null
+      }, { what: 'the search step to say what it waits on' })
+      assert.ok(Date.now() - since < 8000, 'within seconds, not after the search gives up')
+      assert.deepEqual(waited, { reason: 'busy', ahead: 0, why: 'memory', devices: [{ name: 'Studio Mac', why: 'memory' }] })
+      await client.chatCancel({ streamId: started.streamId })
+    } finally {
+      delete engine.memoryPressure
+    }
+  })
+
+  it('ends a reply whose web search waited out the memory wait, without waiting again for the answer', async () => {
+    const nothing = () => async (url) => ({ status: 200, url, type: 'text/html', text: '' })
+    const { client } = await joined({ searchFetch: nothing, memoryWaitMs: 1500 })
+    const runs = engine.runs.length
+    engine.memoryPressure = async () => 'warn'
+    try {
+      const started = await client.chatStart({ messages: [{ role: 'user', content: 'What is the weather in Tokyo today?' }], autoSearch: true })
+      const since = Date.now()
+      const read = await readAll(client, started.streamId)
+      assert.ok(Date.now() - since < 6000, 'one memory wait, not two')
+      assert.equal(read.error?.code, 'ERR_BUSY')
+      assert.equal(read.error?.why, 'memory')
+      assert.deepEqual(read.error?.devices, ['Studio Mac'])
+      assert.equal(engine.runs.length, runs, 'nothing ran on the desktop')
+    } finally {
+      delete engine.memoryPressure
+    }
+  })
+
   it('says why no device can answer, and refuses chats it cannot send', async () => {
     const { client } = await joined()
     const unknown = await client.chatStart({ messages: HI, model: 'llama3.2:3b' })

@@ -2275,5 +2275,15 @@
   "{device} has a model but has lending turned off.": "{device} có mô hình nhưng đã tắt cho mượn.",
   "{device} has a model but does not lend it on battery.": "{device} có mô hình nhưng không cho mượn khi chạy bằng pin.",
   "{device} has a model but is not lending it now.": "{device} có mô hình nhưng hiện không cho mượn.",
-  "Online on the local network": "Trực tuyến qua mạng cục bộ"
+  "Online on the local network": "Trực tuyến qua mạng cục bộ",
+  "{device} is short of memory, waiting…": "{device} thiếu bộ nhớ, đang chờ…",
+  "{devices} are short of memory, waiting…": "{devices} thiếu bộ nhớ, đang chờ…",
+  "{device} is loading the model, waiting…": "{device} đang tải mô hình, đang chờ…",
+  "{devices} are loading the model, waiting…": "{devices} đang tải mô hình, đang chờ…",
+  "{device} is busy with other requests, waiting…": "{device} đang bận với yêu cầu khác, đang chờ…",
+  "{devices} are busy with other requests, waiting…": "{devices} đang bận với yêu cầu khác, đang chờ…",
+  "Waiting: your devices are busy…": "Đang chờ: các thiết bị của bạn đang bận…",
+  "Waiting for another answer on {device} to finish…": "Đang chờ một câu trả lời khác trên {device} xong…",
+  "Waiting for another answer to finish…": "Đang chờ một câu trả lời khác xong…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} thiếu bộ nhớ. Hãy đóng bớt vài ứng dụng ở đó, hoặc chọn mô hình nhỏ hơn."
 }

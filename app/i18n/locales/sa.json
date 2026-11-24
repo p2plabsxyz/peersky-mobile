@@ -2405,5 +2405,15 @@
   "{device} has a model but has lending turned off.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु तत्र वितरणं निष्क्रियम्।",
   "{device} has a model but does not lend it on battery.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु विद्युत्कोशेन चलति चेत् तत् न वितरति।",
   "{device} has a model but is not lending it now.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु तत् सम्प्रति तत् न वितरति।",
-  "Online on the local network": "स्थानीयजालेन संयुक्तम्"
+  "Online on the local network": "स्थानीयजालेन संयुक्तम्",
+  "{device} is short of memory, waiting…": "{device} इत्यस्य स्मृतिः अल्पा, प्रतीक्षा क्रियते…",
+  "{devices} are short of memory, waiting…": "{devices} इत्येषां स्मृतिः अल्पा, प्रतीक्षा क्रियते…",
+  "{device} is loading the model, waiting…": "{device} प्रतिरूपम् आरोपयति, प्रतीक्षा क्रियते…",
+  "{devices} are loading the model, waiting…": "{devices} प्रतिरूपम् आरोपयन्ति, प्रतीक्षा क्रियते…",
+  "{device} is busy with other requests, waiting…": "{device} अन्यैः अनुरोधैः व्यस्तम्, प्रतीक्षा क्रियते…",
+  "{devices} are busy with other requests, waiting…": "{devices} अन्यैः अनुरोधैः व्यस्तानि, प्रतीक्षा क्रियते…",
+  "Waiting: your devices are busy…": "प्रतीक्षा: तव उपकरणानि व्यस्तानि…",
+  "Waiting for another answer on {device} to finish…": "{device} इत्यत्र अन्यस्य उत्तरस्य समाप्तेः प्रतीक्षा…",
+  "Waiting for another answer to finish…": "अन्यस्य उत्तरस्य समाप्तेः प्रतीक्षा…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} इत्यस्य स्मृतिः अल्पा। तत्र कानिचित् अनुप्रयोगाणि पिधेहि, अथवा लघुतरं प्रतिरूपं चिनु।"
 }

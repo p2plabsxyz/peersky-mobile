@@ -33,6 +33,7 @@ import {
   aiNoRouteReason,
   describeAIError,
   describeAIModelDevices,
+  describeAIWait,
   describeAIRecovery,
   describeAIRoute,
   formatAIModelSize,
@@ -1794,7 +1795,7 @@ function AnswerBubble ({
         {message.status === 'waiting' && !pictureStep && (
           <View style={styles.waitingRow}>
             <ActivityIndicator size='small' color={colors.muted} />
-            <Text style={[styles.note, styles.waitingText, { color: colors.muted }]}>{searchStep || aiThinkingLabel(message.model, { live: true })}</Text>
+            <Text style={[styles.note, styles.waitingText, { color: colors.muted }]}>{describeAIWait(message.waiting) || searchStep || aiThinkingLabel(message.model, { live: true })}</Text>
           </View>
         )}
         {slow && !pictureStep && (

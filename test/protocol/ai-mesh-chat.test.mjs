@@ -4,6 +4,7 @@ import {
   aiError,
   ChatStream,
   cleanMessages,
+  cleanWait,
   cleanModelRef,
   errorReply,
   isStreamId,
@@ -182,6 +183,40 @@ describe('an AI reply read by offset', () => {
     assert.equal(stream.read(0).recovered[0].toName, 'Laptop')
     // A reply that never moved has no list at all.
     assert.equal('recovered' in new ChatStream(ID).read(0), false)
+  })
+
+  it('says why it waits before it starts, by the person\'s devices\' names, and never a stranger\'s', async () => {
+    const stream = new ChatStream(ID)
+    const own = (id) => id === 'a'.repeat(64)
+    const read = stream.wait(0, 5000)
+    stream.setWaiting({ reason: 'busy', ahead: 0, why: 'memory', devices: [{ id: 'a'.repeat(64), name: 'Studio Mac', why: 'memory', bytes: 9 }, { id: 'b'.repeat(64), name: 'Device bbbbbb', why: 'memory' }], secret: 1 }, own)
+    // A read waiting for more hears it at once.
+    await read
+    assert.deepEqual(stream.read(0).waiting, { reason: 'busy', ahead: 0, why: 'memory', devices: [{ name: 'Studio Mac', why: 'memory' }] })
+    // Only a stranger busy: no name and no why, just that it waits.
+    stream.setWaiting({ reason: 'busy', ahead: 0, why: 'memory', devices: [{ id: 'b'.repeat(64), name: 'Device bbbbbb' }] }, own)
+    assert.deepEqual(stream.read(0).waiting, { reason: 'busy', ahead: 0 })
+    stream.setWaiting(false, own)
+    assert.equal('waiting' in stream.read(0), false)
+    // The text starting ends a wait too.
+    stream.setWaiting({ reason: 'memory', ahead: 2 }, own)
+    stream.append('text', 'Hi')
+    assert.equal('waiting' in stream.read(0), false)
+    assert.deepEqual(cleanWait({ reason: 'odd', ahead: -1, devices: 'x' }), { reason: 'memory', ahead: 0 })
+    assert.equal(cleanWait(null), null)
+  })
+
+  it('ends a wait for memory with why, and the devices it waited on', () => {
+    const stream = new ChatStream(ID)
+    stream.setWaiting({ reason: 'busy', ahead: 0, why: 'memory', devices: [{ id: 'a'.repeat(64), name: 'Studio Mac', why: 'memory' }] }, () => true)
+    stream.fail('ERR_BUSY', 'Studio Mac is short of memory: close some apps there, or pick a smaller model', 'memory')
+    const ended = stream.read(0)
+    assert.deepEqual(ended.error, { code: 'ERR_BUSY', message: 'Studio Mac is short of memory: close some apps there, or pick a smaller model', why: 'memory', devices: ['Studio Mac'] })
+    assert.equal('waiting' in ended, false)
+    // Any other failure says no why.
+    const other = new ChatStream(ID)
+    other.fail('ERR_TIMEOUT', 'Too slow', 'memory')
+    assert.deepEqual(other.read(0).error, { code: 'ERR_TIMEOUT', message: 'Too slow' })
   })
 
   it('keeps only what a move may say, a few of them, and none once it is over', () => {

@@ -2340,5 +2340,15 @@
   "{device} has a model but has lending turned off.": "{device} a un modèle, mais le prêt y est désactivé.",
   "{device} has a model but does not lend it on battery.": "{device} a un modèle, mais ne le prête pas sur batterie.",
   "{device} has a model but is not lending it now.": "{device} a un modèle, mais ne le prête pas pour le moment.",
-  "Online on the local network": "En ligne sur le réseau local"
+  "Online on the local network": "En ligne sur le réseau local",
+  "{device} is short of memory, waiting…": "{device} manque de mémoire, en attente…",
+  "{devices} are short of memory, waiting…": "{devices} manquent de mémoire, en attente…",
+  "{device} is loading the model, waiting…": "{device} charge le modèle, en attente…",
+  "{devices} are loading the model, waiting…": "{devices} chargent le modèle, en attente…",
+  "{device} is busy with other requests, waiting…": "{device} est occupé par d’autres demandes, en attente…",
+  "{devices} are busy with other requests, waiting…": "{devices} sont occupés par d’autres demandes, en attente…",
+  "Waiting: your devices are busy…": "En attente : vos appareils sont occupés…",
+  "Waiting for another answer on {device} to finish…": "En attente de la fin d’une autre réponse sur {device}…",
+  "Waiting for another answer to finish…": "En attente de la fin d’une autre réponse…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} manque de mémoire. Fermez quelques apps sur cet appareil ou choisissez un modèle plus petit."
 }

@@ -2340,5 +2340,15 @@
   "{device} has a model but has lending turned off.": "{device} कडे मॉडेल आहे, पण तिथे शेअर करणे बंद आहे.",
   "{device} has a model but does not lend it on battery.": "{device} कडे मॉडेल आहे, पण बॅटरीवर असताना ते शेअर करत नाही.",
   "{device} has a model but is not lending it now.": "{device} कडे मॉडेल आहे, पण ते सध्या शेअर करत नाही.",
-  "Online on the local network": "लोकल नेटवर्कवर ऑनलाइन"
+  "Online on the local network": "लोकल नेटवर्कवर ऑनलाइन",
+  "{device} is short of memory, waiting…": "{device} वर मेमरी कमी आहे, वाट पाहत आहे…",
+  "{devices} are short of memory, waiting…": "{devices} वर मेमरी कमी आहे, वाट पाहत आहे…",
+  "{device} is loading the model, waiting…": "{device} मॉडेल लोड करत आहे, वाट पाहत आहे…",
+  "{devices} are loading the model, waiting…": "{devices} मॉडेल लोड करत आहेत, वाट पाहत आहे…",
+  "{device} is busy with other requests, waiting…": "{device} इतर विनंत्यांमध्ये व्यस्त आहे, वाट पाहत आहे…",
+  "{devices} are busy with other requests, waiting…": "{devices} इतर विनंत्यांमध्ये व्यस्त आहेत, वाट पाहत आहे…",
+  "Waiting: your devices are busy…": "वाट पाहत आहे: तुमची डिव्हाइस व्यस्त आहेत…",
+  "Waiting for another answer on {device} to finish…": "{device} वर दुसरे उत्तर पूर्ण होण्याची वाट पाहत आहे…",
+  "Waiting for another answer to finish…": "दुसरे उत्तर पूर्ण होण्याची वाट पाहत आहे…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} वर मेमरी कमी आहे. तिथे काही ॲप्स बंद करा, किंवा लहान मॉडेल निवडा."
 }

@@ -2275,5 +2275,15 @@
   "{device} has a model but has lending turned off.": "{device} punya model, tetapi peminjaman dimatikan di sana.",
   "{device} has a model but does not lend it on battery.": "{device} punya model, tetapi tidak meminjamkannya saat memakai baterai.",
   "{device} has a model but is not lending it now.": "{device} punya model, tetapi sedang tidak meminjamkannya.",
-  "Online on the local network": "Online di jaringan lokal"
+  "Online on the local network": "Online di jaringan lokal",
+  "{device} is short of memory, waiting…": "Memori {device} kurang, menunggu…",
+  "{devices} are short of memory, waiting…": "Memori {devices} kurang, menunggu…",
+  "{device} is loading the model, waiting…": "{device} sedang memuat model, menunggu…",
+  "{devices} are loading the model, waiting…": "{devices} sedang memuat model, menunggu…",
+  "{device} is busy with other requests, waiting…": "{device} sibuk dengan permintaan lain, menunggu…",
+  "{devices} are busy with other requests, waiting…": "{devices} sibuk dengan permintaan lain, menunggu…",
+  "Waiting: your devices are busy…": "Menunggu: perangkatmu sedang sibuk…",
+  "Waiting for another answer on {device} to finish…": "Menunggu jawaban lain di {device} selesai…",
+  "Waiting for another answer to finish…": "Menunggu jawaban lain selesai…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "Memori {device} kurang. Tutup beberapa aplikasi di sana, atau pilih model yang lebih kecil."
 }

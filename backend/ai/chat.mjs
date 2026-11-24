@@ -29,6 +29,36 @@ const MAX_NAME = 64
 // The SDK moves an answer at most twice. A few more are kept, never a list
 // that grows without end.
 const MAX_MOVES = 4
+// Why the person's devices hold a reply before it starts, as they say it
+// (the SDK's busy why): short of memory, every slot taken, or the model
+// still loading. A stranger's device says none of it.
+const WAIT_WHY = new Set(['memory', 'slots', 'loading'])
+const MAX_WAIT_DEVICES = 8
+
+/**
+ * A wait before the reply starts, as the app may show it: why it waits
+ * ('memory': room on the device that runs it; 'busy': the devices that can
+ * run it are busy just now), how many replies are ahead, and the person's
+ * devices it waits on, by name, with why. known(id) says which devices are
+ * the person's own: a stranger's is never named, and then no why goes
+ * either. null: it waits no more.
+ */
+export function cleanWait (value, known = null) {
+  if (!plain(value)) return null
+  const out = {
+    reason: value.reason === 'busy' ? 'busy' : 'memory',
+    ahead: Number.isSafeInteger(value.ahead) && value.ahead > 0 ? Math.min(value.ahead, 1_000_000) : 0
+  }
+  const devices = (Array.isArray(value.devices) ? value.devices : []).slice(0, MAX_WAIT_DEVICES)
+    .filter((d) => plain(d) && (!known || (NODE_ID.test(d.id) && known(d.id))))
+    .map((d) => ({ name: shortName(d.name).trim(), ...(WAIT_WHY.has(d.why) ? { why: d.why } : {}) }))
+    .filter((d) => d.name)
+  if (devices.length > 0) {
+    out.devices = devices
+    if (WAIT_WHY.has(value.why)) out.why = value.why
+  }
+  return out
+}
 
 export function aiError (code, message, extra = {}) {
   const error = new Error(message)
@@ -125,6 +155,8 @@ export class ChatStream {
     // version moves with each change, so a read can wait for the next one.
     this.search = null
     this.searchVersion = 0
+    // While it waits before the reply starts: cleanWait's, else null.
+    this.waiting = null
   }
 
   get signal () {
@@ -141,6 +173,7 @@ export class ChatStream {
 
   append (kind, text) {
     if (this.done || typeof text !== 'string' || !text) return
+    this.waiting = null
     if (this.length + text.length > MAX_REPLY_CHARS) {
       this.stop('ERR_TOO_LARGE', 'The reply is too long')
       return
@@ -163,6 +196,17 @@ export class ChatStream {
     }
     this.search = next
     this.searchVersion++
+    this.wake()
+  }
+
+  // The SDK's { delta: {}, waiting }: why the reply has not started yet, or
+  // false once it no longer waits. known: see cleanWait.
+  setWaiting (waiting, known = null) {
+    if (this.done) return
+    const next = cleanWait(waiting, known)
+    // Not waiting, and still not: nothing to tell a read.
+    if (!next && !this.waiting) return
+    this.waiting = next
     this.wake()
   }
 
@@ -197,10 +241,19 @@ export class ChatStream {
     this.wake()
   }
 
-  fail (code, message) {
+  // why: the SDK's busy why when the wait ended that way. Short of memory,
+  // the devices it waited on are named, so the app can say where to close
+  // apps.
+  fail (code, message, why = null) {
     if (this.done) return
     this.done = true
     this.error = { code, message }
+    if (code === 'ERR_BUSY' && WAIT_WHY.has(why)) {
+      this.error.why = why
+      const names = (this.waiting?.devices || []).filter((d) => !d.why || d.why === why).map((d) => d.name)
+      if (names.length > 0) this.error.devices = names
+    }
+    this.waiting = null
     this.wake()
   }
 
@@ -232,6 +285,8 @@ export class ChatStream {
     }
     // Every move so far, read from any offset, as the route is.
     if (this.recovered.length > 0) reply.recovered = this.recovered.map((moved) => ({ ...moved }))
+    // Why it has not started yet, while it waits.
+    if (this.waiting) reply.waiting = { ...this.waiting, ...(this.waiting.devices && { devices: this.waiting.devices.map((d) => ({ ...d })) }) }
     // The search, from any offset too.
     if (this.search) reply.search = { ...this.search, version: this.searchVersion }
     return reply

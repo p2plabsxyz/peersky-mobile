@@ -2275,5 +2275,15 @@
   "{device} has a model but has lending turned off.": "{device} 有模型，但已关闭共享。",
   "{device} has a model but does not lend it on battery.": "{device} 有模型，但使用电池时不共享。",
   "{device} has a model but is not lending it now.": "{device} 有模型，但目前未共享。",
-  "Online on the local network": "通过局域网在线"
+  "Online on the local network": "通过局域网在线",
+  "{device} is short of memory, waiting…": "{device} 内存不足，正在等待…",
+  "{devices} are short of memory, waiting…": "{devices} 内存不足，正在等待…",
+  "{device} is loading the model, waiting…": "{device} 正在加载模型，正在等待…",
+  "{devices} are loading the model, waiting…": "{devices} 正在加载模型，正在等待…",
+  "{device} is busy with other requests, waiting…": "{device} 正忙于其他请求，正在等待…",
+  "{devices} are busy with other requests, waiting…": "{devices} 正忙于其他请求，正在等待…",
+  "Waiting: your devices are busy…": "正在等待：你的设备都在忙…",
+  "Waiting for another answer on {device} to finish…": "正在等待 {device} 上的另一个回答完成…",
+  "Waiting for another answer to finish…": "正在等待另一个回答完成…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} 内存不足。请在那台设备上关闭一些应用，或选择更小的模型。"
 }

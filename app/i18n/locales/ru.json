@@ -2470,5 +2470,15 @@
   "{device} has a model but has lending turned off.": "У {device} есть модель, но там выключено предоставление.",
   "{device} has a model but does not lend it on battery.": "У {device} есть модель, но от батареи оно ею не делится.",
   "{device} has a model but is not lending it now.": "У {device} есть модель, но сейчас оно ею не делится.",
-  "Online on the local network": "Онлайн в локальной сети"
+  "Online on the local network": "Онлайн в локальной сети",
+  "{device} is short of memory, waiting…": "На {device} не хватает памяти, ожидание…",
+  "{devices} are short of memory, waiting…": "На {devices} не хватает памяти, ожидание…",
+  "{device} is loading the model, waiting…": "{device} загружает модель, ожидание…",
+  "{devices} are loading the model, waiting…": "{devices} загружают модель, ожидание…",
+  "{device} is busy with other requests, waiting…": "{device} занято другими запросами, ожидание…",
+  "{devices} are busy with other requests, waiting…": "{devices} заняты другими запросами, ожидание…",
+  "Waiting: your devices are busy…": "Ожидание: ваши устройства заняты…",
+  "Waiting for another answer on {device} to finish…": "Ожидание, пока закончится другой ответ на {device}…",
+  "Waiting for another answer to finish…": "Ожидание, пока закончится другой ответ…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "На {device} не хватает памяти. Закройте там несколько приложений или выберите модель поменьше."
 }

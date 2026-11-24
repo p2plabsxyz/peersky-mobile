@@ -14,5 +14,7 @@ export function isSlowAnswer (message, askedAt, now, slowMs = SLOW_ANSWER_MS) {
   if (!askedAt || !message || message.content !== '' || message.pictureStep) return false
   if (message.status !== 'waiting' && message.status !== 'streaming') return false
   if (message.status === 'waiting' && message.search && message.search.step !== 'answering' && message.search.step !== 'done') return false
+  // A wait that says why it takes long needs no note that it may.
+  if (message.status === 'waiting' && message.waiting) return false
   return now - askedAt >= slowMs
 }

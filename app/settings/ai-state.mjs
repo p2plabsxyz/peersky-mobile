@@ -524,6 +524,54 @@ export function aiDeviceLabel (device) {
   return id ? t('Device {id}', { id: id.slice(0, 6) }) : t('Device')
 }
 
+// Why the person's devices hold a reply before it starts, as they say it.
+const WAIT_WHY = new Set(['memory', 'slots', 'loading'])
+
+/**
+ * A wait before a reply starts, as the backend sends it (backend/ai/chat.mjs
+ * cleanWait), cleaned again for the screen: { reason, devices, why }, or null
+ * when it does not wait.
+ * @param {any} value
+ */
+export function shapeAIWaiting (value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const devices = (Array.isArray(value.devices) ? value.devices : []).slice(0, 8)
+    .map((device) => ({ name: deviceName('', device?.name), ...(WAIT_WHY.has(device?.why) ? { why: device.why } : {}) }))
+    .filter((device) => device.name)
+  const out = { reason: value.reason === 'busy' ? 'busy' : 'memory' }
+  if (devices.length > 0) {
+    out.devices = devices
+    if (WAIT_WHY.has(value.why)) out.why = value.why
+  }
+  return out
+}
+
+/**
+ * The line while a reply waits, in the words of the peer-llm chat: which of
+ * the person's devices it waits on and why ("Studio is short of memory,
+ * waiting…"), another answer to finish first, or devices that are busy. A
+ * stranger's device is never named: its waits keep the general words.
+ * @param {any} waiting
+ */
+export function describeAIWait (waiting) {
+  const shaped = shapeAIWaiting(waiting)
+  if (!shaped) return ''
+  const names = (shaped.devices || []).map((device) => device.name)
+  const one = names.length === 1
+  const device = names[0] || ''
+  const devices = names.join(t(', '))
+  switch (names.length > 0 ? shaped.why : null) {
+    case 'memory':
+      return one ? t('{device} is short of memory, waiting…', { device }) : t('{devices} are short of memory, waiting…', { devices })
+    case 'loading':
+      return one ? t('{device} is loading the model, waiting…', { device }) : t('{devices} are loading the model, waiting…', { devices })
+    case 'slots':
+      return one ? t('{device} is busy with other requests, waiting…', { device }) : t('{devices} are busy with other requests, waiting…', { devices })
+  }
+  if (shaped.reason === 'busy') return t('Waiting: your devices are busy…')
+  return one ? t('Waiting for another answer on {device} to finish…', { device }) : t('Waiting for another answer to finish…')
+}
+
 /**
  * How a device is reached. Over the local network is over Wi-Fi only when
  * this phone is on Wi-Fi; a cable or another link is the local network.
@@ -689,6 +737,12 @@ export function describeAIError (code, reason = '', detail = null) {
     case 'TIMEOUT':
       return t('The device answering stopped responding.')
     case 'BUSY':
+      // The mesh stopped waiting: the devices that can run it stayed short
+      // of memory, and other apps hold it there.
+      if (detail?.why === 'memory' && typeof detail.device === 'string' && detail.device) {
+        return t('{device} is short of memory. Close some apps there, or pick a smaller model.', { device: detail.device })
+      }
+      return t('Your devices are busy. Try again in a moment.')
     case 'TOO_MANY_STREAMS':
       return t('Your devices are busy. Try again in a moment.')
     case 'NOT_SERVING':

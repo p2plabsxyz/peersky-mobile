@@ -149,6 +149,9 @@ export function createAIMeshClient (options = {}) {
   const changeDelayMs = options.changeDelayMs ?? CHANGE_DELAY_MS
   const maxMeshes = options.maxMeshes ?? MAX_MESHES
   const backgroundGraceMs = options.backgroundGraceMs ?? BACKGROUND_GRACE_MS
+  // For tests: how long a reply waits while every device that can run it is
+  // short of memory (the SDK's limits.memoryWait), else the SDK's minute.
+  const memoryWaitMs = Number.isSafeInteger(options.memoryWaitMs) && options.memoryWaitMs > 0 ? options.memoryWaitMs : null
 
   let enabled = false
   let name = DEFAULT_NAME
@@ -269,7 +272,7 @@ export function createAIMeshClient (options = {}) {
         // Off unless the person turned it on, and only while PeerSky is in
         // front: behind another app, nothing here can look.
         meshMemory: { share: sharingMemory(), search: searchMemory },
-        limits: { maxConcurrent: MAX_LENT_AT_ONCE },
+        limits: { maxConcurrent: MAX_LENT_AT_ONCE, ...(memoryWaitMs && { memoryWait: memoryWaitMs }) },
         // Planned with the context the phone runs a model with.
         scheduler: { contextLength: PHONE_CONTEXT, constraints: { maxLatencyMs: MAX_LATENCY_MS } }
       })
@@ -919,6 +922,9 @@ export function createAIMeshClient (options = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
     let began = !strict
+    // The search's own question to the model ended on devices short of
+    // memory: the answer would wait on them all over again.
+    let short = null
     try {
       const web = await import('./search.mjs')
       const fetchText = searchFetch
@@ -926,7 +932,14 @@ export function createAIMeshClient (options = {}) {
         : web.makeSearchFetch({ locale, userAgent: version ? `PeerSky/${version}` : 'PeerSky' })
       result = await web.searchTheWeb({
         messages: request.body.messages,
-        chatOnce: (messages, options) => chatOnce(running, request.model, messages, options),
+        chatOnce: async (messages, options) => {
+          try {
+            return await chatOnce(running, request.model, messages, { ...options, stream })
+          } catch (error) {
+            if (error?.code === 'ERR_BUSY' && error?.why === 'memory') short = error
+            throw error
+          }
+        },
         fetchText,
         signal: stream.signal,
         strict,
@@ -938,10 +951,14 @@ export function createAIMeshClient (options = {}) {
         }
       })
     } catch (error) {
-      if (!stream.done) stream.fail(errorCode(error), error?.message || 'The web search failed')
+      if (!stream.done) stream.fail(errorCode(error), error?.message || 'The web search failed', error?.why)
       return
     }
     if (stream.done) return
+    if (short) {
+      stream.fail(errorCode(short), short.message || 'Your devices are short of memory', short.why)
+      return
+    }
     if (began) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources })
     // The pages in the chat must still fit in one request.
     if (b4a.byteLength(JSON.stringify(result.messages)) > MAX_CHAT_BYTES - REQUEST_ROOM) {
@@ -951,16 +968,22 @@ export function createAIMeshClient (options = {}) {
     pump(running, stream, noted({ ...request, body: { ...request.body, messages: result.messages } }, note))
   }
 
-  // One short reply as text, thinking off: the web search's queries.
-  async function chatOnce (running, model, messages, { maxTokens, temperature, signal } = {}) {
+  // One short reply as text, thinking off: the web search's queries. While
+  // it waits on the person's devices, the reply it is for says which and why.
+  async function chatOnce (running, model, messages, { maxTokens, temperature, signal, stream = null } = {}) {
     const body = { messages, chat_template_kwargs: { enable_thinking: false } }
     if (Number.isInteger(maxTokens) && maxTokens > 0) body.max_tokens = Math.min(maxTokens, MAX_ANSWER_TOKENS)
     if (typeof temperature === 'number' && Number.isFinite(temperature)) body.temperature = Math.min(2, Math.max(0, temperature))
     let text = ''
     for await (const value of running.chat({ model, body }, { signal })) {
+      if (value?.waiting !== undefined) {
+        stream?.setWaiting(value.waiting, ownDevice(running))
+        continue
+      }
       if (typeof value?.delta?.content === 'string') text += value.delta.content
       if (text.length > 4096) break
     }
+    stream?.setWaiting(false)
     return text
   }
 
@@ -1023,13 +1046,18 @@ export function createAIMeshClient (options = {}) {
           stream.recover(value.recovered)
           continue
         }
+        // It waits before it starts: which of the person's devices and why.
+        if (value?.waiting !== undefined) {
+          stream.setWaiting(value.waiting, ownDevice(running))
+          continue
+        }
         const delta = value?.delta
         if (typeof delta?.reasoning_content === 'string') stream.append('reasoning', delta.reasoning_content)
         if (typeof delta?.content === 'string') stream.append('text', delta.content)
         if (stream.done) return
       }
     } catch (error) {
-      stream.fail(errorCode(error), error?.message || 'The reply failed')
+      stream.fail(errorCode(error), error?.message || 'The reply failed', error?.why)
     } finally {
       if (!stream.done) stream.fail('ERR_CLOSED', 'The reply ended')
       events?.return().catch(() => {})
@@ -1292,6 +1320,13 @@ function idleDevice (plan) {
   if (idle.length === 0) return {}
   const whys = [...new Set(idle.map((d) => d.why))]
   return { device: idle[0].name, ...(whys.length === 1 && typeof whys[0] === 'string' && { why: whys[0] }) }
+}
+
+// Whether a device is one of the person's own, by its key, as the Mesh knows
+// them now: a stranger's device is never named to the app.
+function ownDevice (running) {
+  const own = new Set(running.peers().filter((peer) => peer.scope === 'private').map((peer) => peer.id))
+  return (id) => own.has(id)
 }
 
 // English, for logs. The app words it from reason and cause.

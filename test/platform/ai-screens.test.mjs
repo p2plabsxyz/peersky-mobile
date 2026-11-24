@@ -188,7 +188,8 @@ describe('the chat screen', () => {
   test('Thinking names the model that answers, while it waits and while it thinks', () => {
     const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
     assert.match(bubble, /aiThinkingLabel\(message\.model, \{ live: true \}\)/)
-    assert.match(bubble, /\{searchStep \|\| aiThinkingLabel\(message\.model, \{ live: true \}\)\}/)
+    // A wait that says which device and why comes first (describeAIWait).
+    assert.match(bubble, /\{describeAIWait\(message\.waiting\) \|\| searchStep \|\| aiThinkingLabel\(message\.model, \{ live: true \}\)\}/)
     assert.doesNotMatch(bubble, /t\('Thinking'\)/)
   })
 

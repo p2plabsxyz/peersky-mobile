@@ -35,7 +35,9 @@ import {
   parseAISettings,
   shapeAILocal,
   shapeAIModelFiles,
-  shapeAIModelSearch
+  shapeAIModelSearch,
+  describeAIWait,
+  shapeAIWaiting
 } from '../../app/settings/ai-state.mjs'
 
 // A code the way @p2plabs/peer-llm writes one: 'aimesh1', then the 32-byte
@@ -272,6 +274,25 @@ describe('devices and models in words', () => {
     assert.equal(aiDeviceLabel({ id: STUDIO, name: 'Studio Mac' }), 'Studio Mac')
     assert.equal(aiDeviceLabel({ id: LAPTOP, name: '' }), 'Device bbbbbb')
     assert.equal(aiDeviceLabel({}), 'Device')
+    // A wait names the person's devices and why, as the peer-llm chat does.
+    const wait = (why, ...names) => ({ reason: 'busy', ahead: 0, why, devices: names.map((name) => ({ name, why })) })
+    assert.equal(describeAIWait(wait('memory', 'Studio')), 'Studio is short of memory, waiting…')
+    assert.equal(describeAIWait(wait('memory', 'Studio', 'Laptop')), 'Studio, Laptop are short of memory, waiting…')
+    assert.equal(describeAIWait(wait('loading', 'Studio')), 'Studio is loading the model, waiting…')
+    assert.equal(describeAIWait(wait('slots', 'Studio')), 'Studio is busy with other requests, waiting…')
+    assert.equal(describeAIWait({ reason: 'busy', ahead: 0 }), 'Waiting: your devices are busy…')
+    assert.equal(describeAIWait({ reason: 'memory', ahead: 1, devices: [{ name: 'Studio' }] }), 'Waiting for another answer on Studio to finish…')
+    assert.equal(describeAIWait({ reason: 'memory', ahead: 1 }), 'Waiting for another answer to finish…')
+    // A why with no device to name, or one not known, gives the general words.
+    assert.equal(describeAIWait({ reason: 'busy', why: 'memory' }), 'Waiting: your devices are busy…')
+    assert.equal(describeAIWait({ reason: 'busy', why: 'hungry', devices: [{ name: 'Studio' }] }), 'Waiting: your devices are busy…')
+    assert.equal(describeAIWait(null), '')
+    assert.deepEqual(shapeAIWaiting({ reason: 'busy', why: 'memory', devices: [{ name: 'Studio\u0000 Mac', why: 'memory', id: 'x' }] }), { reason: 'busy', why: 'memory', devices: [{ name: 'Studio Mac', why: 'memory' }] })
+    // The wait for memory that ended: where to close apps.
+    assert.equal(describeAIError('ERR_BUSY', '', { why: 'memory', device: 'Studio' }), 'Studio is short of memory. Close some apps there, or pick a smaller model.')
+    assert.equal(describeAIError('ERR_BUSY', '', { why: 'slots', device: 'Studio' }), 'Your devices are busy. Try again in a moment.')
+    assert.equal(describeAIError('ERR_BUSY'), 'Your devices are busy. Try again in a moment.')
+
     // On the local network: over Wi-Fi only when this phone is on Wi-Fi.
     assert.equal(describeAIDeviceConnection({ lan: true }), 'Online on the local network')
     assert.equal(describeAIDeviceConnection({ lan: true }, { wifi: true }), 'Online on Wi-Fi')

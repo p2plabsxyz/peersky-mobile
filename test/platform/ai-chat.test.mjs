@@ -325,6 +325,20 @@ describe('answers that end early', () => {
     assert.equal(stopAIAnswer([question], question.id)[0].status, 'done')
   })
 
+  test('while it waits it says which device and why, and a wait for memory that ended names where', () => {
+    const waiting = createAIAnswerMessage()
+    const waits = applyAIChatRead(waiting, { ok: true, text: '', reasoning: '', next: 0, done: false, waiting: { reason: 'busy', why: 'memory', devices: [{ name: 'Studio', why: 'memory' }] } }, 0).message
+    assert.equal(waits.status, 'waiting')
+    assert.deepEqual(waits.waiting, { reason: 'busy', why: 'memory', devices: [{ name: 'Studio', why: 'memory' }] })
+    // The answer starts: no wait.
+    const started = applyAIChatRead(waits, { ok: true, text: 'Hi', reasoning: '', next: 2, done: false }, 0).message
+    assert.equal(started.waiting, null)
+    // The mesh stopped waiting for memory: the error says where.
+    const ended = applyAIChatRead(waits, { ok: true, text: '', reasoning: '', next: 0, done: true, error: { code: 'ERR_BUSY', message: 'x', why: 'memory', devices: ['Studio'] } }, 0).message
+    assert.equal(ended.status, 'error')
+    assert.equal(describeAIError(ended.error, ended.reason, ended), 'Studio is short of memory. Close some apps there, or pick a smaller model.')
+  })
+
   test('one that never started says why', () => {
     const waiting = createAIAnswerMessage()
     const [failed] = failAIAnswer([waiting], waiting.id, 'ERR_NO_ROUTE', 'not-enough-memory')

@@ -2600,5 +2600,15 @@
   "{device} has a model but has lending turned off.": "لدى {device} نموذج، لكن الإعارة متوقفة فيه.",
   "{device} has a model but does not lend it on battery.": "لدى {device} نموذج، لكنه لا يُعيره وهو يعمل على البطارية.",
   "{device} has a model but is not lending it now.": "لدى {device} نموذج، لكنه لا يُعيره الآن.",
-  "Online on the local network": "متصل عبر الشبكة المحلية"
+  "Online on the local network": "متصل عبر الشبكة المحلية",
+  "{device} is short of memory, waiting…": "{device} ذاكرته غير كافية، جارٍ الانتظار…",
+  "{devices} are short of memory, waiting…": "{devices} ذاكرتها غير كافية، جارٍ الانتظار…",
+  "{device} is loading the model, waiting…": "{device} يحمّل النموذج، جارٍ الانتظار…",
+  "{devices} are loading the model, waiting…": "{devices} تحمّل النموذج، جارٍ الانتظار…",
+  "{device} is busy with other requests, waiting…": "{device} مشغول بطلبات أخرى، جارٍ الانتظار…",
+  "{devices} are busy with other requests, waiting…": "{devices} مشغولة بطلبات أخرى، جارٍ الانتظار…",
+  "Waiting: your devices are busy…": "جارٍ الانتظار: أجهزتك مشغولة…",
+  "Waiting for another answer on {device} to finish…": "جارٍ انتظار انتهاء إجابة أخرى على {device}…",
+  "Waiting for another answer to finish…": "جارٍ انتظار انتهاء إجابة أخرى…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} ذاكرته غير كافية. أغلق بعض التطبيقات هناك، أو اختر نموذجًا أصغر."
 }

@@ -2,7 +2,7 @@
 // long poll moves an answer on. Kept apart from the screen so it can be
 // tested. The history lives in memory only, for as long as the app runs.
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
-import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, isAIStopCode, shapeAIRecovered } from '../settings/ai-state.mjs'
+import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, isAIStopCode, shapeAIRecovered, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
 export const AI_READ_WAIT_MS = 10000
@@ -164,19 +164,29 @@ export function applyAIChatRead (message, reply, from = 0) {
   let error = ''
   let reason = ''
   let finish = ''
+  // Why it waits before it starts, while it does: which device, and why.
+  let waiting = null
+  // The devices a wait ended on, and why: short of memory, say.
+  let detail = null
   if (done && errorCode) {
     status = isAIStopCode(errorCode) ? 'stopped' : 'error'
     error = status === 'error' ? errorCode : ''
     reason = status === 'error' && failed ? cleanReason(aiNoRouteReason(reply)) : ''
+    const ended = !failed && reply?.error && typeof reply.error === 'object' ? reply.error : null
+    const why = cleanReason(ended?.why)
+    const device = (Array.isArray(ended?.devices) ? ended.devices : []).slice(0, 8).map((name) => cleanText(name, 64)).filter(Boolean).join(t(', '))
+    if (status === 'error' && why && device) detail = { why, device }
   } else if (done) {
     status = 'done'
     finish = cleanReason(reply?.finish)
   } else if (content || thought) {
     status = 'streaming'
+  } else {
+    waiting = shapeAIWaiting(reply?.waiting)
   }
 
   return {
-    message: { ...message, content, reasoning: thought, route, model, recovered, status, error, reason, finish, search },
+    message: { ...message, content, reasoning: thought, route, model, recovered, status, error, reason, finish, search, waiting, ...detail },
     next,
     done,
     // Nothing new and not over: the long poll ran out, or the backend

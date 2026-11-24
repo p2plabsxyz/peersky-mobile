@@ -2340,5 +2340,15 @@
   "{device} has a model but has lending turned off.": "{device} میں ماڈل ہے، لیکن وہاں شیئر کرنا بند ہے۔",
   "{device} has a model but does not lend it on battery.": "{device} میں ماڈل ہے، لیکن بیٹری پر چلتے ہوئے وہ اسے شیئر نہیں کرتا۔",
   "{device} has a model but is not lending it now.": "{device} میں ماڈل ہے، لیکن وہ اس وقت اسے شیئر نہیں کر رہا۔",
-  "Online on the local network": "لوکل نیٹ ورک پر آن لائن"
+  "Online on the local network": "لوکل نیٹ ورک پر آن لائن",
+  "{device} is short of memory, waiting…": "{device} میں میموری کم ہے، انتظار ہو رہا ہے…",
+  "{devices} are short of memory, waiting…": "{devices} میں میموری کم ہے، انتظار ہو رہا ہے…",
+  "{device} is loading the model, waiting…": "{device} ماڈل لوڈ کر رہا ہے، انتظار ہو رہا ہے…",
+  "{devices} are loading the model, waiting…": "{devices} ماڈل لوڈ کر رہے ہیں، انتظار ہو رہا ہے…",
+  "{device} is busy with other requests, waiting…": "{device} دوسری درخواستوں میں مصروف ہے، انتظار ہو رہا ہے…",
+  "{devices} are busy with other requests, waiting…": "{devices} دوسری درخواستوں میں مصروف ہیں، انتظار ہو رہا ہے…",
+  "Waiting: your devices are busy…": "انتظار: آپ کے آلات مصروف ہیں…",
+  "Waiting for another answer on {device} to finish…": "{device} پر دوسرا جواب ختم ہونے کا انتظار…",
+  "Waiting for another answer to finish…": "دوسرا جواب ختم ہونے کا انتظار…",
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} میں میموری کم ہے۔ وہاں کچھ ایپس بند کریں، یا کوئی چھوٹا ماڈل چنیں۔"
 }

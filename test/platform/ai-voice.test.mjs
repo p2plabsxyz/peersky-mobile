@@ -314,6 +314,8 @@ describe('local models take longer', () => {
     assert.equal(SLOW_ANSWER_MS, 10000)
     assert.equal(isSlowAnswer(waiting, 1000, 1000 + 9999), false)
     assert.equal(isSlowAnswer(waiting, 1000, 1000 + 10000), true)
+    // A wait that says why needs no note that it may take long.
+    assert.equal(isSlowAnswer({ ...waiting, waiting: { reason: 'busy', why: 'memory', devices: [{ name: 'Studio' }] } }, 1000, 1000 + 60000), false)
     // Thinking out loud with no answer yet still counts.
     assert.equal(isSlowAnswer({ ...waiting, status: 'streaming' }, 1000, 20000), true)
     assert.equal(isSlowAnswer({ ...waiting, status: 'streaming', content: 'Paris' }, 1000, 20000), false)
