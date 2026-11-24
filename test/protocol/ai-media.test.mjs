@@ -139,6 +139,41 @@ describe('voice models on the phone', () => {
     }
   })
 
+  test('Cancel stops a file whose body has stalled, as bare-fetch\'s does', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'peersky-voice-'))
+    try {
+      const { packs } = fakePack()
+      let reading = false
+      const isReading = () => reading
+      // A stream that sends a little, then nothing: once it is read, the
+      // signal no longer reaches it, as with bare-fetch on the phone.
+      const fetch = async (url) => ({
+        status: 200,
+        url,
+        body: new ReadableStream({
+          start (controller) { controller.enqueue(new Uint8Array(4)) },
+          pull () {
+            reading = true
+            return new Promise(() => {})
+          }
+        })
+      })
+      const store = new VoiceStore({ dir, fetch, packs, retries: 0, statfs: async () => ({ bavail: 1e9, bsize: 4096 }), logger: { warn () {} } })
+      const download = store.download('test')
+      for (let i = 0; i < 1000 && !isReading(); i++) await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(store.cancel('test'), true)
+      let timer = null
+      const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error('the stop was not heard')), 2000) })
+      try {
+        await Promise.race([assert.rejects(download, { code: 'ERR_ABORTED' }), late])
+      } finally {
+        clearTimeout(timer)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('says so when the phone is too full', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'peersky-voice-'))
     try {

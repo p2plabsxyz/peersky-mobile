@@ -258,6 +258,69 @@ describe('the model store', () => {
     await assert.rejects(models.download(MODEL.id), { code: 'ERR_NO_SPACE' })
   })
 
+  // A fetch like bare-fetch on the phone: once the body is being read, its
+  // stream is locked to the reader and the signal no longer reaches it. The
+  // body sends `first` bytes, then waits, until `rest` lets it go on.
+  function phoneFetch ({ first = 64 * 1024 } = {}) {
+    const asked = []
+    let resume = null
+    const fetch = async (url, { headers = {} } = {}) => {
+      const from = headers.range ? Number(/bytes=(\d+)-/.exec(headers.range)[1]) : 0
+      asked.push(headers.range || '')
+      const stalls = asked.length === 1
+      let at = from
+      const body = new ReadableStream({
+        async pull (controller) {
+          if (at >= CONTENT.length) return controller.close()
+          if (stalls && at >= first) await new Promise((resolve) => { resume = resolve })
+          const end = Math.min(CONTENT.length, at + 16 * 1024)
+          controller.enqueue(new Uint8Array(CONTENT.subarray(at, end)))
+          at = end
+        }
+      })
+      return { status: from > 0 ? 206 : 200, url, body }
+    }
+    return { fetch, asked, rest: () => resume?.() }
+  }
+
+  async function settles (promise, ms) {
+    let timer = null
+    const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error(`still running after ${ms} ms`)), ms) })
+    try {
+      return await Promise.race([promise, late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  it('stops a download at once while its body is still coming, as on the phone', async () => {
+    const phone = phoneFetch()
+    const models = store('stop-phone', { fetch: phone.fetch, endpoint: 'https://hf.example.com' })
+    await models.ready()
+    const running = models.download(MODEL.id)
+    for (let i = 0; i < 200 && !(models.downloads()[0]?.received >= 64 * 1024); i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(models.cancel(MODEL.id), true)
+    // Before, the stop was never heard: the download went on to the end.
+    await settles(assert.rejects(running, { code: 'ERR_ABORTED' }), 2000)
+    phone.rest()
+    assert.deepEqual(models.downloads(), [])
+    assert.equal(models.has(MODEL.id), false)
+    // What came before the stop is kept, for the next try to go on from.
+    const kept = await stat(join(root, 'stop-phone', MODEL.id, `${MODEL.file}.part`))
+    assert.equal(kept.size, 64 * 1024)
+  })
+
+  it('tries a stalled download again from where it stopped', async () => {
+    const phone = phoneFetch()
+    const models = store('stall-phone', { fetch: phone.fetch, endpoint: 'https://hf.example.com', idleMs: 200 })
+    await models.ready()
+    // Before, the stalled read was never given up, and this never settled.
+    const entry = await settles(models.download(MODEL.id), 3000)
+    phone.rest()
+    assert.equal(entry.id, MODEL.id)
+    assert.deepEqual(phone.asked, ['', `bytes=${64 * 1024}-`])
+  })
+
   it('stops a download, keeps what came in, and removes a model with its folder', async () => {
     mode = 'cut'
     const models = store('remove', { retries: 3, retryDelayMs: 2000 })

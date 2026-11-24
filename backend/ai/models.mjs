@@ -605,7 +605,7 @@ export class PhoneModelStore extends EventEmitter {
         position += buf.byteLength
       }
       try {
-        for await (const chunk of bodyChunks(res)) {
+        for await (const chunk of bodyChunks(res, request.signal)) {
           watch()
           const bytes = b4a.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
           if (position + pendingBytes + bytes.byteLength > model.bytes) {
@@ -687,27 +687,41 @@ function retryable (error) {
   return ['ERR_NETWORK', 'ERR_TIMEOUT', 'ERR_RESTART'].includes(error?.code)
 }
 
-// The chunks of a fetch body, from a web stream or an async iterable.
-async function * bodyChunks (res) {
+// The chunks of a fetch body, from a web stream or an async iterable, until
+// signal stops them. bare-fetch cannot end a body that is being read (the
+// stream is locked to its reader), so on the phone a stop or a stall was
+// never heard: Stop left a download running to its end, and one that stalled
+// waited forever instead of trying again. A read that is waiting now ends
+// the moment the signal does, and the body is let go.
+export async function * bodyChunks (res, signal = null) {
   const body = res.body
   if (!body) return
-  if (typeof body.getReader === 'function') {
-    const reader = body.getReader()
-    let done = false
-    try {
-      for (;;) {
-        const step = await reader.read()
-        if (step.done) {
-          done = true
-          return
-        }
-        if (step.value?.byteLength) yield step.value
+  const reader = typeof body.getReader === 'function' ? body.getReader() : null
+  const iterator = reader ? null : body[Symbol.asyncIterator]()
+  let onabort = null
+  const stopped = new Promise((resolve, reject) => {
+    onabort = () => reject(signal.reason)
+  })
+  stopped.catch(() => {})
+  signal?.addEventListener('abort', onabort, { once: true })
+  let done = false
+  try {
+    for (;;) {
+      if (signal?.aborted) throw signal.reason
+      const step = await Promise.race([reader ? reader.read() : iterator.next(), stopped])
+      if (step.done) {
+        done = true
+        return
       }
-    } finally {
-      if (!done) await reader.cancel().catch(() => {})
+      if (step.value?.byteLength) yield step.value
+    }
+  } finally {
+    signal?.removeEventListener('abort', onabort)
+    if (!done) {
+      if (reader) reader.cancel(signal?.reason).catch(() => {})
+      else iterator.return?.()?.catch?.(() => {})
     }
   }
-  for await (const chunk of body) if (chunk?.byteLength) yield chunk
 }
 
 async function hashFile (file, size, signal) {

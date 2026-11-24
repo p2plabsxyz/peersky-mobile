@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, promises as fsp, readFileSync, renameSync, rmSyn
 import { join } from 'node:path'
 import b4a from 'b4a'
 import { aiError } from './chat.mjs'
+import { bodyChunks } from './models.mjs'
 
 // The voice models AI Chat's voice mode uses on this phone, downloaded from
 // Settings > Local AI: speech to text (OpenAI Whisper as whisper.cpp files,
@@ -293,10 +294,7 @@ export class VoiceStore extends EventEmitter {
         position += buf.byteLength
       }
       try {
-        for await (const chunk of bodyChunks(res)) {
-          // A stop lands between two pieces: a body already coming is not
-          // always cut off by the signal alone.
-          if (request.signal.aborted) throw stopError(job)
+        for await (const chunk of bodyChunks(res, request.signal)) {
           watch()
           const bytes = b4a.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
           if (position + pendingBytes + bytes.byteLength > file.bytes) throw aiError('ERR_SIZE', 'A file is larger than it should be')
@@ -366,28 +364,6 @@ function downloadError (error) {
 
 function retryable (error) {
   return ['ERR_NETWORK', 'ERR_TIMEOUT', 'ERR_RESTART'].includes(error?.code)
-}
-
-async function * bodyChunks (res) {
-  const body = res.body
-  if (!body) return
-  if (typeof body.getReader === 'function') {
-    const reader = body.getReader()
-    let done = false
-    try {
-      for (;;) {
-        const step = await reader.read()
-        if (step.done) {
-          done = true
-          return
-        }
-        if (step.value?.byteLength) yield step.value
-      }
-    } finally {
-      if (!done) await reader.cancel().catch(() => {})
-    }
-  }
-  for await (const chunk of body) if (chunk?.byteLength) yield chunk
 }
 
 async function hashFile (file, size, signal) {
