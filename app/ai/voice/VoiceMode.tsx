@@ -104,6 +104,10 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
   // The parent's callbacks change on every render: the loop reads them here.
   const hooks = useRef({ ask, stopAnswer, whenIdle, onClose })
   hooks.current = { ask, stopAnswer, whenIdle, onClose }
+  // While the phone asks whether PeerSky may use the microphone. Android
+  // asks in a window of its own and PeerSky goes to the background under
+  // it, which closed voice mode before the person could answer.
+  const askingMic = useRef(false)
 
   useEffect(() => {
     let alive = true
@@ -146,7 +150,14 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
         return
       }
       let permission = await getRecordingPermissionsAsync().catch(() => null)
-      if (permission && !permission.granted && permission.canAskAgain) permission = await requestRecordingPermissionsAsync().catch(() => null)
+      if (permission && !permission.granted && permission.canAskAgain) {
+        askingMic.current = true
+        try {
+          permission = await requestRecordingPermissionsAsync().catch(() => null)
+        } finally {
+          askingMic.current = false
+        }
+      }
       if (cancelled) return
       if (!permission?.granted) {
         setView((current) => ({ ...current, state: 'error', error: 'permission' }))
@@ -287,11 +298,12 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
     return () => loop.stop()
   }, [visible, look.breathe, breath])
 
-  // Behind another app the microphone goes, and so does voice mode.
+  // Behind another app the microphone goes, and so does voice mode. Not
+  // under the phone's own question about the microphone.
   useEffect(() => {
     if (!visible) return
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background') hooks.current.onClose()
+      if (state === 'background' && !askingMic.current) hooks.current.onClose()
     })
     return () => subscription.remove()
   }, [visible])

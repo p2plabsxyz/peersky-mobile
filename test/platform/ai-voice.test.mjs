@@ -274,7 +274,18 @@ describe('voice mode on the phone', () => {
     assert.match(view, /label=\{t\('End'\)\}/)
     assert.match(view, /accessibilityLiveRegion='polite'/)
     // Behind another app voice mode closes, and the microphone with it.
-    assert.match(view, /if \(state === 'background'\) hooks\.current\.onClose\(\)/)
+    assert.match(view, /if \(state === 'background' && !askingMic\.current\) hooks\.current\.onClose\(\)/)
+  })
+
+  test('the first question about the microphone leaves voice mode open on Android', async () => {
+    // Android asks in a window of its own, and PeerSky goes to the
+    // background under it: voice mode closed before the person said yes,
+    // and they had to open it again.
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    const asking = view.match(/askingMic\.current = true\n\s+try \{\n\s+permission = await requestRecordingPermissionsAsync\(\)\.catch\(\(\) => null\)\n\s+\} finally \{\n\s+askingMic\.current = false\n\s+\}/)
+    assert.ok(asking, 'the question is asked with askingMic set, and it is unset however it ends')
+    assert.equal(view.match(/requestRecordingPermissionsAsync\(/g).length, 1)
+    assert.match(view, /if \(state === 'background' && !askingMic\.current\) hooks\.current\.onClose\(\)/)
   })
 
   test('the microphone text says it is for AI Chat too, in every language', async () => {
