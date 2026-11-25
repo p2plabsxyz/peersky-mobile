@@ -258,6 +258,27 @@ export function aiWantsMemory (question) {
   return topicWords(text).size > 0 || aiPointsBack(text) || APP_NAMES.some((app) => app.name.test(text)) || RECENT.test(text)
 }
 
+// Words that say a question asks about the past, not what it is about.
+const PAST_WORDS = new Set('remember remembered recall recalled earlier previous previously said told wrote written asked mentioned talked discussed spoke suggested gave last latest newest recent recently lately worked working chat chats session sessions conversation conversations'.split(' '))
+
+/**
+ * What a question about the past is about, for the line AI Chat shows while
+ * it reads memory: up to two of the words that say so, as the person wrote
+ * them (['rivers', 'Europe'] of "What did I ask about rivers in Europe?"),
+ * or none when it names nothing.
+ */
+export function aiMemoryAbout (question) {
+  const out = []
+  // "on my Studio" names a device, not what it is about.
+  const text = String(question || '').slice(0, 4000).replace(/\b(?:on|from) my \S+/gi, ' ')
+  for (const [word, info] of words(text)) {
+    if (ASK_WORDS.has(word) || PAST_WORDS.has(word)) continue
+    out.push(info.raw)
+    if (out.length === 2) break
+  }
+  return out
+}
+
 // What this phone gives another of the person's devices that asks what it
 // remembers: what the same question here would get, each entry an item.
 export const SHARED_ITEMS = RELEVANT_EXCHANGES * 2

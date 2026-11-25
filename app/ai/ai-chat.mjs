@@ -2,7 +2,7 @@
 // long poll moves an answer on. Kept apart from the screen so it can be
 // tested. The history lives in memory only, for as long as the app runs.
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
-import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, isAIStopCode, shapeAIRecovered, shapeAIWaiting } from '../settings/ai-state.mjs'
+import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
 export const AI_READ_WAIT_MS = 10000
@@ -249,21 +249,123 @@ export function shapeAISearch (raw) {
   }
 }
 
-/** The line an answer shows while the web search runs, or ''. */
+/**
+ * The line an answer shows while the web search runs, or '': the search
+ * words being written, the words searched for, then the site of the first
+ * page read and how many more.
+ */
 export function describeAISearchStep (search) {
   switch (search?.step) {
     case 'queries':
-      return t('Searching the web')
+      return t('Deciding what to search for')
     case 'searching':
-    case 'searched':
-      return search.queries.length > 0
-        ? t('Searching the web: {queries}', { queries: search.queries.join(t(', ')) })
-        : t('Searching the web')
-    case 'reading':
-      return tp({ one: 'Reading {count} page', other: 'Reading {count} pages' }, search.sources.length)
+    case 'searched': {
+      const query = aiStatusWords(search.queries?.[0])
+      return query ? t('Searching the web for “{query}”', { query }) : t('Searching the web')
+    }
+    case 'reading': {
+      const sources = Array.isArray(search.sources) ? search.sources : []
+      const site = sources[0]?.host || ''
+      if (!site) return t('Reading the pages')
+      const more = sources.length - 1
+      return more > 0
+        ? tp({ one: 'Reading {site} and {count} more page', other: 'Reading {site} and {count} more pages' }, more, { site })
+        : t('Reading {site}', { site })
+    }
     default:
       return ''
   }
+}
+
+// The most of the person's own words a status line shows.
+const STATUS_CHARS = 24
+// And of a file's name, which keeps its end.
+const FILE_CHARS = 28
+
+/**
+ * A short piece of what the person typed or said, for a status line: its
+ * first line or sentence, cut at a word to at most max characters, with "…"
+ * where it was cut, and without quote marks of its own, since the line puts
+ * it in quotes. Nothing but those words: never a file, a page or memory.
+ */
+export function aiStatusWords (text, max = STATUS_CHARS) {
+  let value = cleanText(String(text ?? '').split('\n').find((line) => line.trim()) || '', 400)
+  value = value.replace(/["“”„«»「」『』]/g, '').replace(/\s+/g, ' ').trim()
+  // The first sentence, when there are more.
+  const end = value.search(/[.!?;。！？](?:\s|$)/u)
+  if (end > 0) value = value.slice(0, end)
+  value = value.replace(/^[\s'‘’,:-]+|[\s'‘’,:-]+$/g, '')
+  const characters = Array.from(value)
+  if (characters.length <= max) return value
+  // Cut where a word ends: at max when the next character starts no word.
+  const head = characters.slice(0, max).join('')
+  const space = /[\s,;:)]/.test(characters[max]) ? head.length : head.lastIndexOf(' ')
+  return (space > max / 2 ? head.slice(0, space) : head).replace(/[\s,;:-]+$/, '') + '…'
+}
+
+/**
+ * What an answer is doing before its words come, as AIChatScreen notes it
+ * on the answer at each step of its way (ask): { kind, topic, ... }, the
+ * topic being aiStatusWords of the question.
+ *   devices: asking the person's other devices what they remember
+ *   remember: reading memory for a question about the past (about: the
+ *     words it is about, from ai-memory.mjs aiMemoryAbout)
+ *   pictures / files: the model reading what came with the question
+ *   think: the model working on the question
+ */
+export function describeAIStep (step) {
+  switch (step?.kind) {
+    case 'devices':
+      return t('Asking your other devices what they remember')
+    case 'remember': {
+      const about = (Array.isArray(step.about) ? step.about : []).map((word) => cleanText(word, 30)).filter(Boolean).slice(0, 2)
+      if (about.length === 0) return t('Remembering what you said')
+      const topic = about.length === 2 ? t('{first} and {second}', { first: about[0], second: about[1] }) : about[0]
+      return t('Remembering what you said about {topic}', { topic })
+    }
+    case 'pictures':
+      return step.count > 1 ? tp({ one: 'Looking at your {count} picture', other: 'Looking at your {count} pictures' }, step.count) : t('Looking at your picture')
+    case 'files':
+      return step.count > 1 || !step.name ? tp({ one: 'Reading your {count} file', other: 'Reading your {count} files' }, Math.max(1, step.count || 0)) : t('Reading {name}', { name: step.name })
+    default:
+      return aiThinkingLabel(step?.topic, { live: true })
+  }
+}
+
+/**
+ * The one line an answer shows while it waits for its first words, for the
+ * step it is on: a wait on a device (describeAIWait), the web search, or
+ * what it does itself (describeAIStep). The same line in voice mode.
+ */
+export function describeAIStatus (message) {
+  const waiting = describeAIWait(message?.waiting, { model: message?.model })
+  if (waiting) return waiting
+  const searching = describeAISearchStep(message?.search)
+  if (searching) return searching
+  return describeAIStep(message?.step)
+}
+
+/**
+ * Voice mode's line while an answer is on its way, or '' once there is
+ * nothing to say past its own state: the step while it waits, the thinking
+ * while the model thinks aloud, and Writing the answer once the words come,
+ * until they are said.
+ */
+export function describeAIVoiceStatus (message) {
+  if (message?.status === 'waiting') return describeAIStatus(message)
+  if (message?.status !== 'streaming') return ''
+  if (message.content) return t('Writing the answer')
+  return aiThinkingLabel(message.step?.topic, { live: true })
+}
+
+/**
+ * A file name for a status line: on one line, cut to 28 characters, keeping
+ * its end ("report-2026…final.pdf" is still a PDF).
+ */
+export function aiStatusFileName (name) {
+  const value = Array.from(cleanText(String(name ?? ''), 200))
+  if (value.length <= FILE_CHARS) return value.join('')
+  return value.slice(0, 16).join('') + '…' + value.slice(-11).join('')
 }
 
 /** Why an answer has no sources, when the search found none, or ''. */
@@ -766,13 +868,14 @@ export function aiSystemText ({ ask = '', memory = '', voice = false, question =
 }
 
 /**
- * The Thinking line, with the model that answers by name once it is
- * known: never Automatic, which is a way of picking one, not a model.
+ * The Thinking line: what it thinks about, in the person's own words
+ * (aiStatusWords), while it does (live), and plain Thinking after. The model
+ * that answers is named above the answer, not here.
  */
-export function aiThinkingLabel (model, { live = false } = {}) {
-  const name = typeof model === 'string' ? model.trim() : ''
-  if (!name) return live ? t('Thinking…') : t('Thinking')
-  return live ? t('Thinking… · {model}', { model: name }) : t('Thinking · {model}', { model: name })
+export function aiThinkingLabel (topic, { live = false } = {}) {
+  const words = typeof topic === 'string' ? topic.trim() : ''
+  if (!live) return t('Thinking')
+  return words ? t('Thinking about “{topic}”', { topic: words }) : t('Thinking…')
 }
 
 /**

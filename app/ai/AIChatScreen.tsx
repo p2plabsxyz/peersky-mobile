@@ -33,7 +33,6 @@ import {
   aiNoRouteReason,
   describeAIError,
   describeAIModelDevices,
-  describeAIWait,
   describeAIRecovery,
   describeAIRoute,
   formatAIModelSize,
@@ -49,6 +48,8 @@ import {
   aiNeedsDetails,
   aiPrivacyAnswer,
   aiStartTitle,
+  aiStatusFileName,
+  aiStatusWords,
   aiSystemText,
   aiThinkingLabel,
   aiTrustLine,
@@ -60,7 +61,8 @@ import {
   createAIUserMessage,
   describeAIGenerate,
   describeAISearchNote,
-  describeAISearchStep,
+  describeAIStatus,
+  describeAIVoiceStatus,
   failAIAnswer,
   pickAIModel,
   pickAISuggestions,
@@ -69,7 +71,7 @@ import {
   stopAIAnswer
 } from './ai-chat.mjs'
 import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
-import { aiAsksMemory, aiWantsMemory } from './ai-memory.mjs'
+import { aiAsksMemory, aiMemoryAbout, aiWantsMemory } from './ai-memory.mjs'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
@@ -147,6 +149,18 @@ type ChatMessage = AIMessage & {
   files?: ChatFile[]
   picture?: MadePicture | null
   pictureStep?: PictureStep | null
+  // What it does before its words come, for its status line (ai-chat.mjs
+  // describeAIStep). On screen only: a saved chat does not keep it.
+  step?: AIStep | null
+}
+
+type AIStep = {
+  kind: 'devices' | 'remember' | 'pictures' | 'files' | 'think'
+  // The question, in a few of its words (aiStatusWords).
+  topic: string
+  about?: string[]
+  count?: number
+  name?: string
 }
 
 type ChatSummary = { id: string, title: string, updatedAt: number, count: number }
@@ -157,11 +171,12 @@ const DEVICES_WAIT_MS = 3000
 // What the person's other devices remember about a question, from those in
 // the pool with this phone (RPC_AI_MEMORY): asked only with its own Share
 // memory with my meshes on, only for a question memory may answer, and never
-// waited on for long.
-async function askDevicesMemory (call: AICallRpc, question: string): Promise<unknown[]> {
+// waited on for long. onAsking hears when they are asked, for the status.
+async function askDevicesMemory (call: AICallRpc, question: string, onAsking: () => void = () => {}): Promise<unknown[]> {
   const settings = readAISettings()
   if (settings.memory !== true || settings.shareMemory !== true) return []
   if (!aiWantsMemory(question)) return []
+  onAsking()
   let timer: ReturnType<typeof setTimeout> | null = null
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEVICES_WAIT_MS) })
   try {
@@ -639,6 +654,18 @@ export function AIChatScreen ({
       search = false
       updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, asked: true } as AIMessage : message))
     }
+    // The step it is on, for its status line: from what it does now, never
+    // guessed on a timer.
+    const topic = aiStatusWords(question)
+    const pictures = files.filter((file) => file.kind === 'image').length
+    const doing: AIStep = files.length === 0
+      ? { kind: 'think', topic }
+      : pictures === files.length
+        ? { kind: 'pictures', topic, count: pictures }
+        : { kind: 'files', topic, count: files.length, name: aiStatusFileName(files.length === 1 ? files[0].name : '') }
+    const step = (next: AIStep) => {
+      if (!run.stopped) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, step: next } as AIMessage : message))
+    }
     try {
       // PeerSky's own answer, where a small model got it wrong whatever it
       // was told (ai-chat.mjs): how private AI Chat is, and in voice mode
@@ -656,9 +683,14 @@ export function AIChatScreen ({
       // it: the facts about privacy, or the steps for something only the
       // person can do in the browser.
       const asking = [about, question].filter(Boolean).join('\n')
+      // A question about the past is answered from memory: that is its
+      // step until the words come.
+      const remember: AIStep = { kind: 'remember', topic, about: aiMemoryAbout(question) }
+      step(fromMemory ? remember : doing)
       const memory = keep
-        ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking))
+        ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking, () => step({ kind: 'devices', topic })))
         : { text: '', devices: [] }
+      step(fromMemory && memory.text ? remember : doing)
       if (memory.devices.length > 0) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, memoryFrom: memory.devices.slice(0, 4) } : message))
       const context = aiSystemText({
         ask: askMode,
@@ -1094,6 +1126,8 @@ export function AIChatScreen ({
   // longer, by the same rule as here.
   const voiceAnswer = voiceVisible && voiceTapRef.current ? messages.find((message) => message.id === voiceTapRef.current?.answerId) : undefined
   const voiceSlow = voiceAnswer ? isSlowAnswer(voiceAnswer as ChatMessage, askedAtRef.current.get(voiceAnswer.id), clock) : false
+  // And what it does meanwhile, in the same words as here.
+  const voiceTask = voiceAnswer ? describeAIVoiceStatus(voiceAnswer) : ''
 
   return (
     <View ref={screenTargetRef} collapsable={false} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -1473,6 +1507,7 @@ export function AIChatScreen ({
         stopAnswer={stop}
         whenIdle={whenIdle}
         slow={voiceSlow}
+        task={voiceTask}
         onClose={() => setVoiceVisible(false)}
         onOpenSettings={() => {
           setVoiceVisible(false)
@@ -1683,8 +1718,6 @@ function AnswerBubble ({
   // folded away unless asked for.
   const thinking = message.reasoning !== '' && message.content === '' && message.status === 'streaming'
   const search = message.search
-  // While the web search runs, its step shows where the wait would.
-  const searchStep = message.status === 'waiting' ? describeAISearchStep(search) : ''
   const searchNote = describeAISearchNote(search)
   const sources = search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : []
   const streaming = message.status === 'waiting' || message.status === 'streaming'
@@ -1698,8 +1731,9 @@ function AnswerBubble ({
       {where !== '' && <Text style={[styles.where, { color: colors.muted }]}>{where}</Text>}
       {/* As wide as it may be: Markdown's lists, sources and maps would
           otherwise be measured at one width and drawn at another, and run
-          out of the bubble. A short wait stays small. */}
-      <View style={[styles.bubble, styles.answerBubble, message.content !== '' || search || message.map || picture || pictureStep ? styles.answerBubbleWide : null, { backgroundColor: colors.peerBubble }]}>
+          out of the bubble. A short wait stays small, and a longer one
+          grows to fit its status line. */}
+      <View style={[styles.bubble, styles.answerBubble, message.content !== '' || search || message.map || picture || pictureStep ? styles.answerBubbleWide : message.status === 'waiting' ? styles.answerBubbleWaiting : null, { backgroundColor: colors.peerBubble }]}>
         {picture && (
           <View style={styles.picture}>
             <Image
@@ -1760,7 +1794,7 @@ function AnswerBubble ({
                 />
                 )}
             <Text numberOfLines={1} style={[styles.thinkingLabel, { color: colors.muted }]}>
-              {thinking ? aiThinkingLabel(message.model, { live: true }) : thinkingOpen ? t('Hide thinking') : t('Show thinking')}
+              {thinking ? aiThinkingLabel(message.step?.topic, { live: true }) : thinkingOpen ? t('Hide thinking') : t('Show thinking')}
             </Text>
           </Pressable>
         )}
@@ -1795,7 +1829,9 @@ function AnswerBubble ({
         {message.status === 'waiting' && !pictureStep && (
           <View style={styles.waitingRow}>
             <ActivityIndicator size='small' color={colors.muted} />
-            <Text style={[styles.note, styles.waitingText, { color: colors.muted }]}>{describeAIWait(message.waiting) || searchStep || aiThinkingLabel(message.model, { live: true })}</Text>
+            {/* What it does now: a wait on a device, the web search, or
+                its own step (ai-chat.mjs describeAIStatus). */}
+            <Text numberOfLines={1} style={[styles.note, styles.waitingText, { color: colors.muted }]}>{describeAIStatus(message)}</Text>
           </View>
         )}
         {slow && !pictureStep && (
@@ -1971,6 +2007,7 @@ const styles = StyleSheet.create({
   bubble: { borderRadius: 15, maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 9 },
   answerBubble: { gap: 8, minWidth: 120 },
   answerBubbleWide: { width: '92%', maxWidth: '92%' },
+  answerBubbleWaiting: { maxWidth: '92%' },
   messageText: { fontSize: 15, lineHeight: 21 },
   where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4 },
   thinkingToggle: { alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 24 },

@@ -100,7 +100,7 @@ describe('the chat screen', () => {
     assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
-    assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n\s+const memory = keep\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking\)\)\n\s+: \{ text: '', devices: \[\] \}/)
+    assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){4}\s+const memory = keep\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)\)\n\s+: \{ text: '', devices: \[\] \}/)
     assert.match(chat, /const context = aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,\n\s+question,\n\s+publicMesh: status\?\.local\?\.settings\?\.publicUse === true,\n\s+memory: memory\.text\n\s+\}\)/)
     // Other devices are asked only with this phone's own Share memory with
     // my meshes on (it is a pool), only for a question memory may answer,
@@ -185,12 +185,23 @@ describe('the chat screen', () => {
     assert.match(bubble, /\{message\.generate && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onOpenSettings\}>/)
   })
 
-  test('Thinking names the model that answers, while it waits and while it thinks', () => {
+  test('the line while it works says what it does now, from each step of its way, as voice mode does', () => {
     const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
-    assert.match(bubble, /aiThinkingLabel\(message\.model, \{ live: true \}\)/)
-    // A wait that says which device and why comes first (describeAIWait).
-    assert.match(bubble, /\{describeAIWait\(message\.waiting\) \|\| searchStep \|\| aiThinkingLabel\(message\.model, \{ live: true \}\)\}/)
+    assert.match(bubble, /aiThinkingLabel\(message\.step\?\.topic, \{ live: true \}\)/)
+    // A wait that says which device and why, the web search, or its own step.
+    assert.match(bubble, /<Text numberOfLines=\{1\} style=\{\[styles\.note, styles\.waitingText, \{ color: colors\.muted \}\]\}>\{describeAIStatus\(message\)\}<\/Text>/)
     assert.doesNotMatch(bubble, /t\('Thinking'\)/)
+    // Each step is noted where it happens: memory from the other devices
+    // as they are asked, memory itself for a question about the past, and
+    // the files that went with the question.
+    const ask = chat.slice(chat.indexOf('  async function ask ('), chat.indexOf('  async function askForPicture'))
+    assert.match(ask, /askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)/)
+    assert.match(ask, /step\(fromMemory && memory\.text \? remember : doing\)/)
+    assert.match(ask, /\{ kind: 'pictures', topic, count: pictures \}/)
+    assert.match(chat, /onAsking\(\)\n\s+let timer/)
+    // Voice mode is fed the same line.
+    assert.match(chat, /const voiceTask = voiceAnswer \? describeAIVoiceStatus\(voiceAnswer\) : ''/)
+    assert.match(chat, /task=\{voiceTask\}/)
   })
 
   test('shows each step, the sources as cards with their sites\' icons, and each [n] as a link to its page', () => {

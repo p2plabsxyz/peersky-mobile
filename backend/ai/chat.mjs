@@ -41,7 +41,8 @@ const MAX_WAIT_DEVICES = 8
  * run it are busy just now), how many replies are ahead, and the person's
  * devices it waits on, by name, with why. known(id) says which devices are
  * the person's own: a stranger's is never named, and then no why goes
- * either. null: it waits no more.
+ * either. A model loading on this phone itself comes with no devices at all
+ * and keeps its why, 'loading'. null: it waits no more.
  */
 export function cleanWait (value, known = null) {
   if (!plain(value)) return null
@@ -56,6 +57,8 @@ export function cleanWait (value, known = null) {
   if (devices.length > 0) {
     out.devices = devices
     if (WAIT_WHY.has(value.why)) out.why = value.why
+  } else if (!Array.isArray(value.devices) && value.why === 'loading') {
+    out.why = 'loading'
   }
   return out
 }

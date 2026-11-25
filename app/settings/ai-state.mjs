@@ -530,7 +530,8 @@ const WAIT_WHY = new Set(['memory', 'slots', 'loading'])
 /**
  * A wait before a reply starts, as the backend sends it (backend/ai/chat.mjs
  * cleanWait), cleaned again for the screen: { reason, devices, why }, or null
- * when it does not wait.
+ * when it does not wait. A model loading on this phone itself names no
+ * device and keeps its why: the backend sends no devices for it at all.
  * @param {any} value
  */
 export function shapeAIWaiting (value) {
@@ -542,34 +543,39 @@ export function shapeAIWaiting (value) {
   if (devices.length > 0) {
     out.devices = devices
     if (WAIT_WHY.has(value.why)) out.why = value.why
+  } else if (!Array.isArray(value.devices) && value.why === 'loading') {
+    out.why = 'loading'
   }
   return out
 }
 
 /**
- * The line while a reply waits, in the words of the peer-llm chat: which of
- * the person's devices it waits on and why ("Studio is short of memory,
- * waiting…"), another answer to finish first, or devices that are busy. A
+ * The line while a reply waits, as one of the steps AI Chat shows: which of
+ * the person's devices it waits for and why ("Waiting for Studio to free up
+ * memory"), the model loading ("Loading Qwen3.5 0.8B", here, or "on
+ * Studio"), another answer to finish first, or a device to be free. A
  * stranger's device is never named: its waits keep the general words.
+ * model: the model the answer runs on, by name, when it is known.
  * @param {any} waiting
+ * @param {{ model?: string }} [options]
  */
-export function describeAIWait (waiting) {
+export function describeAIWait (waiting, { model = '' } = {}) {
   const shaped = shapeAIWaiting(waiting)
   if (!shaped) return ''
   const names = (shaped.devices || []).map((device) => device.name)
-  const one = names.length === 1
-  const device = names[0] || ''
+  const name = cleanText(model, 60)
   const devices = names.join(t(', '))
+  if (names.length === 0 && shaped.why === 'loading') return name ? t('Loading {model}', { model: name }) : t('Loading the model')
   switch (names.length > 0 ? shaped.why : null) {
     case 'memory':
-      return one ? t('{device} is short of memory, waiting…', { device }) : t('{devices} are short of memory, waiting…', { devices })
+      return t('Waiting for {devices} to free up memory', { devices })
     case 'loading':
-      return one ? t('{device} is loading the model, waiting…', { device }) : t('{devices} are loading the model, waiting…', { devices })
+      return name ? t('Loading {model} on {devices}', { model: name, devices }) : t('Loading the model on {devices}', { devices })
     case 'slots':
-      return one ? t('{device} is busy with other requests, waiting…', { device }) : t('{devices} are busy with other requests, waiting…', { devices })
+      return t('Waiting for {devices} to finish other requests', { devices })
   }
-  if (shaped.reason === 'busy') return t('Waiting: your devices are busy…')
-  return one ? t('Waiting for another answer on {device} to finish…', { device }) : t('Waiting for another answer to finish…')
+  if (shaped.reason === 'busy') return t('Waiting for one of your devices to be free')
+  return names.length === 1 ? t('Waiting for another answer on {device} to finish', { device: names[0] }) : t('Waiting for another answer to finish')
 }
 
 /**

@@ -63,6 +63,9 @@ type Props = {
   whenIdle: () => Promise<void>
   // No words yet a while after it was asked, as typed chat says it.
   slow: boolean
+  // What the answer is doing while it thinks, in typed chat's words
+  // ("Searching the web for ..."), or '' for none.
+  task?: string
   onClose: () => void
   onOpenSettings: () => void
   // A link in an answer: voice mode ends and it opens in PeerSky.
@@ -78,7 +81,7 @@ const DOWNLOAD_POLL_MS = 1000
 const KEEP_AWAKE_TAG = 'peersky-ai-voice'
 const ORB = 168
 
-export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, slow, onClose, onOpenSettings, onOpenUrl }: Props) {
+export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, slow, task = '', onClose, onOpenSettings, onOpenUrl }: Props) {
   const colors = isDark ? dark : light
   const [view, setView] = useState<View_>({ state: 'starting', heard: '', said: '', muted: false, error: '' })
   const [reduceMotion, setReduceMotion] = useState(false)
@@ -368,8 +371,8 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
               <View style={[styles.core, { experimental_backgroundImage: ORB_CORE }]} />
             </Animated.View>
           </View>
-          <Text accessibilityLiveRegion='polite' accessibilityRole='text' style={[styles.state, { color: colors.muted }]}>
-            {stateText(state)}
+          <Text accessibilityLiveRegion='polite' accessibilityRole='text' numberOfLines={1} style={[styles.state, { color: colors.muted }]}>
+            {state === 'thinking' && task ? task : stateText(state)}
           </Text>
           {state === 'thinking' && slow && (
             <Text style={[styles.slow, { color: colors.muted }]}>
@@ -563,7 +566,7 @@ const styles = StyleSheet.create({
   // Desktop's core is 40% of the circle, blurred 8 px: the same white,
   // fading out over a wider circle (voice-orb.mjs ORB_CORE).
   core: { borderRadius: 58, height: 116, width: 116 },
-  state: { fontSize: 16, fontWeight: '600', marginTop: 8 },
+  state: { fontSize: 16, fontWeight: '600', marginTop: 8, paddingHorizontal: 24, textAlign: 'center' },
   slow: { fontSize: 13, fontStyle: 'italic', lineHeight: 18, marginTop: 6, paddingHorizontal: 32, textAlign: 'center' },
   captions: { flexGrow: 0, maxHeight: 320, paddingHorizontal: 24 },
   captionsContent: { gap: 10, paddingBottom: 8 },

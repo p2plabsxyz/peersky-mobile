@@ -283,7 +283,8 @@ export class PhoneEngine extends EventEmitter {
 
   /**
    * A chat or a completion on this phone. Yields { delta } and returns
-   * { done, finish_reason, usage, timings }, as the desktop's engine does.
+   * { done, finish_reason, usage, timings }, as the desktop's engine does,
+   * and { waiting } while the app loads the model, then { waiting: false }.
    */
   async * run (modelId, request = {}, { signal = null, layout = null } = {}) {
     if (layout) throw aiError('ERR_BAD_LAYOUT', 'This phone does not run split models')
@@ -312,6 +313,10 @@ export class PhoneEngine extends EventEmitter {
         contextLength: this.contextLength
       })
       if (!started?.ok) throw appError(started)
+      // The app has to load the model first: the person hears so until it
+      // starts, as the SDK says it of a device that loads one.
+      let loading = started.loads === true
+      if (loading) yield { waiting: { reason: 'busy', ahead: 0, why: 'loading' } }
       let from = 0
       for (;;) {
         if (signal?.aborted) throw stopReason(signal)
@@ -319,6 +324,10 @@ export class PhoneEngine extends EventEmitter {
         if (!read?.ok) throw appError(read)
         this._sawLoaded(read.loaded)
         if (read.started) run.started = true
+        if (loading && (read.started || read.done)) {
+          loading = false
+          yield { waiting: false }
+        }
         if (typeof read.reasoning === 'string' && read.reasoning) yield { delta: { reasoning_content: read.reasoning } }
         if (typeof read.content === 'string' && read.content) yield { delta: { content: read.content } }
         if (!Number.isSafeInteger(read.next) || read.next < from) throw aiError('ERR_ENGINE', 'The app sent a bad answer')

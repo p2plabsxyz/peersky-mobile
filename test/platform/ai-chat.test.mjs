@@ -16,6 +16,11 @@ import {
   createAIUserMessage,
   describeAISearchNote,
   describeAISearchStep,
+  describeAIStatus,
+  describeAIStep,
+  describeAIVoiceStatus,
+  aiStatusFileName,
+  aiStatusWords,
   failAIAnswer,
   isAIAnswerOpen,
   jsonByteLength,
@@ -56,6 +61,7 @@ import {
 } from '../../app/ai/ai-chat.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown } from '../../app/ai/markdown.mjs'
 import { describeAIError, describeAIRecovery } from '../../app/settings/ai-state.mjs'
+import { aiMemoryAbout } from '../../app/ai/ai-memory.mjs'
 
 const user = (content) => createAIUserMessage(content)
 const answer = (content, status = 'done') => ({ ...createAIAnswerMessage(), content, status })
@@ -514,11 +520,15 @@ describe('an answer from the web', () => {
     assert.equal(shapeAISearch({ step: 'done', reason: 'blocked' }).reason, 'blocked')
   })
 
-  test('says each step in plain words while it searches', () => {
-    assert.equal(describeAISearchStep(shapeAISearch({ step: 'queries' })), 'Searching the web')
-    assert.equal(describeAISearchStep(shapeAISearch({ step: 'searching', queries: ['cheetah speed', 'falcon dive'] })), 'Searching the web: cheetah speed, falcon dive')
-    assert.equal(describeAISearchStep(shapeAISearch({ step: 'reading', sources })), 'Reading 2 pages')
-    assert.equal(describeAISearchStep(shapeAISearch({ step: 'reading', sources: sources.slice(0, 1) })), 'Reading 1 page')
+  test('says each step in plain words while it searches: the words, then the site it reads', () => {
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'queries' })), 'Deciding what to search for')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'searching', queries: ['cheetah speed', 'falcon dive'] })), 'Searching the web for “cheetah speed”')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'searched', queries: ['cheetah speed'] })), 'Searching the web for “cheetah speed”')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'searching', queries: [] })), 'Searching the web')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'searching', queries: ['the fastest land animal on earth and how fast it runs'] })), 'Searching the web for “the fastest land animal…”')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'reading', sources })), 'Reading animals.example.com and 1 more page')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'reading', sources: [...sources, { n: 3, url: 'https://c.example.net/', title: 'C' }] })), 'Reading animals.example.com and 2 more pages')
+    assert.equal(describeAISearchStep(shapeAISearch({ step: 'reading', sources: sources.slice(0, 1) })), 'Reading animals.example.com')
     assert.equal(describeAISearchStep(shapeAISearch({ step: 'answering', sources })), '')
     assert.equal(describeAISearchStep(null), '')
   })
@@ -660,16 +670,71 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     assert.equal(picked.model, 'Qwen3.5 2B')
     const auto = applyAIChatRead(answer, { ok: true, text: '', next: 0, route: { model: { name: 'Qwen3.5 2B' }, choice: { model: { name: 'Qwen3.5 4B' } } } }, 0).message
     assert.equal(auto.model, 'Qwen3.5 4B')
-    assert.equal(aiThinkingLabel(auto.model, { live: true }), 'Thinking… · Qwen3.5 4B')
     // No route yet: the model it was planned on.
     assert.equal(applyAIChatRead(answer, { ok: true, text: '', next: 0 }, 0).message.model, 'Gemma 3 1B')
   })
 
-  test('Thinking names the model that answers, never Automatic', () => {
-    assert.equal(aiThinkingLabel('Qwen3.5 0.8B'), 'Thinking · Qwen3.5 0.8B')
-    assert.equal(aiThinkingLabel('Qwen3.5 0.8B', { live: true }), 'Thinking… · Qwen3.5 0.8B')
-    assert.equal(aiThinkingLabel(''), 'Thinking')
-    assert.doesNotMatch(aiThinkingLabel(''), /Automatic/)
+  test('Thinking says what it thinks about, in the person\'s own words', () => {
+    assert.equal(aiThinkingLabel('Explain how public-key encryption works', { live: true }), 'Thinking about “Explain how public-key encryption works”')
+    assert.equal(aiThinkingLabel('', { live: true }), 'Thinking…')
+    assert.equal(aiThinkingLabel('Explain how public-key encryption works'), 'Thinking')
+    assert.equal(aiThinkingLabel(undefined), 'Thinking')
+  })
+
+  // He asked for statuses like Claude's: what it does right now, not
+  // Thinking for everything.
+  test('a status is a few of the person\'s words, cut at a word, never a whole prompt', () => {
+    assert.equal(aiStatusWords('Explain how public-key encryption works, in simple words.'), 'Explain how public-key…')
+    assert.equal(aiStatusWords('What is peer-to-peer networking? And how is it different?'), 'What is peer-to-peer…')
+    assert.equal(aiStatusWords('What is a mesh? And how?'), 'What is a mesh')
+    assert.equal(aiStatusWords('Say "Where is it?" in Spanish'), 'Say Where is it')
+    assert.equal(aiStatusWords('  \n\nhi there\nsecond line'), 'hi there')
+    assert.equal(aiStatusWords('what\'s 2.5 + 3?'), 'what\'s 2.5 + 3')
+    assert.equal(aiStatusWords('a'.repeat(100)), 'a'.repeat(24) + '…')
+    assert.equal(aiStatusWords('evil\u202eword'), 'evil word')
+    assert.equal(aiStatusWords(''), '')
+    assert.equal(aiStatusWords(null), '')
+    for (const text of ['x'.repeat(5000), 'word '.repeat(500)]) assert.ok(Array.from(aiStatusWords(text)).length <= 25)
+    assert.equal(aiStatusFileName('report.pdf'), 'report.pdf')
+    assert.equal(aiStatusFileName('quarterly-results-for-the-whole-company-2026-final.pdf'), 'quarterly-result…6-final.pdf')
+  })
+
+  test('each step before the words says what it does', () => {
+    assert.equal(describeAIStep({ kind: 'devices', topic: 'rivers' }), 'Asking your other devices what they remember')
+    assert.equal(describeAIStep({ kind: 'remember', topic: 'x', about: ['rivers', 'Europe'] }), 'Remembering what you said about rivers and Europe')
+    assert.equal(describeAIStep({ kind: 'remember', topic: 'x', about: ['rivers'] }), 'Remembering what you said about rivers')
+    assert.equal(describeAIStep({ kind: 'remember', topic: 'x', about: [] }), 'Remembering what you said')
+    // What a question about the past is about, as the person wrote it, and
+    // never the device it names.
+    assert.deepEqual(aiMemoryAbout('What did I ask about rivers in Europe?'), ['rivers', 'Europe'])
+    assert.deepEqual(aiMemoryAbout('Which rivers did I ask about on my Studio?'), ['rivers'])
+    assert.deepEqual(aiMemoryAbout('what did I ask last time?'), [])
+    assert.equal(describeAIStep({ kind: 'pictures', topic: '', count: 1 }), 'Looking at your picture')
+    assert.equal(describeAIStep({ kind: 'pictures', topic: '', count: 3 }), 'Looking at your 3 pictures')
+    assert.equal(describeAIStep({ kind: 'files', topic: '', count: 1, name: 'notes.pdf' }), 'Reading notes.pdf')
+    assert.equal(describeAIStep({ kind: 'files', topic: '', count: 2, name: '' }), 'Reading your 2 files')
+    assert.equal(describeAIStep({ kind: 'think', topic: 'Plan five simple dinners' }), 'Thinking about “Plan five simple dinners”')
+    assert.equal(describeAIStep(null), 'Thinking…')
+  })
+
+  test('the status line takes a wait first, then the web search, then its own step', () => {
+    const step = { kind: 'think', topic: 'cheetah speed' }
+    const answer = { ...createAIAnswerMessage(), model: 'Qwen3.5 0.8B', step }
+    assert.equal(describeAIStatus(answer), 'Thinking about “cheetah speed”')
+    const searching = { ...answer, search: shapeAISearch({ step: 'searching', queries: ['cheetah top speed'] }) }
+    assert.equal(describeAIStatus(searching), 'Searching the web for “cheetah top speed”')
+    // The search done: back to its own step.
+    assert.equal(describeAIStatus({ ...answer, search: shapeAISearch({ step: 'done', searched: true, sources: [{ n: 1, url: 'https://animals.example.com/fastest', title: 'Fastest' }] }) }), 'Thinking about “cheetah speed”')
+    // A wait on a device comes before all of it.
+    const loading = applyAIChatRead(searching, { ok: true, text: '', next: 0, waiting: { reason: 'busy', ahead: 0, why: 'loading' }, search: { step: 'searching', queries: ['cheetah top speed'], version: 2 } }, 0).message
+    assert.equal(describeAIStatus(loading), 'Loading Qwen3.5 0.8B')
+    const there = applyAIChatRead(answer, { ok: true, text: '', next: 0, waiting: { reason: 'busy', ahead: 0, why: 'memory', devices: [{ name: 'Studio', why: 'memory' }] } }, 0).message
+    assert.equal(describeAIStatus(there), 'Waiting for Studio to free up memory')
+    // Voice mode says the same, then Writing the answer once words come.
+    assert.equal(describeAIVoiceStatus(searching), 'Searching the web for “cheetah top speed”')
+    assert.equal(describeAIVoiceStatus({ ...answer, status: 'streaming', content: 'Cheetahs' }), 'Writing the answer')
+    assert.equal(describeAIVoiceStatus({ ...answer, status: 'streaming', content: '', reasoning: 'Hmm' }), 'Thinking about “cheetah speed”')
+    assert.equal(describeAIVoiceStatus({ ...answer, status: 'done', content: 'Cheetahs run fast.' }), '')
   })
 
   test('a text model asked for a picture or audio says so and points to Settings > Local AI', () => {

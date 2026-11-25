@@ -141,10 +141,12 @@ function start (payload: Record<string, unknown>) {
     touched: Date.now(),
     waiters: new Set()
   }
+  // Whether it loads the model before it starts, for the backend to say so.
+  const loads = !(context && loadedModel?.id === run.model)
   runs.set(id, run)
   queue.push(run)
   void pump()
-  return { ok: true }
+  return { ok: true, loads }
 }
 
 async function read (payload: Record<string, unknown>) {

@@ -64,8 +64,9 @@ class FakeStore extends EventEmitter {
 }
 
 // The app's side of RPC_APP_AI_ENGINE (app/ai/ai-engine-host.ts), scripted:
-// each run gives its words over two reads.
-function fakeApp ({ available = true, words = ['Hello ', 'from the phone'] } = {}) {
+// each run gives its words over two reads. loadMs: the app loads the model
+// first, for this long, and says so when the run starts (loads).
+function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], loadMs = 0 } = {}) {
   const calls = []
   const runs = new Map()
   const host = {
@@ -76,12 +77,15 @@ function fakeApp ({ available = true, words = ['Hello ', 'from the phone'] } = {
       calls.push(payload)
       switch (payload.op) {
         case 'run':
-          runs.set(payload.id, { payload, sent: 0, stopped: false })
-          return { ok: true }
+          runs.set(payload.id, { payload, sent: 0, stopped: false, loadedAt: loadMs > 0 ? Date.now() + loadMs : 0 })
+          return loadMs > 0 ? { ok: true, loads: true } : { ok: true }
         case 'read': {
           const run = runs.get(payload.id)
           if (!run) return { ok: false, code: 'ERR_NOT_FOUND', error: 'No such run' }
           if (run.stopped) return { ok: true, next: payload.from, done: true, error: { code: 'ERR_ABORTED', message: 'Stopped' } }
+          // A read waits while the model loads, as the app's does until the
+          // run starts.
+          if (run.loadedAt > Date.now()) await new Promise((resolve) => setTimeout(resolve, run.loadedAt - Date.now()))
           await new Promise((resolve) => setTimeout(resolve, 10))
           const word = words[run.sent] || ''
           run.sent++
@@ -233,6 +237,24 @@ describe('the phone engine', () => {
     await engine.release()
     assert.deepEqual(engine.running(), [])
     assert.equal(instances.at(-1).state, 'stopped')
+  })
+
+  it('says the app loads the model until the run starts, then streams the words', async () => {
+    const { engine } = await engineWith({ loadMs: 300 })
+    const events = []
+    const iterator = engine.run(MODEL_ID, { kind: 'chat', body: { messages: [{ role: 'user', content: 'Hi' }] } })
+    for (;;) {
+      const { value, done } = await iterator.next()
+      if (done) break
+      events.push(value)
+    }
+    // First, before any words, and over once they come: the SDK's words for
+    // a model that loads, with no device named.
+    assert.deepEqual(events.slice(0, 2), [{ waiting: { reason: 'busy', ahead: 0, why: 'loading' } }, { waiting: false }])
+    assert.deepEqual(events.slice(2).map((event) => event.delta), [{ reasoning_content: 'Thinking.' }, { content: 'Hello ' }, { content: 'from the phone' }])
+    // A model that is loaded already says nothing of it.
+    const { deltas } = await collect((await engineWith()).engine.run(MODEL_ID, { kind: 'chat', body: { messages: [{ role: 'user', content: 'Hi' }] } }))
+    assert.ok(deltas.every(Boolean))
   })
 
   it('stops the run in the app when the mesh stops it', async () => {
@@ -492,6 +514,37 @@ describe('a computer using the phone\'s model', () => {
       from = read.next
       if (read.done) break
     }
+    assert.equal(text, 'Hello from the phone')
+  })
+
+  it('tells AI Chat the phone loads its own model, naming no device, until the answer starts', async () => {
+    const app = fakeApp({ loadMs: 1500 })
+    const client = createAIMeshClient({
+      storage: new MemoryStorage(),
+      bootstrap: testnet.bootstrap,
+      memory: () => ({ total: 8 * GiB, free: 4 * GiB }),
+      platform: () => 'ios-arm64',
+      models: () => new FakeStore(),
+      engineHost: () => app.host,
+      changeDelayMs: 50,
+      logger: { warn () {} }
+    })
+    phones.push({ client })
+    assert.equal((await client.configure({ device: { total: 8 * GiB, available: 4 * GiB, charging: true } })).ok, true)
+    assert.equal((await client.enable({ enabled: true, name: 'Loading iPhone' })).ok, true)
+    const started = await client.chatStart({ messages: [{ role: 'user', content: 'Hi' }] })
+    assert.equal(started.ok, true, started.error)
+    const waits = []
+    let text = ''
+    for (let from = 0; ;) {
+      const read = await client.chatRead({ streamId: started.streamId, from, waitMs: 5000 })
+      assert.equal(read.ok, true, read.error)
+      if (read.waiting) waits.push(read.waiting)
+      text += read.text
+      from = read.next
+      if (read.done) break
+    }
+    assert.deepEqual(waits[0], { reason: 'busy', ahead: 0, why: 'loading' })
     assert.equal(text, 'Hello from the phone')
   })
 
