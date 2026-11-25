@@ -78,14 +78,13 @@ describe('p2pmd scientific templates', () => {
     )
 
     assert.match(source, /async function render \(preview, html, options = \{\}\)/)
-    assert.match(source, /paginate\(token, buildLayout\(html\), stack, options\.splitColumns === true\)/)
-    assert.match(source, /columns\.classList\.add\('ieee-preview-columns--split'\)/)
+    assert.match(source, /const print = options\.print === true/)
+    assert.match(source, /\? await layOutPrint\(token, layout, stack, staging\)\s+: await paginate\(token, layout, stack\)/)
     assert.match(source, /box\.className = 'ieee-preview-column'/)
     // The page's second column, then the next page.
-    assert.match(source, /if \(box \+ 1 < current\.boxes\.length\) \{\s+box \+= 1\s+continue\s+\}/)
-    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-preview-columns\.ieee-preview-columns--split \{ display: flex; gap: 1\.35rem; column-count: auto; \}/)
-    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-preview-column > :is\(h2, h3, h4, h5, h6\) \{ margin: \.7rem 0 \.2rem; text-align: center; \}/)
-    assert.match(ieeeBrowserScript, /ieee-preview-columns--split/)
+    assert.match(source, /if \(state\.box === 0\) \{\s+state\.box = 1\s+return true\s+\}/)
+    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-print \.ieee-print-row \{ display: flex; gap: 72px; \}/)
+    assert.match(ieeeBrowserScript, /ieee-print-row/)
   })
 
   // The editor keeps the pages it has up while new ones are laid out, and shows

@@ -131,10 +131,12 @@ export async function exportMarkdownDocument ({ content, mode, latexModeEnabled,
 }
 
 // A research paper as the editor laid it out (paperForExport in
-// backend/p2pmd/server.mjs), a page to a sheet of A4. The page that prints a
-// PDF cannot lay the paper out itself: Android prints with scripts off, and
-// the layout runs in slices that can end after the PDF is taken, so either
-// way the paper came out as a plain note.
+// backend/p2pmd/server.mjs), a page to a sheet of A4, each page as PeerSky
+// Desktop prints it: its size, margins, columns and footer are fixed on the
+// page, so the PDF has the same pages on an iPhone and on Android. The page
+// that prints a PDF cannot lay the paper out itself: Android prints with
+// scripts off, and the layout runs in slices that can end after the PDF is
+// taken, so either way the paper came out as a plain note.
 export function createExportedPaperHtml (paperHtml) {
   const pages = String(paperHtml || '')
     .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
@@ -157,6 +159,7 @@ export function createExportedPaperHtml (paperHtml) {
   ${katexCss}
   ${P2PMD_SCIENTIFIC_STYLES}
   @page { size: A4; margin: 0; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   html, body { margin: 0; padding: 0; background: #ffffff; }
   .ieee-page-stack { display: block; }
   .ieee-preview-page {
@@ -168,7 +171,6 @@ export function createExportedPaperHtml (paperHtml) {
     page-break-after: always;
   }
   .ieee-preview-page:last-child { break-after: auto; page-break-after: auto; }
-  .ieee-preview-page-inner { transform: none; }
 </style>
 ${pages}
 `
@@ -339,8 +341,8 @@ export async function readHyperFile ({ url } = {}) {
 }
 
 // A picture on a drive, if it is one: PNG, JPEG, GIF or WebP by its bytes,
-// within the size cap.
-async function readImageFile (drive, pathname, timeout) {
+// within the size cap, and with svg an SVG drawing with no script in it.
+async function readImageFile (drive, pathname, timeout, { svg = false } = {}) {
   const entry = await drive.entry(pathname, { timeout })
 
   if (!entry?.value.blob) {
@@ -368,7 +370,7 @@ async function readImageFile (drive, pathname, timeout) {
     }
   }
 
-  const contentType = detectImageContentType(file)
+  const contentType = detectImageContentType(file) || (svg && isPlainSvg(file) ? 'image/svg+xml' : null)
   if (!contentType) {
     return {
       ok: false,
@@ -422,7 +424,7 @@ export async function readNoteImage ({ url } = {}, options = {}) {
     result = await runOnPublicRuntime(options, async (runtime) => {
       const drive = await runtime.getDrive(target.driveAddress)
       configureHyperReadTimeout(drive, { timeoutMs: NOTE_IMAGE_TIMEOUT_MS })
-      return readImageFile(drive, target.pathname, NOTE_IMAGE_TIMEOUT_MS)
+      return readImageFile(drive, target.pathname, NOTE_IMAGE_TIMEOUT_MS, { svg: true })
     })
   } catch (error) {
     result = { ok: false, status: 504, error: error instanceof Error ? error.message : String(error) }
@@ -528,6 +530,18 @@ function detectImageContentType (bytes) {
   if (hasAscii(bytes, 0, 'GIF87a') || hasAscii(bytes, 0, 'GIF89a')) return 'image/gif'
   if (hasAscii(bytes, 0, 'RIFF') && hasAscii(bytes, 8, 'WEBP')) return 'image/webp'
   return null
+}
+
+// A chart a desktop dropped into a note is often an SVG, and the phone showed
+// and exported none of them. One is read as a picture when it is a drawing
+// alone: no script, event handler, page inside it or entity, which an <img>
+// would not run anyway. It only ever goes into a note's preview or export as
+// a data: URL in an <img>, never served to a page.
+const SVG_START = /^(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE svg[^>[]*>)*<svg[\s>]/i
+const SVG_UNSAFE = /<script|<foreignobject|<iframe|<embed|<object|<!entity|\son[a-z]+\s*=|javascript:/i
+function isPlainSvg (bytes) {
+  const text = b4a.toString(bytes, 'utf8').replace(/^\ufeff/, '')
+  return SVG_START.test(text.slice(0, 4096)) && !SVG_UNSAFE.test(text)
 }
 
 function hasBytes (bytes, expected) {
