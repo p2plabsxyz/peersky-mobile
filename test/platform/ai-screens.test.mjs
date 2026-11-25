@@ -490,4 +490,22 @@ describe('the home screen\'s search bar', () => {
     assert.match(homeSearch, /function ask \(typed: string = text\) \{\n\s+const words = typed\.trim\(\)\n\s+if \(!words\) return/)
     assert.match(homeSearch, /onAsk\(words\)/)
   })
+
+  // Tapping the robot only brought up the keyboard, so the only way into AI
+  // Chat from home was to type a question and start a chat. It opens the app
+  // now, as its own page opens: past chats a tap away, nothing asked.
+  test('the robot opens AI Chat itself, with nothing asked', () => {
+    const robot = homeSearch.slice(homeSearch.indexOf('<Pressable'), homeSearch.indexOf('<RobotIcon'))
+    assert.match(robot, /accessibilityLabel=\{t\('Open Local AI Chat'\)\}/)
+    assert.match(robot, /accessibilityRole='button'/)
+    assert.match(robot, /onPress=\{\(\) => \{\s+inputRef\.current\?\.blur\(\)\s+onOpenChat\(\)\s+\}\}/)
+    assert.doesNotMatch(robot, /focus\(\)|accessibilityElementsHidden|onAsk/)
+    assert.match(index, /onAsk=\{askAIFromHome\}\n\s+onOpenChat=\{openAIFromHome\}/)
+    const open = index.slice(index.indexOf('function openAIFromHome'), index.indexOf('function openBrowserUrlInNewTab'))
+    assert.match(open, /setHomeSearchFocused\(false\)\s+void loadBrowserUrl\(getRuntimeAppUrl\('ai'\)\)/)
+    // No question, and the app's welcome still shows the first time.
+    assert.doesNotMatch(open, /setAiPendingQuestion|markWelcomeSeen|setAiFocusRequest/)
+    // The bar, robot and all, is only there while AI is on.
+    assert.match(index, /\{aiSettingOn && \(\n\s+<AIHomeSearch/)
+  })
 })

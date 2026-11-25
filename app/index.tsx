@@ -3008,6 +3008,13 @@ export default function App () {
     void loadBrowserUrl(getRuntimeAppUrl('ai'))
   }
 
+  // The robot at the start of the bar: AI Chat in this tab as the app's own
+  // page opens it, past chats a tap away, with nothing asked or sent.
+  function openAIFromHome () {
+    setHomeSearchFocused(false)
+    void loadBrowserUrl(getRuntimeAppUrl('ai'))
+  }
+
   // A link tapped inside one of the built-in apps is leaving that app. Opening
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
@@ -6278,6 +6285,7 @@ export default function App () {
                     palette={browserChrome}
                     isDark={browserIsDark}
                     onAsk={askAIFromHome}
+                    onOpenChat={openAIFromHome}
                     onFocusChange={setHomeSearchFocused}
                   />
                 )}

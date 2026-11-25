@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
+import { dimWhenPressed, ICON_RIPPLE, ROUND_PRESS } from '../press-feedback'
 import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
 import SendIcon from '../../assets/icons/peerchat/send.svg'
 import { AI_MAX_PROMPT_CHARS } from './ai-chat.mjs'
@@ -17,18 +18,21 @@ const BAR = {
 /**
  * The home screen's search bar, in the middle where the AI app's tile was:
  * a question typed here opens AI Chat with it, the web search on. The plain
- * robot of Settings > Local AI at the start, in the grey of the placeholder.
+ * robot of Settings > Local AI at the start, in the grey of the placeholder,
+ * opens AI Chat itself, with nothing asked, as the app's own page does.
  * Shown only while AI is on (index.tsx).
  */
 export function AIHomeSearch ({
   palette,
   isDark = false,
   onAsk,
+  onOpenChat,
   onFocusChange
 }: {
   palette: { accent: string, address: string, border: string, mutedText: string, text: string }
   isDark?: boolean
   onAsk: (question: string) => void
+  onOpenChat: () => void
   onFocusChange?: (focused: boolean) => void
 }) {
   const [text, setText] = useState('')
@@ -54,11 +58,18 @@ export function AIHomeSearch ({
 
   return (
     <View ref={targetRef} collapsable={false} style={[styles.bar, isDark ? BAR.dark : BAR.light]}>
+      {/* The app, not the box: a way into AI Chat for when there is nothing
+          to ask yet, where tapping it only brought up the keyboard. */}
       <Pressable
-        accessibilityElementsHidden
-        importantForAccessibility='no-hide-descendants'
-        style={styles.icon}
-        onPress={() => inputRef.current?.focus()}
+        accessibilityLabel={t('Open Local AI Chat')}
+        accessibilityRole='button'
+        android_ripple={ICON_RIPPLE}
+        hitSlop={8}
+        style={({ pressed }) => [styles.icon, ROUND_PRESS, dimWhenPressed(pressed)]}
+        onPress={() => {
+          inputRef.current?.blur()
+          onOpenChat()
+        }}
       >
         <RobotIcon width={22} height={22} color={palette.mutedText} />
       </Pressable>
