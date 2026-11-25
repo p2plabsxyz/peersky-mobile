@@ -1,4 +1,4 @@
-// An edit to a note by Create with AI, kept to the part it is about, as
+// An edit to a note by Local AI, kept to the part it is about, as
 // PeerSky Desktop's P2PMD does it (src/pages/p2p/p2pmd/ai-edit.js there; keep
 // the two alike). The model used to write the whole note again for any edit,
 // and the note was replaced with it. Now:

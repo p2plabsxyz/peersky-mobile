@@ -5,7 +5,7 @@ import { describe, test } from 'node:test'
 import { createP2pmdAiEdit } from '../../backend/p2pmd/ai-edit.mjs'
 import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
 
-// An edit asked of Create with AI ("change the date to...", "add a row
+// An edit asked of Local AI ("change the date to...", "add a row
 // for...") made the model write the whole note again, and the note was
 // replaced with it. As on the desktop (p2pmd's ai-edit.js and its tests),
 // the edit is kept to the part it is about and only the lines that differ

@@ -1,4 +1,4 @@
-// Create with AI's runs in P2PMD, kept by the app rather than by the note's
+// Local AI's runs in P2PMD, kept by the app rather than by the note's
 // page. The page goes whenever the note leaves the screen (Settings, the tab
 // list, another tab, a reload, iOS taking the view back), and a run used to
 // go with it: what the model had written was lost and nothing went into the
@@ -125,10 +125,10 @@ export function createP2pmdAIJobs ({ start, read, cancel, now = () => Date.now()
         metaText = ''
       }
       if (!metaText || metaText.length > MAX_P2PMD_AI_META_CHARS || !meta || typeof meta !== 'object' || Array.isArray(meta)) {
-        return { ok: false, error: 'This note is too long for Create with AI.' }
+        return { ok: false, error: 'This note is too long for Local AI.' }
       }
       const known = jobs.get(key)
-      if (known && running(known)) return { ok: false, busy: true, error: 'Create with AI is still working on this note.' }
+      if (known && running(known)) return { ok: false, busy: true, error: 'Local AI is still working on this note.' }
       const job = {
         id: newId(),
         noteKey: key,

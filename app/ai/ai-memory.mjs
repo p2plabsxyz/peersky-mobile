@@ -119,7 +119,7 @@ function topicWords (text) {
 // The apps memory keeps, as people name them in a question, and what each
 // app's entries are, for the model.
 const APP_NAMES = [
-  { appId: 'p2pmd', name: /\bp2p\s?md\b/i, label: 'p2pmd lines are P2PMD notes: user is what the person asked Create with AI to write, assistant is what it wrote' },
+  { appId: 'p2pmd', name: /\bp2p\s?md\b/i, label: 'p2pmd lines are P2PMD notes: user is what the person asked Local AI to write, assistant is what it wrote' },
   { appId: 'ai-chat', name: /\bai\s?chat\b/i, label: 'ai-chat lines are chats in AI Chat' }
 ]
 // A question about what came last: "what was the last thing we worked on",

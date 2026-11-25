@@ -9,7 +9,7 @@ import { readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
 import { describeAIUnavailable, pageChatMessages } from './page-ai.mjs'
 
-// The app's side of Create with AI in the P2PMD editor (backend/p2pmd/
+// The app's side of Local AI in the P2PMD editor (backend/p2pmd/
 // server.mjs). The editor is PeerSky's own page, as on the desktop, so it
 // asks no permission; what it sends goes to the mesh like the AI app's
 // chats, with what memory keeps when memory is on.

@@ -1,4 +1,4 @@
-// The text side of Create with AI in the note editor, as PeerSky Desktop's
+// The text side of Local AI in the note editor, as PeerSky Desktop's
 // P2PMD has it (src/pages/p2p/p2pmd/ai-text.js there): what a prompt asks
 // for, what the model is told, and what of its answer goes into the note.
 // One function, so the editor page runs this very code (server.mjs embeds
@@ -214,7 +214,7 @@ export function createP2pmdAiText () {
 
   // A short mark of a note's whole text (its length and an FNV-1a hash), to
   // tell later whether the note still holds what it held, or holds what
-  // Create with AI was to make of it.
+  // Local AI was to make of it.
   function noteHash (text) {
     const value = String(text ?? '')
     let hash = 0x811c9dc5

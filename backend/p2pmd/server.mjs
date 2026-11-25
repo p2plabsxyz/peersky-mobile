@@ -760,7 +760,7 @@ export function getP2pmdEditorPage () {
   const serializedSlidesTemplate = JSON.stringify(P2PMD_SLIDES_TEMPLATE).replace(/</g, '\\u003c')
   const serializedFunNameWords = JSON.stringify([FUN_PEER_NAME_ADJECTIVES, FUN_PEER_NAME_ANIMALS]).replace(/</g, '\\u003c')
   const embeddedIeeeBrowserScript = ieeeBrowserScript.replace(/<\/script/gi, '<\\/script')
-  // Create with AI: the same rules the tests run (ai-text.mjs).
+  // Local AI: the same rules the tests run (ai-text.mjs).
   const embeddedAiText = createP2pmdAiText.toString().replace(/<\/script/gi, '<\\/script')
   // An edit kept to the part it is about, as the desktop does it (ai-edit.mjs).
   const embeddedAiEdit = createP2pmdAiEdit.toString().replace(/<\/script/gi, '<\\/script')
@@ -1788,12 +1788,12 @@ export function getP2pmdEditorPage () {
         fill: currentColor;
       }
       /* AI off in Settings > Local AI: the app marks the page
-         data-peersky-ai="off" (app/index.tsx), and Create with AI is not
+         data-peersky-ai="off" (app/index.tsx), and Local AI is not
          there at all. */
       html[data-peersky-ai="off"] #ai-open,
       html[data-peersky-ai="off"] #ai-backdrop,
       html[data-peersky-ai="off"] #ai-news { display: none !important; }
-      /* Create with AI at work, with its panel closed. */
+      /* Local AI at work, with its panel closed. */
       #ai-open.busy .toolbar-icon { animation: ai-busy 1.2s ease-in-out infinite; }
       @keyframes ai-busy { 50% { opacity: .35; } }
       @media (prefers-reduced-motion: reduce) {
@@ -1825,7 +1825,7 @@ export function getP2pmdEditorPage () {
             <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zM9 1v2a1 1 0 0 0 1 1h3v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/></svg>
           </button>
           <div class="toolbar-divider" aria-hidden="true"></div>
-          <button type="button" id="ai-open" title="Create with AI" aria-label="Create with AI" aria-haspopup="dialog">
+          <button type="button" id="ai-open" title="Local AI" aria-label="Local AI" aria-haspopup="dialog">
             <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5M3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.6 26.6 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.93.93 0 0 1-.765.935c-.845.147-2.34.346-4.235.346s-3.39-.2-4.235-.346A.93.93 0 0 1 3 9.219zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a25 25 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25 25 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135"/><path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2zM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5"/></svg>
           </button>
         </div>
@@ -1940,7 +1940,7 @@ export function getP2pmdEditorPage () {
       <section id="ai-sheet" role="dialog" aria-modal="true" aria-labelledby="ai-title">
         <div class="peer-dashboard-handle" aria-hidden="true"></div>
         <header class="peer-dashboard-header">
-          <h2 id="ai-title">Create with AI</h2>
+          <h2 id="ai-title">Local AI</h2>
           <button id="ai-gear" class="ai-close ai-gear" type="button" aria-label="Local AI settings"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492M5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0"/><path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.893 3.434-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.893-1.64-.902-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.291-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.291c.415.764-.42 1.6-1.185 1.184l-.291-.159a1.873 1.873 0 0 0-2.693 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.692-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.291A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.377l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115z"/></svg></button>
           <button id="ai-close" class="ai-close ai-close-end" type="button" aria-label="Close">&times;</button>
         </header>
@@ -2688,7 +2688,7 @@ export function getP2pmdEditorPage () {
       // draws them. The editor does not wrap lines, so a caret's line gives
       // its height, and the text before it on that line how far along it is.
       let peerCaretsFrame = 0
-      // Where Create with AI is putting an edit in, or null.
+      // Where Local AI is putting an edit in, or null.
       const AI_CARET_COLOR = '#8b5cf6'
       let aiCaretOffset = null
       function setAiCaret(offset) {
@@ -2708,7 +2708,7 @@ export function getP2pmdEditorPage () {
         const peers = viewMode === 'edit' && input.clientWidth > 0
           ? latestPeerList.filter((peer) => peer && peer.clientId && peer.clientId !== clientId && Number(peer.cursorLine) >= 1)
           : []
-        // Create with AI's own caret, where it puts an edit in, as on the desktop.
+        // Local AI's own caret, where it puts an edit in, as on the desktop.
         if (aiCaretOffset !== null && viewMode === 'edit' && input.clientWidth > 0) {
           const before = input.value.slice(0, Math.min(aiCaretOffset, input.value.length))
           const lineStart = before.lastIndexOf(newline) + 1
@@ -4536,7 +4536,7 @@ export function getP2pmdEditorPage () {
           showSlide(slidesContent.querySelectorAll('.slide').length - 1)
         } else if (event.key === 'Escape') setViewMode('edit')
       })
-      // Create with AI, as PeerSky Desktop's P2PMD has it. The prompt and the
+      // Local AI, as PeerSky Desktop's P2PMD has it. The prompt and the
       // note go to the app (callNativeBridge), which sends them to the model
       // on this phone or in the mesh and adds what memory keeps, when it is on.
       const aiText = (${embeddedAiText})()
@@ -4789,7 +4789,7 @@ export function getP2pmdEditorPage () {
             if (++misses < 3) continue
             aiJob = null
             setAiBusy(false)
-            setAiStatus('Create with AI stopped answering this page. Close the note and open it again to see the answer.', { error: true })
+            setAiStatus('Local AI stopped answering this page. Close the note and open it again to see the answer.', { error: true })
             return
           }
           if (run !== aiFollow) return
@@ -5171,7 +5171,7 @@ export function getP2pmdEditorPage () {
       window.__p2pmdCheckAiNews = () => { checkAiNews() }
 
       // AI turned off in Settings while the note is open: what was open of
-      // Create with AI closes. The app stops a run that was going.
+      // Local AI closes. The app stops a run that was going.
       function aiOff() {
         return document.documentElement.dataset.peerskyAi === 'off'
       }

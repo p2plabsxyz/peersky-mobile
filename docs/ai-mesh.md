@@ -138,7 +138,7 @@ The pages are asked for in PeerSky's language, and the request says it comes fro
 
 ## Memory
 
-With **Remember prompts and answers** on, AI Chat and Create with AI in P2PMD keep each prompt and its answer in `ai-memory.json`, as PeerSky Desktop keeps them in its `llm.json`, and send some of them as context with the next question (`app/ai/ai-memory.mjs`). Create with AI gets the newest 50, 300 characters each. AI Chat gets only the ones that bear on the question: an exchange that shares two words that say what it is about with the question, or a name ("Kyoto", "P2PMD"), or one word when the question points back ("what did I say about...", "which rivers did I ask about?", or one that names another device: "on my Studio", "from my Mac"), at most four exchanges and 2,400 characters (`aiMemoryContextFor`). Every recent entry used to go with every AI Chat question, and a small model took it for the subject ("Help me pick a gift" was asked to choose between P2PMD and PeerChat). The file is one of the app's private files, locked with the chat key the phone gives out only while it is unlocked (`backend/hyper/private-app-files.mjs`). At most 500 entries are kept. **Clear AI memory** empties it, and Clear all P2P data deletes it. With memory off nothing is written, and what was kept stays until it is cleared, as on the desktop.
+With **Remember prompts and answers** on, AI Chat and Local AI in P2PMD keep each prompt and its answer in `ai-memory.json`, as PeerSky Desktop keeps them in its `llm.json`, and send some of them as context with the next question (`app/ai/ai-memory.mjs`). Local AI gets the newest 50, 300 characters each. AI Chat gets only the ones that bear on the question: an exchange that shares two words that say what it is about with the question, or a name ("Kyoto", "P2PMD"), or one word when the question points back ("what did I say about...", "which rivers did I ask about?", or one that names another device: "on my Studio", "from my Mac"), at most four exchanges and 2,400 characters (`aiMemoryContextFor`). Every recent entry used to go with every AI Chat question, and a small model took it for the subject ("Help me pick a gift" was asked to choose between P2PMD and PeerChat). The file is one of the app's private files, locked with the chat key the phone gives out only while it is unlocked (`backend/hyper/private-app-files.mjs`). At most 500 entries are kept. **Clear AI memory** empties it, and Clear all P2P data deletes it. With memory off nothing is written, and what was kept stays until it is cleared, as on the desktop.
 
 ### Memory on your other devices
 
@@ -151,7 +151,7 @@ With **Remember prompts and answers** on, AI Chat and Create with AI in P2PMD ke
 
 ## Pages and P2PMD
 
-- **Create with AI** in P2PMD, the note editor, works as on the desktop (`backend/p2pmd/ai-text.mjs`, the same text as the desktop's `ai-text.js`): it writes a new note, rewrites the note, or answers a question about it, with **Undo**, and **History** when memory is on. The editor is PeerSky's own page, so it asks no permission. Its chats go through the app (`app/ai/p2pmd-ai.ts`) like the AI app's.
+- **Local AI** in P2PMD, the note editor, works as on the desktop (`backend/p2pmd/ai-text.mjs`, the same text as the desktop's `ai-text.js`): it writes a new note, rewrites the note, or answers a question about it, with **Undo**, and **History** when memory is on. The editor is PeerSky's own page, so it asks no permission. Its chats go through the app (`app/ai/p2pmd-ai.ts`) like the AI app's.
 - `window.llm` on `hyper://` pages, and the Agregore example pages the desktop allows, has `isSupported()`, `chat()` and `complete()`, each a promise of the whole answer and an async iterator of its pieces (`app/llm-bridge.mjs`). Every other page has no `window.llm`. A page asks the person each time it loads, **Allow** or **Don't allow**, the first time it sends a prompt; `isSupported()` asks nothing. The answer lasts for that load: each load has an id of its own, and a new load asks again. A tab in the background cannot ask. Nothing a page asks reaches a model before the person allowed it (`app/ai/llm-page-host.ts`).
 
 ## Where a chat goes
@@ -236,7 +236,7 @@ Device and model names come from the other devices and are shown as they are, ne
 - `app/ai/ai-setting.ts`: AI on or off, and the settings, kept by the app.
 - `app/ai/ai-engine-host.ts`, with its plain logic in `app/ai/llama-params.mjs`: llama.rn in the app.
 - `app/ai/AIHomeSearch.tsx`: the home screen's search bar.
-- `app/ai/ai-memory.mjs`, `app/ai/p2pmd-ai.ts`, `app/llm-bridge.mjs` and `app/ai/llm-page-host.ts`: memory, Create with AI and `window.llm`.
+- `app/ai/ai-memory.mjs`, `app/ai/p2pmd-ai.ts`, `app/llm-bridge.mjs` and `app/ai/llm-page-host.ts`: memory, Local AI and `window.llm`.
 - `app/ai/ai-memory-host.ts`: what this phone remembers, for the person's other devices that ask.
 
 ## RPC API
@@ -268,7 +268,7 @@ The backend pushes `RPC_APP_AI_CHANGED` (103) when AI goes on or off, or a mesh,
 - `test/protocol/ai-engine.test.mjs`: the memory a phone gives a model, when it lends, the engine against a scripted app, and a computer's Mesh on a testnet running its chat on the phone's model, while charging, and not on battery or with lending off.
 - `test/protocol/ai-models.test.mjs`: the model list, and downloads from a local server standing in for Hugging Face: checked, resumed, refused when the file differs, stopped and removed.
 - `test/protocol/ai-search.test.mjs`: the pages a web search may open, the pinned lookup on a real connection, redirects, sizes and stops; and in `ai-mesh.test.mjs`, a chat that searches first, with each step, the sources, a search turned away, and a stop during the search.
-- `test/platform/ai-pages.test.mjs`: llama.rn's parameters, memory, what a page may send, `window.llm` in a page, and Create with AI.
+- `test/platform/ai-pages.test.mjs`: llama.rn's parameters, memory, what a page may send, `window.llm` in a page, and Local AI.
 - `test/protocol/ai-mesh-lan.test.mjs`: the LAN discovery, and a phone and a desktop on two separate testnets that can only meet on a real LAN DHT, and chat there.
 - `test/protocol/ai-mesh-memory.test.mjs`: mesh memory against a real desktop Mesh: off by default and with AI off, the phone asking nothing with its own switch off though the desktop shares, the desktop's memory read with its name, the phone's shared only when turned on and only in front, off at once with a question being looked up, and an app answer that is not a list.
 - `test/protocol/ai-mesh-bundle.test.mjs`: the backend loads the SDK from its root, and only once AI starts, and `app/app.bundle.mjs` carries its core but not `lib/node`, on the app's own copies of hyperswarm, protomux and sodium.

@@ -5,7 +5,7 @@ import { describe, test } from 'node:test'
 import { createP2pmdAIJobs, MAX_P2PMD_AI_JOBS, P2PMD_AI_JOB_KEEP_MS } from '../../app/ai/p2pmd-ai-jobs.mjs'
 import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
 
-// A Create with AI run in P2PMD went with the note's page: open Settings or
+// A Local AI run in P2PMD went with the note's page: open Settings or
 // reload in the middle and the answer was gone, with nothing in the note. The
 // app keeps the run now; the page follows it when it is back, and puts a
 // finished one into the note once.
@@ -48,7 +48,7 @@ const until = async (check) => {
   assert.ok(check(), 'never happened')
 }
 
-describe('Create with AI in P2PMD, run by the app', () => {
+describe('Local AI in P2PMD, run by the app', () => {
   test('goes on with no page reading it, and the page that comes back gets all of it', async () => {
     const model = fakeModel()
     const jobs = createP2pmdAIJobs(model)
@@ -120,7 +120,7 @@ describe('Create with AI in P2PMD, run by the app', () => {
     const model = fakeModel({ pieces: ['a', 'b', 'c', 'd', 'e', 'f'] })
     const jobs = createP2pmdAIJobs(model)
     const first = await jobs.begin(NOTE, { prompt: 'p', meta: {} }, {})
-    assert.deepEqual(await jobs.begin(NOTE, { prompt: 'q', meta: {} }, {}), { ok: false, busy: true, error: 'Create with AI is still working on this note.' })
+    assert.deepEqual(await jobs.begin(NOTE, { prompt: 'q', meta: {} }, {}), { ok: false, busy: true, error: 'Local AI is still working on this note.' })
     jobs.stopAll('left')
     assert.equal(jobs.get(NOTE).state, 'stopped')
     assert.equal(jobs.get(NOTE).reason, 'left')

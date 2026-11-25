@@ -1,4 +1,4 @@
-// What a page may ask the AI for: P2PMD's Create with AI, and window.llm on
+// What a page may ask the AI for: P2PMD's Local AI, and window.llm on
 // hyper:// pages (app/llm-bridge.mjs). Kept apart from the screens so it can
 // be tested. The backend checks a chat again (backend/ai/chat.mjs).
 import { describeAIError } from '../settings/ai-state.mjs'

@@ -1089,7 +1089,7 @@ export default function App () {
     return watchAIDevice((command, data = {}) => callRpc(command, data))
   }, [identityStoragePath])
 
-  // The note was left, or another opened: its Create with AI run stops,
+  // The note was left, or another opened: its Local AI run stops,
   // and what it wrote stays with that note. Only leaving the note does
   // this: a run goes on while the note's page is away (Settings, the tab
   // list, a reload) and shows again when it is back.
@@ -4717,7 +4717,7 @@ export default function App () {
     return `document.documentElement.dataset.theme = ${JSON.stringify(isDark ? 'dark' : 'light')}; true;`
   }
 
-  // Whether AI is on, for the editor's Create with AI (backend/p2pmd/
+  // Whether AI is on, for the editor's Local AI (backend/p2pmd/
   // server.mjs hides it while off), with an event when it changes.
   function p2pmdAiScript (on: boolean) {
     return `(function () { var v = ${JSON.stringify(on ? 'on' : 'off')}; var r = document.documentElement; if (r && r.dataset.peerskyAi !== v) { var told = !!r.dataset.peerskyAi; r.dataset.peerskyAi = v; if (told) document.dispatchEvent(new Event('peersky-ai-change')) } })(); true;`
@@ -4854,7 +4854,7 @@ export default function App () {
 
     if (!requestId) return
 
-    // Create with AI in the editor (ai/p2pmd-ai.ts).
+    // Local AI in the editor (ai/p2pmd-ai.ts).
     if (action.startsWith('ai-')) {
       try {
         const response = await handleP2pmdAIRequest(
@@ -5240,7 +5240,7 @@ export default function App () {
     setOnboardingPending(next)
     setOnboardingResting(onboardingPlace)
   }
-  // An open note hears it too: Create with AI goes or comes back.
+  // An open note hears it too: Local AI goes or comes back.
   useEffect(() => {
     p2pmdWebViewRef.current?.injectJavaScript(p2pmdAiScript(aiSettingOn))
   }, [aiSettingOn])

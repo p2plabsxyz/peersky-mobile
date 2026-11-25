@@ -49,7 +49,7 @@ import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptio
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 
 // What the phone's AI takes from pages and gives llama.cpp: window.llm on
-// hyper:// pages, Create with AI in P2PMD, the memory both share, and the
+// hyper:// pages, Local AI in P2PMD, the memory both share, and the
 // parameters a chat from the mesh runs with.
 
 const codeOf = (fn) => {
@@ -546,7 +546,7 @@ describe('window.llm on hyper:// pages', () => {
   })
 })
 
-describe('Create with AI in P2PMD', () => {
+describe('Local AI in P2PMD', () => {
   const ai = createP2pmdAiText()
 
   test('writes a new note, rewrites one, or answers about it', () => {

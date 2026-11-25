@@ -56,7 +56,7 @@ describe('the screens with AI off', () => {
     assert.match(index, /: activeTab === 'ai' && showAiWelcome && aiSettingOn\n/)
   })
 
-  test('P2PMD has no Create with AI, and an open panel closes', () => {
+  test('P2PMD has no Local AI, and an open panel closes', () => {
     assert.match(p2pmd, /html\[data-peersky-ai="off"\] #ai-open,\s+html\[data-peersky-ai="off"\] #ai-backdrop,\s+html\[data-peersky-ai="off"\] #ai-news \{ display: none !important; \}/)
     assert.match(p2pmd, /document\.addEventListener\('peersky-ai-change', \(\) => \{\s+if \(!aiOff\(\)\) return\s+closeAiPanel\(\)/)
     assert.match(p2pmd, /if \(aiJob \|\| input\.readOnly \|\| !input\.value\.trim\(\) \|\| aiOff\(\)\) return/)

@@ -3,7 +3,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { RPC_AI_CHAT_CANCEL, RPC_AI_CHAT_READ, RPC_AI_CHAT_START } from '../../backend/rpc/commands.mjs'
 import type { AICallRpc, AIRpcReply } from './ai-types'
 
-// Answers that pages asked for: P2PMD's Create with AI and the window.llm of
+// Answers that pages asked for: P2PMD's Local AI and the window.llm of
 // hyper:// pages. Each belongs to the page that started it (its owner: the
 // note editor, or one load of one tab's page), so a page reads and stops
 // only its own, and everything a page started stops when it goes. The screen
