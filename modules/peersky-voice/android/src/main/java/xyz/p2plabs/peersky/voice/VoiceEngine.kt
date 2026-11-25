@@ -3,6 +3,7 @@ package xyz.p2plabs.peersky.voice
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -30,7 +31,9 @@ class VoiceFailure(val code: String, message: String) : Exception(message)
 
 // The audio side of voice mode on Android: the microphone through the
 // voice call path with echo cancellation, Silero voice detection that hands
-// each finished stretch of speech to speech to text as a WAV file, and
+// each finished stretch of speech to speech to text as a WAV file (from half
+// a second before it noticed the talk, as quiet words and whispers are
+// noticed late), and
 // spoken answers played on the voice call stream, so the echo canceller
 // takes them out of what the microphone hears and the person can talk over
 // them. While someone talks, what they said so far goes out every so often
@@ -46,6 +49,9 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
     // said so far at most.
     const val PRE_ROLL = 8000
     const val MAX_LIVE = SAMPLE_RATE * 60
+    // What came before a stretch that goes with it to speech to text: Silero
+    // notices quiet words and whispers late, and Whisper lost the first word.
+    const val LEAD_IN = 8000
 
     fun level(samples: FloatArray, from: Int = 0, to: Int = samples.size): Double {
       if (to <= from) return 0.0
@@ -87,6 +93,14 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
   // What is said so far while someone talks, and how often it goes out as
   // a file (in samples, 0 for never). Only the newest few files are kept.
   private var recent = FloatArray(0)
+  // What voice detection was given, the newest of it (fedLen samples, fed[0]
+  // at fedStart as it counts them), how much to keep, and where the last
+  // stretch ended. Under lock.
+  private var fed = FloatArray(0)
+  private var fedLen = 0
+  private var fedStart = 0L
+  private var keepFed = 0
+  private var lastEnd = 0L
   private var live = FloatArray(0)
   private var liveNew = 0
   private var partialEvery = 0
@@ -102,6 +116,16 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
   private var voice: SpokenVoice? = null
 
   private class Piece(val samples: FloatArray, val level: Double, val generation: Int, val last: Boolean)
+
+  // Tests on an emulator: only a debuggable build on an emulator, never a
+  // phone or a store build. As the iOS simulator does it, a test puts
+  // voice-test-input.wav (16 kHz mono) in the app's files folder, and it is
+  // heard as if spoken, in real time, then deleted. With voice-test-mode
+  // there too, the microphone is left out and silence goes between files.
+  private val testFeed = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+    (Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
+  private var testSamples = FloatArray(0)
+  private var testAt = 0
 
   val hasSpeech get() = backend.available
 
@@ -122,13 +146,15 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
       if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
         throw VoiceFailure("ERR_NO_PERMISSION", "PeerSky may not use the microphone")
       }
+      val minSilence = number(options["minSilence"], 0.7f, 0.1f, 3f)
+      val maxSpeech = number(options["maxSpeech"], 30f, 2f, 60f)
       val made = try {
         backend.openDetector(
           context,
           number(options["threshold"], 0.5f, 0.1f, 0.95f),
-          number(options["minSilence"], 0.7f, 0.1f, 3f),
+          minSilence,
           number(options["minSpeech"], 0.25f, 0.05f, 2f),
-          number(options["maxSpeech"], 30f, 2f, 60f)
+          maxSpeech
         )
       } catch (error: VoiceFailure) {
         throw error
@@ -145,6 +171,10 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
       talking = false
       muted = false
       recent = FloatArray(0)
+      clearFed()
+      // A stretch as long as voice detection lets one be, its silence, and
+      // what goes before it.
+      keepFed = ((maxSpeech + minSilence) * SAMPLE_RATE).toInt() + LEAD_IN + SAMPLE_RATE
       live = FloatArray(0)
       liveNew = 0
       partialCount = 0
@@ -223,13 +253,13 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
         continue
       }
       if (muted) continue
-      val samples = FloatArray(n) { chunk[it] / 32768f }
+      val samples = if (testFeed) testChunk(chunk, n) else FloatArray(n) { chunk[it] / 32768f }
       val now = System.currentTimeMillis()
       if (now - levelAt >= 60) {
         levelAt = now
         emit("onLevel", mapOf("level" to level(samples), "output" to false))
       }
-      val found: List<Pair<Long, FloatArray>>
+      val found: List<Triple<Long, FloatArray, FloatArray>>
       val nowTalking: Boolean
       synchronized(lock) {
         val vad = detector ?: return
@@ -241,25 +271,100 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
           vad.accept(all.copyOfRange(at, at + WINDOW))
           at += WINDOW
         }
+        remember(all, at)
         pending = all.copyOfRange(at, all.size)
         nowTalking = vad.detected()
-        found = vad.segments()
+        found = vad.segments().map { (start, pcm) ->
+          Triple(start, pcm, heardBefore(start, pcm)).also { lastEnd = start + pcm.size }
+        }
       }
       keepLive(samples, nowTalking)
       if (nowTalking != talking) {
         talking = nowTalking
         emit("onSpeaking", mapOf("speaking" to nowTalking))
       }
-      for ((start, pcm) in found) {
+      for ((start, pcm, before) in found) {
         val dir = segmentDir ?: continue
         segmentCount += 1
         val file = File(dir, "heard-$segmentCount.wav")
         try {
-          writeWav(file, pcm, SAMPLE_RATE)
+          writeWav(file, before + pcm, SAMPLE_RATE)
           emit("onSegment", mapOf("path" to file.absolutePath, "samples" to pcm.size, "start" to start.toDouble(), "ms" to pcm.size * 1000.0 / SAMPLE_RATE))
         } catch (_: Exception) {}
       }
     }
+  }
+
+  // On the microphone's thread, in a test on an emulator: the next piece of
+  // the test file in place of what the microphone heard.
+  private fun testChunk(chunk: ShortArray, n: Int): FloatArray {
+    val dir = context.filesDir
+    val file = File(dir, "voice-test-input.wav")
+    if (testAt >= testSamples.size && file.isFile) {
+      testSamples = try { readTestWav(file) } catch (_: Exception) { FloatArray(0) }
+      testAt = 0
+      file.delete()
+    }
+    if (testAt < testSamples.size) {
+      val take = min(n, testSamples.size - testAt)
+      return FloatArray(n) { if (it < take) testSamples[testAt + it] else 0f }.also { testAt += take }
+    }
+    return if (File(dir, "voice-test-mode").isFile) FloatArray(n) else FloatArray(n) { chunk[it] / 32768f }
+  }
+
+  // A 16 kHz mono 16-bit WAV file's samples, for a test.
+  private fun readTestWav(file: File): FloatArray {
+    val bytes = file.readBytes()
+    val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    var at = 12
+    while (at + 8 <= bytes.size) {
+      val id = String(bytes, at, 4, Charsets.US_ASCII)
+      val size = data.getInt(at + 4)
+      if (id == "fmt " && (data.getShort(at + 10).toInt() != 1 || data.getInt(at + 12) != SAMPLE_RATE || data.getShort(at + 22).toInt() != 16)) return FloatArray(0)
+      if (id == "data") {
+        val count = min(size, bytes.size - at - 8) / 2
+        return FloatArray(count) { data.getShort(at + 8 + it * 2) / 32768f }
+      }
+      at += 8 + size + (size and 1)
+    }
+    return FloatArray(0)
+  }
+
+  // Under lock: what voice detection was given, count samples of samples,
+  // kept for LEAD_IN.
+  private fun remember(samples: FloatArray, count: Int) {
+    if (count <= 0) return
+    if (fedLen + count > fed.size) {
+      val drop = max(0, fedLen - keepFed)
+      val keep = fedLen - drop
+      val target = if (fed.size >= keep + count) fed else FloatArray(keep + count + SAMPLE_RATE)
+      fed.copyInto(target, 0, drop, fedLen)
+      fed = target
+      fedLen = keep
+      fedStart += drop
+    }
+    samples.copyInto(fed, fedLen, 0, count)
+    fedLen += count
+  }
+
+  private fun clearFed() {
+    fed = FloatArray(0)
+    fedLen = 0
+    fedStart = 0L
+    lastEnd = 0L
+  }
+
+  // Under lock: up to LEAD_IN samples from just before a stretch that starts
+  // at start, as voice detection counts, never from the stretch before it.
+  // None unless what was kept lines up with the stretch's own first samples.
+  private fun heardBefore(start: Long, first: FloatArray): FloatArray {
+    val at = start - fedStart
+    val check = min(64, first.size)
+    if (at <= 0 || at + check > fedLen) return FloatArray(0)
+    val i0 = at.toInt()
+    for (i in 0 until check) if (fed[i0 + i] != first[i]) return FloatArray(0)
+    val from = maxOf(0L, at - LEAD_IN, lastEnd - fedStart).toInt()
+    return if (from < i0) fed.copyOfRange(from, i0) else FloatArray(0)
   }
 
   // On the microphone's thread: what is said so far, from a moment before
@@ -303,7 +408,10 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
   fun setMuted(on: Boolean) {
     muted = on
     if (on) {
-      synchronized(lock) { detector?.reset() }
+      synchronized(lock) {
+        detector?.reset()
+        clearFed()
+      }
       if (talking) {
         talking = false
         emit("onSpeaking", mapOf("speaking" to false))
@@ -332,6 +440,7 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
       noise = null
       detector?.release()
       detector = null
+      clearFed()
       talking = false
       closeTrack()
       giveAudioBack()

@@ -17,9 +17,10 @@ struct VoiceError: Error {
 // in windows of 512 samples. How loud it is goes to the page a few times a
 // second (onLevel), whether someone is talking when that changes
 // (onSpeaking), and each finished stretch of speech as a WAV file for speech
-// to text (onSegment). While someone talks, what they said so far goes out
-// every so often too (onPartial), so the words show as they are said. Muted,
-// nothing is kept or measured.
+// to text (onSegment), from half a second before voice detection noticed
+// it, as quiet words and whispers are noticed late. While someone talks,
+// what they said so far goes out every so often too (onPartial), so the
+// words show as they are said. Muted, nothing is kept or measured.
 //
 // Speaking: one sentence at a time is made with sherpa-onnx and played in
 // short pieces, so how loud the answer is follows it as it plays (onLevel
@@ -67,6 +68,11 @@ final class VoiceEngine {
   static let preRoll = 8000
   // What is said so far, at most: as long as one stretch of speech.
   static let maxLive = 16000 * 60
+  // How much of what came before a stretch goes with it to speech to text.
+  // Silero notices quiet words and whispers late: without it Whisper wrote
+  // "is the weather like in Paris today" for "What is the weather like in
+  // Paris today", said quietly in a room.
+  static let leadIn = 8000
 
   var emit: ((String, [String: Any]) -> Void)?
 
@@ -85,6 +91,12 @@ final class VoiceEngine {
   // What is said so far while someone talks, and how often it goes out as
   // a file (in samples, 0 for never). Only the newest few files are kept.
   private var recent: [Float] = []
+  // What voice detection was given, the newest of it, where fed[0] is as it
+  // counts samples, how much to keep, and where the last stretch ended.
+  private var fed: [Float] = []
+  private var fedStart = 0
+  private var keepFed = 0
+  private var lastEnd = 0
   private var live: [Float] = []
   private var liveNew = 0
   private var partialEvery = 0
@@ -125,6 +137,11 @@ final class VoiceEngine {
       talking = false
       muted = false
       recent = []
+      clearFed()
+      // A stretch as long as voice detection lets one be, its silence, and
+      // what goes before it.
+      let longest = Self.number(options["maxSpeech"], 30, 2, 60) + Self.number(options["minSilence"], 0.7, 0.1, 3)
+      keepFed = Int(Double(longest) * Self.sampleRate) + Self.leadIn + Int(Self.sampleRate)
       live = []
       liveNew = 0
       partialCount = 0
@@ -275,7 +292,10 @@ final class VoiceEngine {
       }
       at += Self.window
     }
-    if at > 0 { pending.removeFirst(at) }
+    if at > 0 {
+      remember(pending[0..<at])
+      pending.removeFirst(at)
+    }
     let nowTalking = SherpaOnnxVoiceActivityDetectorDetected(vad) != 0
     keepLive(samples, talking: nowTalking)
     if nowTalking != talking {
@@ -352,8 +372,11 @@ final class VoiceEngine {
         if count > 0, let samples = segment.pointee.samples, let dir = segmentDir {
           segmentCount += 1
           let url = dir.appendingPathComponent("heard-\(segmentCount).wav")
-          let buffer = UnsafeBufferPointer(start: samples, count: count)
-          if Self.writeWav(url, samples: buffer, rate: Int(Self.sampleRate)) {
+          let start = Int(segment.pointee.start)
+          var heard = Array(heardBefore(start, first: UnsafeBufferPointer(start: samples, count: count)))
+          heard.append(contentsOf: UnsafeBufferPointer(start: samples, count: count))
+          lastEnd = start + count
+          if heard.withUnsafeBufferPointer({ Self.writeWav(url, samples: $0, rate: Int(Self.sampleRate)) }) {
             emit?("onSegment", [
               "path": url.path,
               "samples": count,
@@ -369,6 +392,35 @@ final class VoiceEngine {
   }
   #endif
 
+  // On the queue: what voice detection was given, kept for leadIn.
+  private func remember (_ samples: ArraySlice<Float>) {
+    fed.append(contentsOf: samples)
+    if fed.count > keepFed + Int(Self.sampleRate) {
+      let drop = fed.count - keepFed
+      fed.removeFirst(drop)
+      fedStart += drop
+    }
+  }
+
+  private func clearFed () {
+    fed = []
+    fedStart = 0
+    lastEnd = 0
+  }
+
+  // On the queue: up to leadIn samples from just before a stretch that
+  // starts at start, as voice detection counts, never from the stretch
+  // before it. None unless what was kept lines up with the stretch's own
+  // first samples.
+  private func heardBefore (_ start: Int, first: UnsafeBufferPointer<Float>) -> ArraySlice<Float> {
+    let at = start - fedStart
+    let check = min(64, first.count)
+    guard at > 0, at + check <= fed.count else { return [] }
+    for i in 0..<check where fed[at + i] != first[i] { return [] }
+    let from = max(0, at - Self.leadIn, lastEnd - fedStart)
+    return from < at ? fed[from..<at] : []
+  }
+
   private func closeVad () {
     #if canImport(SherpaOnnxC)
     if let vad { SherpaOnnxDestroyVoiceActivityDetector(vad) }
@@ -383,6 +435,7 @@ final class VoiceEngine {
       if on {
         self.pending = []
         self.recent = []
+        self.clearFed()
         self.live = []
         self.liveNew = 0
         #if canImport(SherpaOnnxC)
@@ -422,6 +475,7 @@ final class VoiceEngine {
       closeVad()
       pending = []
       recent = []
+      clearFed()
       live = []
       liveNew = 0
       talking = false

@@ -17,7 +17,7 @@ import {
   voiceSetupProgress
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, INTERRUPT_MS, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
+import { createVoiceLoop, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
 import { createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS } from '../../app/ai/voice/speech-queue.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
@@ -105,7 +105,6 @@ function makeLoop (native, overrides = {}) {
   const asked = []
   let tap = null
   let stops = 0
-  const timers = []
   const loop = createVoiceLoop({
     native,
     voiceDir: '/voice/supertonic-3',
@@ -115,11 +114,9 @@ function makeLoop (native, overrides = {}) {
     stopAnswer: () => { stops++ },
     whenIdle: async () => {},
     onChange: (view) => views.push(view),
-    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
-    clearTimer: () => {},
     ...overrides
   })
-  return { loop, views, asked, timers, tap: () => tap, stops: () => stops }
+  return { loop, views, asked, tap: () => tap, stops: () => stops }
 }
 
 // A speech to text that gives each file's words as the test sets them.
@@ -132,7 +129,7 @@ describe('voice mode', () => {
     const native = fakeNative()
     const { loop, views, asked, tap } = makeLoop(native)
     assert.equal(await loop.start(), true)
-    assert.deepEqual(native.calls.slice(0, 2), [['load', '/voice/supertonic-3'], ['start', { minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30, partialMs: LIVE_MS }]])
+    assert.deepEqual(native.calls.slice(0, 2), [['load', '/voice/supertonic-3'], ['start', LISTEN]])
     assert.equal(loop.state, 'listening')
 
     native.emit('onSpeaking', { speaking: true })
@@ -161,7 +158,7 @@ describe('voice mode', () => {
 
   test('talking over the answer stops it and listens again', async () => {
     const native = fakeNative()
-    const { loop, timers, tap, stops } = makeLoop(native)
+    const { loop, tap, stops } = makeLoop(native)
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1000 })
     await tick()
@@ -170,12 +167,10 @@ describe('voice mode', () => {
     await tick()
     assert.equal(loop.state, 'speaking')
     native.emit('onSpeaking', { speaking: true })
-    const timer = timers.find((entry) => entry.ms === INTERRUPT_MS)
-    assert.ok(timer, 'waits a moment to be sure it is talk')
-    timer.fn()
     assert.ok(native.calls.some((call) => call[0] === 'stopSpeaking'))
     assert.equal(stops(), 1)
     assert.equal(loop.speaking, false)
+    assert.equal(loop.state, 'hearing')
   })
 
   test('a short noise is not a question, and muted it hears nothing', async () => {
@@ -536,16 +531,15 @@ describe('voice mode as it hears', () => {
 
   test('talk while it still thinks adds to the question: one question, one answer', async () => {
     const native = fakeNative()
-    const { loop, views, asked, timers, stops } = makeLoop(native, {
+    const { loop, views, asked, stops } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is a good place to visit in Goa?', '/tmp/heard-2.wav': 'And how far is it from Pune?' })
     })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1800 })
     for (let i = 0; i < 4; i++) await tick()
     assert.equal(loop.state, 'thinking')
-    // Still thinking, the person talks on: the answer stops once it is talk.
+    // Still thinking, the person talks on: the answer stops as talk is noticed.
     native.emit('onSpeaking', { speaking: true })
-    timers.find((entry) => entry.ms === INTERRUPT_MS).fn()
     assert.equal(stops(), 1)
     assert.equal(loop.state, 'hearing')
     native.emit('onSpeaking', { speaking: false })
@@ -574,14 +568,14 @@ describe('voice mode as it hears', () => {
 
   test('a cough over a question still thinking asks it again as it was', async () => {
     const native = fakeNative()
-    const { loop, asked, timers } = makeLoop(native, {
+    const { loop, asked } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What time is it in Tokyo?', '/tmp/cough.wav': '(coughs)' })
     })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
     for (let i = 0; i < 4; i++) await tick()
     native.emit('onSpeaking', { speaking: true })
-    timers.find((entry) => entry.ms === INTERRUPT_MS).fn()
+    native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/cough.wav', ms: 500 })
     for (let i = 0; i < 6; i++) await tick()
     assert.deepEqual(asked, ['What time is it in Tokyo?', ['What time is it in Tokyo?', 'again']])
@@ -589,7 +583,7 @@ describe('voice mode as it hears', () => {
 
   test('talk over the answer once it is spoken stops it and asks the new words alone', async () => {
     const native = fakeNative()
-    const { loop, asked, timers, tap, stops } = makeLoop(native, {
+    const { loop, asked, tap, stops } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Pune', '/tmp/heard-2.wav': 'Stop, tell me about Goa' })
     })
     await loop.start()
@@ -599,8 +593,8 @@ describe('voice mode as it hears', () => {
     await tick()
     assert.equal(loop.state, 'speaking')
     native.emit('onSpeaking', { speaking: true })
-    timers.find((entry) => entry.ms === INTERRUPT_MS).fn()
     assert.equal(stops(), 1)
+    native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 1500 })
     for (let i = 0; i < 6; i++) await tick()
     assert.deepEqual(asked, ['Tell me about Pune', 'Stop, tell me about Goa'])
@@ -859,5 +853,130 @@ describe('voice mode shows the words as they are said on a phone', () => {
     assert.match(view, /warm: \(\) => warmSpeechToText\(stt\)/)
     const loop = await read('app/ai/voice/voice-loop.mjs')
     assert.match(loop, /result = await transcribeLive\(newest, heardLang\)/)
+  })
+})
+
+// The owner, 2026-11-25: "the moment i start saying something, it should
+// show listening, and instantly after i stopped speaking, it should start
+// thinking.. it keeps listening for a while and environment sounds like if
+// i clap", and whispering "is not working well". Voice detection was tuned
+// on clips of speech said normally, quietly and whispered, and of claps,
+// knocks, dishes, typing and room noise, through the phone's own Silero
+// model with sherpa-onnx 2.0.1 (as the phone runs it, 100 ms at a time).
+// Before: talk counted after 0.4 s, it thought 0.8 s after talk ended, 1.5 s
+// with dishes just after, and a quiet "What is the weather like in Paris
+// today?" in a room was written down as "is the weather like in Paris
+// today". After: 0.3 s, 0.6 s, 1.0 s, and the first word is there.
+describe('voice mode takes turns quickly', () => {
+  test('voice detection counts talk after 0.2 s and ends it 0.5 s after, at 0.55', () => {
+    assert.deepEqual(LISTEN, { threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS })
+    assert.ok(Object.isFrozen(LISTEN))
+  })
+
+  test('Listening shows the moment talk starts while it thinks, and the question waits for the rest', async () => {
+    const native = fakeNative()
+    const { loop, asked, stops, views } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the weather', '/tmp/heard-2.wav': 'in Paris today?' })
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
+    await ticks()
+    assert.equal(loop.state, 'thinking')
+    native.emit('onSpeaking', { speaking: true })
+    // At once: no wait to be sure, the answer stops and it listens.
+    assert.equal(loop.state, 'hearing')
+    assert.equal(stops(), 1)
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 900 })
+    assert.equal(loop.state, 'thinking', 'thinks the moment talk ends')
+    await ticks()
+    assert.deepEqual(asked, ['What is the weather', ['What is the weather in Paris today?', 'again']])
+    assert.equal(views.at(-1).heard, 'What is the weather in Paris today?')
+  })
+
+  test('words written down while the person talks on after a pause wait, and go with the rest as one question', async () => {
+    const native = fakeNative()
+    let release = null
+    const { loop, asked, stops, views } = makeLoop(native, {
+      transcribe: async (path) => {
+        if (path === '/tmp/heard-1.wav') await new Promise((resolve) => { release = resolve })
+        return { text: { '/tmp/heard-1.wav': 'Tell me a story', '/tmp/heard-2.wav': 'about a dragon' }[path], language: 'en' }
+      }
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1100 })
+    assert.equal(loop.state, 'thinking')
+    // A pause, then more, while the first part is still written down.
+    native.emit('onSpeaking', { speaking: true })
+    assert.equal(loop.state, 'hearing')
+    await ticks()
+    release()
+    await ticks()
+    assert.deepEqual(asked, [], 'nothing is asked while they talk')
+    assert.equal(views.at(-1).heard, 'Tell me a story')
+    assert.equal(loop.state, 'hearing')
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 900 })
+    await ticks()
+    assert.deepEqual(asked, ['Tell me a story about a dragon'])
+    assert.equal(stops(), 0)
+  })
+
+  test('words held while they talked go when what came after was only a click', async () => {
+    const native = fakeNative()
+    const { loop, asked } = makeLoop(native, { transcribe: heardFrom({ '/tmp/heard-1.wav': 'Set a timer' }) })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 900 })
+    native.emit('onSpeaking', { speaking: true })
+    await ticks()
+    assert.deepEqual(asked, [])
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/click.wav', ms: 120 })
+    await ticks()
+    assert.deepEqual(asked, ['Set a timer'])
+  })
+
+  test('the answer being spoken stops the moment talk starts, with no wait', async () => {
+    const native = fakeNative()
+    const { loop, tap, stops } = makeLoop(native)
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1000 })
+    await ticks()
+    tap().update('Paris is the capital of France. ')
+    await tick()
+    assert.equal(loop.state, 'speaking')
+    native.emit('onSpeaking', { speaking: true })
+    assert.equal(loop.state, 'hearing')
+    assert.equal(stops(), 1)
+    assert.ok(native.calls.some((call) => call[0] === 'stopSpeaking'))
+    const source = await read('app/ai/voice/voice-loop.mjs')
+    assert.doesNotMatch(source, /INTERRUPT_MS|setTimer/)
+  })
+
+  test('the phone hands speech to text half a second from before talk was noticed, never from the stretch before', async () => {
+    const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
+    assert.match(swift, /static let leadIn = 8000/)
+    assert.match(swift, /var heard = Array\(heardBefore\(start, first: UnsafeBufferPointer\(start: samples, count: count\)\)\)\n\s+heard\.append\(contentsOf: UnsafeBufferPointer\(start: samples, count: count\)\)/)
+    assert.match(swift, /let from = max\(0, at - Self\.leadIn, lastEnd - fedStart\)/)
+    // Only when what was kept lines up with the stretch's own first samples.
+    assert.match(swift, /for i in 0\.\.<check where fed\[at \+ i\] != first\[i\] \{ return \[\] \}/)
+    assert.match(swift, /SherpaOnnxVoiceActivityDetectorReset\(vad\)/)
+    assert.match(swift, /self\.clearFed\(\)\n\s+self\.live = \[\]/)
+    const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
+    assert.match(kotlin, /const val LEAD_IN = 8000/)
+    assert.match(kotlin, /writeWav\(file, before \+ pcm, SAMPLE_RATE\)/)
+    assert.match(kotlin, /val from = maxOf\(0L, at - LEAD_IN, lastEnd - fedStart\)\.toInt\(\)/)
+    assert.match(kotlin, /for \(i in 0 until check\) if \(fed\[i0 \+ i\] != first\[i\]\) return FloatArray\(0\)/)
+    assert.match(kotlin, /detector\?\.reset\(\)\n\s+clearFed\(\)/)
+    // A test may feed a file as speech only in a debuggable build on an
+    // emulator, as only the simulator may on iOS: never a phone or a store build.
+    assert.match(kotlin, /private val testFeed = \(context\.applicationInfo\.flags and ApplicationInfo\.FLAG_DEBUGGABLE\) != 0 &&\n\s+\(Build\.HARDWARE == "ranchu" \|\| Build\.HARDWARE == "goldfish"\)/)
+    assert.match(kotlin, /val samples = if \(testFeed\) testChunk\(chunk, n\) else FloatArray\(n\) \{ chunk\[it\] \/ 32768f \}/)
+    assert.match(swift, /#if targetEnvironment\(simulator\)\n\s+startTestFeed\(\)/)
+    // What it reports is the talk alone, so a click is still a click.
+    assert.match(swift, /"ms": Double\(count\) \* 1000 \/ Self\.sampleRate/)
+    assert.match(kotlin, /"ms" to pcm\.size \* 1000\.0 \/ SAMPLE_RATE/)
   })
 })
