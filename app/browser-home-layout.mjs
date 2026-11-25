@@ -15,6 +15,33 @@ export const AVERAGE_BOLD_GLYPH_RATIO = 0.68
 const MIN_TITLE_FONT_SIZE = 11
 const MAX_TITLE_FONT_SIZE = 14
 
+/**
+ * The size the home wallpaper is drawn at, from the size it had and a new
+ * layout of the home screen. While a field has the keyboard, the bar at the
+ * bottom goes and the space grows (iOS), or the screen above the keyboard
+ * shrinks (Android), and the photo, sized to cover that space, zoomed with
+ * every keyboard. Nothing that happens while typing changes it now; only a
+ * new width (the phone turned) does.
+ *
+ * With nothing typed it keeps the tallest size seen at this width: as the
+ * home screen first shows, the bars around it come a moment after it, and
+ * following them would draw the photo twice. A size taken while typing (the
+ * home screen opened with the keyboard up) gives way to the first one after.
+ *
+ * @param {{ width: number, height: number, typing?: boolean } | null} current
+ * @param {{ width: number, height: number }} layout
+ * @param {boolean} typing
+ */
+export function nextWallpaperFrame (current, layout, typing = false) {
+  const width = Number(layout?.width)
+  const height = Number(layout?.height)
+  if (!(width > 0) || !(height > 0)) return current ?? null
+  if (!current || current.width !== width) return { height, width, typing }
+  if (typing) return current
+  if (current.typing || height > current.height) return { height, width, typing: false }
+  return current
+}
+
 /** Width a single shortcut label has to itself, in points. */
 export function getBrowserShortcutLabelWidth (windowWidth) {
   const gridWidth = Math.max(0, Number(windowWidth) || 0) - BROWSER_HOME_HORIZONTAL_PADDING * 2

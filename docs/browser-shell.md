@@ -167,6 +167,15 @@ frame (the first burn after PeerSky opens, a busy phone) cannot use up the
 rise before anything shows. With Reduce Motion on, the same fire fades in
 where it stands, the tabs burn under it, and it fades out: nothing moves.
 
+## Home wallpaper
+
+The home screen's photo (`app/BrowserHomeBackground.tsx`) is sized to the
+home screen with nothing being typed and pinned to the top. While a field has
+the keyboard, the bar at the bottom goes and the space grows (iOS), or the
+space above the keyboard shrinks (Android); none of that changes the photo's
+size or place (`nextWallpaperFrame` in `app/browser-home-layout.mjs`). Only a
+new width, the phone turned, does.
+
 ## First-run arrows
 
 Somebody new to PeerSky gets arrows with short labels once the welcome is

@@ -6214,7 +6214,7 @@ export default function App () {
             pointerEvents={browserSource.kind === 'home' ? 'auto' : 'none'}
             style={[styles.browserHomeLayer, browserSource.kind === 'home' ? null : styles.browserHomeLayerHidden]}
           >
-            <BrowserHomeBackground isDark={browserIsDark}>
+            <BrowserHomeBackground isDark={browserIsDark} keyboardVisible={isKeyboardVisible}>
               <ScrollView
                 style={styles.browserContentPage}
                 contentContainerStyle={[
