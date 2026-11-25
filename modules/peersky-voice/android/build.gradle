@@ -18,6 +18,8 @@ android {
   defaultConfig {
     versionCode 1
     versionName '1.0.0'
+    // Keep rules for the app's R8 (proguard-rules.pro).
+    consumerProguardFiles 'proguard-rules.pro'
     buildConfigField "boolean", "HAS_SHERPA", sherpaAar.exists() ? "true" : "false"
   }
   buildFeatures {

@@ -1112,3 +1112,14 @@ describe('voice mode ends when you ask it to', () => {
     assert.match(loop, /const ending = talking \? '' : callEnd\(words\)/)
   })
 })
+
+// Found 2026-11-25 on an Android emulator with the release build: R8 took
+// out the constructor sherpa-onnx's native code calls to hand back a
+// stretch of speech, and PeerSky closed the moment voice detection heard
+// talk. The voice module ships keep rules with it.
+test('the Android release keeps sherpa-onnx as its native code finds it', async () => {
+  const gradle = await read('modules/peersky-voice/android/build.gradle')
+  assert.match(gradle, /consumerProguardFiles 'proguard-rules\.pro'/)
+  const rules = await read('modules/peersky-voice/android/proguard-rules.pro')
+  assert.match(rules, /^-keep class com\.k2fsa\.sherpa\.onnx\.\*\* \{ \*; \}$/m)
+})
