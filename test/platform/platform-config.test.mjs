@@ -444,8 +444,9 @@ describe('mobile platform runtime configuration', () => {
     const packageJson = JSON.parse(await readFile(repoFile('package.json'), 'utf8'))
     const scripts = packageJson.scripts || {}
 
-    assert.equal(scripts.preandroid, 'npm run bundle:bare')
-    assert.equal(scripts.preios, 'npm run bundle:bare')
+    // After the check that android/ and ios/ hold this checkout's native code.
+    assert.equal(scripts.preandroid, 'node scripts/check-native-folder.mjs android && npm run bundle:bare')
+    assert.equal(scripts.preios, 'node scripts/check-native-folder.mjs ios && npm run bundle:bare')
     assert.match(scripts['bundle:bare'], /bare-pack/)
     assert.match(scripts['bundle:bare'], /update:content-blocking-snapshot/)
     assert.match(scripts['bundle:bare'], /--host android-arm64/)

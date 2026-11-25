@@ -15,6 +15,7 @@ import {
   createPeerTunesNowPlayingScript,
   createPeerTunesPageUrl,
   createPeerTunesVolumeAnswerScript,
+  createPeerTunesVolumeMovedScript,
   isPeerTunesDataRequest,
   isPeerTunesPageRequest,
   parsePeerTunesHapticRequest,
@@ -22,10 +23,12 @@ import {
   parsePeerTunesKeptFoldersRequest,
   parsePeerTunesNowPlaying,
   parsePeerTunesScanRequest,
+  parsePeerTunesVolumeFollow,
   parsePeerTunesVolumeRequest,
   peertunesEntries,
   peertunesStringKeys,
-  serializeScanResult
+  serializeScanResult,
+  shouldFollowPeerTunesVolume
 } from './peertunes-screen.mjs'
 import { AppLoading } from '../AppLoading'
 import { PAUSE_ALL_MEDIA_SCRIPT } from '../browser-media.mjs'
@@ -51,6 +54,9 @@ const audioRoute = NativeModules.PeerSkyAudioRoute as {
   // iOS only: moves the phone's volume by a step for PeerTunes' wheel and
   // answers where it is now, or null with no volume to set.
   changeVolume?: (step: number) => Promise<number | null>
+  // iOS only: while on, PeerSkyVolumeChanged says each time the phone's volume
+  // moves some other way, so Now Playing's bar follows the side buttons.
+  followVolume?: (on: boolean) => void
 } | undefined
 // PeerTunes is handed these texts of the catalog in force and nothing more:
 // the ones its scripts translate, as scripts/i18n.mjs lists them.
@@ -95,6 +101,8 @@ void Linking.getInitialURL().then(hearWidgetTap).catch(() => {})
 type Props = {
   error: string | null
   isDark: boolean
+  // PeerTunes is the tab on screen. It stays mounted behind other tabs.
+  visible: boolean
   launchSuffix: string
   localUrl: string | null
   // The server's token for this run. Reading a drive or keeping songs needs it.
@@ -114,6 +122,7 @@ type Props = {
 export function PeerTunesScreen ({
   error,
   isDark,
+  visible,
   launchSuffix,
   localUrl,
   serverToken,
@@ -247,6 +256,43 @@ export function PeerTunesScreen ({
     }, AUDIO_ROUTE_POLL_MS)
     return () => clearInterval(timer)
   }, [localUrl, pushAudioRoute])
+
+  // Now Playing's bar follows the phone's volume on iOS, the side buttons
+  // included, while the page asks for it, PeerTunes is on screen and the app
+  // is in front. Native looks at the volume only then.
+  const pageFollowsVolumeRef = useRef(false)
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
+  const followingVolumeRef = useRef(false)
+  const syncVolumeFollow = useCallback(() => {
+    const follow = shouldFollowPeerTunesVolume({
+      pageFollows: pageFollowsVolumeRef.current,
+      visible: visibleRef.current,
+      active: AppState.currentState === 'active'
+    })
+    if (follow === followingVolumeRef.current) return
+    followingVolumeRef.current = follow
+    try {
+      audioRoute?.followVolume?.(follow)
+    } catch {}
+  }, [])
+
+  useEffect(() => { syncVolumeFollow() }, [visible, syncVolumeFollow])
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !audioRoute?.followVolume) return
+    const appState = AppState.addEventListener('change', syncVolumeFollow)
+    const moved = mediaCommandEvents.addListener('PeerSkyVolumeChanged', (volume: unknown) => {
+      const script = createPeerTunesVolumeMovedScript(volume)
+      if (script) webViewRef.current?.injectJavaScript(script)
+    })
+    return () => {
+      appState.remove()
+      moved.remove()
+      pageFollowsVolumeRef.current = false
+      syncVolumeFollow()
+    }
+  }, [syncVolumeFollow])
 
   // The page asks for a scan, native runs the camera and hands the text back.
   // WKWebView has no BarcodeDetector, and even where it does the native scanner
@@ -386,6 +432,12 @@ export function PeerTunesScreen ({
             void changeVolume(volume.requestId, volume.step)
             return
           }
+          const follow = parsePeerTunesVolumeFollow(event.nativeEvent.data)
+          if (follow !== null) {
+            pageFollowsVolumeRef.current = follow
+            syncVolumeFollow()
+            return
+          }
           const keep = parsePeerTunesKeepOfflineRequest(event.nativeEvent.data)
           if (keep) {
             void keepOffline(keep.requestId, keep.url)
@@ -423,7 +475,12 @@ export function PeerTunesScreen ({
           if (isPeerTunesDataRequest(event.nativeEvent.targetUrl, localUrl)) return
           onOpenUrl(event.nativeEvent.targetUrl)
         }}
-        onLoadStart={() => { pageLoadedRef.current = false }}
+        onLoadStart={() => {
+          pageLoadedRef.current = false
+          // A page that loads again has no Now Playing open yet.
+          pageFollowsVolumeRef.current = false
+          syncVolumeFollow()
+        }}
         onLoadEnd={() => {
           audioExternalRef.current = null
           void pushAudioRoute()

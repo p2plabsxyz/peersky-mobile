@@ -29,6 +29,15 @@ from scratch, or an old `ios/` or `android/` folder keeps old settings:
 npx expo prebuild --clean
 ```
 
+`expo run:ios` and `expo run:android` make `ios/` and `android/` only when
+they are missing, so an older folder also keeps the old native code from
+`plugins/templates/`. Prebuild leaves a stamp of what it was made from
+(`plugins/with-native-folder-stamp.js`), and `npm run ios` and
+`npm run android` stop with the command above when the stamp is missing or no
+longer matches `app.json`, `plugins/` and the targets' `expo-target.config.js`.
+Archiving in Xcode does not check it, so prebuild before a release, as
+[store-release.md](store-release.md) says.
+
 ## iPhone
 
 The app, its home screen widgets and its share extension share an App Group,

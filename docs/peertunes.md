@@ -53,7 +53,15 @@ A WebView cannot list audio outputs, so the app reads the route natively (`plugi
 
 ## The volume on iOS
 
-iOS plays a song in a WebView at full volume whatever the page sets: `audio.volume` reads back the new value and returns to 1 a moment later while a song plays. So on an iPhone the wheel on Now Playing moves the phone's own volume, as the side buttons do. `PeerTunesScreen` gives the page `window.peerskyVolume.change(step)` on iOS only (`PEERTUNES_VOLUME_BRIDGE_SCRIPT`), and `PeerSkyAudioRoute.changeVolume` sets it through the slider of an `MPVolumeView` kept out of sight in the window while the wheel turns, starting from `AVAudioSession.outputVolume`. It answers `{ volume }`, which the bar shows. A simulator has no volume and its `MPVolumeView` no slider, so the answer is `null` there and PeerTunes moves the song's volume, as on Android and the desktop, where `audio.volume` works.
+iOS plays a song in a WebView at full volume whatever the page sets: `audio.volume` reads back the new value and returns to 1 a moment later while a song plays. So on an iPhone the wheel on Now Playing moves the phone's own volume, as the side buttons do. `PeerTunesScreen` gives the page `window.peerskyVolume.change(step)` on iOS only (`PEERTUNES_VOLUME_BRIDGE_SCRIPT`), and `PeerSkyAudioRoute.changeVolume` sets it through the slider of an `MPVolumeView` kept hidden in the window. It answers `{ volume }`, which the bar shows. The view is hidden, so the phone still shows its own volume pill, for the wheel and the side buttons alike.
+
+Where the volume is comes from that slider, not from `AVAudioSession.outputVolume`: since iOS 18 `outputVolume` can keep an old value in an app whose own audio session is not playing, and PeerTunes plays in WebKit's. A turn that starts from a stale reading can jump the volume, up as well as down. For a second after a turn a reading of any value the wheel set counts as the last one, since the slider can still show an earlier one; a reading the wheel never set came from somewhere else and wins.
+
+While Now Playing is open, PeerTunes is the tab on screen and the app is in front, the page calls `window.peerskyVolume.follow(true)` and native looks at the slider four times a second. A move the wheel did not make, from the side buttons or Control Center, comes back to the page as a `peersky-volume` event with `{ volume }`, and the bar shows it as a turn would. Closing Now Playing, another tab or the app going to the background stops it, and the view leaves the window a few seconds later.
+
+Each turn, read and move goes to the device log as "PeerTunes volume" (subsystem `xyz.p2plabs.peersky`, category `volume`), with the slider's reading and `outputVolume` beside it. Console on a Mac shows it with the iPhone connected; it stays on the phone.
+
+A simulator has no volume and its `MPVolumeView` no slider, so the answer is `null` there and PeerTunes moves the song's volume, as on Android and the desktop, where `audio.volume` works. Only a real iPhone shows whether the phone's volume moved.
 
 The port is fixed on purpose. The WebView origin is `host:port`, and the music library lives in that origin's IndexedDB, so a stable port is what keeps the library between launches. When the fallback port is used the app still works, but that session's library does not carry over.
 

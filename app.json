@@ -180,6 +180,7 @@
       "expo-font",
       "./plugins/with-ios-pod-deployment-target",
       "./plugins/with-ios-prebuilt-deps-guard",
+      "./plugins/with-native-folder-stamp",
       "./plugins/with-android-16kb-libs",
       "./plugins/with-voice-libs",
       "./plugins/with-one-ndk",

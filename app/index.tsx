@@ -6925,6 +6925,7 @@ export default function App () {
             <PeerTunesScreen
               error={peertunesError}
               isDark={browserIsDark}
+              visible={activeTab === 'peertunes' && browserSource.kind === 'app'}
               launchSuffix={peertunesLaunchSuffix}
               localUrl={peertunesUrl}
               serverToken={peertunesToken}
