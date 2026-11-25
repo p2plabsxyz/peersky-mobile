@@ -18,6 +18,7 @@ import {
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
 import { createVoiceLoop, INTERRUPT_MS, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
+import { createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS } from '../../app/ai/voice/speech-queue.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
 import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
@@ -230,11 +231,13 @@ describe('voice mode on a phone with little memory', () => {
     assert.match(cleanup, /loopRef\.current\?\.close\(\)[\s\S]*void releaseSpeechToText\(\)/)
     assert.match(view, /AppState\.addEventListener\('memoryWarning', \(\) => \{ void releaseSpeechToText\(\) \}\)/)
     const native = await read('app/ai/voice/voice-native.ts')
+    assert.match(native, /export function releaseSpeechToText \(\): Promise<void> \{\n\s+return speech\.release\(\)/)
+    assert.match(native, /export function warmSpeechToText \(pack: string\) \{\n\s+speech\.warm\(pack\)/)
     // Let go after what is in line, never under a transcription or a load.
-    assert.match(native, /export function releaseSpeechToText \(\): Promise<void> \{\n\s+return onQueue\(letGo\)/)
-    assert.match(native, /export function warmSpeechToText \(pack: string\) \{\n\s+void onQueue\(\(\) => contextFor\(pack\)\)/)
-    assert.match(native, /return onQueue\(async \(\) => \{\n\s+const started = Date\.now\(\)\n\s+const ctx = await contextFor\(pack\)/)
-    assert.doesNotMatch(native, /let loading/)
+    const queue = await read('app/ai/voice/speech-queue.mjs')
+    assert.match(queue, /function release \(\) \{\n\s+return onQueue\(letGo\)/)
+    assert.match(queue, /return onQueue\(async \(\) => \{\n\s+const started = Date\.now\(\)\n\s+const ctx = await contextFor\(pack\)/)
+    assert.doesNotMatch(native + queue, /let loading/)
   })
 
   test('on a phone with less than 6 GB, speech to text is let go while the answer is made and spoken', async () => {
@@ -479,7 +482,8 @@ describe('voice mode as it hears', () => {
     let release = null
     const { loop, views, asked } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the capital of France?' }),
-      transcribeLive: async (path) => {
+      transcribeLive: async (newest) => {
+        const path = newest()
         live.push(path)
         if (path === '/tmp/partial-1.wav') await new Promise((resolve) => { release = resolve })
         return { text: { '/tmp/partial-1.wav': 'What is', '/tmp/partial-2.wav': 'Ignored', '/tmp/partial-3.wav': 'What is the capital' }[path] || '' }
@@ -620,11 +624,9 @@ describe('voice mode on the phone, round 13', () => {
     assert.match(kotlin, /emit\("onPartial", mapOf\("path" to file\.absolutePath, "ms" to /)
     assert.match(await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/PeerSkyVoiceModule.kt'), /Events\("onLevel", "onSpeaking", "onSegment", "onPartial", "onPlayback", "onStopped"\)/)
     const native = await read('app/ai/voice/voice-native.ts')
-    // Never waits in line, and makes way for what was said in full.
-    assert.match(native, /export function transcribeLive \(pack: string, path: string, language = 'auto'\)[^\n]*\{\n\s+if \(waiting > 0\) return Promise\.resolve\(null\)/)
-    assert.doesNotMatch(native, /liveStop|\.stop\(\)/)
+    assert.match(native, /export function transcribeLive \(pack: string, path: string \| \(\(\) => string\), language = 'auto'\)[^\n]*\{\n\s+return speech\.transcribeLive\(pack, path, language\)/)
     const view = await read('app/ai/voice/VoiceMode.tsx')
-    assert.match(view, /transcribeLive: \(path: string\) => transcribeLive\(stt, path, 'auto'\)/)
+    assert.match(view, /transcribeLive: \(newest: \(\) => string, language: string\) => transcribeLive\(stt, newest, language \|\| 'auto'\),\n\s+warm: \(\) => warmSpeechToText\(stt\),/)
   })
 
   test('while it thinks long, voice mode says local models take longer, as typed chat does', async () => {
@@ -689,5 +691,173 @@ describe('voice mode\'s circle is desktop\'s', () => {
     // At once, as desktop's theme makes it there.
     assert.match(view, /opacity: look\.opacity,/)
     assert.doesNotMatch(view, /styles\.halo/)
+  })
+})
+
+// whisper.rn as the speech to text queue sees it: each load and each pass
+// waits until the test lets it go, and a stopped pass ends at once.
+function fakeWhisper () {
+  const log = []
+  const passes = []
+  const loads = []
+  const later = () => {
+    let done = null
+    const promise = new Promise((resolve) => { done = resolve })
+    return { promise, done }
+  }
+  const context = (pack) => ({
+    transcribe (path, options) {
+      const step = later()
+      log.push(['transcribe', path, options])
+      passes.push({ path, options, done: (text, language = 'en') => step.done({ result: text, language, isAborted: false }) })
+      return { promise: step.promise, stop: async () => { log.push(['stop', path]); step.done({ result: '', isAborted: true }) } }
+    },
+    async release () { log.push(['release', pack]) }
+  })
+  return {
+    log,
+    passes,
+    loads,
+    load (pack) {
+      log.push(['load', pack])
+      const step = later()
+      loads.push(() => step.done(context(pack)))
+      return step.promise
+    }
+  }
+}
+const ticks = async (n = 6) => { for (let i = 0; i < n; i++) await tick() }
+
+// The owner, 2026-11-25: "on phone, it is not able to show my words in
+// real time as it does on desktop". On his 4 GB iPhone speech to text is
+// let go after each question; a pass over the words so far found the model
+// loading and gave up (null whenever anything was in line), the next one
+// loaded it itself, and Whisper's language check ran its encoder twice per
+// pass. By the time words came back the person had stopped, and they were
+// dropped.
+describe('voice mode shows the words as they are said on a phone', () => {
+  test('a pass over what is said so far waits for the model to load instead of giving up', async () => {
+    const whisper = fakeWhisper()
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack) })
+    speech.warm('whisper-base')
+    const live = speech.transcribeLive('whisper-base', '/tmp/partial-1.wav', 'en')
+    await ticks()
+    whisper.loads.shift()()
+    await ticks()
+    assert.equal(whisper.passes.length, 1)
+    whisper.passes.shift().done('What is')
+    assert.deepEqual(await live, { text: 'What is', language: 'en' })
+    // Loaded once, not again for the pass.
+    assert.equal(whisper.log.filter((entry) => entry[0] === 'load').length, 1)
+  })
+
+  test('what was said in full stops a pass that runs and goes first, and never waits behind one', async () => {
+    const whisper = fakeWhisper()
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack) })
+    speech.warm('whisper-base')
+    await ticks()
+    whisper.loads.shift()()
+    await ticks()
+    const live = speech.transcribeLive('whisper-base', '/tmp/partial-2.wav', 'en')
+    await ticks()
+    assert.equal(whisper.passes.length, 1)
+    const full = speech.transcribe('whisper-base', '/tmp/heard-1.wav', 'auto')
+    assert.deepEqual(whisper.log.at(-1), ['stop', '/tmp/partial-2.wav'])
+    assert.equal(await live, null)
+    await ticks()
+    const pass = whisper.passes.find((item) => item.path === '/tmp/heard-1.wav')
+    assert.ok(pass, 'what was said in full is written down at once')
+    // While it is written down, a pass over what is said so far is not started.
+    assert.equal(await speech.transcribeLive('whisper-base', '/tmp/partial-3.wav', 'en'), null)
+    pass.done('What is the capital of France?')
+    assert.equal((await full).text, 'What is the capital of France?')
+    assert.equal(whisper.passes.filter((item) => item.path === '/tmp/partial-3.wav').length, 0)
+  })
+
+  test('a pass that waited for the model takes the newest file of what is said so far, not its own old one', async () => {
+    const whisper = fakeWhisper()
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack) })
+    let newest = '/tmp/partial-1.wav'
+    const live = speech.transcribeLive('whisper-base', () => newest, 'en')
+    await ticks()
+    // The phone keeps the newest few: by the time the model is in, partial-1 is gone.
+    newest = '/tmp/partial-5.wav'
+    whisper.loads.shift()()
+    await ticks()
+    assert.equal(whisper.passes[0].path, '/tmp/partial-5.wav')
+    whisper.passes.shift().done('Explain how a rainbow forms')
+    assert.equal((await live).text, 'Explain how a rainbow forms')
+  })
+
+  test('what is said so far is one quick pass in the language heard last; what was said in full checks the language and may try again', async () => {
+    assert.equal(LIVE_OPTIONS.temperatureInc, 0)
+    assert.equal('temperatureInc' in FINAL_OPTIONS, false)
+    const whisper = fakeWhisper()
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack) })
+    const live = speech.transcribeLive('whisper-base', '/tmp/partial-1.wav', 'hi')
+    await ticks()
+    whisper.loads.shift()()
+    await ticks()
+    const pass = whisper.passes.shift()
+    assert.equal(pass.options.language, 'hi')
+    assert.equal(pass.options.temperatureInc, 0)
+    pass.done('नमस्ते', 'hi')
+    await live
+    const full = speech.transcribe('whisper-base', '/tmp/heard-1.wav', 'auto')
+    await ticks()
+    const fullPass = whisper.passes.shift()
+    assert.equal(fullPass.options.language, 'auto')
+    assert.equal(fullPass.options.temperatureInc, undefined)
+    fullPass.done('नमस्ते, आप कैसे हैं?', 'hi')
+    assert.equal((await full).language, 'hi')
+    // Loaded and nothing in line: warming does nothing. Let go after what is in line.
+    speech.warm('whisper-base')
+    await speech.release()
+    assert.deepEqual(whisper.log.filter((entry) => entry[0] !== 'transcribe'), [['load', 'whisper-base'], ['release', 'whisper-base']])
+  })
+
+  test('speech to text loads again as voice mode listens again and as talk starts, and passes use the language heard', async () => {
+    const native = fakeNative()
+    let warmed = 0
+    const languages = []
+    const { loop, tap, views } = makeLoop(native, {
+      transcribe: async () => ({ text: 'Wie spät ist es?', language: 'de' }),
+      transcribeLive: async (newest, language) => {
+        newest()
+        languages.push(language)
+        return { text: 'Wie spät' }
+      },
+      warm: () => { warmed++ }
+    })
+    await loop.start()
+    const atStart = warmed
+    native.emit('onSpeaking', { speaking: true })
+    assert.equal(warmed, atStart + 1)
+    native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
+    await ticks()
+    assert.ok(views.some((view) => view.heard === 'Wie spät' && view.state === 'hearing'))
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
+    await ticks()
+    tap().update('Es ist zehn Uhr.')
+    tap().end({ answer: 'Es ist zehn Uhr.' })
+    await ticks()
+    const beforeEnd = warmed
+    native.emit('onPlayback', { playing: false })
+    assert.equal(loop.state, 'listening')
+    assert.equal(warmed, beforeEnd + 1, 'loads again as it listens again')
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 900 })
+    await ticks()
+    // Before anything was heard: Whisper tells the language. After: the one heard.
+    assert.deepEqual(languages, ['', 'de'])
+  })
+
+  test('the screen gives voice mode the queue\'s warm and the heard language, and the words so far come every half second', async () => {
+    assert.equal(LIVE_MS, 500)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /warm: \(\) => warmSpeechToText\(stt\)/)
+    const loop = await read('app/ai/voice/voice-loop.mjs')
+    assert.match(loop, /result = await transcribeLive\(newest, heardLang\)/)
   })
 })

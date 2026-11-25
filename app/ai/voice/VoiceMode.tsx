@@ -170,8 +170,9 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
             if (!keep) void releaseSpeechToText()
           }
         },
-        // What is said so far, shown as it is said.
-        transcribeLive: (path: string) => transcribeLive(stt, path, 'auto'),
+        // What is said so far, shown as it is said, in the language heard last.
+        transcribeLive: (newest: () => string, language: string) => transcribeLive(stt, newest, language || 'auto'),
+        warm: () => warmSpeechToText(stt),
         ask: (words: string, tap: VoiceTap, options?: { again?: boolean }) => hooks.current.ask(words, tap, options),
         stopAnswer: () => hooks.current.stopAnswer(),
         whenIdle: () => hooks.current.whenIdle(),

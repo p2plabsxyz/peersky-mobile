@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo'
 import { Platform } from 'react-native'
 
 import { getIdentityStoragePath } from '../../backend'
+import { createSpeechQueue } from './speech-queue.mjs'
 
 // The phone's own voice engines for AI Chat: the in-repo module
 // modules/peersky-voice (microphone, Silero voice detection, sherpa-onnx
@@ -62,16 +63,8 @@ export function voicePackFolder (id: string) {
 
 // whisper.rn names its files only by path in its package exports.
 type WhisperModule = typeof import('whisper.rn/index')
-type WhisperContext = import('whisper.rn/index').WhisperContext
 
 let whisper: WhisperModule | null | undefined
-let context: WhisperContext | null = null
-let contextPack = ''
-// Loading, transcribing and letting go all run here, one after another, so
-// a model let go is never one still loading or in use. waiting: how many
-// jobs are in line or running.
-let queue: Promise<unknown> = Promise.resolve()
-let waiting = 0
 
 function loadWhisper (): WhisperModule | null {
   if (whisper !== undefined) return whisper
@@ -84,68 +77,42 @@ function loadWhisper (): WhisperModule | null {
   return whisper
 }
 
-// Only from a job on the queue.
-async function contextFor (pack: string) {
-  if (context && contextPack === pack) return context
-  const lib = loadWhisper()
-  const file = STT_MODELS[pack]
-  if (!lib || !file) throw Object.assign(new Error('Speech to text is not in this build'), { code: 'ERR_NO_STT' })
-  await letGo()
-  // The simulator has no Metal for whisper.cpp; phones do.
-  context = await lib.initWhisper({ filePath: `${voicePackFolder(pack)}/${file}`, useGpu: !voiceBuildInfo().simulator, useCoreMLIos: false })
-  contextPack = pack
-  return context
-}
-
-// Only from a job on the queue.
-async function letGo () {
-  const ctx = context
-  context = null
-  contextPack = ''
-  await ctx?.release().catch(() => {})
-}
-
-function onQueue<T> (work: () => Promise<T>): Promise<T> {
-  waiting++
-  const job = queue.then(work).finally(() => { waiting-- })
-  queue = job.catch(() => {})
-  return job
-}
+// Loading, transcribing and letting go, one after another (speech-queue.mjs).
+const speech = createSpeechQueue({
+  async load (pack: string) {
+    const lib = loadWhisper()
+    const file = STT_MODELS[pack]
+    if (!lib || !file) throw Object.assign(new Error('Speech to text is not in this build'), { code: 'ERR_NO_STT' })
+    // The simulator has no Metal for whisper.cpp; phones do.
+    return lib.initWhisper({ filePath: `${voicePackFolder(pack)}/${file}`, useGpu: !voiceBuildInfo().simulator, useCoreMLIos: false })
+  }
+})
 
 /**
  * A WAV file of speech as text, with Whisper on this phone. language is
  * 'auto' or a Whisper code. One at a time; the model stays loaded until
- * releaseSpeechToText.
+ * releaseSpeechToText. A pass over what is said so far that still runs is
+ * stopped, so this is written down at once.
  */
 export function transcribeFile (pack: string, path: string, language = 'auto'): Promise<{ text: string, language: string, ms: number }> {
-  return onQueue(async () => {
-    const started = Date.now()
-    const ctx = await contextFor(pack)
-    const { promise } = ctx.transcribe(path, { language, maxThreads: 4, temperature: 0, translate: false })
-    const result = await promise
-    return { text: String(result?.result || ''), language: typeof result?.language === 'string' ? result.language : '', ms: Date.now() - started }
-  })
+  return speech.transcribe(pack, path, language)
 }
 
 /**
- * What is said so far, as text, while the person still talks: null when
- * speech to text is busy. It never waits in line, so what was said in full
- * waits for one of these at most, and it is never stopped part way. The
- * model stays loaded: what was said in full comes a moment later, and
- * transcribeFile lets it go when it should.
+ * What is said so far, as text, while the person still talks, in the
+ * language heard last: null when what was said in full is in line. It
+ * waits for the model to load, never behind what was said in full.
  */
-export function transcribeLive (pack: string, path: string, language = 'auto'): Promise<{ text: string, language: string } | null> {
-  if (waiting > 0) return Promise.resolve(null)
-  return onQueue(async () => {
-    const ctx = await contextFor(pack)
-    const result = await ctx.transcribe(path, { language, maxThreads: 4, temperature: 0, translate: false }).promise
-    return { text: String(result?.result || ''), language: typeof result?.language === 'string' ? result.language : '' }
-  })
+export function transcribeLive (pack: string, path: string | (() => string), language = 'auto'): Promise<{ text: string, language: string } | null> {
+  return speech.transcribeLive(pack, path, language)
 }
 
-/** Loads the speech to text model ahead, so the first words come back sooner. */
+/**
+ * Loads the speech to text model ahead, so the words come back sooner: as
+ * voice mode opens, as it listens again after an answer, and as talk starts.
+ */
 export function warmSpeechToText (pack: string) {
-  void onQueue(() => contextFor(pack)).catch(() => {})
+  speech.warm(pack)
 }
 
 /**
@@ -155,7 +122,7 @@ export function warmSpeechToText (pack: string) {
  * answers.
  */
 export function releaseSpeechToText (): Promise<void> {
-  return onQueue(letGo)
+  return speech.release()
 }
 
 export const isAndroid = Platform.OS === 'android'

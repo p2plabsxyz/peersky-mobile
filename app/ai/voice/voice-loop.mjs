@@ -10,8 +10,11 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // tests give fakes (test/platform/ai-voice.test.mjs).
 //
 // native: the voice module (voice-native.ts). transcribe(path) -> { text,
-// language }. transcribeLive(path), optional, writes down what is said so
-// far, or gives null when speech to text is busy. ask(words, tap, { again })
+// language }. transcribeLive(newest, language), optional, writes down what
+// is said so far, newest() giving its newest file as the pass starts, in
+// the language heard last ('' before any), or gives null when speech to
+// text is busy. warm(), optional, loads speech to text ahead
+// when it listens again and as talk starts. ask(words, tap, { again })
 // sends a question as typed and resolves once it is on its way, again: in
 // place of the last one, which was stopped to add to it;
 // tap.update(content) hears the answer so far and tap.end({ answer,
@@ -23,17 +26,18 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 export const INTERRUPT_MS = 400
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
-// How often what is said so far is written down while someone talks.
-export const LIVE_MS = 800
+// How often what is said so far is written down while someone talks: the
+// newest of it goes as soon as the last pass is done.
+export const LIVE_MS = 500
 const LISTEN = { minSilence: 0.7, minSpeech: 0.25, maxSpeech: 30, partialMs: LIVE_MS }
 
 /**
  * @param {{ native: any, voiceDir: string, sid?: number, transcribe: (path: string) => Promise<any>,
- *   transcribeLive?: ((path: string) => Promise<any>) | null,
+ *   transcribeLive?: ((newest: () => string, language: string) => Promise<any>) | null, warm?: () => void,
  *   ask: (words: string, tap: any, options?: { again?: boolean }) => Promise<void>, stopAnswer: () => void, whenIdle: () => Promise<void>,
  *   onChange?: (view: any) => void, setTimer?: Function, clearTimer?: Function }} options
  */
-export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, ask, stopAnswer, whenIdle, onChange = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, ask, stopAnswer, whenIdle, onChange = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let open = false
   let state = 'starting'
   let muted = false
@@ -67,8 +71,17 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     tell()
   }
 
+  // Back to listening. Speech to text, let go while the answer was made on
+  // a phone with little memory, loads again now, so the next words show as
+  // they are said rather than after it loads.
   function listen () {
-    if (open) setState(muted ? 'muted' : 'listening')
+    if (!open) return
+    if (!muted) wake()
+    setState(muted ? 'muted' : 'listening')
+  }
+
+  function wake () {
+    try { warm() } catch {}
   }
 
   async function start () {
@@ -121,6 +134,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     clearTimer(interruptTimer)
     interruptTimer = null
     if (talking) {
+      wake()
       if (state === 'listening') setState('hearing')
       // Talking over the answer stops it, once it is clearly talk. While it
       // still thinks, what was asked is kept, to add what is said now.
@@ -159,13 +173,20 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     try {
       for (;;) {
         if (!liveNext || !open) break
-        const path = liveNext
+        let path = liveNext
         liveNext = ''
         if (state === 'speaking' || muted) continue
         const seen = segments
+        // The newest file as the pass starts: one that waited for the
+        // model to load would find its own file gone.
+        const newest = () => {
+          if (liveNext) path = liveNext
+          liveNext = ''
+          return path
+        }
         let result = null
         try {
-          result = await transcribeLive(path)
+          result = await transcribeLive(newest, heardLang)
         } catch {}
         const words = heardWords(result?.text)
         if (!open || !words || segments !== seen || state === 'speaking' || muted) continue
