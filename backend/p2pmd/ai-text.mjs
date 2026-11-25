@@ -248,5 +248,28 @@ export function createP2pmdAiText () {
     ]
   }
 
-  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, noteHash, buildMessages, EDIT_SLIDES }
+  // History beside a run, as the desktop's ai-history.js has it: the run
+  // going now first, marked as in progress, then the prompts memory keeps,
+  // newest first as the app gives them. Opening one only shows it.
+  function historyRows (running, items) {
+    const rows = []
+    const prompt = running ? String(running.prompt || '').trim() : ''
+    if (prompt) rows.push({ kind: 'running', prompt, status: String(running.status || '') })
+    for (const item of Array.isArray(items) ? items : []) {
+      if (item && typeof item === 'object' && typeof item.prompt === 'string') rows.push({ kind: 'memory', item })
+    }
+    return rows
+  }
+
+  // Why Use this cannot put an item into the note now, or '' when it can:
+  // 'empty' when it has nothing, 'running' while a run goes, 'away' while
+  // the note cannot change (the host is away).
+  function useBlocked ({ text = '', running = false, readOnly = false } = {}) {
+    if (!String(text).trim()) return 'empty'
+    if (running) return 'running'
+    if (readOnly) return 'away'
+    return ''
+  }
+
+  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, noteHash, buildMessages, historyRows, useBlocked, EDIT_SLIDES }
 }

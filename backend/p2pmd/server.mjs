@@ -1598,6 +1598,10 @@ export function getP2pmdEditorPage () {
         color: var(--ink);
         box-shadow: 0 -18px 48px var(--shadow-strong);
         overflow: hidden;
+        /* The body takes what the header leaves, so its end is never cut
+           off, the History view's buttons among it. */
+        display: flex;
+        flex-direction: column;
       }
       .ai-close {
         width: 38px;
@@ -1611,13 +1615,15 @@ export function getP2pmdEditorPage () {
         font: 500 26px/1 var(--ui-font);
       }
       .ai-body {
-        max-height: calc(min(86dvh, 760px) - 72px);
+        flex: 1 1 auto;
+        min-height: 0;
         padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
         overflow-y: auto;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
         font: 400 15px/1.45 var(--ui-font);
       }
+      #ai-sheet > :not(.ai-body) { flex: none; }
       #ai-hint { margin: 0 0 10px; color: var(--ink-muted); font-size: 14px; }
       #ai-prompt {
         box-sizing: border-box;
@@ -1667,6 +1673,17 @@ export function getP2pmdEditorPage () {
       #ai-history-list li button.ai-history-item { flex: 1; min-width: 0; padding: 10px 0; border: 0; background: none; color: var(--ink); text-align: left; font: 400 15px/1.35 var(--ui-font); }
       #ai-history-list li .ai-history-time { display: block; color: var(--ink-faint); font-size: 12px; }
       #ai-history-list li button.ai-history-remove { width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--ink-muted); font: 500 22px/1 var(--ui-font); }
+      /* The run going now, on top of History. */
+      #ai-history-list li.ai-history-running { margin-bottom: 4px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 12px; }
+      .ai-history-badge { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--accent-ink); font: 700 12px/1.5 var(--ui-font); vertical-align: 1px; }
+      /* An item of History opened: read it, copy it, or put it in. */
+      #ai-history-view { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+      #ai-history-view[hidden] { display: none; }
+      #ai-history-when, #ai-history-hint { margin: 6px 0 0; color: var(--ink-muted); font-size: 13px; }
+      .ai-history-label { margin-top: 10px; color: var(--ink-muted); font: 700 12px/1.3 var(--ui-font); letter-spacing: 0.04em; text-transform: uppercase; }
+      #ai-history-prompt, #ai-history-text { margin: 4px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-sunken); white-space: pre-wrap; word-break: break-word; }
+      #ai-history-prompt { max-height: 96px; overflow-y: auto; }
+      #ai-history-text { max-height: 30dvh; overflow-y: auto; }
       body.host-away #keyboard-toolbar,
       body.host-away #formatting-toolbar {
         opacity: 0.45;
@@ -1964,6 +1981,20 @@ export function getP2pmdEditorPage () {
             </div>
           </div>
           <ul id="ai-history-list" hidden></ul>
+          <div id="ai-history-view" hidden>
+            <button id="ai-history-back" class="ai-link" type="button">All history</button>
+            <p id="ai-history-when"></p>
+            <div class="ai-history-label">Prompt</div>
+            <p id="ai-history-prompt"></p>
+            <div class="ai-history-label">What it made</div>
+            <p id="ai-history-text"></p>
+            <p id="ai-history-hint"></p>
+            <div class="ai-buttons">
+              <button id="ai-history-use" class="ai-primary" type="button">Use this</button>
+              <button id="ai-history-copy" class="ai-secondary" type="button">Copy</button>
+              <button id="ai-history-current" class="ai-secondary" type="button">Back to current</button>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -4558,6 +4589,8 @@ export function getP2pmdEditorPage () {
       const aiCopy = document.getElementById('ai-copy')
       const aiInsert = document.getElementById('ai-insert')
       const aiHistoryList = document.getElementById('ai-history-list')
+      const aiHistoryView = document.getElementById('ai-history-view')
+      const aiHistoryUse = document.getElementById('ai-history-use')
       const aiNews = document.getElementById('ai-news')
       const aiNewsText = document.getElementById('ai-news-text')
       const aiNewsUpdate = document.getElementById('ai-news-update')
@@ -4574,11 +4607,20 @@ export function getP2pmdEditorPage () {
       let aiLastUndo = null
       let aiMemoryOn = false
       let aiNewsTopic = ''
+      // History's In progress row, the item open in its view, each draw of
+      // it (an older one still loading never draws over a newer one), and
+      // the newest save to memory, which History waits for after a run.
+      let aiHistoryRunningMeta = null
+      let aiHistoryViewing = null
+      let aiHistoryDraw = 0
+      let aiSaving = Promise.resolve()
 
       function setAiStatus(text, { error = false, settings = false } = {}) {
         aiStatus.textContent = text || ''
         aiStatus.classList.toggle('error', !!error)
         aiSettings.hidden = !settings
+        // History's In progress row says what the status says.
+        if (aiHistoryRunningMeta && (aiJob || aiStarting)) aiHistoryRunningMeta.textContent = text || ''
       }
 
       function showAiAnswer(text, label) {
@@ -4591,9 +4633,10 @@ export function getP2pmdEditorPage () {
         aiGenerate.textContent = busy ? 'Stop' : 'Generate'
         aiGenerate.classList.toggle('stop', busy)
         aiPrompt.disabled = busy
-        aiHistory.disabled = busy
         // Seen on the toolbar too, with the panel closed.
         aiOpen.classList.toggle('busy', busy)
+        // History shows a run as it starts; once it ends, when it is saved.
+        if (busy) aiHistoryChanged()
       }
 
       // A run that ended without finishing: its words stay to read, quietly
@@ -4624,7 +4667,7 @@ export function getP2pmdEditorPage () {
 
       async function openAiPanel() {
         aiBackdrop.hidden = false
-        aiHistoryList.hidden = true
+        hideAiHistory()
         if (aiJob || aiStarting) return
         const status = await readAiStatus()
         if (aiJob || aiStarting) return
@@ -4633,8 +4676,10 @@ export function getP2pmdEditorPage () {
         if (!aiPrompt.value) aiPrompt.focus()
       }
 
+      // Closed, by a tap or by AI going off: History closes with it.
       function closeAiPanel() {
         aiBackdrop.hidden = true
+        hideAiHistory()
         aiPrompt.blur()
       }
 
@@ -4732,7 +4777,6 @@ export function getP2pmdEditorPage () {
         aiLastUndo = null
         aiUndo.hidden = true
         aiRetry.hidden = true
-        aiHistoryList.hidden = true
         showAiAnswer('', '')
         setAiBusy(true)
         setAiStatus('Thinking...')
@@ -4807,6 +4851,8 @@ export function getP2pmdEditorPage () {
         } finally {
           if (aiJob === job) aiJob = null
           setAiBusy(false)
+          // Listed with the rest once memory has it.
+          aiSaving.then(aiHistoryChanged)
         }
       }
 
@@ -4851,7 +4897,7 @@ export function getP2pmdEditorPage () {
           setAiStatus('Done. The note was not changed.')
           clearAiPrompt()
           settle()
-          if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote: false, memoryAt: job.memoryAt }).catch(() => {})
+          if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote: false, memoryAt: job.memoryAt }).catch(() => {})
           return
         }
         await aiNoteEditable()
@@ -4885,7 +4931,7 @@ export function getP2pmdEditorPage () {
         settle()
         // A note written or changed from memory says which memory it had,
         // so newer memory about it can be offered later.
-        if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote, memoryAt: job.memoryAt }).catch(() => {})
+        if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote, memoryAt: job.memoryAt }).catch(() => {})
       }
 
       // An edit that came whole: only what differs goes into the note, one
@@ -4975,7 +5021,7 @@ export function getP2pmdEditorPage () {
         }
         clearAiPrompt()
         settle()
-        if (aiMemoryOn) callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
+        if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
       }
 
       // One change into the note, the way typing goes in, without the
@@ -5054,6 +5100,7 @@ export function getP2pmdEditorPage () {
         aiJob = null
         aiStarting = false
         setAiBusy(false)
+        aiHistoryChanged()
         if (!job) {
           setAiStatus('Stopped')
           return
@@ -5078,56 +5125,179 @@ export function getP2pmdEditorPage () {
         if (aiJob || aiStarting) return
         // Open, so what happened to it is in sight.
         aiBackdrop.hidden = false
-        aiHistoryList.hidden = true
+        hideAiHistory()
         followAiJob(reply.job)
       }
 
+      // History: the run going now on top, marked In progress, and a tap on
+      // it goes back to the run. Any other item opens as a view in the
+      // panel, never into the note: Use this puts it in, as one change Undo
+      // takes back, and never while a run goes. Back to current leaves the
+      // note and the run as they are.
+      function hideAiHistory() {
+        aiHistoryDraw++
+        aiHistoryList.hidden = true
+        aiHistoryView.hidden = true
+        aiHistoryViewing = null
+        aiHistoryRunningMeta = null
+      }
+
+      function aiRunning() {
+        return !!(aiJob || aiStarting)
+      }
+
+      // Brought into sight in the panel's own scroll box alone, its top first:
+      // scrollIntoView moves the sheet too, which then hides its header.
+      function showInAiPanel(element) {
+        const body = element.closest('.ai-body')
+        if (!body) return
+        const box = body.getBoundingClientRect()
+        const rect = element.getBoundingClientRect()
+        if (rect.top < box.top) body.scrollTop -= box.top - rect.top
+        else if (rect.bottom > box.bottom) body.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top)
+      }
+
       async function showAiHistory() {
-        if (!aiHistoryList.hidden) {
-          aiHistoryList.hidden = true
+        if (!aiHistoryList.hidden || !aiHistoryView.hidden) {
+          hideAiHistory()
           return
         }
-        aiHistoryList.textContent = ''
+        await drawAiHistory()
+        if (!aiHistoryList.hidden) showInAiPanel(aiHistoryList)
+      }
+
+      async function drawAiHistory() {
+        const draw = ++aiHistoryDraw
+        let history
         try {
-          const history = await callNativeBridge('ai-history', {})
-          const items = Array.isArray(history.items) ? history.items : []
-          if (items.length === 0) {
-            setAiStatus(history.off ? 'Memory is off. Turn it on in Settings > Local AI to keep a history.' : 'Nothing here yet.')
-            return
-          }
-          for (const item of items) {
-            const row = document.createElement('li')
-            const open = document.createElement('button')
-            open.type = 'button'
-            open.className = 'ai-history-item'
-            open.textContent = String(item.prompt || '').slice(0, 120)
-            const time = document.createElement('span')
-            time.className = 'ai-history-time'
-            // In the phone's own time and words, not as it is stored.
-            const when = new Date(String(item.ts || ''))
-            time.textContent = Number.isNaN(when.getTime()) ? '' : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-            open.appendChild(time)
-            open.addEventListener('click', () => {
-              aiPrompt.value = String(item.prompt || '')
-              showAiAnswer(String(item.answer || ''), 'From history')
-              aiHistoryList.hidden = true
-            })
-            const remove = document.createElement('button')
-            remove.type = 'button'
-            remove.className = 'ai-history-remove'
-            remove.setAttribute('aria-label', 'Delete from history')
-            remove.textContent = '\u00d7'
-            remove.addEventListener('click', () => {
-              callNativeBridge('ai-history-remove', { index: item.index }).catch(() => {})
-              row.remove()
-            })
-            row.append(open, remove)
-            aiHistoryList.appendChild(row)
-          }
-          aiHistoryList.hidden = false
+          history = await callNativeBridge('ai-history', {})
         } catch (error) {
+          if (draw !== aiHistoryDraw) return
           setAiStatus(error && error.message ? error.message : 'Something went wrong', { error: true })
+          return
         }
+        if (draw !== aiHistoryDraw) return
+        const items = Array.isArray(history.items) ? history.items : []
+        const running = aiRunning() ? { prompt: aiJob ? aiJob.prompt : aiPrompt.value, status: aiStatus.textContent } : null
+        const rows = aiText.historyRows(running, items)
+        aiHistoryList.textContent = ''
+        aiHistoryView.hidden = true
+        aiHistoryViewing = null
+        aiHistoryRunningMeta = null
+        if (rows.length === 0) {
+          aiHistoryList.hidden = true
+          setAiStatus(history.off ? 'Memory is off. Turn it on in Settings > Local AI to keep a history.' : 'Nothing here yet.')
+          return
+        }
+        for (const row of rows) aiHistoryList.appendChild(aiHistoryRow(row))
+        aiHistoryList.hidden = false
+      }
+
+      function aiHistoryRow(row) {
+        const li = document.createElement('li')
+        const open = document.createElement('button')
+        open.type = 'button'
+        open.className = 'ai-history-item'
+        const time = document.createElement('span')
+        time.className = 'ai-history-time'
+        if (row.kind === 'running') {
+          li.className = 'ai-history-running'
+          const badge = document.createElement('span')
+          badge.className = 'ai-history-badge'
+          badge.textContent = 'In progress'
+          open.append(badge, row.prompt.slice(0, 120))
+          time.textContent = row.status
+          aiHistoryRunningMeta = time
+          open.appendChild(time)
+          open.addEventListener('click', backToCurrentAi)
+          li.appendChild(open)
+          return li
+        }
+        const item = row.item
+        open.textContent = String(item.prompt || '').slice(0, 120)
+        time.textContent = aiHistoryTime(item.ts)
+        open.appendChild(time)
+        open.addEventListener('click', () => { showAiHistoryItem(item) })
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'ai-history-remove'
+        remove.setAttribute('aria-label', 'Delete from history')
+        remove.textContent = '\u00d7'
+        remove.addEventListener('click', () => {
+          callNativeBridge('ai-history-remove', { index: item.index }).catch(() => {})
+          li.remove()
+        })
+        li.append(open, remove)
+        return li
+      }
+
+      // In the phone's own time and words, not as it is stored.
+      function aiHistoryTime(ts) {
+        const when = new Date(String(ts || ''))
+        return Number.isNaN(when.getTime()) ? '' : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+      }
+
+      // One item, in place of the list: its prompt and what it made, to
+      // read, copy, or put into the note.
+      function showAiHistoryItem(item) {
+        aiHistoryDraw++
+        aiHistoryRunningMeta = null
+        aiHistoryViewing = { prompt: String(item.prompt || ''), answer: String(item.answer || '') }
+        document.getElementById('ai-history-when').textContent = 'From History, ' + aiHistoryTime(item.ts)
+        document.getElementById('ai-history-prompt').textContent = aiHistoryViewing.prompt
+        const text = document.getElementById('ai-history-text')
+        text.textContent = aiHistoryViewing.answer || 'Nothing was written.'
+        text.scrollTop = 0
+        refreshAiHistoryItem()
+        aiHistoryList.hidden = true
+        aiHistoryView.hidden = false
+        showInAiPanel(aiHistoryView)
+      }
+
+      // Use this, as the note and the run are now.
+      function refreshAiHistoryItem() {
+        if (!aiHistoryViewing) return
+        const blocked = aiText.useBlocked({ text: aiHistoryViewing.answer, running: aiRunning(), readOnly: input.readOnly })
+        const hint = {
+          empty: 'This run left no text to use.',
+          running: 'A run is going. Use this works once it ends, or after Stop.',
+          away: 'The host is away, so the note cannot change right now.'
+        }[blocked] || (input.value.trim()
+          ? 'Use this puts it in place of what the note has now. Undo brings that back.'
+          : 'Use this puts it into the note.')
+        document.getElementById('ai-history-hint').textContent = hint
+        aiHistoryUse.disabled = !!blocked
+      }
+
+      // What History shows follows the run: it starts, it ends, it is saved.
+      function aiHistoryChanged() {
+        if (aiHistoryViewing && !aiHistoryView.hidden) refreshAiHistoryItem()
+        else if (!aiHistoryList.hidden) drawAiHistory()
+      }
+
+      // Out of History, to the note and the run as they are.
+      function backToCurrentAi() {
+        hideAiHistory()
+        showInAiPanel(aiStatus)
+      }
+
+      // An item put in place of the note, as one change: peers get it, and
+      // Undo takes it back.
+      function useAiHistoryItem() {
+        const text = aiHistoryViewing ? aiHistoryViewing.answer : ''
+        if (aiText.useBlocked({ text, running: aiRunning(), readOnly: input.readOnly })) {
+          refreshAiHistoryItem()
+          return
+        }
+        const before = input.value
+        replaceNoteWithAi(text)
+        aiLastUndo = { before, after: input.value }
+        aiUndo.hidden = false
+        aiRetry.hidden = true
+        showAiAnswer('', '')
+        hideAiHistory()
+        setAiStatus('Put in from History.')
+        showInAiPanel(aiStatus)
       }
 
       // Whether AI memory has something newer about this note than what it
@@ -5190,6 +5360,17 @@ export function getP2pmdEditorPage () {
         else runAi()
       })
       aiHistory.addEventListener('click', () => { showAiHistory() })
+      document.getElementById('ai-history-back').addEventListener('click', () => { drawAiHistory() })
+      document.getElementById('ai-history-current').addEventListener('click', backToCurrentAi)
+      aiHistoryUse.addEventListener('click', useAiHistoryItem)
+      document.getElementById('ai-history-copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(aiHistoryViewing ? aiHistoryViewing.answer : '')
+          document.getElementById('ai-history-hint').textContent = 'Copied'
+        } catch {
+          document.getElementById('ai-history-hint').textContent = 'Could not copy.'
+        }
+      })
       aiSettings.addEventListener('click', () => {
         callNativeBridge('ai-settings', {}).catch(() => {})
       })

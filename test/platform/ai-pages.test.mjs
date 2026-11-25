@@ -632,7 +632,7 @@ describe('Local AI in P2PMD', () => {
   test('the editor runs this very code, keeps history only with memory on, and shows local times', async () => {
     const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
     assert.match(server, /const embeddedAiText = createP2pmdAiText\.toString\(\)/)
-    assert.match(server, /if \(aiMemoryOn\) callNativeBridge\('ai-save', \{ prompt: job\.prompt, answer: output, wrote, memoryAt: job\.memoryAt \}\)/)
+    assert.match(server, /if \(aiMemoryOn\) aiSaving = callNativeBridge\('ai-save', \{ prompt: job\.prompt, answer: output, wrote, memoryAt: job\.memoryAt \}\)/)
     assert.match(server, /when\.toLocaleString\(\[\], \{ dateStyle: 'medium', timeStyle: 'short' \}\)/)
     const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
     assert.match(p2pmd, /case 'ai-history':\n\s+if \(!isAIMemoryOn\(\)\) return \{ ok: true, off: true, items: \[\] \}/)
@@ -649,6 +649,57 @@ describe('Local AI in P2PMD', () => {
     // what it wrote (p2pmd-ai-jobs.test.mjs).
     assert.match(server, /reply = await callNativeBridge\('ai-job', \{\}\)/)
     assert.match(server, /aiRetry\.addEventListener\('click', \(\) => \{\n\s+if \(!aiJob && !aiStarting\) runAi\(\)/)
+  })
+
+  // He opened an old prompt in History while a run wrote a note, and the
+  // run and what the note had were gone. On the phone History could not be
+  // opened at all during a run, and an item went over the prompt box.
+  test('History lists the run going first, marked as in progress', () => {
+    const rows = ai.historyRows({ prompt: 'Write about rivers', status: 'Writing... 40 words' }, [
+      { prompt: 'Write about the moon', answer: '# The Moon', ts: '2026-11-25T10:00:00.000Z', index: 2 },
+      { prompt: 'Write about otters', answer: '# Otters', ts: '2026-11-25T09:00:00.000Z', index: 0 }
+    ])
+    assert.deepEqual(rows.map((r) => r.kind), ['running', 'memory', 'memory'])
+    assert.deepEqual(rows[0], { kind: 'running', prompt: 'Write about rivers', status: 'Writing... 40 words' })
+    assert.equal(rows[1].item.prompt, 'Write about the moon')
+    // Once it ends, no row is in progress, and the run is an item as any other.
+    assert.deepEqual(ai.historyRows(null, [{ prompt: 'Write about rivers', answer: '# Rivers' }]).map((r) => r.kind), ['memory'])
+    assert.deepEqual(ai.historyRows({ prompt: '  ' }, [null, { prompt: 3 }]), [])
+  })
+
+  test('an item from History goes into the note only with Use this, never while a run goes', () => {
+    assert.equal(ai.useBlocked({ text: '# Otters', running: true }), 'running')
+    assert.equal(ai.useBlocked({ text: '# Otters', running: true, readOnly: true }), 'running')
+    assert.equal(ai.useBlocked({ text: '# Otters', readOnly: true }), 'away')
+    assert.equal(ai.useBlocked({ text: ' ' }), 'empty')
+    assert.equal(ai.useBlocked({ text: '# Otters' }), '')
+  })
+
+  test('the editor opens History during a run, and an item as a view beside the note', async () => {
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    const history = server.slice(server.indexOf('      // History: the run going now on top'), server.indexOf('      // Whether AI memory has something newer about this note'))
+    const use = history.slice(history.indexOf('function useAiHistoryItem()'))
+    assert.ok(history.length > 0 && use.length > 0)
+    // History stays open to use while a run goes.
+    assert.doesNotMatch(server, /aiHistory\.disabled = busy/)
+    // An item opens as a view: nothing goes into the note or the prompt box.
+    assert.doesNotMatch(history.replace(use, ''), /replaceNoteWithAi|input\.value\s*=|aiPrompt\.value\s*=|showAiAnswer\(String\(item/)
+    assert.match(history, /open\.addEventListener\('click', \(\) => \{ showAiHistoryItem\(item\) \}\)/)
+    // Use this, as one change Undo takes back, and never during a run.
+    assert.match(use, /if \(aiText\.useBlocked\(\{ text, running: aiRunning\(\), readOnly: input\.readOnly \}\)\) \{\n\s+refreshAiHistoryItem\(\)\n\s+return\n\s+\}\n\s+const before = input\.value\n\s+replaceNoteWithAi\(text\)\n\s+aiLastUndo = \{ before, after: input\.value \}/)
+    assert.match(history, /aiHistoryUse\.disabled = !!blocked/)
+    // The run going on top, said as the status says it, and listed with the
+    // rest once memory has it.
+    assert.match(history, /const running = aiRunning\(\) \? \{ prompt: aiJob \? aiJob\.prompt : aiPrompt\.value, status: aiStatus\.textContent \} : null/)
+    assert.match(history, /badge\.textContent = 'In progress'/)
+    assert.match(history, /open\.addEventListener\('click', backToCurrentAi\)/)
+    assert.match(server, /if \(aiHistoryRunningMeta && \(aiJob \|\| aiStarting\)\) aiHistoryRunningMeta\.textContent = text \|\| ''/)
+    assert.match(server, /if \(busy\) aiHistoryChanged\(\)/)
+    assert.match(server, /setAiBusy\(false\)\n\s+\/\/ Listed with the rest once memory has it\.\n\s+aiSaving\.then\(aiHistoryChanged\)/)
+    // Closing the panel, AI going off among them, closes History too.
+    assert.match(server, /function closeAiPanel\(\) \{\n\s+aiBackdrop\.hidden = true\n\s+hideAiHistory\(\)/)
+    assert.match(server, /<button id="ai-history-use" class="ai-primary" type="button">Use this<\/button>/)
+    assert.match(server, /<button id="ai-history-current" class="ai-secondary" type="button">Back to current<\/button>/)
   })
 })
 
