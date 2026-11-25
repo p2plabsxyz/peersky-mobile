@@ -19,6 +19,7 @@ import {
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
 import { createVoiceLoop, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
 import { createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS } from '../../app/ai/voice/speech-queue.mjs'
+import { callEnd, plainSaid } from '../../app/ai/voice/call-end.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
 import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
@@ -978,5 +979,136 @@ describe('voice mode takes turns quickly', () => {
     // What it reports is the talk alone, so a click is still a click.
     assert.match(swift, /"ms": Double\(count\) \* 1000 \/ Self\.sampleRate/)
     assert.match(kotlin, /"ms" to pcm\.size \* 1000\.0 \/ SAMPLE_RATE/)
+  })
+})
+
+// The owner, 2026-11-25, with a screenshot: he said "please end this call",
+// the answer said "This conversation is now closed. Have a good day!", and
+// voice mode stayed on Listening. Asking to end the call ends voice mode,
+// with no answer. Whisper base wrote "Please and this call" for it when
+// PeerSky Desktop heard the same words in a test.
+describe('voice mode ends when you ask it to', () => {
+  test('ends on plain ways of saying so, in the languages PeerSky has word lists for', () => {
+    const ends = [
+      'Please end this call.', 'Please and this call', 'please end this call', 'Could you please end the call now?', 'I want to end this call.',
+      'Let\'s end the call.', 'End voice mode.', 'Hang up.', 'Hang up, please.', 'Stop listening.', 'Okay, bye.', 'Bye-bye!', 'Goodbye, PeerSky.',
+      'Thank you, bye.', 'That\u2019s all, thanks.', 'That is all for today.', 'No, that\'s all.', 'I\'m done.', 'See you later.',
+      'Adiós.', 'Termina la llamada, por favor.', 'Au revoir !', 'C\'est tout, merci.', 'Tschüss!', 'Leg auf, bitte.', 'Arrivederci.', 'Tchau!',
+      'Tot ziens.', 'Hej då!', 'Do widzenia.', 'Пока!', 'Положи трубку, пожалуйста.', 'До побачення.', 'Görüşürüz.', 'مع السلامة', 'أنهِ المكالمة',
+      'خداحافظ', 'خدا حافظ', 'कॉल ख़त्म करो', 'अलविदा।', 'फोन ठेव', 'বিদায়', 'さようなら。', '電話を切ってください', '안녕히 계세요.', '전화 끊어줘',
+      '再见！', '好的，再见', '挂电话吧', 'ลาก่อน', 'วางสายครับ', 'Tạm biệt.', 'Sampai jumpa!', 'Itu saja, terima kasih.'
+    ]
+    for (const text of ends) assert.equal(callEnd(text), 'end', text)
+    for (const text of ['Stop.', 'Stop talking.', 'Never mind.', 'Basta.', '停！', 'やめて', 'रुको', 'Хватит.']) assert.equal(callEnd(text), 'stop', text)
+  })
+
+  test('never ends on a question that only talks about ending something, or on thanks alone', () => {
+    const questions = [
+      'End the loop in my code.', 'How do I end a call on Android?', 'Can you stop the timer?', 'Stop the music', 'Tell me how to say goodbye in French',
+      'What is the weather like in Paris today?', 'Thank you.', 'Okay.', 'And.', 'And then what?', 'I am done with the first part, now tell me more',
+      'Why do people say bye bye to babies?', 'ciao', 'Salut', ''
+    ]
+    for (const text of questions) assert.equal(callEnd(text), '', text)
+    assert.equal(callEnd('bye '.repeat(40)), '', 'a long stretch is a question')
+    assert.equal(plainSaid('  Bye-Bye!! '), 'bye bye')
+  })
+
+  test('"please end this call" closes voice mode at once and asks nothing', async () => {
+    const native = fakeNative()
+    let ended = 0
+    const { loop, asked } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Please end this call.' }),
+      onEnd: () => { ended++ }
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1400 })
+    await ticks()
+    assert.deepEqual(asked, [])
+    assert.equal(ended, 1)
+    assert.equal(loop.isOpen, false)
+    assert.ok(native.calls.some((call) => call[0] === 'stop'), 'the microphone is let go')
+    assert.ok(native.calls.some((call) => call[0] === 'unload'))
+  })
+
+  test('"bye" over an answer still thinking ends the call, and the question is not asked again', async () => {
+    const native = fakeNative()
+    let ended = 0
+    const { loop, asked, stops } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Goa', '/tmp/heard-2.wav': 'Okay, bye.' }),
+      onEnd: () => { ended++ }
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
+    await ticks()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 800 })
+    await ticks()
+    assert.deepEqual(asked, ['Tell me about Goa'])
+    assert.equal(stops(), 1)
+    assert.equal(ended, 1)
+  })
+
+  test('"stop" stops the answer and listens; said with nothing to stop, it ends the call', async () => {
+    const native = fakeNative()
+    let ended = 0
+    const { loop, asked, tap, stops } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Pune', '/tmp/stop.wav': 'Stop.' }),
+      onEnd: () => { ended++ }
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
+    await ticks()
+    tap().update('Pune is a city in India. ')
+    await tick()
+    assert.equal(loop.state, 'speaking')
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/stop.wav', ms: 500 })
+    await ticks()
+    assert.equal(stops(), 1)
+    assert.deepEqual(asked, ['Tell me about Pune'])
+    assert.equal(ended, 0)
+    assert.equal(loop.state, 'listening')
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/stop.wav', ms: 500 })
+    await ticks()
+    assert.equal(ended, 1)
+    assert.equal(loop.isOpen, false)
+    assert.deepEqual(asked, ['Tell me about Pune'])
+  })
+
+  test('words about ending something else are asked, and "bye" said while they talk on is not an end', async () => {
+    const native = fakeNative()
+    let ended = 0
+    let release = null
+    const { loop, asked } = makeLoop(native, {
+      transcribe: async (path) => {
+        if (path === '/tmp/bye.wav') await new Promise((resolve) => { release = resolve })
+        return { text: { '/tmp/loop.wav': 'End the loop in my code.', '/tmp/bye.wav': 'Bye', '/tmp/more.wav': 'Bye, what does that word mean?' }[path], language: 'en' }
+      },
+      onEnd: () => { ended++ }
+    })
+    await loop.start()
+    native.emit('onSegment', { path: '/tmp/loop.wav', ms: 1400 })
+    await ticks()
+    assert.deepEqual(asked, ['End the loop in my code.'])
+    native.emit('onSegment', { path: '/tmp/bye.wav', ms: 500 })
+    native.emit('onSpeaking', { speaking: true })
+    await ticks()
+    release()
+    await ticks()
+    assert.equal(ended, 0)
+    assert.equal(loop.isOpen, true)
+  })
+
+  test('the screen ends voice mode when the loop says so, and the desktop has the same lists', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /onEnd: \(\) => hooks\.current\.onClose\(\)/)
+    const loop = await read('app/ai/voice/voice-loop.mjs')
+    assert.match(loop, /const ending = talking \? '' : callEnd\(words\)/)
   })
 })

@@ -1,3 +1,4 @@
+import { callEnd } from './call-end.mjs'
 import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-text.mjs'
 
 // Voice mode's back and forth, apart from the screen: it listens, writes
@@ -7,7 +8,8 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // moment talk ends. Talking over the answer while it is spoken stops it and
 // it listens; talking while it still thinks adds what is said to the
 // question, which is asked again as one, and so do words said after a
-// pause. As PeerSky Desktop's voice mode does it
+// pause. Saying "bye", "hang up" or "end the call" ends it (call-end.mjs).
+// As PeerSky Desktop's voice mode does it
 // (src/pages/p2p/ai-chat/voice-mode.js). Everything it needs comes in, so
 // tests give fakes (test/platform/ai-voice.test.mjs).
 //
@@ -22,7 +24,8 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // tap.update(content) hears the answer so far and tap.end({ answer,
 // aborted }) its end. stopAnswer() stops it. whenIdle() resolves once no
 // answer is on its way. onChange(view) gets { state, heard, said, muted,
-// error }.
+// error }. onEnd() is told when the person asked to end the call, after
+// the loop closed.
 
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
@@ -43,9 +46,9 @@ export const LISTEN = Object.freeze({ threshold: 0.55, minSilence: 0.5, minSpeec
  * @param {{ native: any, voiceDir: string, sid?: number, transcribe: (path: string) => Promise<any>,
  *   transcribeLive?: ((newest: () => string, language: string) => Promise<any>) | null, warm?: () => void,
  *   ask: (words: string, tap: any, options?: { again?: boolean }) => Promise<void>, stopAnswer: () => void, whenIdle: () => Promise<void>,
- *   onChange?: (view: any) => void }} options
+ *   onChange?: (view: any) => void, onEnd?: () => void }} options
  */
-export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, ask, stopAnswer, whenIdle, onChange = () => {} }) {
+export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, ask, stopAnswer, whenIdle, onChange = () => {}, onEnd = () => {} }) {
   let open = false
   let state = 'starting'
   let muted = false
@@ -65,6 +68,9 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   // Words written down while the person talks on after a pause: they go
   // with what comes next, as one question.
   let held = ''
+  // Talk stopped an answer, and no question went since: "stop" then only
+  // stops, where with nothing to stop it ends the call.
+  let cut = false
   // What is said so far: the newest file of it, whether one is being
   // written down, and how many finished stretches came, so words written
   // down after theirs never show.
@@ -152,6 +158,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       if (speech && (state === 'speaking' || state === 'thinking')) {
         if (state === 'thinking') carry = speech.words
         interrupt({ listen: false })
+        cut = true
       }
       if (state === 'listening' || state === 'thinking' || state === 'speaking') setState('hearing')
     } else if (state === 'hearing') {
@@ -241,6 +248,24 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       return
     }
     heardLang = typeof result?.language === 'string' ? result.language : heardLang
+    // "Bye", "end the call", "that's all": voice mode ends, with no answer
+    // that only pretends to. "Stop" stops the answer that was coming or
+    // being said, and said with none, ends it too. Not when they talk on.
+    const ending = talking ? '' : callEnd(words)
+    if (ending === 'end' || (ending === 'stop' && !cut && !carry && !held && !speech)) {
+      close()
+      try { onEnd() } catch {}
+      return
+    }
+    if (ending === 'stop') {
+      carry = ''
+      held = ''
+      cut = false
+      heard = words
+      said = ''
+      interrupt({ listen: true })
+      return
+    }
     // They talk on after a pause: these words wait, and go with what they
     // say next, as one question.
     if (talking) {
@@ -274,6 +299,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   }
 
   async function askFor (words, { again = false } = {}) {
+    cut = false
     interrupt({ listen: false })
     await whenIdle()
     if (!open) return
@@ -418,6 +444,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     open = false
     carry = ''
     held = ''
+    cut = false
     liveNext = ''
     for (const subscription of subscriptions) {
       try { subscription.remove() } catch {}

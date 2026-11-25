@@ -178,7 +178,9 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
         whenIdle: () => hooks.current.whenIdle(),
         onChange: (next: View_) => {
           if (!cancelled) setView(next)
-        }
+        },
+        // "Bye" or "end the call": voice mode ends.
+        onEnd: () => hooks.current.onClose()
       })
       loopRef.current = loop
       const started = await loop.start()
