@@ -4456,6 +4456,10 @@ export function getP2pmdEditorPage () {
       }
 
       async function initializeEditor() {
+        // The page loads again when the note is opened again from the home
+        // screen, and starts in edit: the app is told, or its button still
+        // said Edit over the editor and turned it to the preview.
+        notifyNative('p2pmd-view-mode', { mode: viewMode })
         updateEditable()
         renderTemplateMenu()
         updateLatexControls()

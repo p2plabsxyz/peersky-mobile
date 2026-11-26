@@ -639,6 +639,9 @@ test('the P2PMD button names the view it takes you to', async () => {
   assert.match(server, /notifyNative\('p2pmd-view-mode', \{ mode: viewMode \}\)/)
   assert.match(server, /let viewMode = 'edit'/)
   assert.match(index, /useState<P2pmdViewMode>\('edit'\)/)
+  // A page that loads again, back from the home screen, starts in edit while
+  // the app still held Preview: it says so before anything else.
+  assert.match(server, /async function initializeEditor\(\) \{(?:\s*\/\/[^\n]*)*\s+notifyNative\('p2pmd-view-mode', \{ mode: viewMode \}\)\s+updateEditable\(\)/)
 })
 
 // peersky://p2p is an address the app hands out, and it used to resolve to
