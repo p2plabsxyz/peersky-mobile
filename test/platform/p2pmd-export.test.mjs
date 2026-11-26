@@ -14,6 +14,7 @@ import {
 
 const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
 const sheet = await readFile(new URL('../../app/P2pmdShareSheet.tsx', import.meta.url), 'utf8')
+const exporter = await readFile(new URL('../../app/p2pmd-export.ts', import.meta.url), 'utf8')
 
 test('only the answer to this tap is taken', () => {
   const answer = { type: P2PMD_SHARE_INFO_TYPE, nonce: 'n1', content: '# A\n\n---\n\n# B', slideBreaks: true, latexModeEnabled: false }
@@ -39,15 +40,33 @@ test('a research paper is asked of the editor for Export PDF, and printed on A4'
     'window.__p2pmdPaperForExport && window.__p2pmdPaperForExport("ab\\"</script>"); true;'
   )
   const answer = { type: P2PMD_PAPER_TYPE, nonce: 'n1', html: '<div class="ieee-page-stack"></div>' }
-  assert.deepEqual(readP2pmdPaper(answer, 'n1'), { html: answer.html })
+  assert.deepEqual(readP2pmdPaper(answer, 'n1'), { html: answer.html, tableZooms: null })
   // A note that is not a paper answers with no pages.
-  assert.deepEqual(readP2pmdPaper({ ...answer, html: null }, 'n1'), { html: null })
+  assert.deepEqual(readP2pmdPaper({ ...answer, html: null }, 'n1'), { html: null, tableZooms: null })
   assert.equal(readP2pmdPaper(answer, 'n2'), null)
   assert.equal(readP2pmdPaper({ ...answer, type: P2PMD_SHARE_INFO_TYPE }, 'n1'), null)
-  // Export PDF asks for the pages first, only for a note with LaTeX mode on.
-  assert.match(app, /const paperHtml = kind === 'pdf' && note\.latexModeEnabled \? await requestP2pmdPaper\(\) : null/)
-  assert.match(app, /\.\.\.\(paperHtml && \{ paperHtml \}\)/)
+  assert.match(app, /\.\.\.\(layout\?\.html && \{ paperHtml: layout\.html \}\)/)
   assert.match(app, /response\.paper === 'a4' \? 'a4' : undefined/)
+})
+
+// A wide table in a note's PDF had every cell wrap a letter or two a line.
+// The editor measures how much smaller each table prints to fit the page.
+test('a note\'s tables are measured by the editor for Export PDF', () => {
+  const answer = { type: P2PMD_PAPER_TYPE, nonce: 'n1', html: null, tableZooms: [1, 0.62, 0] }
+  assert.deepEqual(readP2pmdPaper(answer, 'n1'), { html: null, tableZooms: [1, 0.62, 0] })
+  for (const tableZooms of [[2], [-1], ['1'], [NaN], 'x', Array(501).fill(1)]) {
+    assert.deepEqual(readP2pmdPaper({ ...answer, tableZooms }, 'n1'), { html: null, tableZooms: null })
+  }
+  // Asked for every PDF, not only with LaTeX mode on.
+  assert.match(app, /const layout = kind === 'pdf' \? await requestP2pmdPaper\(\) : null/)
+  assert.match(app, /\.\.\.\(layout\?\.tableZooms && \{ tableZooms: layout\.tableZooms \}\)/)
+})
+
+// A note's second page started at the very edge of the paper on an iPhone,
+// which takes no margins from the page's @page.
+test('a note prints with margins on every page', () => {
+  assert.match(exporter, /const NOTE_MARGINS = \{ left: 28\.8, right: 28\.8, top: 28\.8, bottom: 28\.8 \}/)
+  assert.match(exporter, /printToFileAsync\(\{ html, \.\.\.\(paper === 'a4' \? A4 : \{ margins: NOTE_MARGINS \}\) \}\)/)
 })
 
 test('an export is named as the desktop names it', () => {

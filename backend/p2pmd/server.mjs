@@ -23,6 +23,7 @@ import { lineChangesFromDelta, newerLineAuthor, shiftLineAuthors } from './line-
 import ieeeBrowserScript from './ieee-runtime.mjs'
 import katexCss from './katex-runtime.mjs'
 import { P2PMD_SCIENTIFIC_STYLES } from './scientific.mjs'
+import { MIN_TABLE_ZOOM, NOTE_PRINT_WIDTH, P2PMD_NOTE_STYLES } from './note-styles.mjs'
 import { P2PMD_TEMPLATES } from './templates.mjs'
 import { FUN_PEER_NAME_ADJECTIVES, FUN_PEER_NAME_ANIMALS } from './peer-names.mjs'
 import { scheduleP2pmdRoomSnapshot } from './snapshots.mjs'
@@ -806,6 +807,13 @@ export function getP2pmdEditorPage () {
         --local: #f2d35b;
         --local-ink: #b8a95a;
         --remote: #59a6ff;
+        /* A note in the preview (note-styles.mjs). */
+        --note-ink: var(--ink);
+        --note-muted: var(--ink-muted);
+        --note-line: var(--line);
+        --note-quote-line: var(--line);
+        --note-head: var(--panel-raised);
+        --note-link: var(--remote);
         --remote-ink: #6aa5ea;
         --on-peer: #ffffff;
         --danger: #f07a88;
@@ -879,6 +887,13 @@ export function getP2pmdEditorPage () {
           --local: #b8860b;
           --local-ink: #8a6d1f;
           --remote: #1f6fd1;
+          /* A note in the preview has its PDF's colours (note-styles.mjs). */
+          --note-ink: #111111;
+          --note-muted: #374151;
+          --note-line: #c9ccd1;
+          --note-quote-line: #d1d5db;
+          --note-head: #f2f3f5;
+          --note-link: LinkText;
           --remote-ink: #1a5fb4;
           --on-peer: #ffffff;
           --danger: #c62f45;
@@ -925,6 +940,13 @@ export function getP2pmdEditorPage () {
         --local: #b8860b;
         --local-ink: #8a6d1f;
         --remote: #1f6fd1;
+        /* A note in the preview has its PDF's colours (note-styles.mjs). */
+        --note-ink: #111111;
+        --note-muted: #374151;
+        --note-line: #c9ccd1;
+        --note-quote-line: #d1d5db;
+        --note-head: #f2f3f5;
+        --note-link: LinkText;
         --remote-ink: #1a5fb4;
         --on-peer: #ffffff;
         --danger: #c62f45;
@@ -1100,10 +1122,6 @@ export function getP2pmdEditorPage () {
         background: var(--panel-deep);
         color: var(--ink);
         overflow: auto;
-        overflow-wrap: anywhere;
-        /* Follows the width of the phone rather than sitting at a fixed 16px,
-           which read large on a mini and small on a Max. */
-        font: clamp(15px, 4.2vw, 18px)/1.65 var(--ui-font);
       }
       body.preview-mode #preview {
         flex: none;
@@ -1117,53 +1135,13 @@ export function getP2pmdEditorPage () {
          are white in both themes, so the browser's own colours are the light
          ones too: in dark, its links were a pale blue on white. */
       #preview.p2pmd-ieee-preview { overflow-wrap: normal; color-scheme: light; }
-      #preview:not(.p2pmd-ieee-preview) h1,
-      #preview:not(.p2pmd-ieee-preview) h2,
-      #preview:not(.p2pmd-ieee-preview) h3 {
-        letter-spacing: -0.02em;
-        line-height: 1.15;
-      }
-      #preview:not(.p2pmd-ieee-preview) h1 { margin: 0.7em 0 0.45em; font-size: 1.75em; }
-      #preview:not(.p2pmd-ieee-preview) h2 { margin: 0.8em 0 0.4em; font-size: 1.4em; }
-      #preview:not(.p2pmd-ieee-preview) h3 { margin: 0.8em 0 0.35em; font-size: 1.18em; }
-      #preview:not(.p2pmd-ieee-preview) > :first-child { margin-top: 0; }
-      #preview:not(.p2pmd-ieee-preview) > :last-child { margin-bottom: 0; }
-      #preview:not(.p2pmd-ieee-preview) pre {
-        padding: 12px;
-        border-radius: 8px;
-        background: var(--well);
-        overflow-x: auto;
-      }
-      #preview:not(.p2pmd-ieee-preview) code {
-        color: var(--ink-code);
-        font-family: var(--editor-font);
-      }
-      #preview:not(.p2pmd-ieee-preview) :not(pre) > code {
-        padding: 0.12rem 0.34rem;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--panel-raised);
-        color: var(--ink);
-        font-size: 0.92em;
-      }
-      #preview:not(.p2pmd-ieee-preview) pre code {
-        padding: 0;
-        border: 0;
-        background: transparent;
-      }
-      #preview:not(.p2pmd-ieee-preview) blockquote {
-        margin-left: 0;
-        padding-left: 14px;
-        border-left: 3px solid var(--remote);
-        color: var(--ink-muted);
-      }
-      #preview:not(.p2pmd-ieee-preview) img {
-        max-width: 100%;
-      }
+      /* A note's own look is P2PMD_NOTE_STYLES (note-styles.mjs), the same
+         one its Export PDF and Publish have. Its colours are the --note-*
+         tokens: the theme's in the dark palette, the PDF's in the light. */
+      #preview.p2pmd-note { color: var(--note-ink); }
       /* Nothing styled tables, so a four-column timesheet was squeezed into the
          width of the phone and every heading came out one letter per line. The
          table keeps its own width and scrolls sideways instead. */
-      #preview:not(.p2pmd-ieee-preview) table,
       #slides-preview table {
         display: block;
         max-width: 100%;
@@ -1173,8 +1151,6 @@ export function getP2pmdEditorPage () {
         overscroll-behavior-x: contain;
         -webkit-overflow-scrolling: touch;
       }
-      #preview:not(.p2pmd-ieee-preview) th,
-      #preview:not(.p2pmd-ieee-preview) td,
       #slides-preview th,
       #slides-preview td {
         box-sizing: border-box;
@@ -1186,14 +1162,12 @@ export function getP2pmdEditorPage () {
         overflow-wrap: normal;
       }
       /* Headings name the column, so they set its width rather than wrapping. */
-      #preview:not(.p2pmd-ieee-preview) th,
       #slides-preview th {
         background: var(--panel-raised);
         font-weight: 700;
         white-space: nowrap;
       }
       /* A prose column still has to be readable rather than one endless line. */
-      #preview:not(.p2pmd-ieee-preview) td,
       #slides-preview td { max-width: 46ch; }
       #slides-preview {
         position: relative;
@@ -1826,6 +1800,7 @@ export function getP2pmdEditorPage () {
       [hidden] { display: none !important; }
       ${katexCss}
       ${P2PMD_SCIENTIFIC_STYLES}
+      ${P2PMD_NOTE_STYLES}
     </style>
     <script>${embeddedYjsScript}</script>
     <script>${embeddedIeeeBrowserScript}</script>
@@ -4079,6 +4054,8 @@ export function getP2pmdEditorPage () {
             // A paper's pages are laid out out of sight and swapped in when
             // ready, so the note never shows unlaid out first, and the pages
             // already up stay while new ones are made.
+            // A paper's pages have their own styles, a note's are not theirs.
+            preview.classList.remove('p2pmd-note')
             if (!preview.querySelector(':scope > .ieee-page-stack')) preview.replaceChildren()
             const laidOut = await window.P2pmdIeee.render(preview, result.html, {
               onLate: () => { if (viewMode === 'preview') renderPreview() }
@@ -4086,10 +4063,13 @@ export function getP2pmdEditorPage () {
             // Too long for pages: shown as a plain note.
             if (laidOut === false && requestId === previewRequestId && viewMode === 'preview') {
               window.P2pmdIeee.clear(preview)
+              preview.classList.add('p2pmd-note')
               preview.innerHTML = result.html
             }
           } else {
             window.P2pmdIeee?.clear(preview)
+            // A note looks as its Export PDF does (note-styles.mjs).
+            preview.classList.add('p2pmd-note')
             preview.innerHTML = result.html
           }
         } catch (error) {
@@ -4292,10 +4272,40 @@ export function getP2pmdEditorPage () {
       // columns as one. null for a note that is not a paper.
       async function paperForExport(nonce) {
         let html = null
+        let tableZooms = null
         try {
           html = await renderPaperPages(input.value)
+          // A note: how much smaller each table prints to fit the page.
+          if (!html) tableZooms = await noteTableZooms(input.value)
         } catch {}
-        notifyNative('p2pmd-paper', { nonce, html })
+        notifyNative('p2pmd-paper', { nonce, html, tableZooms })
+      }
+
+      // Each of a note's tables laid out as its PDF has it, at the width a
+      // page leaves (note-styles.mjs): 1 when it fits, the size it fits at,
+      // or 0 when that would be less than half. A wide table had every cell
+      // wrap a letter or two a line in the PDF.
+      async function noteTableZooms(content) {
+        const result = await callNativeBridge('preview', { content, latexModeEnabled })
+        if (result.ieee === true || typeof result.html !== 'string') return null
+        const box = document.createElement('div')
+        box.className = 'p2pmd-note'
+        box.style.cssText = 'position:fixed;left:-20000px;top:0;width:${NOTE_PRINT_WIDTH}px;visibility:hidden;pointer-events:none'
+        box.innerHTML = result.html
+        document.body.appendChild(box)
+        try {
+          return Array.from(box.querySelectorAll('table'), (table) => {
+            // As it prints: a table, not the box that scrolls on screen.
+            table.style.display = 'table'
+            table.style.overflow = 'visible'
+            const natural = table.getBoundingClientRect().width
+            if (!(natural > ${NOTE_PRINT_WIDTH} + 0.5)) return 1
+            const zoom = ${NOTE_PRINT_WIDTH} / natural
+            return zoom < ${MIN_TABLE_ZOOM} ? 0 : Math.floor(zoom * 1000) / 1000
+          })
+        } finally {
+          box.remove()
+        }
       }
 
       async function renderPaperPages(content) {

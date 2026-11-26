@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { getP2pmdEditorPage, readQueryParams } from '../../backend/p2pmd/server.mjs'
 import { splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
+import { P2PMD_NOTE_STYLES } from '../../backend/p2pmd/note-styles.mjs'
 import yjsBrowserScript from '../../backend/p2pmd/yjs-runtime.mjs'
 import * as Y from 'yjs'
 import vm from 'node:vm'
@@ -112,9 +113,26 @@ describe('p2pmd mobile editor page routing', () => {
 
     assert.doesNotMatch(css, /^\s*#preview [^{]/m)
     assert.match(css, /#preview\.p2pmd-ieee-preview \{ overflow-wrap: normal; color-scheme: light; \}/)
-    assert.match(css, /#preview:not\(\.p2pmd-ieee-preview\) pre \{[^}]*background: var\(--well\)/)
-    assert.match(css, /#preview:not\(\.p2pmd-ieee-preview\) code \{[^}]*color: var\(--ink-code\)/)
-    assert.match(css, /#preview:not\(\.p2pmd-ieee-preview\) table,\s+#slides-preview table \{/)
+    // A note's styles are on the preview only while it shows a note.
+    const render = html.slice(html.indexOf('async function renderPreview('), html.indexOf('async function renderSlides('))
+    assert.match(render, /if \(result\.ieee === true && window\.P2pmdIeee\) \{[\s\S]*?preview\.classList\.remove\('p2pmd-note'\)/)
+  })
+
+  // A note looked one way in the preview and another in its PDF: other
+  // fonts and sizes, headings, code in dark boxes, a blue quote line, tables
+  // with other lines. Both use one set of styles now, the desktop's.
+  it('shows a note with the styles its Export PDF has', () => {
+    const html = getP2pmdEditorPage()
+    const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'))
+    assert.ok(css.includes(P2PMD_NOTE_STYLES))
+    assert.doesNotMatch(css, /#preview:not\(\.p2pmd-ieee-preview\) (h1|pre|code|blockquote|img|table|th|td)\b/)
+    assert.doesNotMatch(css, /font: clamp\(15px, 4\.2vw, 18px\)/)
+    const render = html.slice(html.indexOf('async function renderPreview('), html.indexOf('async function renderSlides('))
+    assert.match(render, /preview\.classList\.add\('p2pmd-note'\)\s+preview\.innerHTML = result\.html/)
+    // The dark palette gives it the theme's colours; the light one the PDF's.
+    assert.match(css, /#preview\.p2pmd-note \{ color: var\(--note-ink\); \}/)
+    assert.match(css, /--remote: #59a6ff;\s+\/\*[^*]*\*\/\s+--note-ink: var\(--ink\);/)
+    assert.match(css, /:root\[data-theme="light"\] \{[^}]*--note-ink: #111111;[^}]*--note-line: #c9ccd1;/)
   })
 
   // The note used to go in as plain text first and stay until its pages were
@@ -135,10 +153,10 @@ describe('p2pmd mobile editor page routing', () => {
   // title smaller than its sections.
   it('draws a note\'s headings largest first', () => {
     const html = getP2pmdEditorPage()
-    const size = (tag) => Number(new RegExp(`#preview:not\\(\\.p2pmd-ieee-preview\\) ${tag} \\{[^}]*font-size: ([0-9.]+)em`).exec(html)?.[1])
 
     assert.doesNotMatch(html, /^\s*h1 \{/m)
-    assert.ok(size('h1') > size('h2') && size('h2') > size('h3'))
+    // The browser's own heading sizes, as in the PDF: nothing sets them.
+    assert.doesNotMatch(P2PMD_NOTE_STYLES, /\bh[1-6]\b/)
   })
 
   it('keeps the blank line above a slide break when an image goes in', () => {
@@ -297,7 +315,12 @@ describe('p2pmd mobile editor page routing', () => {
   it('lays a research paper out for Export PDF and hands the finished pages over', () => {
     const html = getP2pmdEditorPage()
 
-    assert.match(html, /async function paperForExport\(nonce\) \{[\s\S]*?notifyNative\('p2pmd-paper', \{ nonce, html \}\)/)
+    assert.match(html, /async function paperForExport\(nonce\) \{[\s\S]*?notifyNative\('p2pmd-paper', \{ nonce, html, tableZooms \}\)/)
+    // Any other note: how much smaller each table prints to fit the page,
+    // measured at the width a page leaves.
+    assert.match(html, /if \(!html\) tableZooms = await noteTableZooms\(input\.value\)/)
+    assert.match(html, /width:675\.2px;visibility:hidden/)
+    assert.match(html, /return zoom < 0\.5 \? 0 : Math\.floor\(zoom \* 1000\) \/ 1000/)
     // Laid out as PeerSky Desktop prints a paper, each page's columns as
     // boxes of their own, which an iPhone prints.
     assert.match(html, /return await window\.P2pmdIeee\.render\(host, result\.html, \{ print: true \}\) \? host\.innerHTML : null/)

@@ -425,6 +425,8 @@ type P2pmdRoom = {
 }
 
 type P2pmdViewMode = 'edit' | 'preview' | 'slides'
+// The editor's layout for Export PDF (readP2pmdPaper in p2pmd-export.mjs).
+type P2pmdPrintLayout = { html: string | null, tableZooms: number[] | null }
 
 const PEERTUNES_START_TIMEOUT_MS = 15000
 const DRIVE_VIEWER_START_TIMEOUT_MS = 15000
@@ -662,7 +664,7 @@ export default function App () {
   const p2pmdShareNonceRef = useRef<string | null>(null)
   const p2pmdShareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A research paper's pages asked of the editor for Export PDF.
-  const p2pmdPaperRequestRef = useRef<{ nonce: string, finish: (html: string | null) => void } | null>(null)
+  const p2pmdPaperRequestRef = useRef<{ nonce: string, finish: (paper: P2pmdPrintLayout | null) => void } | null>(null)
   const p2pmdExportInFlightRef = useRef(false)
   const p2pmdShareSheetActionRef = useRef<(() => void) | null>(null)
   const p2pmdPublishVisibilityRef = useRef<'public' | 'private'>('public')
@@ -4631,17 +4633,18 @@ export default function App () {
     afterP2pmdShareSheetCloses(() => { void runP2pmdExport(note, kind) })
   }
 
-  // A research paper's pages as the editor lays them out, for Export PDF.
-  // null for a note that is not a paper, an editor too old to answer, or one
-  // that takes too long, and the export goes on without them.
-  function requestP2pmdPaper (): Promise<string | null> {
+  // How the editor lays a note out for Export PDF: a research paper's pages,
+  // or for any other note how much smaller each table prints to fit the page.
+  // null from an editor too old to answer, or one that takes too long, and
+  // the export goes on without it.
+  function requestP2pmdPaper (): Promise<P2pmdPrintLayout | null> {
     p2pmdPaperRequestRef.current?.finish(null)
     const nonce = createP2pmdNonce(Crypto.getRandomValues(new Uint8Array(16)))
     return new Promise((resolve) => {
-      const finish = (html: string | null) => {
+      const finish = (paper: P2pmdPrintLayout | null) => {
         clearTimeout(timer)
         if (p2pmdPaperRequestRef.current?.nonce === nonce) p2pmdPaperRequestRef.current = null
-        resolve(html)
+        resolve(paper)
       }
       const timer = setTimeout(() => finish(null), P2PMD_PAPER_TIMEOUT_MS)
       p2pmdPaperRequestRef.current = { nonce, finish }
@@ -4657,12 +4660,13 @@ export default function App () {
     const statusBefore = p2pmdSyncStatus
     setP2pmdSyncStatus(t('Exporting...'))
     try {
-      const paperHtml = kind === 'pdf' && note.latexModeEnabled ? await requestP2pmdPaper() : null
+      const layout = kind === 'pdf' ? await requestP2pmdPaper() : null
       const response = await callRpc(RPC_P2PMD_EXPORT, {
         content: note.content,
         mode: kind === 'slides' ? 'slides' : 'note',
         latexModeEnabled: note.latexModeEnabled,
-        ...(paperHtml && { paperHtml })
+        ...(layout?.html && { paperHtml: layout.html }),
+        ...(layout?.tableZooms && { tableZooms: layout.tableZooms })
       })
       if (!response.ok || typeof response.html !== 'string') {
         throw new Error(response.error || t('Unable to export the note'))
@@ -4977,7 +4981,7 @@ export default function App () {
         case P2PMD_PAPER_TYPE: {
           const request = p2pmdPaperRequestRef.current
           const paper = request ? readP2pmdPaper(parsed, request.nonce) : null
-          if (request && paper) request.finish(paper.html)
+          if (request && paper) request.finish(paper)
           break
         }
         case 'p2pmd-publish-requested':
