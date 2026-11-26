@@ -961,20 +961,25 @@ export function aiAsksAction (question) {
  * What goes before a chat as its one system message: the note for voice
  * mode (voice), the facts about privacy for a question about it and the
  * steps for a question asking to do something in the browser (by the
- * question), the note for a personal ask (ask: 'first' or 'answer'), then
- * what memory keeps. Where answers point people goes after the question
- * (aiAnswerNote).
+ * question), the note for a personal ask (ask: 'first' or 'answer'), what
+ * memory keeps, then for a question about PeerSky the parts of its own help
+ * that answer it (help, peersky-help.mjs aiPeerskyHelp). Where answers point
+ * people goes after the question (aiAnswerNote).
  */
-export function aiSystemText ({ ask = '', memory = '', voice = false, question = '', publicMesh = false } = {}) {
+export function aiSystemText ({ ask = '', memory = '', voice = false, question = '', publicMesh = false, help = '' } = {}) {
   const note = ask === 'first' ? AI_ASK_FIRST : ask === 'answer' ? AI_ANSWER_NOW : ''
   const action = aiAsksAction(question)
   const privacy = aiAsksPrivacy(question) ? [AI_PRIVACY, publicMesh === true ? AI_PRIVACY_PUBLIC : ''].filter(Boolean).join(' ') : ''
   return [
     voice === true ? (action ? AI_VOICE_ACTIONS : AI_VOICE) : '',
     privacy,
-    action ? AI_ACTIONS : '',
+    // The steps from PeerSky's own help say what to tap, so the general
+    // "you can't press buttons" note stays out of their way.
+    action && !help ? AI_ACTIONS : '',
     note,
-    String(memory || '').trim()
+    String(memory || '').trim(),
+    // PeerSky's own help for a question about it (peersky-help.mjs).
+    String(help || '').trim()
   ].filter(Boolean).join('\n\n')
 }
 

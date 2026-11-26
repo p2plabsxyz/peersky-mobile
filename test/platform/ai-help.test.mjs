@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { describe, test } from 'node:test'
+
+import { aiSystemText } from '../../app/ai/ai-chat.mjs'
+import { AI_HELP_INTRO, PEERSKY_HELP, aiAsksToSearch, aiPeerskyHelp, helpTerms, searchPeerskyHelp } from '../../app/ai/peersky-help.mjs'
+
+// AI Chat answers questions about PeerSky from PeerSky's own help, with this
+// phone's steps (app/ai/peersky-help.mjs), never from a web search, which
+// found other projects named PeerChat.
+
+const headings = (question, options) => searchPeerskyHelp(question, options).map((part) => part.split(':\n')[0])
+
+describe('PeerSky help on the phone: what it answers', () => {
+  test('answers "how do I create a group in PeerChat?" with the phone\'s steps for a room, and nothing else', () => {
+    assert.deepEqual(headings('how do i create a group in peerchat?'), ['PeerChat: make a room (a group chat)'])
+    const help = aiPeerskyHelp('how do i create a group in peerchat?')
+    assert.ok(help.startsWith(AI_HELP_INTRO))
+    assert.match(help, /tap "Create group"/)
+    assert.match(AI_HELP_INTRO, /offer to search the web/)
+    assert.match(AI_HELP_INTRO, /Never answer with other apps or projects that have the same name/)
+  })
+
+  test('finds the steps for what people ask, by the app or the thing they name', () => {
+    const cases = [
+      ['how do I make a group in peer chat', 'PeerChat: make a room (a group chat)'],
+      ['how do I make a group in p2p chat?', 'PeerChat: make a room (a group chat)'],
+      ['how do I invite my friends to my PeerChat room?', 'PeerChat: invite people to a room'],
+      ['how do I join a peerchat room someone sent me?', 'PeerChat: join a room'],
+      ['how do I leave a room in PeerChat', 'PeerChat: leave a room'],
+      ['how do I block someone in peerchat?', 'PeerChat: block or report someone'],
+      ['how do I share a note in P2PMD?', 'P2PMD: write a note together'],
+      ['how do I export a note as PDF in P2PMD', 'P2PMD: export and publish'],
+      ['how do I share a folder with hyperdrive?', 'Hyperdrive: share files or a folder'],
+      ['how do I add songs to PeerTunes?', 'PeerTunes: add and play music'],
+      ['how do I download a model for AI Chat?', 'AI Chat: get a model'],
+      ['how do I join my AI mesh from my phone', 'AI mesh: connect your devices'],
+      ['how do I link my phone to my computer?', 'Link Device: link a computer or another phone'],
+      ['how do I burn my tabs?', 'Burn tabs and clearing data'],
+      ['how do I change the language', 'Settings: change the search engine, theme or language']
+    ]
+    for (const [question, heading] of cases) assert.equal(headings(question)[0], heading, question)
+  })
+
+  test('routes a question in another language by the app it names, and by the words it uses most', () => {
+    assert.deepEqual(headings('¿Cómo creo un grupo en PeerChat?')[0], 'PeerChat: make a room (a group chat)')
+    assert.deepEqual(headings('PeerChat में ग्रुप कैसे बनाएं?')[0], 'PeerChat: make a room (a group chat)')
+    assert.deepEqual(headings('PeerChatでグループを作るには？')[0], 'PeerChat: make a room (a group chat)')
+    assert.deepEqual(headings('Как пригласить друзей в PeerChat?')[0], 'PeerChat: invite people to a room')
+    // An app name written into another script's word stays a word.
+    assert.ok(helpTerms('PeerChatでグループ').includes('peerchat'))
+    // Its words matching nothing: the app's first steps, a few.
+    const some = headings('PeerTunes kuinka?')
+    assert.ok(some.length > 0 && some.length <= 4)
+    assert.ok(some.every((h) => h.startsWith('PeerTunes')))
+  })
+
+  test('follows up on the app the question before named', () => {
+    assert.equal(headings('how do I leave it?', { context: 'how do I make a room in PeerChat?' })[0], 'PeerChat: leave a room')
+    assert.deepEqual(headings('how do I leave it?'), [])
+  })
+
+  test('leaves other questions to the model and the web, and searches one that asks to', () => {
+    for (const question of [
+      'what is the weather in Paris today?', 'latest news about the Mars mission', 'how do I make a group chat on WhatsApp',
+      'how do I treat a burn on my hand', 'write a poem about the sea', 'what is the capital of France?', ''
+    ]) assert.equal(aiPeerskyHelp(question), '', question)
+    assert.equal(aiAsksToSearch('search the web for how to make a group in peerchat'), true)
+    assert.equal(aiAsksToSearch('yes, look it up online'), true)
+    assert.equal(aiAsksToSearch('how do I search my chats?'), false)
+    assert.equal(aiPeerskyHelp('search the web for how to make a group in peerchat'), '')
+  })
+
+  test('keeps the help small enough for a small model', () => {
+    const part = aiPeerskyHelp('¿Cómo creo un grupo en PeerChat?')
+    assert.ok(Buffer.byteLength(part) < 6000 + AI_HELP_INTRO.length + 10)
+    // Never what the filters miss.
+    assert.doesNotMatch(PEERSKY_HELP, /\b(?:miss|misses|missed|slip|bypass|get past|get through)\b/i)
+  })
+})
+
+describe('PeerSky help on the phone: in the chat', () => {
+  test('goes in the system message, after memory, and the general actions note stays out of its way', () => {
+    const help = aiPeerskyHelp('how do i create a group in peerchat?')
+    assert.equal(aiSystemText({ memory: 'Likes tea.', help }), `Likes tea.\n\n${help}`)
+    assert.equal(aiSystemText({ question: 'open settings and turn on dark mode', help: 'x' }).includes("You can't press buttons"), false)
+  })
+
+  test('answers from the help with no web search and no memory, and only without files or links', () => {
+    const screen = readFileSync(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(screen, /const help = files\.length === 0 && !linked && !fromMemory \? aiPeerskyHelp\(question/)
+    assert.match(screen, /files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\}/)
+    assert.match(screen, /const memory = keep && !help/)
+  })
+})

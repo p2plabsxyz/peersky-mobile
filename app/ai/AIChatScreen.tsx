@@ -84,6 +84,7 @@ import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpc
 import { budgetFor, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
+import { aiPeerskyHelp } from './peersky-help.mjs'
 import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
 import { isSlowAnswer } from './slow-note.mjs'
@@ -704,6 +705,14 @@ export function AIChatScreen ({
         updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content: own } : message))
         return
       }
+      // A question about PeerSky and its apps is answered from PeerSky's own
+      // help, with this phone's steps (peersky-help.mjs), and never searched:
+      // the web knows other projects by the same names. Not one with files or
+      // links, nor one about the past. An earlier question that named an app
+      // counts for a follow-up ("how do I leave it?").
+      const asked = history.filter((message) => message.role === 'user')
+      const help = files.length === 0 && !linked && !fromMemory ? aiPeerskyHelp(question, { context: asked.length > 1 ? asked[asked.length - 2].content : '' }) : ''
+      if (help) run.auto = false
       // Only the memory that bears on this question (ai-memory.mjs
       // aiMemoryContextFor): a reply to AI Chat's own question goes with
       // the ask it answers. With the person's other devices sharing their
@@ -716,9 +725,9 @@ export function AIChatScreen ({
       // step until the words come.
       const remember: AIStep = { kind: 'remember', topic, about: aiMemoryAbout(question) }
       step(fromMemory ? remember : doing)
-      // Not for links: an old answer about another page led a small model
-      // away from the page asked about.
-      const memory = keep && !linked
+      // Not for the help's questions, nor for links: an old answer led a
+      // small model away from the help's steps, and from the page asked about.
+      const memory = keep && !help && !linked
         ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking, () => step({ kind: 'devices', topic })))
         : { text: '', devices: [] }
       step(fromMemory && memory.text ? remember : doing)
@@ -728,7 +737,8 @@ export function AIChatScreen ({
         voice,
         question,
         publicMesh: status?.local?.settings?.publicUse === true,
-        memory: memory.text
+        memory: memory.text,
+        help
       })
       const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
@@ -754,7 +764,7 @@ export function AIChatScreen ({
         // The pages of its links: answered from them, with no search.
         ...(linked
           ? { pages: linked.pages, unread: linked.unread }
-          : files.length > 0 || askMode === 'first' || fromMemory ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+          : files.length > 0 || askMode === 'first' || fromMemory || help ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote).
@@ -784,7 +794,7 @@ export function AIChatScreen ({
         return
       }
       run.streamId = reply.streamId
-      if (search && run.question && files.length === 0 && !linked) void findMap(answerId, run.question, run.reply)
+      if (search && run.question && files.length === 0 && !linked && !help) void findMap(answerId, run.question, run.reply)
       // The model it was planned on, until the answer's route says.
       updateMessages((current) => setAIAnswerModel(current, answerId, reply.model) as AIMessage[])
       await readAnswer(run)

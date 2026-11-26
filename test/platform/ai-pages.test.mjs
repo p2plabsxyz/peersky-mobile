@@ -241,7 +241,7 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     }
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
     assert.match(chat, /const fromMemory = keep && files\.length === 0 && aiAsksMemory\(question\)\n\s+if \(fromMemory\) \{\n\s+search = false\n\s+run\.auto = false/)
-    assert.match(chat, /files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \? \{\} :/)
+    assert.match(chat, /files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :/)
   })
 
   test('reads back only what it wrote, and stays under its size', () => {

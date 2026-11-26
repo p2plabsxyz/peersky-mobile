@@ -100,8 +100,8 @@ describe('the chat screen', () => {
     assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
-    assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){6}\s+const memory = keep && !linked\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)\)\n\s+: \{ text: '', devices: \[\] \}/)
-    assert.match(chat, /const context = aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,\n\s+question,\n\s+publicMesh: status\?\.local\?\.settings\?\.publicUse === true,\n\s+memory: memory\.text\n\s+\}\)/)
+    assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){6}\s+const memory = keep && !help && !linked\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)\)\n\s+: \{ text: '', devices: \[\] \}/)
+    assert.match(chat, /const context = aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,\n\s+question,\n\s+publicMesh: status\?\.local\?\.settings\?\.publicUse === true,\n\s+memory: memory\.text,\n\s+help\n\s+\}\)/)
     // Other devices are asked only with this phone's own Share memory with
     // my meshes on (it is a pool), only for a question memory may answer,
     // and the answer says whose memory it used.
@@ -162,7 +162,7 @@ describe('the chat screen', () => {
     assert.match(chat, /saveAISettings\(\{ \.\.\.readAISettings\(\), web: on \}\)/)
     assert.match(chat, /accessibilityLabel=\{t\('Search the web'\)\}\n\s+accessibilityRole='switch'\n\s+accessibilityState=\{\{ checked: webSearch \}\}/)
     // A question with files is about them, and never searched.
-    assert.match(chat, /\.\.\.\(linked\n\s+\? \{ pages: linked\.pages, unread: linked\.unread \}\n\s+: files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \? \{\} : search \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
+    assert.match(chat, /\.\.\.\(linked\n\s+\? \{ pages: linked\.pages, unread: linked\.unread \}\n\s+: files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} : search \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
     assert.match(chat, /\(webSearch \? t\('Search or chat'\) : t\('Message'\)\)/)
   })
 
