@@ -911,7 +911,7 @@ describe('what AI Chat says about privacy', () => {
     // Another service, or no privacy at all: the model answers.
     for (const ask of ['Is my data safe with Dropbox?', 'How secure is Signal?', 'What is data science?', 'Write a haiku', '']) assert.equal(aiPrivacyAnswer(ask), '', ask)
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
-    assert.match(chat, /const own = files\.length > 0 \? '' : \(voice \? aiVoiceActionAnswer\(question\) : ''\) \|\| aiPrivacyAnswer\(question, \{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\n\s+if \(own\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === answerId \? \{ \.\.\.message, status: 'done', content: own \} : message\)\)\n\s+return/)
+    assert.match(chat, /const own = files\.length > 0 \|\| linked \? '' : \(voice \? aiVoiceActionAnswer\(question\) : ''\) \|\| aiPrivacyAnswer\(question, \{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\n\s+if \(own\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === answerId \? \{ \.\.\.message, status: 'done', content: own \} : message\)\)\n\s+return/)
   })
 })
 

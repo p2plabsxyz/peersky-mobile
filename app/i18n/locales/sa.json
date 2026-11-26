@@ -2525,5 +2525,14 @@
   "{device} has a model but does not lend it on battery.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु विद्युत्कोशेन चलति चेत् तत् न वितरति।",
   "{device} has a model but is not lending it now.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु तत् सम्प्रति तत् न वितरति।",
   "Online on the local network": "स्थानीयजालेन संयुक्तम्",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} इत्यस्य स्मृतिः अल्पा। तत्र कानिचित् अनुप्रयोगाणि पिधेहि, अथवा लघुतरं प्रतिरूपं चिनु।"
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} इत्यस्य स्मृतिः अल्पा। तत्र कानिचित् अनुप्रयोगाणि पिधेहि, अथवा लघुतरं प्रतिरूपं चिनु।",
+  "Couldn't read {link}: {why}.": "{link} पठितुं न शक्तम्: {why}।",
+  "the page was not found": "पृष्ठं न लब्धम्",
+  "the site answered with an error": "जालस्थानं दोषेण प्रत्युत्तरम् अददात्",
+  "it is too big to read": "पठनाय अतिविशालम्",
+  "it has no text AI Chat can read": "अत्र AI Chat पठितुं शक्नोति इति पाठः नास्ति",
+  "AI Chat opens only public web pages": "AI Chat केवलं सार्वजनिकानि जालपृष्ठानि उद्घाटयति",
+  "AI Chat reads only http and https links": "AI Chat केवलं http https च सम्बन्धान् पठति",
+  "the PDF could not be read": "PDF पठितुं न शक्तम्",
+  "the site could not be reached": "जालस्थानं प्राप्तुं न शक्तम्"
 }

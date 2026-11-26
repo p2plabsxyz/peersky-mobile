@@ -24,8 +24,11 @@ const ACCEPT = 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1'
 const TEXT_TYPE = /^(text\/|application\/xhtml\+xml)/i
 const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
 // Headers the SDK may set. Anything else it asks for is left out, a cookie
-// above all.
-const PASSED_HEADERS = new Set(['content-type'])
+// above all. GitHub's API asks for its version.
+const PASSED_HEADERS = new Set(['content-type', 'x-github-api-version'])
+// A file read whole, a PDF a link points to: at most this much.
+export const MAX_WHOLE_BYTES = 10 * 1024 * 1024
+const ACCEPT_VALUE = /^[\w.+*/=;, -]{1,300}$/
 // Single-byte charsets Bare can read without TextDecoder, which it lacks.
 const LATIN1 = new Set(['iso-8859-1', 'latin1', 'windows-1252', 'us-ascii', 'ascii', 'cp1252'])
 
@@ -157,8 +160,12 @@ export function decodeText (bytes, type) {
 }
 
 /**
- * fetchText for the SDK's webSearch: resolves with { status, url, type,
- * text }. network ({ http, https }) and lookup are for tests.
+ * fetchText for the SDK's webSearch and readLink: resolves with { status,
+ * url, type, text }. network ({ http, https }) and lookup are for tests.
+ * The SDK may also pass types (a pattern for the Content-Types read in
+ * place of text pages), bytes (a pattern for the types read whole, as
+ * bytes: a PDF a link points to, at most wholeBytes, then { status, url,
+ * type, bytes }), maxBytes and accept.
  */
 export function makeSearchFetch ({
   network = null,
@@ -179,7 +186,9 @@ export function makeSearchFetch ({
     return loaded
   }
 
-  return async function fetchText (url, { method = 'GET', headers = {}, body, signal } = {}) {
+  return async function fetchText (url, { method = 'GET', headers = {}, body, signal, types = null, bytes = null, maxBytes: pageBytes = maxBytes, wholeBytes = MAX_WHOLE_BYTES, accept: acceptHeader = ACCEPT } = {}) {
+    const readable = (type) => (types instanceof RegExp ? types.test(type) : isTextType(type)) || (bytes instanceof RegExp && bytes.test(type))
+    const whole = (type) => bytes instanceof RegExp && bytes.test(type)
     let current = String(url)
     let verb = method === 'POST' ? 'POST' : 'GET'
     let payload = verb === 'POST' && body !== undefined ? b4a.from(String(body)) : null
@@ -199,21 +208,24 @@ export function makeSearchFetch ({
         method: verb,
         headers: {
           host: target.host,
-          accept: ACCEPT,
+          accept: typeof acceptHeader === 'string' && ACCEPT_VALUE.test(acceptHeader) ? acceptHeader : ACCEPT,
           'accept-language': `${language},en;q=0.8`,
           // Read as it comes: nothing here unpacks gzip.
           'accept-encoding': 'identity',
           'user-agent': userAgent,
+          ...(extra['x-github-api-version'] ? { 'x-github-api-version': extra['x-github-api-version'] } : {}),
           ...(payload ? { ...extra, 'content-length': String(payload.byteLength) } : {})
         },
         body: payload,
         addresses,
         signal,
-        maxBytes,
-        accept: isTextType,
-        decode: true
+        maxBytes: Math.min(Number(pageBytes) > 0 ? pageBytes : maxBytes, maxBytes),
+        accept: readable,
+        decode: true,
+        wholeFor: whole,
+        wholeBytes: Math.min(Number(wholeBytes) > 0 ? wholeBytes : MAX_WHOLE_BYTES, MAX_WHOLE_BYTES)
       })
-      if (!reply.redirect) return { status: reply.status, url: current, type: reply.type, text: reply.text }
+      if (!reply.redirect) return reply.bytes ? { status: reply.status, url: current, type: reply.type, bytes: reply.bytes } : { status: reply.status, url: current, type: reply.type, text: reply.text }
       if (hops + 1 > MAX_REDIRECTS) throw new SearchFetchError('Too many redirects', 'ERR_TOO_MANY_REDIRECTS')
       let next
       try {
@@ -306,8 +318,9 @@ function isTextType (type) {
 // redirect, which is not followed here. accept(type) says whether a body of
 // that type is read; one that is not ends unread, with no text or bytes.
 // With whole, a body past maxBytes fails with ERR_TOO_LARGE rather than
-// being cut there.
-function request (net, target, { method, headers, body, addresses, signal, maxBytes, accept, decode = false, whole = false }) {
+// being cut there. wholeFor(type) says a body of that type is read whole
+// and as bytes, up to wholeBytes, though the others are text.
+function request (net, target, { method, headers, body, addresses, signal, maxBytes, accept, decode = false, whole = false, wholeFor = null, wholeBytes = 0 }) {
   const transport = target.protocol === 'https:' ? net.https : net.http
   return new Promise((resolve, reject) => {
     let settled = false
@@ -334,6 +347,8 @@ function request (net, target, { method, headers, body, addresses, signal, maxBy
       finish(resolve, decode ? { status: response.statusCode, type, text: decodeText(bytes, type) } : { status: response.statusCode, type, bytes })
       end()
     }
+    // Set once the type is known: a body read whole, as bytes.
+    let limit = maxBytes
     const onabort = () => fail(stopped(signal))
     signal?.addEventListener?.('abort', onabort, { once: true })
 
@@ -366,22 +381,27 @@ function request (net, target, { method, headers, body, addresses, signal, maxBy
           end()
           return
         }
+        if (typeof wholeFor === 'function' && wholeFor(type)) {
+          whole = true
+          decode = false
+          limit = wholeBytes
+        }
         const length = Number(header(res.headers, 'content-length'))
-        if (whole && Number.isFinite(length) && length > maxBytes) {
+        if (whole && Number.isFinite(length) && length > limit) {
           fail(new SearchFetchError('Too large', 'ERR_TOO_LARGE'))
           return
         }
         res.on('data', (chunk) => {
           if (settled) return
-          if (whole && size + chunk.byteLength > maxBytes) {
+          if (whole && size + chunk.byteLength > limit) {
             fail(new SearchFetchError('Too large', 'ERR_TOO_LARGE'))
             return
           }
-          const room = maxBytes - size
+          const room = limit - size
           const piece = chunk.byteLength > room ? chunk.subarray(0, room) : chunk
           chunks.push(piece)
           size += piece.byteLength
-          if (size >= maxBytes) done()
+          if (size >= limit) done()
         })
         res.on('end', () => { if (!settled) done() })
         // A page that stops partway still gives what came of it.

@@ -2449,5 +2449,14 @@
   "{device} has a model but does not lend it on battery.": "{device} heeft een model, maar leent het niet uit op de accu.",
   "{device} has a model but is not lending it now.": "{device} heeft een model, maar leent het nu niet uit.",
   "Online on the local network": "Online via het lokale netwerk",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} heeft te weinig geheugen. Sluit daar een paar apps of kies een kleiner model."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} heeft te weinig geheugen. Sluit daar een paar apps of kies een kleiner model.",
+  "Couldn't read {link}: {why}.": "Kon {link} niet lezen: {why}.",
+  "the page was not found": "de pagina is niet gevonden",
+  "the site answered with an error": "de site antwoordde met een fout",
+  "it is too big to read": "het is te groot om te lezen",
+  "it has no text AI Chat can read": "er staat geen tekst in die AI Chat kan lezen",
+  "AI Chat opens only public web pages": "AI Chat opent alleen openbare webpagina's",
+  "AI Chat reads only http and https links": "AI Chat leest alleen http- en https-links",
+  "the PDF could not be read": "de pdf kon niet worden gelezen",
+  "the site could not be reached": "de site was niet bereikbaar"
 }

@@ -134,6 +134,9 @@ export function createAIMeshClient (options = {}) {
     // Makes the voice model store (voice.mjs) on first use, or null for none.
     voice: createVoice = null,
     searchFetch = null,
+    // Where the PDFs of the links in a question go for the app to read
+    // (links.mjs), or null for none.
+    linksDir = null,
     // For tests: makes the checked fetch for icons, maps and Hugging Face's
     // lists, given { accept, maxBytes } (search.mjs makeAssetFetch).
     assetFetch = null,
@@ -696,6 +699,7 @@ export function createAIMeshClient (options = {}) {
 
   let iconCache = null
   let mapCache = null
+  let linkReads = 0
   // What AI Chat shows beside an answer: { op: 'icons', hosts } gives the
   // sites' icons, { op: 'map', question } a small map when the question is
   // about a place. Only AI Chat asks, and only with its web search on.
@@ -716,6 +720,24 @@ export function createAIMeshClient (options = {}) {
       }
       // The place named in the language PeerSky shows (maps.mjs placeLanguages).
       return { map: await mapCache.map(typeof payload.question === 'string' ? payload.question : '', { reply: payload.reply === true, locale: typeof payload.locale === 'string' ? payload.locale.slice(0, 16) : '' }) }
+    }
+    // The links in a question, read on this phone before it is answered
+    // (links.mjs): each page's text, a PDF's file for the app's reader, or
+    // why it could not be read. A few reads at a time.
+    if (payload.op === 'read') {
+      if (typeof payload.text !== 'string') throw aiError('ERR_BAD_REQUEST', 'No message to read the links of')
+      if (linkReads >= MAX_LINK_READS) throw aiError('ERR_TOO_MANY_STREAMS', 'Too many links are being read at once')
+      linkReads++
+      try {
+        const { readQuestionLinks } = await import('./links.mjs')
+        const locale = typeof payload.locale === 'string' && LOCALE.test(payload.locale) ? payload.locale : 'en-US'
+        const fetchText = searchFetch
+          ? searchFetch({ locale })
+          : (await import('./search.mjs')).makeSearchFetch({ locale, userAgent: version ? `PeerSky/${version}` : 'PeerSky' })
+        return { pages: await readQuestionLinks(payload.text.slice(0, 8000), { fetchText, dir: linksDir }) }
+      } finally {
+        linkReads--
+      }
     }
     throw aiError('ERR_BAD_REQUEST', 'Not something to show')
   }
@@ -860,7 +882,17 @@ export function createAIMeshClient (options = {}) {
       if (liveStreams() >= maxStreams) throw aiError('ERR_TOO_MANY_STREAMS', 'Too many replies at once')
     }
     check()
-    const plan = await planChat(running, ref, messages, auto)
+    // The pages of the links in the question, which the app read first
+    // (op 'read'): answered from them, with no search, and they are its
+    // sources. They must still fit in one request, and the
+    // model is planned for the chat with them.
+    const linked = pictures ? { pages: [] } : (await import('./links.mjs')).cleanLinkPages(payload.pages, payload.unread)
+    if (linked.pages.length > 0) {
+      const { withLinkPages } = await import('./links.mjs')
+      linked.messages = withLinkPages(messages, linked, { maxChars: linkRoom(messages) })
+      if (b4a.byteLength(JSON.stringify(linked.messages)) > MAX_CHAT_BYTES - REQUEST_ROOM) throw aiError('ERR_TOO_LARGE', 'This chat is too long')
+    }
+    const plan = await planChat(running, ref, linked.messages || messages, auto)
     check()
     if (!plan.ok) {
       throw aiError('ERR_NO_ROUTE', noRouteMessage(plan), {
@@ -890,6 +922,9 @@ export function createAIMeshClient (options = {}) {
     const note = cleanAnswerNote(payload.note)
     if (pictures) {
       pump(running, stream, noted(request, note))
+    } else if (linked.pages.length > 0) {
+      stream.setSearch({ step: 'done', searched: false, reason: null, queries: [], sources: linked.pages.map((p) => ({ n: p.n, title: p.title || p.url, url: p.url })) })
+      pump(running, stream, noted({ ...request, body: { ...request.body, messages: linked.messages } }, note))
     } else if (payload.search === true) {
       stream.setSearch({ step: 'queries' })
       searchFirst(running, stream, request, locale, { about, note })
@@ -1199,6 +1234,19 @@ export function createAIMeshClient (options = {}) {
 }
 
 // The question a chat asks: its last user message, as text.
+// Reads of the links in a question at once, at most.
+const MAX_LINK_READS = 3
+
+// The characters of linked pages a chat has room for, as PeerSky Desktop's
+// sourceRoom has it: what the phone's context leaves after the chat (a
+// token per three characters) and the answer, at three characters a token.
+export function linkRoom (messages, { contextTokens = PHONE_CONTEXT, answerTokens = 1024 } = {}) {
+  let chars = 0
+  for (const m of Array.isArray(messages) ? messages : []) if (typeof m?.content === 'string') chars += m.content.length
+  const left = (contextTokens - Math.ceil(chars / 3) - answerTokens - 512) * 3
+  return Math.max(1500, Math.min(16000, left))
+}
+
 function lastQuestion (messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i]?.role !== 'user') continue
@@ -1283,6 +1331,9 @@ function canonicalCode (code, { decodeInvite, encodeInvite }) {
 export const AI_MODELS_FOLDER = 'ai-models'
 // And the voice models for AI Chat's voice mode (voice.mjs).
 export const AI_VOICE_FOLDER = 'ai-voice'
+// And a PDF a link in a question points to, until the app has read it
+// (links.mjs).
+export const AI_LINKS_FOLDER = 'ai-links'
 
 // The SDK loads with the first start, not with the backend: most phones never
 // turn AI on, and one where it fails to load still runs everything else.
@@ -1380,7 +1431,8 @@ function aiMesh () {
         const reply = await callApp(RPC_APP_AI_MEMORY, question, { timeoutMs: MEMORY_LOOK_MS })
         return reply?.ok === true && Array.isArray(reply.items) ? reply.items : []
       },
-      voice: async () => new VoiceStore({ dir: join(getDefaultIdentityStoragePath(), AI_VOICE_FOLDER), fetch: await loadFetch() })
+      voice: async () => new VoiceStore({ dir: join(getDefaultIdentityStoragePath(), AI_VOICE_FOLDER), fetch: await loadFetch() }),
+      linksDir: join(getDefaultIdentityStoragePath(), AI_LINKS_FOLDER)
     })
   }
   return defaultClient

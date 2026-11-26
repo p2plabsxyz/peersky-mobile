@@ -327,9 +327,120 @@ export function describeAIStep (step) {
       return step.count > 1 ? tp({ one: 'Looking at your {count} picture', other: 'Looking at your {count} pictures' }, step.count) : t('Looking at your picture')
     case 'files':
       return step.count > 1 || !step.name ? tp({ one: 'Reading your {count} file', other: 'Reading your {count} files' }, Math.max(1, step.count || 0)) : t('Reading {name}', { name: step.name })
+    case 'link':
+      // The first link of the question, as aiLinkLabel shows it.
+      return t('Reading {name}', { name: cleanText(step.name, 60) })
     default:
       return aiThinkingLabel(step?.topic, { live: true })
   }
+}
+
+// --- Links in a question ---
+//
+// "Summarize https://..." is answered from that page: the backend reads it
+// on this phone (backend/ai/links.mjs), a PDF with the phone's own reader,
+// and the answer comes from what it says, with the page as its source, in
+// place of a web search for the question's words. As on PeerSky Desktop.
+
+export const AI_MAX_LINKS = 3
+const LINK_ENDINGS = 'com|org|net|io|dev|app|ai|co|xyz|edu|gov|info|me|tv|uk|de|fr|jp|in|ca|au|nl|es|it|ru|br|ch|se|no|news|blog|shop|site|online|tech|wiki|so|sh|gg|eu|us'
+const LINK = new RegExp(String.raw`(?<![\p{L}\p{N}@/.-])(?:[a-z][a-z0-9+.-]{1,15}:\/\/[^\s<>"'\x60]+|www\.[^\s<>"'\x60]+|[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9-]{1,63})*\.(?:${LINK_ENDINGS})\/[^\s<>"'\x60]*)`, 'giu')
+
+function trimLinkEnd (raw) {
+  let s = raw
+  for (;;) {
+    const last = s.at(-1)
+    if (!last) return s
+    if ('.,;:!?\'"»”’…'.includes(last)) { s = s.slice(0, -1); continue }
+    const open = { ')': '(', ']': '[', '}': '{', '>': '<' }[last]
+    if (open && s.split(open).length < s.split(last).length) { s = s.slice(0, -1); continue }
+    return s
+  }
+}
+
+/**
+ * The links in a message as written, at most AI_MAX_LINKS: an address with
+ * a scheme, one that starts with www., or a site and a path. The backend
+ * finds them again and decides which are read.
+ */
+export function aiLinksIn (text) {
+  const out = []
+  for (const match of String(text ?? '').slice(0, 8000).matchAll(LINK)) {
+    const raw = trimLinkEnd(match[0])
+    if (!raw || out.includes(raw)) continue
+    out.push(raw)
+    if (out.length === AI_MAX_LINKS) break
+  }
+  return out
+}
+
+/** A link as a person reads it: the site and its path, cut to max. */
+export function aiLinkLabel (value, max = 40) {
+  const text = String(value ?? '')
+  let url
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text)
+  } catch {
+    return cleanText(text, max)
+  }
+  let path = url.pathname === '/' ? '' : url.pathname.replace(/\/$/, '')
+  try { path = decodeURIComponent(path) } catch {}
+  const site = /^https?:$/.test(url.protocol) ? url.hostname.replace(/^www\./i, '') : `${url.protocol}//${url.hostname}`
+  const label = cleanText(site + path, 400)
+  return label.length > max ? label.slice(0, max - 1) + '…' : label
+}
+
+/** Why a link was not read, in a few words. */
+export function describeAILinkProblem (why) {
+  switch (why) {
+    case 'not-found': return t('the page was not found')
+    case 'refused':
+    case 'busy':
+    case 'status': return t('the site answered with an error')
+    case 'too-big': return t('it is too big to read')
+    case 'not-text':
+    case 'empty':
+    case 'pdf-scan': return t('it has no text AI Chat can read')
+    case 'blocked': return t('AI Chat opens only public web pages')
+    case 'scheme': return t('AI Chat reads only http and https links')
+    case 'pdf':
+    case 'pdf-locked': return t('the PDF could not be read')
+    default: return t('the site could not be reached')
+  }
+}
+
+/**
+ * The links of a question that could not be read, one line each: AI
+ * Chat's own answer when none could be, so nothing is made up about a page
+ * no model saw, and a note under the answer when some could.
+ */
+export function describeAIUnreadLinks (unread) {
+  return (Array.isArray(unread) ? unread : []).slice(0, AI_MAX_LINKS)
+    .filter((item) => typeof item?.url === 'string')
+    .map((item) => t("Couldn't read {link}: {why}.", { link: aiLinkLabel(item.url), why: describeAILinkProblem(item.why) }))
+    .join('\n')
+}
+
+/**
+ * What the backend's read of the links gives, held to what the app uses:
+ * { url, ok, kind: 'text', title, text } | { url, ok, kind: 'pdf', title,
+ * file } | { url, ok: false, why }.
+ */
+export function shapeAILinkReads (raw) {
+  const out = []
+  for (const item of Array.isArray(raw) ? raw.slice(0, AI_MAX_LINKS) : []) {
+    const url = aiSourceUrl(item?.url)
+    if (!url) {
+      if (typeof item?.url === 'string' && item.ok === false) out.push({ url: item.url.slice(0, 2048), ok: false, why: typeof item.why === 'string' ? item.why.slice(0, 20) : '' })
+      continue
+    }
+    const title = cleanText(item.title, 300)
+    if (item.ok !== true) out.push({ url, ok: false, why: typeof item.why === 'string' ? item.why.slice(0, 20) : '' })
+    else if (item.kind === 'pdf' && typeof item.file === 'string' && /^[0-9a-f]{32}\.pdf$/.test(item.file)) out.push({ url, ok: true, kind: 'pdf', title, file: item.file })
+    else if (item.kind === 'text' && typeof item.text === 'string' && item.text.trim()) out.push({ url, ok: true, kind: 'text', title, text: item.text.slice(0, 24000) })
+    else out.push({ url, ok: false, why: 'empty' })
+  }
+  return out
 }
 
 /**

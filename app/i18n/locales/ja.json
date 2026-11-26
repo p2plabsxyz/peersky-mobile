@@ -2373,5 +2373,14 @@
   "{device} has a model but does not lend it on battery.": "{device} にはモデルがありますが、バッテリー駆動中は貸し出しません。",
   "{device} has a model but is not lending it now.": "{device} にはモデルがありますが、今は貸し出していません。",
   "Online on the local network": "ローカルネットワークでオンライン",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} のメモリが不足しています。そちらでアプリをいくつか閉じるか、小さいモデルを選んでください。"
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} のメモリが不足しています。そちらでアプリをいくつか閉じるか、小さいモデルを選んでください。",
+  "Couldn't read {link}: {why}.": "{link} を読めませんでした: {why}。",
+  "the page was not found": "ページが見つかりません",
+  "the site answered with an error": "サイトがエラーを返しました",
+  "it is too big to read": "大きすぎて読めません",
+  "it has no text AI Chat can read": "AI Chat が読めるテキストがありません",
+  "AI Chat opens only public web pages": "AI Chat が開くのは公開されているウェブページだけです",
+  "AI Chat reads only http and https links": "AI Chat が読めるのは http と https のリンクだけです",
+  "the PDF could not be read": "PDF を読めませんでした",
+  "the site could not be reached": "サイトに接続できませんでした"
 }

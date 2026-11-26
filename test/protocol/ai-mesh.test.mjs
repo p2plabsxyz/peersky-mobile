@@ -626,6 +626,60 @@ describe('the phone in an AI mesh', () => {
       assert.ok(web.asked.length >= 1 && web.asked.every((entry) => entry.method === 'POST'))
     })
 
+    // A link in the question is read on the phone first (op 'read', links.mjs)
+    // and the answer comes from its page, with no search.
+    it('reads a question\'s links on the phone, and answers from their pages with no search', async () => {
+      const asked = []
+      const searchFetch = () => async (url, options = {}) => {
+        asked.push({ url, method: options.method || 'GET', types: options.types, bytes: options.bytes })
+        if (url === 'https://blog.example.com/post') return { status: 200, url, type: 'text/html', text: '<html><head><title>A post</title></head><body><p>Peers talk directly, with no server.</p></body></html>' }
+        if (url === 'https://example.com/paper.pdf') return { status: 200, url, type: 'application/pdf', bytes: Buffer.from('%PDF-1.7 paper') }
+        return { status: 404, url, type: 'text/html', text: '' }
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'ai-links-'))
+      try {
+        const { client } = await joined({ searchFetch, linksDir: dir })
+        const read = await client.webExtras({ op: 'read', text: 'compare https://blog.example.com/post https://example.com/paper.pdf https://example.com/gone http://192.168.1.1/' })
+        assert.equal(read.ok, true, read.error)
+        assert.equal(read.pages.length, 3)
+        assert.deepEqual(read.pages[0], { url: 'https://blog.example.com/post', ok: true, kind: 'text', title: 'A post', text: 'Peers talk directly, with no server.' })
+        // The PDF waits in the folder for the app's reader.
+        assert.equal(read.pages[1].kind, 'pdf')
+        assert.match(read.pages[1].file, /^[0-9a-f]{32}\.pdf$/)
+        assert.equal((await readFile(join(dir, read.pages[1].file))).toString(), '%PDF-1.7 paper')
+        assert.deepEqual(read.pages[2], { url: 'https://example.com/gone', ok: false, why: 'not-found', status: 404 })
+        // Three links at most, and none to the local network was asked for.
+        assert.deepEqual(asked.map((entry) => entry.url), ['https://blog.example.com/post', 'https://example.com/paper.pdf', 'https://example.com/gone'])
+        assert.ok(asked.every((entry) => entry.method === 'GET'))
+
+        const runs = engine.runs.length
+        const started = await client.chatStart({
+          messages: [{ role: 'user', content: 'summarize https://blog.example.com/post' }],
+          pages: [{ url: 'https://blog.example.com/post', title: 'A post', text: 'Peers talk directly, with no server.' }, { url: 'http://192.168.1.1/', title: 'x', text: 'admin' }],
+          unread: [{ url: 'https://example.com/gone', why: 'not-found' }]
+        })
+        assert.equal(started.ok, true, started.error)
+        const done = await readAll(client, started.streamId)
+        assert.equal(done.text, 'Hello, phone')
+        assert.deepEqual([done.search.step, done.search.searched, done.search.sources], ['done', false, [{ n: 1, title: 'A post', url: 'https://blog.example.com/post' }]])
+        // One run, the answer: no queries were written, nothing searched.
+        assert.equal(engine.runs.length - runs, 1)
+        const answer = engine.runs.at(-1)
+        assert.match(answer.body.messages[0].content, /text of the page at the link the person gave/)
+        assert.match(answer.body.messages[0].content, /Never make up what a page says/)
+        assert.match(answer.body.messages.at(-1).content, /^Text of the linked page:\n\n\[1\] A post\nhttps:\/\/blog\.example\.com\/post\nPeers talk directly, with no server\./)
+        assert.match(answer.body.messages.at(-1).content, /Could not be read:\nhttps:\/\/example\.com\/gone \(the page was not found\)/)
+        assert.ok(answer.body.messages.at(-1).content.endsWith('Message: summarize https://blog.example.com/post'))
+        assert.doesNotMatch(JSON.stringify(answer.body.messages), /192\.168\.1\.1/)
+        assert.equal(asked.some((entry) => entry.method === 'POST'), false)
+
+        // Not a read it knows: refused.
+        assert.equal((await client.webExtras({ op: 'read' })).code, 'ERR_BAD_REQUEST')
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
     // With the globe off, the app sends autoSearch: a question that clearly
     // needs the web is searched (the SDK's strict search), anything else
     // is not, and deciding shows nothing.

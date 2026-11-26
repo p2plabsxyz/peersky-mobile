@@ -134,6 +134,17 @@ Beside the answer (`RPC_AI_WEB`, `backend/ai/favicons.mjs` and `backend/ai/maps.
 
 A VPN app on the phone hides its IP address from DuckDuckGo, OpenStreetMap and the sites.
 
+### Links in a question
+
+A link in a question is read, and the answer comes from that page, as on PeerSky Desktop: "summarize https://github.com/p2plabsxyz/peersky-mobile/issues/51", "translate this: https://...", "compare https://... and https://...". Up to three links a message, http and https only; a hyper:// or ipfs:// one gets "AI Chat reads only http and https links".
+
+1. The app sees the links (`aiLinksIn` in `app/ai/ai-chat.mjs`), says **Reading github.com/...** and asks the worklet to read them (`RPC_AI_WEB` `{ op: 'read', text }`, `backend/ai/links.mjs`).
+2. The worklet finds them again (the SDK's `linksIn`) and reads each with the web search's fetcher and its rules above (public addresses checked and pinned, every redirect checked, no cookies, 15 seconds a link), only web pages, plain text, markdown, JSON and PDF: a page up to 1.5 MB, a PDF whole up to 10 MB. The SDK's `readLink` turns each into its text: a GitHub issue or pull request from GitHub's public API with its comments, no token; a file's page on GitHub as the file; a README without its HTML.
+3. A PDF is left in `Documents/ai-links/` under a random name, read by the phone's own PDF reader (`pdfText` in `modules/peersky-voice`, as attached PDFs are, `app/ai/links-read.ts`) and deleted at once. Anything left there is deleted on the next read.
+4. The question goes with the pages (`pages`, `unread` in `RPC_AI_CHAT_START`): the worklet checks them again (`cleanLinkPages`), fits them to what the phone's context leaves, and the answer is asked for with them as numbered sources in the question's own turn, marked as text from the web (the SDK's `withPages`), with no search. They show above the answer as the search's sources do.
+
+A link that could not be read is said plainly, with the link and why: "Couldn't read en.wikipedia.org/wiki/Nope: the page was not found." When no link could be read, that is the answer and no model is asked, so nothing is made up about a page no model saw; when some could, it is a note under the answer. With the globe off, a link needs the web as news does: it is read and the globe goes on. Memory stays out of such a question: an old answer about another page found its way into a summary. The page is read on the phone; when the answer runs on another device of the mesh, only its text goes along.
+
 The pages are asked for in PeerSky's language, and the request says it comes from PeerSky (`User-Agent: PeerSky/<version>`). DuckDuckGo sees the question, the queries and the phone's IP address; the sites see its IP address. The rest of the chat, the pages' text and the answer go only to the model that answers. Only the AI app asks for a search: P2PMD and `window.llm` never send `search`, so no page can make the phone open web pages.
 
 ## Memory

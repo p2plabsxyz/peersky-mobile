@@ -6,6 +6,7 @@ The phone joins an AI mesh a desktop made, lists the mesh's devices and the mode
 - `engine.mjs`: the engine the Mesh asks for, which asks the app to run the model (`RPC_APP_AI_ENGINE`), the memory it gives a model, and when it lends.
 - `models.mjs`: the models a phone can download from Hugging Face, checked by SHA-256, under `Documents/ai-models/`.
 - `search.mjs`: the pages a web search reads, with the desktop's rules and the connection pinned to the addresses checked.
+- `links.mjs`: the links in a question, read with the same fetcher, and the pages the app sends back checked.
 - `chat.mjs`: what a chat may carry, and the reply buffer the app reads by offset.
 - `lan.mjs`: discovery on the local network.
 - `storage.mjs`: the sealed files.
@@ -42,7 +43,7 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 | `RPC_AI_ENABLE` (88) | `{ enabled, name?, version? }` | `{ enabled, id?, name? }` |
 | `RPC_AI_JOIN` (89) | `{ code, name? }`, or `{ id }` to join a left mesh again with no code | `{ id, name }` |
 | `RPC_AI_LEAVE` (90) | `{ id }`, kept under left; `{ id, forget: true }` forgets a left one and its secret | `{}`, or `{ forgotten }` |
-| `RPC_AI_CHAT_START` (91) | `{ messages, model?, think?, maxTokens?, temperature?, search?, autoSearch?, locale? }`: `search` searches the web first; `autoSearch` (the globe off) only when the question clearly needs it | `{ streamId, model: { id, name, alias } }`, or `{ generate: 'image' \| 'audio' }` with no stream when AI Chat asked a text model to make a picture or audio |
+| `RPC_AI_CHAT_START` (91) | `{ messages, model?, think?, maxTokens?, temperature?, search?, autoSearch?, locale?, pages?, unread? }`: `search` searches the web first; `autoSearch` (the globe off) only when the question clearly needs it; `pages` (`[{ url, title, text }]`, at most 3, read with `RPC_AI_WEB` `read`) answers from those pages with no search, and `unread` (`[{ url, why }]`) names the links that could not be read | `{ streamId, model: { id, name, alias } }`, or `{ generate: 'image' \| 'audio' }` with no stream when AI Chat asked a text model to make a picture or audio |
 | `RPC_AI_CHAT_READ` (92) | `{ streamId, from, waitMs, searchVersion? }` | `{ text, reasoning, next, done, route, error, finish, usage, recovered?, search?, waiting? }` |
 | `RPC_AI_CHAT_CANCEL` (93) | `{ streamId }` | `{ found }` |
 | `RPC_AI_MODEL_DOWNLOAD` (94) | `{ id }`, or `{ repo, file }` for a model found on Hugging Face (its commit, size and SHA-256 are read from Hugging Face here) | `{}`, at once; the download goes on and the status shows it |
@@ -50,7 +51,7 @@ Every reply is `{ ok: true, ... }` or `{ ok: false, code, error }`. `error` is E
 | `RPC_AI_MODEL_REMOVE` (96) | `{ id }` | `{ removed }` |
 | `RPC_AI_CONFIGURE` (97) | `{ settings?: { lend, onlyCharging, publicUse, publicServe, shareMemory }, device?: { charging, lowPower, thermal, available, total } }`, or `{ rename: { id, name } }` for a mesh's name on this phone | `{ lending, reason }`, or `{ id, name }` |
 | `RPC_AI_MODEL_FIND` (98) | `{ op: 'search', query }` or `{ op: 'files', repo }` | `{ results: [{ repo, downloads, gated }] }`, or `{ repo, gated, files: [{ id, file, name, quant, bytes, fits, downloaded }] }` |
-| `RPC_AI_WEB` (99) | `{ op: 'icons', hosts }` or `{ op: 'map', question, locale }` (the place named in that language) | `{ icons: { [host]: dataUrl \| null } }`, or `{ map }` (`favicons.mjs`, `maps.mjs`) |
+| `RPC_AI_WEB` (99) | `{ op: 'icons', hosts }`, `{ op: 'map', question, locale }` (the place named in that language), or `{ op: 'read', text, locale }` (the links in a question, three reads at a time) | `{ icons: { [host]: dataUrl \| null } }`, `{ map }` (`favicons.mjs`, `maps.mjs`), or `{ pages: [{ url, ok: true, kind: 'text', title, text } \| { url, ok: true, kind: 'pdf', title, file } \| { url, ok: false, why, status? }] }`, `file` a PDF's name in `Documents/ai-links/` for the app to read and delete (`links.mjs`) |
 | `RPC_AI_MEDIA` (105) | `{ op: 'voice-status' }`, `{ op: 'voice-download' \| 'voice-cancel' \| 'voice-remove', id }`; `{ op: 'picture-info' }`; `{ op: 'image-start', prompt }`, `{ op: 'image-read', jobId, version, waitMs }`, `{ op: 'image-cancel', jobId }` | `{ packs }` (`voice.mjs`), `{ vision, images }`, `{ jobId, models }`, then `{ version, device, progress, waiting, done, error, picture? }` with the PNG in base64 once done (`media.mjs`) |
 | `RPC_AI_MEMORY` (106) | `{ question }`, cut to 500 characters | `{ items: [{ text, role, app?, at?, title?, device: { id, name } }] }` from the devices in the pool with this phone (the SDK's `askMemory`, 2.5 seconds at most). `{ items: [], reason: 'off' }` with `settings.shareMemory` off or behind another app: nothing is asked, and no mesh starts for it. Nothing is kept. |
 | `RPC_APP_AI_MEMORY` (107, push with reply) | `{ query, limit, from }`: another device asks what this phone remembers | `{ ok, items }` from the app's memory (`app/ai/ai-memory-host.ts`), `[]` unless AI, memory and Share memory with my meshes are on. The backend waits 3.5 seconds. |

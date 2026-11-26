@@ -2373,5 +2373,14 @@
   "{device} has a model but does not lend it on battery.": "{device} 有模型，但使用电池时不共享。",
   "{device} has a model but is not lending it now.": "{device} 有模型，但目前未共享。",
   "Online on the local network": "通过局域网在线",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} 内存不足。请在那台设备上关闭一些应用，或选择更小的模型。"
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} 内存不足。请在那台设备上关闭一些应用，或选择更小的模型。",
+  "Couldn't read {link}: {why}.": "无法读取 {link}：{why}。",
+  "the page was not found": "找不到该页面",
+  "the site answered with an error": "网站返回了错误",
+  "it is too big to read": "内容太大，无法读取",
+  "it has no text AI Chat can read": "其中没有 AI Chat 能读取的文字",
+  "AI Chat opens only public web pages": "AI Chat 只打开公开网页",
+  "AI Chat reads only http and https links": "AI Chat 只读取 http 和 https 链接",
+  "the PDF could not be read": "无法读取该 PDF",
+  "the site could not be reached": "无法连接到该网站"
 }

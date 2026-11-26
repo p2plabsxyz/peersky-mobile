@@ -2373,5 +2373,14 @@
   "{device} has a model but does not lend it on battery.": "{device} punya model, tetapi tidak meminjamkannya saat memakai baterai.",
   "{device} has a model but is not lending it now.": "{device} punya model, tetapi sedang tidak meminjamkannya.",
   "Online on the local network": "Online di jaringan lokal",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "Memori {device} kurang. Tutup beberapa aplikasi di sana, atau pilih model yang lebih kecil."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "Memori {device} kurang. Tutup beberapa aplikasi di sana, atau pilih model yang lebih kecil.",
+  "Couldn't read {link}: {why}.": "Tidak bisa membaca {link}: {why}.",
+  "the page was not found": "halaman tidak ditemukan",
+  "the site answered with an error": "situs membalas dengan galat",
+  "it is too big to read": "terlalu besar untuk dibaca",
+  "it has no text AI Chat can read": "tidak ada teks yang bisa dibaca AI Chat",
+  "AI Chat opens only public web pages": "AI Chat hanya membuka halaman web publik",
+  "AI Chat reads only http and https links": "AI Chat hanya membaca tautan http dan https",
+  "the PDF could not be read": "PDF tidak bisa dibaca",
+  "the site could not be reached": "situs tidak bisa dijangkau"
 }

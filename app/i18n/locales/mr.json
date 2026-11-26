@@ -2449,5 +2449,14 @@
   "{device} has a model but does not lend it on battery.": "{device} कडे मॉडेल आहे, पण बॅटरीवर असताना ते शेअर करत नाही.",
   "{device} has a model but is not lending it now.": "{device} कडे मॉडेल आहे, पण ते सध्या शेअर करत नाही.",
   "Online on the local network": "लोकल नेटवर्कवर ऑनलाइन",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} वर मेमरी कमी आहे. तिथे काही ॲप्स बंद करा, किंवा लहान मॉडेल निवडा."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} वर मेमरी कमी आहे. तिथे काही ॲप्स बंद करा, किंवा लहान मॉडेल निवडा.",
+  "Couldn't read {link}: {why}.": "{link} वाचता आले नाही: {why}.",
+  "the page was not found": "पान सापडले नाही",
+  "the site answered with an error": "साइटने त्रुटी परत केली",
+  "it is too big to read": "ते वाचण्यासाठी खूप मोठे आहे",
+  "it has no text AI Chat can read": "त्यात AI Chat वाचू शकेल असा मजकूर नाही",
+  "AI Chat opens only public web pages": "AI Chat फक्त सार्वजनिक वेब पाने उघडते",
+  "AI Chat reads only http and https links": "AI Chat फक्त http आणि https दुवे वाचते",
+  "the PDF could not be read": "PDF वाचता आली नाही",
+  "the site could not be reached": "साइटपर्यंत पोहोचता आले नाही"
 }

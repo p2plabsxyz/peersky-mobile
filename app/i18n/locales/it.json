@@ -2449,5 +2449,14 @@
   "{device} has a model but does not lend it on battery.": "{device} ha un modello, ma non lo presta quando va a batteria.",
   "{device} has a model but is not lending it now.": "{device} ha un modello, ma al momento non lo presta.",
   "Online on the local network": "Online sulla rete locale",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} ha poca memoria. Chiudi qualche app lì o scegli un modello più piccolo."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} ha poca memoria. Chiudi qualche app lì o scegli un modello più piccolo.",
+  "Couldn't read {link}: {why}.": "Impossibile leggere {link}: {why}.",
+  "the page was not found": "la pagina non è stata trovata",
+  "the site answered with an error": "il sito ha risposto con un errore",
+  "it is too big to read": "è troppo grande da leggere",
+  "it has no text AI Chat can read": "non c'è testo che AI Chat possa leggere",
+  "AI Chat opens only public web pages": "AI Chat apre solo pagine web pubbliche",
+  "AI Chat reads only http and https links": "AI Chat legge solo link http e https",
+  "the PDF could not be read": "non è stato possibile leggere il PDF",
+  "the site could not be reached": "il sito non è raggiungibile"
 }

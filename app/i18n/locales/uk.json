@@ -2601,5 +2601,14 @@
   "{device} has a model but does not lend it on battery.": "{device} має модель, але від батареї нею не ділиться.",
   "{device} has a model but is not lending it now.": "{device} має модель, але зараз нею не ділиться.",
   "Online on the local network": "Онлайн у локальній мережі",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "На {device} бракує пам’яті. Закрийте там кілька застосунків або виберіть меншу модель."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "На {device} бракує пам’яті. Закрийте там кілька застосунків або виберіть меншу модель.",
+  "Couldn't read {link}: {why}.": "Не вдалося прочитати {link}: {why}.",
+  "the page was not found": "сторінку не знайдено",
+  "the site answered with an error": "сайт відповів помилкою",
+  "it is too big to read": "завеликий обсяг для читання",
+  "it has no text AI Chat can read": "там немає тексту, який може прочитати AI Chat",
+  "AI Chat opens only public web pages": "AI Chat відкриває лише загальнодоступні вебсторінки",
+  "AI Chat reads only http and https links": "AI Chat читає лише посилання http і https",
+  "the PDF could not be read": "не вдалося прочитати PDF",
+  "the site could not be reached": "сайт недоступний"
 }

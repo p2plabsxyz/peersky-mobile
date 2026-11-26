@@ -45,6 +45,8 @@ import {
   AI_VOICE_MAX_TOKENS,
   aiAnswerNote,
   aiIconHosts,
+  aiLinkLabel,
+  aiLinksIn,
   aiNeedsDetails,
   aiPrivacyAnswer,
   aiStartTitle,
@@ -62,6 +64,7 @@ import {
   describeAIGenerate,
   describeAISearchNote,
   describeAIStatus,
+  describeAIUnreadLinks,
   describeAIVoiceStatus,
   failAIAnswer,
   pickAIModel,
@@ -80,6 +83,7 @@ import { MapCard, SourceCards } from './AISources'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
 import { budgetFor, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
+import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
 import { isSlowAnswer } from './slow-note.mjs'
@@ -152,10 +156,12 @@ type ChatMessage = AIMessage & {
   // What it does before its words come, for its status line (ai-chat.mjs
   // describeAIStep). On screen only: a saved chat does not keep it.
   step?: AIStep | null
+  // The links of its question that could not be read, when others could.
+  unread?: LinkProblem[]
 }
 
 type AIStep = {
-  kind: 'devices' | 'remember' | 'pictures' | 'files' | 'think'
+  kind: 'devices' | 'remember' | 'pictures' | 'files' | 'think' | 'link'
   // The question, in a few of its words (aiStatusWords).
   topic: string
   about?: string[]
@@ -667,10 +673,33 @@ export function AIChatScreen ({
       if (!run.stopped) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, step: next } as AIMessage : message))
     }
     try {
+      // Links in the question: the page at each one is read on this phone,
+      // and the answer is from them, with the pages as its sources, in place
+      // of a web search for its words (links-read.ts). A link needs the web
+      // as news or weather does, so the globe goes on.
+      let linked: { pages: LinkPage[], unread: LinkProblem[] } | null = null
+      const links = aiLinksIn(question)
+      if (links.length > 0) {
+        step({ kind: 'link', topic, name: aiLinkLabel(links[0]) })
+        const read = await readLinkPages(call, question, getLanguage())
+        if (run.stopped) return
+        if (read && read.pages.length === 0) {
+          // Nothing to go on: AI Chat says why, and no model guesses.
+          const content = describeAIUnreadLinks(read.unread)
+          updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content } : message))
+          return
+        }
+        if (read) {
+          linked = read
+          run.auto = false
+          if (!search) setWeb(true)
+          if (read.unread.length > 0) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, unread: read.unread } as AIMessage : message))
+        }
+      }
       // PeerSky's own answer, where a small model got it wrong whatever it
       // was told (ai-chat.mjs): how private AI Chat is, and in voice mode
       // "open P2PMD", which it can't do, with the steps.
-      const own = files.length > 0 ? '' : (voice ? aiVoiceActionAnswer(question) : '') || aiPrivacyAnswer(question, { publicMesh: status?.local?.settings?.publicUse === true })
+      const own = files.length > 0 || linked ? '' : (voice ? aiVoiceActionAnswer(question) : '') || aiPrivacyAnswer(question, { publicMesh: status?.local?.settings?.publicUse === true })
       if (own) {
         updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content: own } : message))
         return
@@ -687,7 +716,9 @@ export function AIChatScreen ({
       // step until the words come.
       const remember: AIStep = { kind: 'remember', topic, about: aiMemoryAbout(question) }
       step(fromMemory ? remember : doing)
-      const memory = keep
+      // Not for links: an old answer about another page led a small model
+      // away from the page asked about.
+      const memory = keep && !linked
         ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking, () => step({ kind: 'devices', topic })))
         : { text: '', devices: [] }
       step(fromMemory && memory.text ? remember : doing)
@@ -720,7 +751,10 @@ export function AIChatScreen ({
         // Pages are asked for in the language PeerSky shows. A question with
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
-        ...(files.length > 0 || askMode === 'first' || fromMemory ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        // The pages of its links: answered from them, with no search.
+        ...(linked
+          ? { pages: linked.pages, unread: linked.unread }
+          : files.length > 0 || askMode === 'first' || fromMemory ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote).
@@ -750,7 +784,7 @@ export function AIChatScreen ({
         return
       }
       run.streamId = reply.streamId
-      if (search && run.question && files.length === 0) void findMap(answerId, run.question, run.reply)
+      if (search && run.question && files.length === 0 && !linked) void findMap(answerId, run.question, run.reply)
       // The model it was planned on, until the answer's route says.
       updateMessages((current) => setAIAnswerModel(current, answerId, reply.model) as AIMessage[])
       await readAnswer(run)
@@ -1819,6 +1853,9 @@ function AnswerBubble ({
         )}
         {searchNote !== '' && message.status !== 'waiting' && (
           <Text style={[styles.note, { color: colors.muted }]}>{searchNote}</Text>
+        )}
+        {Array.isArray(message.unread) && message.unread.length > 0 && message.status !== 'waiting' && (
+          <Text style={[styles.note, { color: colors.muted }]}>{describeAIUnreadLinks(message.unread)}</Text>
         )}
         {moved !== '' && (
           <Text style={[styles.note, { color: colors.muted }]}>{moved}</Text>

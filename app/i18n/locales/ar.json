@@ -2753,5 +2753,14 @@
   "{device} has a model but does not lend it on battery.": "لدى {device} نموذج، لكنه لا يُعيره وهو يعمل على البطارية.",
   "{device} has a model but is not lending it now.": "لدى {device} نموذج، لكنه لا يُعيره الآن.",
   "Online on the local network": "متصل عبر الشبكة المحلية",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} ذاكرته غير كافية. أغلق بعض التطبيقات هناك، أو اختر نموذجًا أصغر."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} ذاكرته غير كافية. أغلق بعض التطبيقات هناك، أو اختر نموذجًا أصغر.",
+  "Couldn't read {link}: {why}.": "تعذّرت قراءة {link}: {why}.",
+  "the page was not found": "لم يُعثر على الصفحة",
+  "the site answered with an error": "ردّ الموقع بخطأ",
+  "it is too big to read": "إنه أكبر من أن يُقرأ",
+  "it has no text AI Chat can read": "لا يحتوي على نص يمكن لـ AI Chat قراءته",
+  "AI Chat opens only public web pages": "يفتح AI Chat صفحات الويب العامة فقط",
+  "AI Chat reads only http and https links": "يقرأ AI Chat روابط http وhttps فقط",
+  "the PDF could not be read": "تعذّرت قراءة ملف PDF",
+  "the site could not be reached": "تعذّر الوصول إلى الموقع"
 }

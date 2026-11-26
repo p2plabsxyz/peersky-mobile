@@ -2373,5 +2373,14 @@
   "{device} has a model but does not lend it on battery.": "{device} có mô hình nhưng không cho mượn khi chạy bằng pin.",
   "{device} has a model but is not lending it now.": "{device} có mô hình nhưng hiện không cho mượn.",
   "Online on the local network": "Trực tuyến qua mạng cục bộ",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} thiếu bộ nhớ. Hãy đóng bớt vài ứng dụng ở đó, hoặc chọn mô hình nhỏ hơn."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} thiếu bộ nhớ. Hãy đóng bớt vài ứng dụng ở đó, hoặc chọn mô hình nhỏ hơn.",
+  "Couldn't read {link}: {why}.": "Không đọc được {link}: {why}.",
+  "the page was not found": "không tìm thấy trang",
+  "the site answered with an error": "trang web trả về lỗi",
+  "it is too big to read": "quá lớn để đọc",
+  "it has no text AI Chat can read": "không có văn bản nào AI Chat đọc được",
+  "AI Chat opens only public web pages": "AI Chat chỉ mở các trang web công khai",
+  "AI Chat reads only http and https links": "AI Chat chỉ đọc liên kết http và https",
+  "the PDF could not be read": "không đọc được tệp PDF",
+  "the site could not be reached": "không kết nối được với trang web"
 }

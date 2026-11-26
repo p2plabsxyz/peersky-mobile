@@ -2449,5 +2449,14 @@
   "{device} has a model but does not lend it on battery.": "{device} cihazında model var ama pilde çalışırken ödünç vermiyor.",
   "{device} has a model but is not lending it now.": "{device} cihazında model var ama şu anda ödünç vermiyor.",
   "Online on the local network": "Yerel ağ üzerinden çevrimiçi",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} cihazında bellek yetersiz. Orada birkaç uygulamayı kapat ya da daha küçük bir model seç."
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device} cihazında bellek yetersiz. Orada birkaç uygulamayı kapat ya da daha küçük bir model seç.",
+  "Couldn't read {link}: {why}.": "{link} okunamadı: {why}.",
+  "the page was not found": "sayfa bulunamadı",
+  "the site answered with an error": "site bir hatayla yanıt verdi",
+  "it is too big to read": "okunamayacak kadar büyük",
+  "it has no text AI Chat can read": "AI Chat'in okuyabileceği bir metin yok",
+  "AI Chat opens only public web pages": "AI Chat yalnızca herkese açık web sayfalarını açar",
+  "AI Chat reads only http and https links": "AI Chat yalnızca http ve https bağlantılarını okur",
+  "the PDF could not be read": "PDF okunamadı",
+  "the site could not be reached": "siteye ulaşılamadı"
 }

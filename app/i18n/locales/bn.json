@@ -2449,5 +2449,14 @@
   "{device} has a model but does not lend it on battery.": "{device}-এ মডেল আছে, কিন্তু ব্যাটারিতে চলার সময় সেটি শেয়ার করে না।",
   "{device} has a model but is not lending it now.": "{device}-এ মডেল আছে, কিন্তু সেটি এখন শেয়ার করছে না।",
   "Online on the local network": "লোকাল নেটওয়ার্কে অনলাইন",
-  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device}-এ মেমরি কম। সেখানে কিছু অ্যাপ বন্ধ করুন, অথবা ছোট একটি মডেল বেছে নিন।"
+  "{device} is short of memory. Close some apps there, or pick a smaller model.": "{device}-এ মেমরি কম। সেখানে কিছু অ্যাপ বন্ধ করুন, অথবা ছোট একটি মডেল বেছে নিন।",
+  "Couldn't read {link}: {why}.": "{link} পড়া গেল না: {why}।",
+  "the page was not found": "পৃষ্ঠাটি পাওয়া যায়নি",
+  "the site answered with an error": "সাইটটি একটি ত্রুটি দেখিয়েছে",
+  "it is too big to read": "এটি পড়ার জন্য অনেক বড়",
+  "it has no text AI Chat can read": "এতে AI Chat পড়তে পারে এমন কোনো লেখা নেই",
+  "AI Chat opens only public web pages": "AI Chat শুধু সর্বজনীন ওয়েব পেজ খোলে",
+  "AI Chat reads only http and https links": "AI Chat শুধু http ও https লিংক পড়ে",
+  "the PDF could not be read": "PDF টি পড়া যায়নি",
+  "the site could not be reached": "সাইটে পৌঁছানো যায়নি"
 }
