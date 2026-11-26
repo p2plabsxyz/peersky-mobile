@@ -73,7 +73,9 @@ export function clearChatFileCopies () {
   // every photo and file chosen: chat pictures with their location, and
   // files uploaded as Private.
   // peersky-open holds the named copy of the last file handed to another app.
-  for (const name of ['peerchat-save', 'ImageManipulator', 'ImagePicker', 'DocumentPicker', OPEN_COPIES_FOLDER]) {
+  // ai-chat-pictures is where builds before kept the pictures AI Chat showed,
+  // and ai-picture-save the copy of one being saved (ai/pictures.ts).
+  for (const name of ['peerchat-save', 'ImageManipulator', 'ImagePicker', 'DocumentPicker', OPEN_COPIES_FOLDER, 'ai-chat-pictures', 'ai-picture-save']) {
     try {
       const folder = new Directory(Paths.cache, name)
       if (folder.exists) folder.delete()

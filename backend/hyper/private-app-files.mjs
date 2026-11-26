@@ -23,6 +23,9 @@ import {
 // a file from before it is locked the first time it is read.
 export const PRIVATE_APP_FILES = Object.freeze(['peerchat-ui-state.json', 'p2pmd-room-history.json', 'ai-memory.json', 'ai-chats.json', 'p2pmd-ai-notes.json'])
 const MAX_PRIVATE_APP_FILE_BYTES = 2 * 1024 * 1024
+// A file locked with the chat key is larger than what it holds: its box is
+// written in base64, a third more. One written at the most still reads.
+const MAX_SEALED_APP_FILE_BYTES = Math.ceil(MAX_PRIVATE_APP_FILE_BYTES * 4 / 3) + 64 * 1024
 
 function filePathFor (name, documentsPath) {
   return PRIVATE_APP_FILES.includes(name) ? join(documentsPath, name) : ''
@@ -34,7 +37,7 @@ export async function readPrivateAppFile ({ name } = {}, { documentsPath = getDe
   if (!filePath) return { ok: false, error: 'Not one of the app\'s private files.' }
   await waitForChatSealKey()
   if (!existsSync(filePath)) return { ok: true, text: null }
-  if (statSync(filePath).size > MAX_PRIVATE_APP_FILE_BYTES) return { ok: false, error: `${name} is too large.` }
+  if (statSync(filePath).size > MAX_SEALED_APP_FILE_BYTES) return { ok: false, error: `${name} is too large.` }
   const read = readSealedJson(filePath)
   if (!read) return { ok: true, text: null }
   if (!read.sealed) {

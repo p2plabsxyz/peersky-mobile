@@ -520,3 +520,21 @@ describe('the home screen\'s search bar', () => {
     assert.match(index, /\{aiSettingOn && \(\n\s+<AIHomeSearch/)
   })
 })
+
+describe('pictures AI Chat shows', () => {
+  test('stay in memory and are never written as plain files, but for a moment while saved', async () => {
+    const pictures = await read('app/ai/pictures.ts')
+    const save = await read('app/peerchat/media-save.ts')
+    const shown = pictures.slice(pictures.indexOf('async function checkAndKeep'), pictures.indexOf('export function stopPicture'))
+    assert.match(shown, /uri: `data:image\/png;base64,\$\{picture\.png\}`/)
+    assert.doesNotMatch(shown, /new File|\.write\(|Directory/)
+    // Save writes the copy it hands on, and it goes, with the share sheet's.
+    const saving = pictures.slice(pictures.indexOf('export async function savePicture'))
+    assert.match(saving, /return await savePeerChatMedia\(\{ uri: file\.uri, fileName \}\)\n {2}\} finally \{\n {4}try \{ if \(dir\.exists\) dir\.delete\(\) \} catch \{\}/)
+    assert.match(saving, /new File\(new Directory\(Paths\.cache, SHARE_FOLDER\), fileName\.replace/)
+    // What builds before left goes at start and with Clear all P2P data.
+    assert.match(index, /useEffect\(\(\) => forgetPictureFiles\(\), \[\]\)/)
+    assert.match(pictures, /export const OLD_PICTURES_FOLDER = 'ai-chat-pictures'/)
+    assert.match(save, /OPEN_COPIES_FOLDER, 'ai-chat-pictures', 'ai-picture-save'\]/)
+  })
+})

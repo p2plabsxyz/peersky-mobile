@@ -473,6 +473,18 @@ describe('the app\'s own files with chats and notes', () => {
     assert.deepEqual(await readPrivateAppFile({ name: 'peerchat-ui-state.json' }, { documentsPath: path.join(documentsPath, 'empty') }), { ok: true, text: null })
   })
 
+  it('read back AI Chat\'s history locked at the largest the app writes', async (t) => {
+    setChatSealKey(CHAT_KEY)
+    const documentsPath = await tempDir(t, 'documents-full')
+    // As serializeAIChats leaves it at its most: 1,536 KiB of JSON.
+    const chats = JSON.stringify({ version: 1, chats: [{ id: 'c1', title: 'Long', messages: [{ role: 'user', content: 'x'.repeat(1536 * 1024 - 100) }] }] })
+    assert.deepEqual(await writePrivateAppFile({ name: 'ai-chats.json', text: chats }, { documentsPath }), { ok: true })
+    assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-chats.json')), true)
+    const read = await readPrivateAppFile({ name: 'ai-chats.json' }, { documentsPath })
+    assert.equal(read.ok, true)
+    assert.equal(read.text, chats)
+  })
+
   it('wait for the unlock rather than read or write without the key', async (t) => {
     const documentsPath = await tempDir(t, 'documents-locked')
     setChatSealKey('', { state: 'locked' })

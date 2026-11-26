@@ -322,6 +322,7 @@ import { usePeerChatNotifications } from './peerchat/usePeerChatNotifications'
 import { stopPeerChatNotifier } from './peerchat/notifier'
 import { startPeerChatChecks } from './peerchat/background-task'
 import { watchPeerChatAttachmentCache } from './peerchat/attachment-cache'
+import { forgetPictureFiles } from './ai/pictures'
 import {
   callBackend,
   getBackendRpc,
@@ -1395,6 +1396,10 @@ export default function App () {
   // The pictures and files PeerChat opened to show them go before the phone
   // locks (peerchat/attachment-cache.ts).
   useEffect(() => watchPeerChatAttachmentCache(), [])
+
+  // The pictures AI Chat showed were kept as plain files by builds before;
+  // they stay in memory now (ai/pictures.ts).
+  useEffect(() => forgetPictureFiles(), [])
 
   useEffect(() => subscribeToIncomingUrls((url) => {
     // Files shared from another app (see checkSharedFiles). The link itself
