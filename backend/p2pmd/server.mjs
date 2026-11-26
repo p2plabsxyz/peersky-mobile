@@ -4080,7 +4080,9 @@ export function getP2pmdEditorPage () {
             // ready, so the note never shows unlaid out first, and the pages
             // already up stay while new ones are made.
             if (!preview.querySelector(':scope > .ieee-page-stack')) preview.replaceChildren()
-            const laidOut = await window.P2pmdIeee.render(preview, result.html)
+            const laidOut = await window.P2pmdIeee.render(preview, result.html, {
+              onLate: () => { if (viewMode === 'preview') renderPreview() }
+            })
             // Too long for pages: shown as a plain note.
             if (laidOut === false && requestId === previewRequestId && viewMode === 'preview') {
               window.P2pmdIeee.clear(preview)

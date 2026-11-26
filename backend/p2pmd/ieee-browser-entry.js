@@ -229,92 +229,6 @@ function buildLayout (html) {
   return layout
 }
 
-// A page on screen, and the box its text goes into, with CSS columns.
-function createPage (frontmatter = null) {
-  const page = document.createElement('section')
-  page.className = 'ieee-preview-page'
-  if (frontmatter) page.classList.add('ieee-preview-page--first')
-  const inner = document.createElement('div')
-  inner.className = 'ieee-preview-page-inner'
-  page.appendChild(inner)
-  if (frontmatter) inner.appendChild(frontmatter)
-  const columns = document.createElement('section')
-  columns.className = 'ieee-columns ieee-preview-columns'
-  inner.appendChild(columns)
-  return { page, inner, boxes: [columns] }
-}
-
-// The width of one column of a box, a CSS column box's column or the box
-// itself, as getBoundingClientRect measures it: on screen the page is scaled.
-function columnWidth (box) {
-  const style = window.getComputedStyle(box)
-  const count = parseInt(style.columnCount, 10) || 1
-  const gap = count > 1 ? parseFloat(style.columnGap) || 0 : 0
-  const scale = box.clientWidth > 0 ? box.getBoundingClientRect().width / box.clientWidth : 1
-  return (box.clientWidth - gap * (count - 1)) / count * scale
-}
-
-// A table wider than its column is made smaller until it fits, as a paper
-// prints a wide table. It was cut off at the column's edge on the screen.
-function fitTables (node, box) {
-  if (node?.nodeType !== Node.ELEMENT_NODE) return
-  const tables = node.tagName === 'TABLE' ? [node] : Array.from(node.querySelectorAll('table'))
-  if (!tables.length) return
-  const width = columnWidth(box)
-  tables.forEach((table) => {
-    table.style.removeProperty('zoom')
-    table.classList.remove('ieee-table-wrap')
-    const natural = table.getBoundingClientRect().width
-    if (!(natural > width + 1)) return
-    table.style.zoom = Math.max(MIN_TABLE_ZOOM, width / natural).toFixed(3)
-    if (table.getBoundingClientRect().width > width + 1) table.classList.add('ieee-table-wrap')
-  })
-}
-
-function hasOverflow (inner, columns, node) {
-  const boundary = columns.getBoundingClientRect()
-  const probe = document.createElement('span')
-  probe.style.cssText = 'display:inline-block;width:0;height:0;margin:0;padding:0;border:0;line-height:0;font-size:0'
-  probe.textContent = '\u200b'
-  columns.appendChild(probe)
-  const probeRect = probe.getBoundingClientRect()
-  const geometryOverflow = node?.nodeType === Node.ELEMENT_NODE && Array.from(node.getClientRects()).some((rect) => (
-    rect.bottom > boundary.bottom + 0.5 || rect.right > boundary.right + 0.5
-  ))
-  const overflow = inner.scrollHeight - inner.clientHeight > 1 ||
-    columns.scrollHeight - columns.clientHeight > 1 ||
-    columns.scrollWidth - columns.clientWidth > 1 ||
-    probeRect.bottom > boundary.bottom + 0.5 || probeRect.right > boundary.right + 0.5 || geometryOverflow
-  probe.remove()
-  return overflow
-}
-
-// Where a paragraph can break between pages on screen: each run of spaces
-// outside math and code, with text before and after it.
-function paragraphBreaks (paragraph) {
-  const text = paragraph.textContent || ''
-  const firstText = text.search(/\S/)
-  const lastText = text.search(/\S\s*$/)
-  if (firstText < 0) return []
-
-  const breaks = []
-  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
-  let offset = 0
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.parentElement?.closest(WHOLE_INLINE)) {
-      for (const space of node.data.matchAll(/[ \t\n\r\f]+/g)) {
-        const start = offset + space.index
-        const end = start + space[0].length
-        if (start > firstText && end <= lastText) {
-          breaks.push({ node, start: space.index, end: space.index + space[0].length })
-        }
-      }
-    }
-    offset += node.data.length
-  }
-  return breaks
-}
-
 // The paragraph between two places, with its links, bold, math and the rest
 // as they were. from and to are { container, offset }, or null for its start
 // and end.
@@ -329,35 +243,6 @@ function paragraphPart (paragraph, from, to) {
   return part
 }
 
-// The preview's split: as many words as fit. A picture stays with its caption.
-function splitParagraph (inner, columns, paragraph) {
-  if (paragraph?.nodeType !== Node.ELEMENT_NODE || paragraph.tagName !== 'P') return null
-  if (paragraph.querySelector(PICTURES)) return null
-  const breaks = paragraphBreaks(paragraph)
-  if (breaks.length === 0) return null
-  const before = (space) => ({ container: space.node, offset: space.start })
-  const after = (space) => ({ container: space.node, offset: space.end })
-  let low = 0
-  let high = breaks.length - 1
-  let best = -1
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2)
-    const probe = paragraphPart(paragraph, null, before(breaks[middle]))
-    columns.appendChild(probe)
-    const fits = !hasOverflow(inner, columns, probe)
-    probe.remove()
-    if (fits) {
-      best = middle
-      low = middle + 1
-    } else high = middle - 1
-  }
-  if (best < 0) return null
-  return {
-    fit: paragraphPart(paragraph, null, before(breaks[best])),
-    remaining: paragraphPart(paragraph, after(breaks[best]), null)
-  }
-}
-
 function yieldToEventLoop () {
   return new Promise((resolve) => {
     const channel = new MessageChannel()
@@ -369,53 +254,14 @@ function yieldToEventLoop () {
   })
 }
 
-async function paginate (token, layout, stack) {
-  const frontmatter = layout.querySelector(':scope > .ieee-frontmatter')
-  const source = layout.querySelector(':scope > .ieee-columns')
-  if (!source) return false
-  let current = createPage(frontmatter?.cloneNode(true) || null)
-  stack.appendChild(current.page)
-  let sliceStartedAt = performance.now()
-
-  for (const block of Array.from(source.childNodes).filter(isContent)) {
-    let node = block.cloneNode(true)
-    while (node) {
-      if (token !== runToken) return false
-      if (performance.now() - sliceStartedAt > PAGINATE_SLICE_MS) {
-        await yieldToEventLoop()
-        sliceStartedAt = performance.now()
-      }
-      const target = current.boxes[0]
-      target.appendChild(node)
-      fitTables(node, target)
-      if (!hasOverflow(current.inner, target, node)) {
-        node = null
-        break
-      }
-      target.removeChild(node)
-      const split = splitParagraph(current.inner, target, node)
-      if (split) {
-        target.appendChild(split.fit)
-        node = split.remaining
-      } else if (!target.childNodes.length) {
-        target.appendChild(node)
-        node = null
-        break
-      }
-      if (stack.childElementCount >= MAX_PAGES) return false
-      current = createPage(null)
-      stack.appendChild(current.page)
-    }
-  }
-  return true
-}
-
-// Export PDF prints a paper the way PeerSky Desktop prints it (p2pmd's
-// pdf-export-ipc.js, with Chromium; the rules are in paper-print.mjs), so a
-// paper has the same pages on a phone and on a computer: A4, Times at 10pt,
-// two columns .25in apart, the page number and "Made by p2pmd" at the foot.
-// Each page's columns are boxes of their own: WebKit, which prints the PDF on
-// an iPhone, puts all of a CSS column box's text in its first column.
+// A paper's pages, the ones the preview shows and Export PDF prints, laid
+// out the way PeerSky Desktop lays out a paper (p2pmd's paper-pages.js; the
+// rules are in paper-print.mjs), so a paper has the same pages on a phone and
+// on a computer: A4, Times at 10pt, two columns .25in apart, the page number
+// and "Made by p2pmd" at the foot. The preview had pages of its own, about 40
+// for a paper the PDF printed on 22. Each page's columns are boxes of their
+// own: WebKit, which prints the PDF on an iPhone, puts all of a CSS column
+// box's text in its first column.
 const PRINT_IMAGE_WAIT_MS = 15000
 // A part is moved to the next column whole when it fits there, at any depth
 // or only as one of the paper's own blocks.
@@ -659,6 +505,28 @@ function continueList (list, fit, rest, continued) {
   rest.setAttribute('start', String(start + done))
 }
 
+// A table still wider than its column once the page is as wide as it gets
+// is made smaller to fit, its columns kept as they were, as on a computer.
+// One that would be less than half its size instead takes the column's
+// width, its cells wrapping anywhere. It ran over the next column's text.
+function fitTable (table, box) {
+  if (table.dataset.ieeeFit) return
+  table.dataset.ieeeFit = '1'
+  const width = box.clientWidth
+  const natural = table.getBoundingClientRect().width
+  if (!(natural > width + PRINT_SCALE)) return
+  const zoom = width / natural
+  if (zoom < MIN_TABLE_ZOOM) {
+    table.dataset.ieeeColumns = 'wrap'
+    table.classList.add('ieee-table-wrap')
+    return
+  }
+  // Measured at its own size first: a size read on a table made smaller is
+  // in other px in WebKit than in Chromium.
+  fixTableColumns(table)
+  table.style.zoom = zoom.toFixed(4)
+}
+
 // A table's columns as Chromium shares a column's width among them: each
 // gets its narrowest, and what is left goes to each as far as it has more
 // to show, up to its widest. WebKit shares it out its own way, and a table
@@ -866,7 +734,10 @@ async function paginatePrint (token, layout, stack, width, height) {
     const first = !box.firstChild
     box.appendChild(node)
     if (node.nodeType === Node.ELEMENT_NODE) {
-      ;(node.tagName === 'TABLE' ? [node] : Array.from(node.querySelectorAll('table'))).forEach(fixTableColumns)
+      for (const table of node.tagName === 'TABLE' ? [node] : node.querySelectorAll('table')) {
+        fitTable(table, box)
+        fixTableColumns(table)
+      }
     }
     if (first && !atStart) dropTopMargins(node)
     if (bottomOf(node) <= limit + PRINT_EDGE) {
@@ -946,8 +817,8 @@ function fitPages (preview) {
   preview.scrollLeft = 0
 }
 
-// options.print lays the paper out for Export PDF, as PeerSky Desktop prints
-// it.
+// The preview and Export PDF lay a paper out the same way; options.print is
+// the PDF's, which is not fitted to the screen.
 async function render (preview, html, options = {}) {
   const token = ++runToken
   const print = options.print === true
@@ -959,9 +830,7 @@ async function render (preview, html, options = {}) {
   staging.appendChild(stack)
   preview.appendChild(staging)
   const layout = buildLayout(html)
-  const complete = print
-    ? await layOutPrint(token, layout, stack, staging)
-    : await paginate(token, layout, stack)
+  const complete = await layOutPrint(token, layout, stack, staging)
   // null when a newer layout took over, false when the paper is too long.
   if (token !== runToken) {
     staging.remove()
@@ -975,6 +844,17 @@ async function render (preview, html, options = {}) {
   staging.removeChild(stack)
   preview.replaceChildren(stack)
   if (print) return true
+  // A picture still on its way when the pages were laid out had no size
+  // then: once it comes, the preview asks for its pages again.
+  const late = Array.from(stack.querySelectorAll('img:not([width])')).filter((image) => !image.complete)
+  if (late.length && typeof options.onLate === 'function') {
+    let timer = null
+    const again = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { if (token === runToken) options.onLate() }, 300)
+    }
+    late.forEach((image) => image.addEventListener('load', again, { once: true }))
+  }
   // Sized to the screen before it is drawn, not a frame or two after.
   fitPages(preview)
   preview.scrollTop = scrollTop

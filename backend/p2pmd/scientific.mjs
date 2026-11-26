@@ -106,14 +106,21 @@ ${notoFace('italic', 700, ['Noto Serif Bold Italic', 'NotoSerif-BoldItalic'])}
 .ieee-print .ieee-columns .katex-display { max-width: none; margin: 1em 0; overflow: visible; font-size: inherit; }
 .ieee-print .ieee-columns p.katex-block .katex-display { margin: 0; }
 .ieee-print .ieee-columns p.katex-block .katex { font-size: .7em; }
-/* Chromium prints a line with math in it about a px taller than it shows it
-   on screen; the math's outer box is made as much taller. */
-.ieee-print .ieee-columns :is(p, li) .katex:not(.katex-display > .katex) { line-height: 1.32; }
-.ieee-print .ieee-columns :is(p, li) .katex:not(.katex-display > .katex) > .katex-html { line-height: 1.2; }
+/* Math's height comes from its own struts, not from its fonts' line
+   heights, as on a computer (p2pmd's paper-pages.js): those differ from
+   browser to browser, and between a screen and paper. */
+.ieee-print .katex .katex-html { line-height: 0; }
+.ieee-print .ieee-columns table.ieee-table-wrap { table-layout: fixed; width: 100%; }
+.ieee-print .ieee-columns table.ieee-table-wrap :is(th, td) { overflow-wrap: anywhere; }
 .ieee-print .ieee-print-footer { position: absolute; left: 0; right: 0; top: 817.3pt; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; padding: 0 6mm; color: #111; font-family: ${PAPER_SERIF}; line-height: 1; }
 .ieee-print .ieee-print-page-number { font-size: 10pt; text-align: center; }
 .ieee-print .ieee-print-made-by { justify-self: end; font-size: 8pt; white-space: nowrap; }
 .ieee-print .ieee-print-made-by a { color: #111; text-decoration: none; }
+/* The preview shows the pages the PDF has, made as small as the screen. */
+.p2pmd-ieee-preview .ieee-page-stack.ieee-print { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.p2pmd-ieee-preview .ieee-print .ieee-preview-page { width: calc(210mm * var(--ieee-fit-scale, 1)); height: calc(297mm * var(--ieee-fit-scale, 1)); box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
+.p2pmd-ieee-preview .ieee-print .ieee-preview-page-inner { left: calc(.625in * var(--ieee-fit-scale, 1)); top: calc(.75in * var(--ieee-fit-scale, 1)); transform: scale(calc(var(--ieee-print-scale, 1) * var(--ieee-fit-scale, 1))); }
+.p2pmd-ieee-preview .ieee-print .ieee-print-footer { right: auto; width: 210mm; top: calc(817.3pt * var(--ieee-fit-scale, 1)); transform: scale(var(--ieee-fit-scale, 1)); transform-origin: 0 0; }
 `
 
 export const P2PMD_SCIENTIFIC_STYLES = `

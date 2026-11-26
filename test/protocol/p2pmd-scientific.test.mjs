@@ -79,7 +79,7 @@ describe('p2pmd scientific templates', () => {
 
     assert.match(source, /async function render \(preview, html, options = \{\}\)/)
     assert.match(source, /const print = options\.print === true/)
-    assert.match(source, /\? await layOutPrint\(token, layout, stack, staging\)\s+: await paginate\(token, layout, stack\)/)
+    assert.match(source, /const complete = await layOutPrint\(token, layout, stack, staging\)/)
     assert.match(source, /box\.className = 'ieee-preview-column'/)
     // The page's second column, then the next page.
     assert.match(source, /if \(state\.box === 0\) \{\s+state\.box = 1\s+return true\s+\}/)
@@ -103,8 +103,8 @@ describe('p2pmd scientific templates', () => {
     assert.match(ieeeBrowserScript, /return null/)
   })
 
-  // A table wider than its column was cut off at the column's edge, on the
-  // screen and in the PDF.
+  // A table wider than its column was cut off at the column's edge, or ran
+  // over the next column's text, on the screen and in the PDF.
   it('makes a table wider than its column smaller until it fits', async () => {
     const source = await readFile(
       new URL('../../backend/p2pmd/ieee-browser-entry.js', import.meta.url),
@@ -112,11 +112,13 @@ describe('p2pmd scientific templates', () => {
     )
 
     assert.match(source, /const MIN_TABLE_ZOOM = 0\.5/)
-    assert.match(source, /target\.appendChild\(node\)\s+fitTables\(node, target\)/)
-    assert.match(source, /table\.style\.zoom = Math\.max\(MIN_TABLE_ZOOM, width \/ natural\)/)
-    // Past that, its cells wrap as well.
-    assert.match(source, /table\.classList\.add\('ieee-table-wrap'\)/)
-    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-columns table\.ieee-table-wrap \{ table-layout: fixed; width: calc\(100% - 2px\); \}/)
+    assert.match(source, /fitTable\(table, box\)\s+fixTableColumns\(table\)/)
+    // Its columns are kept at its own size first, then the whole is made
+    // smaller.
+    assert.match(source, /fixTableColumns\(table\)\s+table\.style\.zoom = zoom\.toFixed\(4\)/)
+    // Past half its size its cells wrap instead.
+    assert.match(source, /if \(zoom < MIN_TABLE_ZOOM\) \{\s+table\.dataset\.ieeeColumns = 'wrap'\s+table\.classList\.add\('ieee-table-wrap'\)/)
+    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-print \.ieee-columns table\.ieee-table-wrap \{ table-layout: fixed; width: 100%; \}/)
     assert.match(ieeeBrowserScript, /ieee-table-wrap/)
   })
 

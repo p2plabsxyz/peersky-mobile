@@ -125,7 +125,8 @@ describe('p2pmd mobile editor page routing', () => {
     const paper = render.slice(render.indexOf('if (result.ieee === true && window.P2pmdIeee)'), render.indexOf('} else {'))
 
     assert.ok(paper.length > 0)
-    assert.ok(paper.indexOf('P2pmdIeee.render(preview, result.html)') < paper.indexOf('preview.innerHTML = result.html'))
+    assert.ok(paper.indexOf('P2pmdIeee.render(preview, result.html') !== -1)
+    assert.ok(paper.indexOf('P2pmdIeee.render(preview, result.html') < paper.indexOf('preview.innerHTML = result.html'))
     assert.match(paper, /if \(laidOut === false && requestId === previewRequestId && viewMode === 'preview'\)/)
     assert.doesNotMatch(paper.slice(0, paper.indexOf('P2pmdIeee.render(')), /innerHTML|P2pmdIeee\.clear/)
   })
@@ -175,7 +176,7 @@ describe('p2pmd mobile editor page routing', () => {
     assert.match(html, /latexModeEnabled/)
     assert.match(html, /window\.P2pmdIeee/)
     assert.doesNotMatch(html, /roomUrl\('\/lib\/ieee\.min\.js'\)/)
-    assert.match(html, /window\.P2pmdIeee\.render\(preview, result\.html\)/)
+    assert.match(html, /window\.P2pmdIeee\.render\(preview, result\.html, \{/)
     assert.match(html, /event\.key === 'Escape'/)
   })
 

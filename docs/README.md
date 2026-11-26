@@ -123,7 +123,7 @@
 
   - [x] Notes you write together, live, over a Holesail tunnel
   - [x] Markdown preview, slides, math with KaTeX, and a two-column research paper preview
-  - [x] Export PDF: a research paper comes out on the same pages PeerSky Desktop prints, with its pictures and SVG charts
+  - [x] Export PDF: a research paper comes out on the same pages PeerSky Desktop prints, with its pictures and SVG charts, and its preview shows those very pages
   - [x] Templates for a research paper or a technical document
   - [x] Publish a note to `hyper://`
   - [x] The people in a note, who is editing, who wrote each line, and recent edits

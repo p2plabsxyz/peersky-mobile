@@ -105,8 +105,10 @@ describe('the paper\'s printed pages', () => {
     assert.match(rule('.ieee-print .ieee-print-page-number'), /font-size: 10pt;/)
     assert.match(rule('.ieee-print .ieee-print-made-by'), /font-size: 8pt;/)
     assert.match(source, /madeBy\.appendChild\(document\.createTextNode\('Made by '\)\)/)
-    // Chromium prints a line with math in it a px taller than it shows it.
-    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-print \.ieee-columns :is\(p, li\) \.katex:not\(\.katex-display > \.katex\) \{ line-height: 1\.32; \}/)
+    // Math's height comes from its own struts, as on a computer: Chromium
+    // prints its fonts' lines taller than it shows them, and WebKit's differ.
+    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.ieee-print \.katex \.katex-html \{ line-height: 0; \}/)
+    assert.doesNotMatch(P2PMD_SCIENTIFIC_STYLES, /line-height: 1\.32/)
   })
 
   // Android has no Times and showed Noto Serif, a sixth wider.
@@ -125,19 +127,42 @@ describe('the paper\'s printed pages', () => {
   })
 })
 
+// The preview laid a paper out on about 40 pages of its own while its PDF
+// had 22. Both are now the pages the PDF is printed from.
+describe('a paper\'s preview', () => {
+  it('shows the very pages Export PDF prints', async () => {
+    const render = source.slice(source.indexOf('async function render ('), source.indexOf('function clear ('))
+    assert.match(render, /const complete = await layOutPrint\(token, layout, stack, staging\)/)
+    assert.doesNotMatch(source, /async function paginate \(/)
+    // Only the PDF's are not fitted to the screen.
+    assert.match(render, /if \(print\) return true\s+\/\/ A picture still on its way/)
+    assert.ok(render.indexOf('if (print) return true') < render.indexOf('fitPages(preview)'))
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    assert.match(server, /const laidOut = await window\.P2pmdIeee\.render\(preview, result\.html, \{/)
+    // A picture that comes after the pages were laid out brings them again.
+    assert.match(server, /onLate: \(\) => \{ if \(viewMode === 'preview'\) renderPreview\(\) \}/)
+    assert.match(render, /const late = Array\.from\(stack\.querySelectorAll\('img:not\(\[width\]\)'\)\)\.filter\(\(image\) => !image\.complete\)/)
+    assert.match(server, /return await window\.P2pmdIeee\.render\(host, result\.html, \{ print: true \}\) \? host\.innerHTML : null/)
+  })
+
+  it('shows them as small as the screen, all of each page', () => {
+    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.p2pmd-ieee-preview \.ieee-print \.ieee-preview-page \{ width: calc\(210mm \* var\(--ieee-fit-scale, 1\)\); height: calc\(297mm \* var\(--ieee-fit-scale, 1\)\);/)
+    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.p2pmd-ieee-preview \.ieee-print \.ieee-preview-page-inner \{[^}]*transform: scale\(calc\(var\(--ieee-print-scale, 1\) \* var\(--ieee-fit-scale, 1\)\)\);/)
+    assert.match(P2PMD_SCIENTIFIC_STYLES, /\.p2pmd-ieee-preview \.ieee-print \.ieee-print-footer \{[^}]*transform: scale\(var\(--ieee-fit-scale, 1\)\);/)
+  })
+})
+
 describe('where a paper\'s pages break', () => {
   // A page break went inside math or code, which read wrong in halves, and a
   // picture at a break lost its caption. In line with p2pmd's own paper pages.
-  it('never breaks inside math or code, on screen or on paper', () => {
+  it('never breaks inside math or code', () => {
     assert.match(source, /const WHOLE_INLINE = '\.katex, \.katex-display, code, kbd, samp'/)
-    assert.match(source, /if \(!node\.parentElement\?\.closest\(WHOLE_INLINE\)\) \{/)
     assert.match(source, /return \{ container, offset, allowed: !whole \|\| !root\.contains\(whole\) \|\| whole === root \}/)
     assert.match(source, /while \(count > 0 && !starts\[count - 1\]\.allowed\) count -= 1/)
   })
 
   it('keeps a picture on the page of its caption', () => {
     assert.match(source, /const PICTURES = 'img, picture, video, iframe, object, embed'/)
-    assert.match(source, /if \(paragraph\.querySelector\(PICTURES\)\) return null/)
     assert.match(source, /\/\/ A picture stays on the page of the caption under it\.\s+if \(node\.querySelector\(PICTURES\)\) return null/)
   })
 
