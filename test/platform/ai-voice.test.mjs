@@ -17,7 +17,7 @@ import {
   voiceSetupProgress
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
+import { createVoiceLoop, END_PAUSE_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
 import { createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS } from '../../app/ai/voice/speech-queue.mjs'
 import { callEnd, plainSaid } from '../../app/ai/voice/call-end.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
@@ -101,11 +101,44 @@ function fakeNative () {
   return native
 }
 
+// A clock the test moves on by hand, so pauses of any length take no time.
+// Promises waiting on a timer run before the next one is due.
+function fakeClock () {
+  let now = 0
+  let next = 0
+  let timers = []
+  const clock = {
+    get now () { return now },
+    setTimer (fn, ms) {
+      const id = ++next
+      timers.push({ id, at: now + Math.max(0, Number(ms) || 0), fn })
+      return id
+    },
+    clearTimer (id) { timers = timers.filter((timer) => timer.id !== id) },
+    wait (ms) { return new Promise((resolve) => { clock.setTimer(resolve, ms) }) },
+    async advance (ms) {
+      const end = now + ms
+      for (;;) {
+        await ticks()
+        const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0]
+        if (!due) break
+        timers = timers.filter((timer) => timer !== due)
+        now = due.at
+        due.fn()
+      }
+      now = end
+      await ticks()
+    }
+  }
+  return clock
+}
+
 function makeLoop (native, overrides = {}) {
   const views = []
   const asked = []
   let tap = null
   let stops = 0
+  const clock = overrides.clock || fakeClock()
   const loop = createVoiceLoop({
     native,
     voiceDir: '/voice/supertonic-3',
@@ -115,9 +148,19 @@ function makeLoop (native, overrides = {}) {
     stopAnswer: () => { stops++ },
     whenIdle: async () => {},
     onChange: (view) => views.push(view),
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
     ...overrides
   })
-  return { loop, views, asked, tap: () => tap, stops: () => stops }
+  return { loop, views, asked, tap: () => tap, stops: () => stops, clock }
+}
+
+// The person stops talking: voice detection says so, the stretch comes as
+// a file, and the turn ends once it stays quiet long enough.
+async function quietAfter (native, clock, path, ms) {
+  native.emit('onSpeaking', { speaking: false })
+  native.emit('onSegment', { path, ms })
+  await clock.advance(END_PAUSE_MS)
 }
 
 // A speech to text that gives each file's words as the test sets them.
@@ -128,17 +171,14 @@ function heardFrom (table) {
 describe('voice mode', () => {
   test('listens, writes down what was said, asks it as typed and speaks the answer sentence by sentence', async () => {
     const native = fakeNative()
-    const { loop, views, asked, tap } = makeLoop(native)
+    const { loop, views, asked, tap, clock } = makeLoop(native)
     assert.equal(await loop.start(), true)
     assert.deepEqual(native.calls.slice(0, 2), [['load', '/voice/supertonic-3'], ['start', LISTEN]])
     assert.equal(loop.state, 'listening')
 
     native.emit('onSpeaking', { speaking: true })
     assert.equal(loop.state, 'hearing')
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1800 })
-    await tick()
-    await tick()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1800)
     assert.deepEqual(asked, ['What is the capital of France?'])
     assert.equal(views.at(-1).heard, 'What is the capital of France?')
     assert.equal(loop.state, 'thinking')
@@ -159,11 +199,9 @@ describe('voice mode', () => {
 
   test('talking over the answer stops it and listens again', async () => {
     const native = fakeNative()
-    const { loop, tap, stops } = makeLoop(native)
+    const { loop, tap, stops, clock } = makeLoop(native)
     await loop.start()
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1000 })
-    await tick()
-    await tick()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1000)
     tap().update('A long answer begins here. ')
     await tick()
     assert.equal(loop.state, 'speaking')
@@ -483,11 +521,11 @@ describe('the voice engine in builds', () => {
 // also show those words as i say", and "i should be able to interrupt
 // while it's thinking.., it will just add those words".
 describe('voice mode as it hears', () => {
-  test('shows the words as they are said, the newest only, never after all of it is in', async () => {
+  test('shows the words as they are said, the newest only, then all of it once it is written down', async () => {
     const native = fakeNative()
     const live = []
     let release = null
-    const { loop, views, asked } = makeLoop(native, {
+    const { loop, views, asked, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the capital of France?' }),
       transcribeLive: async (newest) => {
         const path = newest()
@@ -503,14 +541,12 @@ describe('voice mode as it hears', () => {
     native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 1700 })
     native.emit('onPartial', { path: '/tmp/partial-3.wav', ms: 2500 })
     release()
-    for (let i = 0; i < 6; i++) await tick()
+    await ticks()
     assert.deepEqual(live, ['/tmp/partial-1.wav', '/tmp/partial-3.wav'])
     assert.ok(views.some((view) => view.heard === 'What is' && view.state === 'hearing'))
     assert.equal(views.at(-1).heard, 'What is the capital')
     // All of it is in: what was said in full is what shows and is asked.
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 2600 })
-    for (let i = 0; i < 4; i++) await tick()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 2600)
     assert.deepEqual(asked, ['What is the capital of France?'])
     assert.equal(views.at(-1).heard, 'What is the capital of France?')
   })
@@ -518,7 +554,7 @@ describe('voice mode as it hears', () => {
   test('words written down after all of it came, or while the answer is spoken, never show', async () => {
     const native = fakeNative()
     let release = null
-    const { loop, views, tap } = makeLoop(native, {
+    const { loop, views, tap, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me a joke' }),
       transcribeLive: async () => {
         await new Promise((resolve) => { release = resolve })
@@ -526,37 +562,37 @@ describe('voice mode as it hears', () => {
       }
     })
     await loop.start()
+    native.emit('onSpeaking', { speaking: true })
     native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
+    native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
-    for (let i = 0; i < 4; i++) await tick()
+    await ticks()
     release()
-    for (let i = 0; i < 4; i++) await tick()
+    await clock.advance(END_PAUSE_MS)
     assert.ok(!views.some((view) => view.heard === 'Tell me'))
     tap().update('Why did the chicken cross the road? ')
     await tick()
     assert.equal(loop.state, 'speaking')
     native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 900 })
     release?.()
-    for (let i = 0; i < 4; i++) await tick()
+    await ticks()
     assert.equal(views.at(-1).heard, 'Tell me a joke')
   })
 
   test('talk while it still thinks adds to the question: one question, one answer', async () => {
     const native = fakeNative()
-    const { loop, views, asked, stops } = makeLoop(native, {
+    const { loop, views, asked, stops, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is a good place to visit in Goa?', '/tmp/heard-2.wav': 'And how far is it from Pune?' })
     })
     await loop.start()
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1800 })
-    for (let i = 0; i < 4; i++) await tick()
+    native.emit('onSpeaking', { speaking: true })
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1800)
     assert.equal(loop.state, 'thinking')
     // Still thinking, the person talks on: the answer stops as talk is noticed.
     native.emit('onSpeaking', { speaking: true })
     assert.equal(stops(), 1)
     assert.equal(loop.state, 'hearing')
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 1500 })
-    for (let i = 0; i < 6; i++) await tick()
+    await quietAfter(native, clock, '/tmp/heard-2.wav', 1500)
     // Asked again as one, in place of the first: no answer beside it.
     assert.deepEqual(asked, ['What is a good place to visit in Goa?', ['What is a good place to visit in Goa? And how far is it from Pune?', 'again']])
     assert.equal(stops(), 1)
@@ -566,50 +602,46 @@ describe('voice mode as it hears', () => {
 
   test('words that come in full before the talk was clear are added too', async () => {
     const native = fakeNative()
-    const { loop, asked, stops } = makeLoop(native, {
+    const { loop, asked, stops, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'Plan a hike', '/tmp/heard-2.wav': 'near Pune' })
     })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
-    for (let i = 0; i < 4; i++) await tick()
+    await clock.advance(END_PAUSE_MS)
     native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 600 })
-    for (let i = 0; i < 6; i++) await tick()
+    await clock.advance(END_PAUSE_MS)
     assert.deepEqual(asked, ['Plan a hike', ['Plan a hike near Pune', 'again']])
     assert.equal(stops(), 1)
   })
 
   test('a cough over a question still thinking asks it again as it was', async () => {
     const native = fakeNative()
-    const { loop, asked } = makeLoop(native, {
+    const { loop, asked, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What time is it in Tokyo?', '/tmp/cough.wav': '(coughs)' })
     })
     await loop.start()
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
-    for (let i = 0; i < 4; i++) await tick()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1500)
     native.emit('onSpeaking', { speaking: true })
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/cough.wav', ms: 500 })
-    for (let i = 0; i < 6; i++) await tick()
+    await quietAfter(native, clock, '/tmp/cough.wav', 500)
     assert.deepEqual(asked, ['What time is it in Tokyo?', ['What time is it in Tokyo?', 'again']])
   })
 
-  test('talk over the answer once it is spoken stops it and asks the new words alone', async () => {
+  test('talk over the answer while it is spoken stops it and joins the question: one answer for all of it', async () => {
     const native = fakeNative()
-    const { loop, asked, tap, stops } = makeLoop(native, {
-      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Pune', '/tmp/heard-2.wav': 'Stop, tell me about Goa' })
+    const { loop, asked, tap, stops, views, clock } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Pune', '/tmp/heard-2.wav': 'and how to get there from Goa' })
     })
     await loop.start()
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
-    for (let i = 0; i < 4; i++) await tick()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1500)
     tap().update('Pune is a city in India. ')
     await tick()
     assert.equal(loop.state, 'speaking')
     native.emit('onSpeaking', { speaking: true })
     assert.equal(stops(), 1)
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 1500 })
-    for (let i = 0; i < 6; i++) await tick()
-    assert.deepEqual(asked, ['Tell me about Pune', 'Stop, tell me about Goa'])
+    assert.equal(loop.state, 'hearing')
+    await quietAfter(native, clock, '/tmp/heard-2.wav', 1500)
+    assert.deepEqual(asked, ['Tell me about Pune', ['Tell me about Pune and how to get there from Goa', 'again']])
+    assert.equal(views.at(-1).heard, 'Tell me about Pune and how to get there from Goa')
   })
 
   test('the answer shows whole, so a link in it is never cut in half', () => {
@@ -826,7 +858,7 @@ describe('voice mode shows the words as they are said on a phone', () => {
     const native = fakeNative()
     let warmed = 0
     const languages = []
-    const { loop, tap, views } = makeLoop(native, {
+    const { loop, tap, views, clock } = makeLoop(native, {
       transcribe: async () => ({ text: 'Wie spät ist es?', language: 'de' }),
       transcribeLive: async (newest, language) => {
         newest()
@@ -842,9 +874,7 @@ describe('voice mode shows the words as they are said on a phone', () => {
     native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
     await ticks()
     assert.ok(views.some((view) => view.heard === 'Wie spät' && view.state === 'hearing'))
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1500 })
-    await ticks()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1500)
     tap().update('Es ist zehn Uhr.')
     tap().end({ answer: 'Es ist zehn Uhr.' })
     await ticks()
@@ -887,12 +917,12 @@ describe('voice mode takes turns quickly', () => {
 
   test('Listening shows the moment talk starts while it thinks, and the question waits for the rest', async () => {
     const native = fakeNative()
-    const { loop, asked, stops, views } = makeLoop(native, {
+    const { loop, asked, stops, views, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the weather', '/tmp/heard-2.wav': 'in Paris today?' })
     })
     await loop.start()
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
-    await ticks()
+    native.emit('onSpeaking', { speaking: true })
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1200)
     assert.equal(loop.state, 'thinking')
     native.emit('onSpeaking', { speaking: true })
     // At once: no wait to be sure, the answer stops and it listens.
@@ -900,8 +930,10 @@ describe('voice mode takes turns quickly', () => {
     assert.equal(stops(), 1)
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 900 })
-    assert.equal(loop.state, 'thinking', 'thinks the moment talk ends')
     await ticks()
+    assert.equal(loop.state, 'listening', 'a pause is not the end yet')
+    await clock.advance(END_PAUSE_MS)
+    assert.equal(loop.state, 'thinking', 'thinks once it stayed quiet')
     assert.deepEqual(asked, ['What is the weather', ['What is the weather in Paris today?', 'again']])
     assert.equal(views.at(-1).heard, 'What is the weather in Paris today?')
   })
@@ -909,7 +941,7 @@ describe('voice mode takes turns quickly', () => {
   test('words written down while the person talks on after a pause wait, and go with the rest as one question', async () => {
     const native = fakeNative()
     let release = null
-    const { loop, asked, stops, views } = makeLoop(native, {
+    const { loop, asked, stops, views, clock } = makeLoop(native, {
       transcribe: async (path) => {
         if (path === '/tmp/heard-1.wav') await new Promise((resolve) => { release = resolve })
         return { text: { '/tmp/heard-1.wav': 'Tell me a story', '/tmp/heard-2.wav': 'about a dragon' }[path], language: 'en' }
@@ -919,43 +951,39 @@ describe('voice mode takes turns quickly', () => {
     native.emit('onSpeaking', { speaking: true })
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1100 })
-    assert.equal(loop.state, 'thinking')
+    assert.equal(loop.state, 'listening')
     // A pause, then more, while the first part is still written down.
+    await clock.advance(300)
     native.emit('onSpeaking', { speaking: true })
     assert.equal(loop.state, 'hearing')
     await ticks()
     release()
-    await ticks()
+    await clock.advance(2000)
     assert.deepEqual(asked, [], 'nothing is asked while they talk')
     assert.equal(views.at(-1).heard, 'Tell me a story')
     assert.equal(loop.state, 'hearing')
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 900 })
-    await ticks()
+    await quietAfter(native, clock, '/tmp/heard-2.wav', 900)
     assert.deepEqual(asked, ['Tell me a story about a dragon'])
     assert.equal(stops(), 0)
   })
 
   test('words held while they talked go when what came after was only a click', async () => {
     const native = fakeNative()
-    const { loop, asked } = makeLoop(native, { transcribe: heardFrom({ '/tmp/heard-1.wav': 'Set a timer' }) })
+    const { loop, asked, clock } = makeLoop(native, { transcribe: heardFrom({ '/tmp/heard-1.wav': 'Set a timer' }) })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 900 })
     native.emit('onSpeaking', { speaking: true })
-    await ticks()
+    await clock.advance(2000)
     assert.deepEqual(asked, [])
-    native.emit('onSpeaking', { speaking: false })
-    native.emit('onSegment', { path: '/tmp/click.wav', ms: 120 })
-    await ticks()
+    await quietAfter(native, clock, '/tmp/click.wav', 120)
     assert.deepEqual(asked, ['Set a timer'])
   })
 
   test('the answer being spoken stops the moment talk starts, with no wait', async () => {
     const native = fakeNative()
-    const { loop, tap, stops } = makeLoop(native)
+    const { loop, tap, stops, clock } = makeLoop(native)
     await loop.start()
-    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1000 })
-    await ticks()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1000)
     tap().update('Paris is the capital of France. ')
     await tick()
     assert.equal(loop.state, 'speaking')
@@ -964,7 +992,7 @@ describe('voice mode takes turns quickly', () => {
     assert.equal(stops(), 1)
     assert.ok(native.calls.some((call) => call[0] === 'stopSpeaking'))
     const source = await read('app/ai/voice/voice-loop.mjs')
-    assert.doesNotMatch(source, /INTERRUPT_MS|setTimer/)
+    assert.doesNotMatch(source, /INTERRUPT_MS/)
   })
 
   test('the phone hands speech to text half a second from before talk was noticed, never from the stretch before', async () => {
@@ -990,6 +1018,164 @@ describe('voice mode takes turns quickly', () => {
     // What it reports is the talk alone, so a click is still a click.
     assert.match(swift, /"ms": Double\(count\) \* 1000 \/ Self\.sampleRate/)
     assert.match(kotlin, /"ms" to pcm\.size \* 1000\.0 \/ SAMPLE_RATE/)
+  })
+})
+
+// Someone talking, timed as voice detection hears it (LISTEN): talk counts
+// 0.2 s after it starts, and a stretch ends 0.5 s after its last word.
+// pause: how long they stay quiet after a stretch before talking again.
+async function talk (native, clock, stretches) {
+  for (const { path, ms, pause } of stretches) {
+    await clock.advance(200)
+    native.emit('onSpeaking', { speaking: true })
+    await clock.advance(ms - 200)
+    await clock.advance(500)
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path, ms })
+    await clock.advance(Math.max(0, pause - 500))
+  }
+}
+
+// Speech to text that takes a while, as on a phone.
+function slowHeard (clock, table, ms = 300) {
+  return async (path) => {
+    await clock.wait(ms)
+    return { text: table[path] ?? '', language: 'en' }
+  }
+}
+
+// The owner, 2026-11-26: "when i interrupt, it gives answer two times..
+// for my interrupted one.. it should give ans as whole at end for my
+// interrupted stuff. It's weird.. even after short pause it now assumes as
+// separate questions and answers all one after the another". Each stretch
+// between pauses of 0.5 s was its own question, asked at once, and talk
+// over an answer being spoken asked the new words alone, beside it.
+describe('voice mode gives one answer for a turn', () => {
+  const words = { '/tmp/a.wav': 'What should I pack', '/tmp/b.wav': 'for a week in Goa', '/tmp/c.wav': 'in the monsoon?' }
+
+  for (const pause of [600, 800, 1000]) {
+    test(`a ${pause} ms pause in the middle is one question, asked once, with no Thinking between`, async () => {
+      const native = fakeNative()
+      const clock = fakeClock()
+      const { loop, asked, stops, views } = makeLoop(native, { clock, transcribe: slowHeard(clock, words) })
+      await loop.start()
+      await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause }])
+      assert.deepEqual(asked, [])
+      assert.ok(!views.some((view) => view.state === 'thinking'), 'never thinks in the pause')
+      await talk(native, clock, [{ path: '/tmp/b.wav', ms: 1400, pause: 3000 }])
+      // The first part showed while they went on.
+      assert.ok(views.some((view) => view.state === 'hearing' && view.heard === 'What should I pack'))
+      assert.deepEqual(asked, ['What should I pack for a week in Goa'])
+      assert.equal(stops(), 0)
+      assert.equal(loop.state, 'thinking')
+    })
+  }
+
+  test('it waits to be sure the turn is over: nothing is asked until 1.3 s after the last word', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const { loop, asked } = makeLoop(native, { clock, transcribe: slowHeard(clock, words) })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1500, pause: 1200 }])
+    assert.deepEqual(asked, [], 'quiet for 1.2 s: not yet')
+    await clock.advance(100)
+    assert.deepEqual(asked, ['What should I pack'])
+    assert.equal(END_PAUSE_MS, 800)
+    assert.equal(LISTEN.minSilence * 1000 + END_PAUSE_MS, 1300)
+  })
+
+  test('talk while the answer is made stops it and joins the turn: one question in its place, one answer', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const { loop, asked, stops, views } = makeLoop(native, { clock, transcribe: slowHeard(clock, words) })
+    await loop.start()
+    // A 2 s pause: the answer is on its way when they go on.
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 2000 }])
+    assert.deepEqual(asked, ['What should I pack'])
+    assert.equal(loop.state, 'thinking')
+    await talk(native, clock, [{ path: '/tmp/b.wav', ms: 1400, pause: 3000 }])
+    assert.equal(stops(), 1)
+    assert.deepEqual(asked, ['What should I pack', ['What should I pack for a week in Goa', 'again']])
+    assert.ok(views.some((view) => view.state === 'listening' && view.heard === 'What should I pack for a week in Goa'), 'the joined words show before it is asked')
+  })
+
+  test('talk before the turn is asked, while the last answer is let go, takes it back: it is asked once', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    let idle = null
+    const { loop, asked, stops } = makeLoop(native, {
+      clock,
+      transcribe: slowHeard(clock, words),
+      whenIdle: () => new Promise((resolve) => { idle = resolve })
+    })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 1600 }])
+    assert.equal(loop.state, 'thinking')
+    assert.deepEqual(asked, [], 'still waiting for the last answer to go')
+    await talk(native, clock, [{ path: '/tmp/b.wav', ms: 1400, pause: 0 }])
+    idle()
+    await clock.advance(3000)
+    idle()
+    await clock.advance(10)
+    assert.deepEqual(asked, ['What should I pack for a week in Goa'])
+    assert.equal(stops(), 0)
+  })
+
+  test('talk over an answer that came in full and is still spoken joins it too, and nothing is stopped twice', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const { loop, asked, stops, tap } = makeLoop(native, { clock, transcribe: slowHeard(clock, words) })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 3000 }])
+    tap().update('Pack light clothes. Take sandals.')
+    tap().end({ answer: 'Pack light clothes. Take sandals.' })
+    await ticks()
+    assert.equal(loop.state, 'speaking')
+    await talk(native, clock, [{ path: '/tmp/b.wav', ms: 1400, pause: 3000 }])
+    assert.equal(stops(), 0, 'the answer had ended: only its voice stops')
+    assert.ok(native.calls.some((call) => call[0] === 'stopSpeaking'))
+    assert.deepEqual(asked, ['What should I pack', ['What should I pack for a week in Goa', 'again']])
+  })
+
+  test('turns never wait in line: pauses short and long, talk while it thinks and while it speaks, one answer at the end', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const { loop, asked, stops, tap } = makeLoop(native, { clock, transcribe: slowHeard(clock, words) })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1000, pause: 700 }, { path: '/tmp/b.wav', ms: 1200, pause: 2500 }])
+    assert.deepEqual(asked, ['What should I pack for a week in Goa'])
+    tap().update('Pack light clothes. ')
+    await ticks()
+    assert.equal(loop.state, 'speaking')
+    await talk(native, clock, [{ path: '/tmp/c.wav', ms: 1000, pause: 3000 }])
+    assert.deepEqual(asked, ['What should I pack for a week in Goa', ['What should I pack for a week in Goa in the monsoon?', 'again']])
+    assert.equal(stops(), 1)
+    // Never two on their way: each one after the first goes in place of the one before.
+    assert.ok(asked.slice(1).every((item) => Array.isArray(item) && item[1] === 'again'))
+    assert.equal(loop.state, 'thinking')
+  })
+
+  test('in the chat, the joined question and its answer take the place of the stopped pair', async () => {
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /if \(again && last && !runRef\.current && current\.length >= 2 && current\[current\.length - 1\]\.id === last\.answerId && current\[current\.length - 2\]\.id === last\.questionId\) \{\n\s+updateMessages\(\(list\) => list\.slice\(0, -2\)\)/)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /ask: \(words: string, tap: VoiceTap, options\?: \{ again\?: boolean \}\) => hooks\.current\.ask\(words, tap, options\)/)
+  })
+
+  test('a cough over an answer that came in full stops its voice and keeps it, asking nothing again', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const { loop, asked, stops, tap, views } = makeLoop(native, { clock, transcribe: slowHeard(clock, { ...words, '/tmp/cough.wav': '(coughs)' }) })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 3000 }])
+    tap().update('Pack light clothes.')
+    tap().end({ answer: 'Pack light clothes.' })
+    await ticks()
+    await talk(native, clock, [{ path: '/tmp/cough.wav', ms: 400, pause: 3000 }])
+    assert.deepEqual(asked, ['What should I pack'])
+    assert.equal(stops(), 0)
+    assert.equal(loop.state, 'listening')
+    assert.equal(views.at(-1).said, 'Pack light clothes.')
   })
 })
 
@@ -1027,7 +1213,7 @@ describe('voice mode ends when you ask it to', () => {
   test('"please end this call" closes voice mode at once and asks nothing', async () => {
     const native = fakeNative()
     let ended = 0
-    const { loop, asked } = makeLoop(native, {
+    const { loop, asked, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'Please end this call.' }),
       onEnd: () => { ended++ }
     })
@@ -1035,7 +1221,7 @@ describe('voice mode ends when you ask it to', () => {
     native.emit('onSpeaking', { speaking: true })
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1400 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     assert.deepEqual(asked, [])
     assert.equal(ended, 1)
     assert.equal(loop.isOpen, false)
@@ -1046,17 +1232,17 @@ describe('voice mode ends when you ask it to', () => {
   test('"bye" over an answer still thinking ends the call, and the question is not asked again', async () => {
     const native = fakeNative()
     let ended = 0
-    const { loop, asked, stops } = makeLoop(native, {
+    const { loop, asked, stops, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Goa', '/tmp/heard-2.wav': 'Okay, bye.' }),
       onEnd: () => { ended++ }
     })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     native.emit('onSpeaking', { speaking: true })
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 800 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     assert.deepEqual(asked, ['Tell me about Goa'])
     assert.equal(stops(), 1)
     assert.equal(ended, 1)
@@ -1065,20 +1251,20 @@ describe('voice mode ends when you ask it to', () => {
   test('"stop" stops the answer and listens; said with nothing to stop, it ends the call', async () => {
     const native = fakeNative()
     let ended = 0
-    const { loop, asked, tap, stops } = makeLoop(native, {
+    const { loop, asked, tap, stops, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'Tell me about Pune', '/tmp/stop.wav': 'Stop.' }),
       onEnd: () => { ended++ }
     })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     tap().update('Pune is a city in India. ')
     await tick()
     assert.equal(loop.state, 'speaking')
     native.emit('onSpeaking', { speaking: true })
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/stop.wav', ms: 500 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     assert.equal(stops(), 1)
     assert.deepEqual(asked, ['Tell me about Pune'])
     assert.equal(ended, 0)
@@ -1086,7 +1272,7 @@ describe('voice mode ends when you ask it to', () => {
     native.emit('onSpeaking', { speaking: true })
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/stop.wav', ms: 500 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     assert.equal(ended, 1)
     assert.equal(loop.isOpen, false)
     assert.deepEqual(asked, ['Tell me about Pune'])
@@ -1096,7 +1282,7 @@ describe('voice mode ends when you ask it to', () => {
     const native = fakeNative()
     let ended = 0
     let release = null
-    const { loop, asked } = makeLoop(native, {
+    const { loop, asked, clock } = makeLoop(native, {
       transcribe: async (path) => {
         if (path === '/tmp/bye.wav') await new Promise((resolve) => { release = resolve })
         return { text: { '/tmp/loop.wav': 'End the loop in my code.', '/tmp/bye.wav': 'Bye', '/tmp/more.wav': 'Bye, what does that word mean?' }[path], language: 'en' }
@@ -1105,7 +1291,7 @@ describe('voice mode ends when you ask it to', () => {
     })
     await loop.start()
     native.emit('onSegment', { path: '/tmp/loop.wav', ms: 1400 })
-    await ticks()
+    await clock.advance(END_PAUSE_MS)
     assert.deepEqual(asked, ['End the loop in my code.'])
     native.emit('onSegment', { path: '/tmp/bye.wav', ms: 500 })
     native.emit('onSpeaking', { speaking: true })
@@ -1120,7 +1306,8 @@ describe('voice mode ends when you ask it to', () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /onEnd: \(\) => hooks\.current\.onClose\(\)/)
     const loop = await read('app/ai/voice/voice-loop.mjs')
-    assert.match(loop, /const ending = talking \? '' : callEnd\(words\)/)
+    assert.match(loop, /if \(!open \|\| talking \|\| \(!quiet && !endNow\)\) return/)
+    assert.match(loop, /const ending = words \? callEnd\(words\) : ''/)
   })
 })
 

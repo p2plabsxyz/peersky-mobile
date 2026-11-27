@@ -960,8 +960,8 @@ export function AIChatScreen ({
   }
 
   // Voice mode asks as a typed question goes, and hears the answer. again:
-  // the person went on talking while the last answer still thought, so
-  // that question and its stopped answer give way to the one with both
+  // the person went on talking while the last answer was made or spoken,
+  // so that question and its stopped answer give way to the one with both
   // parts: one question, one answer.
   function voiceAsk (words: string, tap: VoiceTap, { again = false }: { again?: boolean } = {}) {
     const last = voiceAskedRef.current
