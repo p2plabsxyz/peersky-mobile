@@ -653,6 +653,27 @@ describe('the phone in an AI mesh', () => {
       assert.ok(web.asked.length >= 1 && web.asked.every((entry) => entry.method === 'POST'))
     })
 
+    // "hola" with the globe on was searched (a magazine, a VPN). A greeting,
+    // a thanks or a goodbye never is, in any language, and no model is asked
+    // whether to: the desktop runs the answer only.
+    it('never searches a greeting or a thanks, in any language, and asks no model about it', async () => {
+      const web = webTable()
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      for (const hello of ['hola', '¡Hola! ¿Cómo estás?', 'muchas gracias', 'bonjour', 'danke schön', 'ciao', 'привет', 'नमस्ते', '你好', 'こんにちは', '안녕하세요', 'مرحبا', 'obrigado', 'ok, bye', '👍']) {
+        // The globe on, and off with web search for what needs it.
+        for (const how of [{ search: true }, { autoSearch: true }]) {
+          const runs = engine.runs.length
+          const done = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: hello }], ...how })).streamId)
+          assert.equal(done.text, 'Hello, phone', hello)
+          if (how.search) assert.deepEqual([done.search.step, done.search.searched, done.search.queries], ['done', false, []], hello)
+          // One run: the answer. None to write queries.
+          assert.equal(engine.runs.length, runs + 1, hello)
+          assert.doesNotMatch(String(engine.runs.at(-1).body.messages[0].content), /web search queries/, hello)
+        }
+      }
+      assert.equal(web.asked.length, 0)
+    })
+
     // A link in the question is read on the phone first (op 'read', links.mjs)
     // and the answer comes from its page, with no search.
     it('reads a question\'s links on the phone, and answers from their pages with no search', async () => {

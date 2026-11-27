@@ -112,7 +112,7 @@ The phone never leads a split model and never holds a part of one: its engine re
 
 **Search the web** in the AI app answers from the web with the model the chat uses, as AI Chat on PeerSky Desktop does, with the SDK's `webSearch` (`@p2plabs/peer-llm/web`):
 
-1. The model writes short search queries from the question, with thinking off, or says none would help. The question itself is searched too, since a small model may answer it instead of writing queries; three in all at most. A greeting or a thanks on its own skips the web without asking the model.
+1. The model writes short search queries from the question, with thinking off, or says none would help. The question itself is searched too, since a small model may answer it instead of writing queries; three in all at most. Small talk on its own (a greeting, a thanks, a goodbye, "how are you", "ok", in each language the SDK has words for, such as "hola", "merci" or "你好", and a message with no letter or digit in it) skips the web without asking the model, whatever its size (the SDK's `isSmallTalk`).
 2. The phone asks DuckDuckGo's HTML page for each at once (`https://html.duckduckgo.com/html/`), with no account and no key.
 3. It opens the best four pages, a few seconds each (a slow page gives its search snippet instead), and the chat goes to the model with the pages in it, numbered, so it answers with sources like [1].
 
