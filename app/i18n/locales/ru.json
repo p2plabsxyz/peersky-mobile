@@ -1266,6 +1266,7 @@
   "The web search could not open a page.": "Поиску в интернете не удалось открыть страницу.",
   "The web search found nothing, so this answer is from the model alone.": "Поиск в интернете ничего не нашёл, поэтому этот ответ дала только модель.",
   "The web search was blocked this time, so this answer is from the model alone.": "На этот раз поиск в интернете был заблокирован, поэтому этот ответ дала только модель.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Этот ответ дала только модель, поэтому он может быть устаревшим. Включите глобус, чтобы искать в интернете ответы на такие вопросы.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Их файлы cookie и сохранённые данные будут удалены, и вы выйдете из аккаунтов на них.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "Его запрос исчезнет, и он не сможет отправить новый. Разблокировать его можно в настройках.",
   "Theme": "Тема",

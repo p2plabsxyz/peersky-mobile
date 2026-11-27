@@ -1248,6 +1248,7 @@
   "The web search could not open a page.": "ウェブ検索でページを開けませんでした。",
   "The web search found nothing, so this answer is from the model alone.": "ウェブ検索で何も見つからなかったため、この回答はモデルだけによるものです。",
   "The web search was blocked this time, so this answer is from the model alone.": "今回はウェブ検索がブロックされたため、この回答はモデルだけによるものです。",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "この回答はモデルだけによるもので、古い可能性があります。このような質問でウェブを検索するには地球儀をオンにしてください。",
   "Their cookies and stored data are removed, so you will be signed out of them.": "これらのサイトのCookieと保存データが削除されるため、ログアウトされます。",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "リクエストは消え、その人は新しいリクエストを送れなくなります。ブロックは設定で解除できます。",
   "Theme": "テーマ",

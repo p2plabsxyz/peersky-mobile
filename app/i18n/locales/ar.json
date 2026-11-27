@@ -1278,6 +1278,7 @@
   "The web search could not open a page.": "تعذّر على البحث في الويب فتح صفحة.",
   "The web search found nothing, so this answer is from the model alone.": "لم يعثر البحث في الويب على شيء، لذا فهذه الإجابة من النموذج وحده.",
   "The web search was blocked this time, so this answer is from the model alone.": "حُظر البحث في الويب هذه المرة، لذا فهذه الإجابة من النموذج وحده.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "هذه الإجابة من النموذج وحده، لذا قد تكون قديمة. شغّل الكرة الأرضية للبحث في الويب عن أسئلة كهذه.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "ستُزال ملفات تعريف الارتباط والبيانات المخزنة الخاصة بها، لذا سيتم تسجيل خروجك منها.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "سيختفي طلبه ولن يتمكن من إرسال طلب آخر. يمكنك إلغاء حظره من الإعدادات.",
   "Theme": "السمة",

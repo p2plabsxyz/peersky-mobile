@@ -120,6 +120,8 @@ export type AISearch = {
   searched: boolean
   reason: '' | 'blocked' | 'offline' | 'no-results'
   version: number
+  // Not searched with the globe off, though the answer may be out of date.
+  stale?: true
 }
 
 export type AIMessage = {

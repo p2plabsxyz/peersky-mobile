@@ -1248,6 +1248,7 @@
   "The web search could not open a page.": "การค้นหาบนเว็บเปิดหน้าหนึ่งไม่ได้",
   "The web search found nothing, so this answer is from the model alone.": "การค้นหาบนเว็บไม่พบอะไรเลย คำตอบนี้จึงมาจากโมเดลเท่านั้น",
   "The web search was blocked this time, so this answer is from the model alone.": "ครั้งนี้การค้นหาบนเว็บถูกบล็อก คำตอบนี้จึงมาจากโมเดลเท่านั้น",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "คำตอบนี้มาจากโมเดลอย่างเดียว จึงอาจไม่เป็นปัจจุบัน เปิดลูกโลกเพื่อค้นหาบนเว็บสำหรับคำถามแบบนี้",
   "Their cookies and stored data are removed, so you will be signed out of them.": "คุกกี้และข้อมูลที่เก็บไว้ของเว็บไซต์เหล่านี้จะถูกลบ จึงจะออกจากระบบของเว็บไซต์เหล่านั้น",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "คำขอของเขาจะหายไป และเขาจะส่งคำขอใหม่ไม่ได้ เลิกบล็อกได้ในการตั้งค่า",
   "Theme": "ธีม",

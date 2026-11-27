@@ -1248,6 +1248,7 @@
   "The web search could not open a page.": "Pencarian web tidak dapat membuka sebuah halaman.",
   "The web search found nothing, so this answer is from the model alone.": "Pencarian web tidak menemukan apa pun, jadi jawaban ini hanya dari model.",
   "The web search was blocked this time, so this answer is from the model alone.": "Pencarian web diblokir kali ini, jadi jawaban ini hanya dari model.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Jawaban ini hanya dari model, jadi mungkin sudah usang. Nyalakan globe untuk mencari di web untuk pertanyaan seperti ini.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Cookie dan data tersimpan situs itu akan dihapus, jadi Anda akan keluar dari situs tersebut.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "Permintaannya akan hilang dan dia tidak dapat mengirim permintaan lagi. Anda dapat membuka blokirnya di pengaturan.",
   "Theme": "Tema",

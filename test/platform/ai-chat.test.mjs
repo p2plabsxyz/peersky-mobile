@@ -543,6 +543,18 @@ describe('an answer from the web', () => {
     assert.equal(describeAISearchNote(shapeAISearch({ step: 'done', reason: 'blocked', sources })), '')
   })
 
+  // With the globe off, a question for facts the model did not search says
+  // under the answer that it may be out of date, and how to search.
+  test('says an answer from the model alone may be out of date when the globe was off', () => {
+    const stale = shapeAISearch({ step: 'done', searched: false, stale: true, reason: null })
+    assert.equal(stale.stale, true)
+    assert.equal(describeAISearchNote(stale), 'This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.')
+    // Only when it did not search, and only when the backend says so.
+    assert.equal(shapeAISearch({ step: 'done', searched: true, stale: true, sources }).stale, undefined)
+    assert.equal(shapeAISearch({ step: 'done', searched: false, stale: 'yes' }).stale, undefined)
+    assert.equal(describeAISearchNote(shapeAISearch({ step: 'done', searched: false })), '')
+  })
+
   test('links each [n] that names a source, and leaves the rest as text', () => {
     const shaped = shapeAISearch({ step: 'done', sources }).sources
     assert.deepEqual(splitAICitations('Cheetahs [1]. Falcons [2, 1][3], see [x] and [12].', shaped), [

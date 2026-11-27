@@ -1,10 +1,11 @@
 import b4a from 'b4a'
-import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, webSearch } from '@p2plabs/peer-llm/web'
+import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, smallModel, webSearch } from '@p2plabs/peer-llm/web'
 
 // Whether a question asks for a picture or audio to be made: the SDK's
 // words for it, for AI Chat to answer that a text model cannot. And whether
-// it is about a place, which gets a map and so the web.
-export { askedForPlace, askedToMake }
+// it is about a place, which gets a map and so the web. And whether a model
+// is a small one, which searches any question with the globe on.
+export { askedForPlace, askedToMake, smallModel }
 
 // Web search for AI Chat: the network side, as PeerSky Desktop's
 // src/llm/search.js has it. The model and the steps are the SDK's
@@ -439,11 +440,13 @@ export function shownStep (step) {
 
 /**
  * The web search before an answer: resolves with the SDK's { searched,
- * queries, sources, messages, reason }. strict: the person's globe is off. chatOnce(messages, { maxTokens,
+ * queries, sources, messages, reason, stale? }. strict: the person's globe is
+ * off. small: the model is a small one (the SDK's smallModel), which knows
+ * too little to say no search would help. chatOnce(messages, { maxTokens,
  * temperature, signal }) gives a whole short reply's text. onStep hears each
  * step, as shownStep has it.
  */
-export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, about = '', date = new Date() }) {
+export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, about = '', date = new Date() }) {
   return webSearch({
     messages,
     chat: chatOnce,
@@ -453,6 +456,7 @@ export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, s
     // A question the person did not send as a search: searched only when
     // it needs the web (the SDK's webNeed, then the model).
     strict,
+    small: small === true,
     // The ask this turn answers a question about ("Plan a hike trip", then
     // "Near Pune"): a reply that names a place for going out needs the web.
     ...(about ? { about } : {}),

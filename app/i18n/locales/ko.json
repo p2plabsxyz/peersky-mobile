@@ -1248,6 +1248,7 @@
   "The web search could not open a page.": "웹 검색에서 페이지를 열지 못했습니다.",
   "The web search found nothing, so this answer is from the model alone.": "웹 검색에서 아무것도 찾지 못해 이 답변은 모델만으로 작성되었습니다.",
   "The web search was blocked this time, so this answer is from the model alone.": "이번에는 웹 검색이 차단되어 이 답변은 모델만으로 작성되었습니다.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "이 답변은 모델만으로 만든 것이라 오래된 내용일 수 있습니다. 이런 질문은 지구본을 켜서 웹에서 검색하세요.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "해당 사이트의 쿠키와 저장된 데이터가 삭제되어 로그아웃돼요.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "요청이 사라지고 다시 보낼 수 없게 돼요. 설정에서 차단을 해제할 수 있어요.",
   "Theme": "테마",

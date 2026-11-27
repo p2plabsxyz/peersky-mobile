@@ -927,7 +927,8 @@ export function createAIMeshClient (options = {}) {
       pump(running, stream, noted({ ...request, body: { ...request.body, messages: linked.messages } }, note))
     } else if (payload.search === true) {
       stream.setSearch({ step: 'queries' })
-      searchFirst(running, stream, request, locale, { about, note })
+      // A small model knows too little to say no search would help.
+      searchFirst(running, stream, request, locale, { about, note, small: await smallModelFor(plan.model) })
     } else if (payload.autoSearch === true) {
       // The globe is off: only a question that clearly needs the web is
       // searched (the SDK's strict search), and the app turns the globe on
@@ -935,7 +936,7 @@ export function createAIMeshClient (options = {}) {
       // gets a map, and the pages about the place with it.
       const place = (await import('./search.mjs')).askedForPlace(lastQuestion(messages))?.sure === true
       if (place) stream.setSearch({ step: 'queries' })
-      searchFirst(running, stream, request, locale, { strict: !place, about, note })
+      searchFirst(running, stream, request, locale, { strict: !place, about, note, small: await smallModelFor(plan.model) })
     } else {
       pump(running, stream, noted(request, note))
     }
@@ -953,7 +954,7 @@ export function createAIMeshClient (options = {}) {
   // search; P2PMD and window.llm never do, so no page can make the phone
   // open web pages. The queries and the page requests are all that leave:
   // the question and the answer stay with the person's own model.
-  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '' } = {}) {
+  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false } = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
     let began = !strict
@@ -978,6 +979,7 @@ export function createAIMeshClient (options = {}) {
         fetchText,
         signal: stream.signal,
         strict,
+        small,
         about,
         onStep: (step) => {
           if (!began && step.step !== 'searching') return
@@ -995,12 +997,24 @@ export function createAIMeshClient (options = {}) {
       return
     }
     if (began) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources })
+    // Not searched with the globe off, though the answer may be out of date
+    // without the web: the app says so under it, and leaves the globe off.
+    else if (result.stale === true) stream.setSearch({ step: 'done', searched: false, stale: true, reason: null, queries: [], sources: [] })
     // The pages in the chat must still fit in one request.
     if (b4a.byteLength(JSON.stringify(result.messages)) > MAX_CHAT_BYTES - REQUEST_ROOM) {
       stream.fail('ERR_TOO_LARGE', 'This chat is too long')
       return
     }
     pump(running, stream, noted({ ...request, body: { ...request.body, messages: result.messages } }, note))
+  }
+
+  // Whether a model is a small one, as the SDK's web search counts them.
+  async function smallModelFor (model) {
+    try {
+      return (await import('./search.mjs')).smallModel(model)
+    } catch {
+      return false
+    }
   }
 
   // One short reply as text, thinking off: the web search's queries. While

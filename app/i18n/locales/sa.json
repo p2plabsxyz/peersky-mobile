@@ -1260,6 +1260,7 @@
   "The web search could not open a page.": "जालान्वेषणं किञ्चित् पृष्ठम् उद्घाटयितुं न अशक्नोत्।",
   "The web search found nothing, so this answer is from the model alone.": "जालान्वेषणे किमपि न लब्धम्, अतः इदम् उत्तरं केवलं प्रतिरूपात् अस्ति।",
   "The web search was blocked this time, so this answer is from the model alone.": "अस्मिन् वारे जालान्वेषणं निरुद्धम्, अतः इदम् उत्तरं केवलं प्रतिरूपात् अस्ति।",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "इदम् उत्तरं केवलं प्रतिमानात्, अतः पुरातनं स्यात्। एतादृशप्रश्नानां कृते जाले अन्वेष्टुं भूगोलकं चालयतु।",
   "Their cookies and stored data are removed, so you will be signed out of them.": "तेषां कुकीदत्तांशः रक्षितः दत्तांशः च अपाक्रियते, अतः भवान् तेभ्यः निर्गमितः भविष्यति।",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "तस्य अनुरोधः अपगच्छति, सः अन्यं प्रेषयितुं न शक्नोति। भवान् विन्यासेषु तस्य अवरोधं निवारयितुं शक्नोति।",
   "Theme": "वर्णयोजना",

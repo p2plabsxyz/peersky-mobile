@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "Web araması bir sayfayı açamadı.",
   "The web search found nothing, so this answer is from the model alone.": "Web araması hiçbir şey bulamadı, bu yüzden bu yanıt yalnızca modelden geliyor.",
   "The web search was blocked this time, so this answer is from the model alone.": "Web araması bu kez engellendi, bu yüzden bu yanıt yalnızca modelden geliyor.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Bu yanıt yalnızca modelden geliyor, bu yüzden güncel olmayabilir. Bu tür sorular için web'de aramak üzere küreyi açın.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Çerezleri ve saklanan verileri kaldırılır, bu yüzden bu sitelerdeki oturumunuz kapanır.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "İsteği kaybolur ve başka bir istek gönderemez. Engeli ayarlardan kaldırabilirsiniz.",
   "Theme": "Tema",

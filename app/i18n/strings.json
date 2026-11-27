@@ -1687,6 +1687,7 @@
     "Thinking…",
     "This address is held by other people’s devices, and none of them are online right now. It will load as soon as one is.",
     "This answer hit the length limit.",
+    "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.",
     "This audio can't play here",
     "This browser cannot scan QR codes. Type the URL instead.",
     "This browser does not speak {scheme}://. Open PeerTunes inside PeerSky, or use an http link here.",

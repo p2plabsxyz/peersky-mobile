@@ -582,8 +582,9 @@ export function AIChatScreen ({
       const voice = voiceTapRef.current
       if (voice?.answerId === run.answerId) voice.tap.update(result.message.content)
       // The question needed the web: the globe goes on, and stays on, and
-      // a place in it gets its map.
-      if (run.auto && result.message.search) {
+      // a place in it gets its map. Not for one it did not search, whose
+      // answer only says it may be out of date.
+      if (run.auto && result.message.search && result.message.search.stale !== true) {
         run.auto = false
         setWeb(true)
         if (run.question) void findMap(run.answerId, run.question, run.reply)

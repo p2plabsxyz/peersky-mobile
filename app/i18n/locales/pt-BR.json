@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "A pesquisa na web não conseguiu abrir uma página.",
   "The web search found nothing, so this answer is from the model alone.": "A pesquisa na web não encontrou nada, então esta resposta vem só do modelo.",
   "The web search was blocked this time, so this answer is from the model alone.": "A pesquisa na web foi bloqueada desta vez, então esta resposta vem só do modelo.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Esta resposta vem só do modelo, então pode estar desatualizada. Ative o globo para pesquisar na web perguntas como esta.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Os cookies e dados armazenados desses sites são removidos, e você vai sair da conta neles.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "A solicitação some e a pessoa não pode enviar outra. Você pode desbloqueá-la nas configurações.",
   "Theme": "Tema",

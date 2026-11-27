@@ -718,6 +718,31 @@ describe('the phone in an AI mesh', () => {
       assert.ok(web.asked.some((entry) => entry.method === 'POST'))
     })
 
+    // Who someone is, with the globe off and the model saying no search
+    // would help: not searched, and the end says the answer may be out of
+    // date, which the app shows without turning the globe on. With the
+    // globe on it is searched whatever the model says.
+    it('marks a question for facts the globe was off for as stale, and searches it with the globe on', async () => {
+      const web = webTable()
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      const steps = engine.steps
+      engine.steps = [{ content: 'NONE' }]
+      try {
+        const off = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: 'who is dana whitlock' }], autoSearch: true })).streamId)
+        assert.deepEqual([off.search.step, off.search.searched, off.search.stale], ['done', false, true])
+        assert.equal(web.asked.length, 0)
+        const on = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: 'who is dana whitlock' }], search: true })).streamId)
+        assert.equal(on.search.searched, true)
+        assert.equal(on.search.stale, undefined)
+        assert.ok(web.asked.some((entry) => entry.method === 'POST'))
+        // A haiku is neither.
+        const haiku = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: 'Write a haiku about rain' }], autoSearch: true })).streamId)
+        assert.equal('search' in haiku, false)
+      } finally {
+        engine.steps = steps
+      }
+    })
+
     // A question about a place gets a map, so with the globe off it is
     // searched all the same, shown from its first step: the app turns the
     // globe on and asks for the map.

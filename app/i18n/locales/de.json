@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "Die Websuche konnte eine Seite nicht öffnen.",
   "The web search found nothing, so this answer is from the model alone.": "Die Websuche hat nichts gefunden, daher stammt diese Antwort nur vom Modell.",
   "The web search was blocked this time, so this answer is from the model alone.": "Die Websuche wurde diesmal blockiert, daher stammt diese Antwort nur vom Modell.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Diese Antwort stammt nur vom Modell und ist daher vielleicht veraltet. Schalte den Globus ein, um bei solchen Fragen im Web zu suchen.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Ihre Cookies und gespeicherten Daten werden entfernt, und du wirst dort abgemeldet.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "Die Anfrage verschwindet, und die Person kann keine weitere senden. Du kannst die Blockierung in den Einstellungen aufheben.",
   "Theme": "Design",

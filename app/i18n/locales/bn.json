@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "ওয়েব সার্চ একটি পেজ খুলতে পারেনি।",
   "The web search found nothing, so this answer is from the model alone.": "ওয়েব সার্চে কিছু পাওয়া যায়নি, তাই এই উত্তর শুধু মডেলের।",
   "The web search was blocked this time, so this answer is from the model alone.": "এবার ওয়েব সার্চ আটকে দেওয়া হয়েছে, তাই এই উত্তর শুধু মডেলের।",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "এই উত্তর শুধু মডেল থেকে এসেছে, তাই এটি পুরোনো হতে পারে। এমন প্রশ্নের জন্য ওয়েবে খুঁজতে গ্লোবটি চালু করুন।",
   "Their cookies and stored data are removed, so you will be signed out of them.": "এগুলোর কুকি ও সংরক্ষিত ডেটা সরিয়ে দেওয়া হবে, তাই আপনি এগুলো থেকে সাইন আউট হয়ে যাবেন।",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "তাঁর অনুরোধ মুছে যাবে, আর তিনি আরেকটি পাঠাতে পারবেন না। সেটিংসে গিয়ে তাঁকে আনব্লক করতে পারেন।",
   "Theme": "থিম",

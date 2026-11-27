@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "De zoekopdracht op het web kon een pagina niet openen.",
   "The web search found nothing, so this answer is from the model alone.": "De zoekopdracht op het web vond niets, dus dit antwoord komt alleen van het model.",
   "The web search was blocked this time, so this answer is from the model alone.": "De zoekopdracht op het web is deze keer geblokkeerd, dus dit antwoord komt alleen van het model.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Dit antwoord komt alleen van het model en is dus misschien verouderd. Zet de wereldbol aan om voor zulke vragen op het web te zoeken.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Hun cookies en opgeslagen gegevens worden verwijderd, dus je wordt daar afgemeld.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "Het verzoek verdwijnt en die persoon kan geen nieuw verzoek sturen. Je kunt de blokkering opheffen in de instellingen.",
   "Theme": "Thema",

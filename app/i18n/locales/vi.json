@@ -1248,6 +1248,7 @@
   "The web search could not open a page.": "Tìm kiếm web không mở được một trang.",
   "The web search found nothing, so this answer is from the model alone.": "Tìm kiếm web không thấy gì, nên câu trả lời này chỉ từ mô hình.",
   "The web search was blocked this time, so this answer is from the model alone.": "Lần này tìm kiếm web bị chặn, nên câu trả lời này chỉ từ mô hình.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "Câu trả lời này chỉ đến từ mô hình, nên có thể đã cũ. Bật quả địa cầu để tìm trên web cho những câu hỏi như thế này.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "Cookie và dữ liệu đã lưu của các trang này sẽ bị xóa, nên bạn sẽ bị đăng xuất khỏi chúng.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "Yêu cầu của họ sẽ biến mất và họ không thể gửi yêu cầu khác. Bạn có thể bỏ chặn họ trong phần cài đặt.",
   "Theme": "Chủ đề",

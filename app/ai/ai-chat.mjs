@@ -245,7 +245,9 @@ export function shapeAISearch (raw) {
     sources,
     searched: raw.searched === true,
     reason: SEARCH_REASONS.has(raw.reason) ? raw.reason : '',
-    version: Number.isSafeInteger(raw.version) && raw.version > 0 ? raw.version : 0
+    version: Number.isSafeInteger(raw.version) && raw.version > 0 ? raw.version : 0,
+    // Not searched with the globe off, though the answer may be out of date.
+    ...(raw.stale === true && raw.searched !== true ? { stale: true } : {})
   }
 }
 
@@ -482,6 +484,9 @@ export function aiStatusFileName (name) {
 /** Why an answer has no sources, when the search found none, or ''. */
 export function describeAISearchNote (search) {
   if (!search || search.sources.length > 0 || (search.step !== 'answering' && search.step !== 'done')) return ''
+  // Who someone is, what something is, how it stands now: with the globe off
+  // the model answers alone, from what it learned.
+  if (search.stale === true && search.searched !== true) return t('This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.')
   switch (search.reason) {
     case 'blocked': return t('The web search was blocked this time, so this answer is from the model alone.')
     case 'offline': return t('The web could not be reached, so this answer is from the model alone.')

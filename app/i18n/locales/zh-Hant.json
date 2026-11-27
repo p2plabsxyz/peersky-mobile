@@ -1248,6 +1248,7 @@
   "The web search could not open a page.": "網路搜尋無法開啟某個網頁。",
   "The web search found nothing, so this answer is from the model alone.": "網路搜尋沒有找到任何結果，所以這個回答只來自模型。",
   "The web search was blocked this time, so this answer is from the model alone.": "這次網路搜尋被攔截了，所以這個回答只來自模型。",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "這個回答只來自模型，可能已經過時。打開地球圖示，就能為這類問題搜尋網路。",
   "Their cookies and stored data are removed, so you will be signed out of them.": "這些網站的 Cookie 和儲存的資料將被移除，你會登出這些網站。",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "對方的請求會消失，也無法再傳送新的請求。你可以在設定中解除封鎖。",
   "Theme": "主題",

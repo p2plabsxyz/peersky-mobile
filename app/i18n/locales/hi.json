@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "वेब खोज एक पेज नहीं खोल सकी।",
   "The web search found nothing, so this answer is from the model alone.": "वेब खोज में कुछ नहीं मिला, इसलिए यह जवाब सिर्फ़ मॉडल का है।",
   "The web search was blocked this time, so this answer is from the model alone.": "इस बार वेब खोज रोक दी गई, इसलिए यह जवाब सिर्फ़ मॉडल का है।",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "यह जवाब सिर्फ़ मॉडल से है, इसलिए यह पुराना हो सकता है। ऐसे सवालों के लिए वेब पर खोजने को ग्लोब चालू करें।",
   "Their cookies and stored data are removed, so you will be signed out of them.": "इनकी कुकी और सेव किया गया डेटा हटा दिया जाएगा, इसलिए आप इनसे साइन आउट हो जाएँगे।",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "उनकी रिक्वेस्ट हट जाती है और वे दूसरी नहीं भेज सकते। आप उन्हें सेटिंग्स में अनब्लॉक कर सकते हैं।",
   "Theme": "थीम",

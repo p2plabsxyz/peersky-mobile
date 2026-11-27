@@ -170,7 +170,8 @@ describe('the chat screen', () => {
   // web, and the globe goes on where the person sees it, and stays on.
   test('turns the globe on, visibly and kept, when a question it was off for needed the web', () => {
     const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
-    assert.match(read, /if \(run\.auto && result\.message\.search\) \{\n\s+run\.auto = false\n\s+setWeb\(true\)/)
+    // Not for an answer that only says it may be out of date (stale).
+    assert.match(read, /if \(run\.auto && result\.message\.search && result\.message\.search\.stale !== true\) \{\n\s+run\.auto = false\n\s+setWeb\(true\)/)
     assert.match(chat, /auto: !search && files\.length === 0, question/)
   })
 

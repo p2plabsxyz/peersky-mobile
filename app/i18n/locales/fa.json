@@ -1254,6 +1254,7 @@
   "The web search could not open a page.": "جستجوی وب نتوانست صفحه‌ای را باز کند.",
   "The web search found nothing, so this answer is from the model alone.": "جستجوی وب چیزی پیدا نکرد، پس این پاسخ فقط از مدل است.",
   "The web search was blocked this time, so this answer is from the model alone.": "این بار جستجوی وب مسدود شد، پس این پاسخ فقط از مدل است.",
+  "This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.": "این پاسخ فقط از مدل است، پس ممکن است قدیمی باشد. برای جست‌وجوی چنین پرسش‌هایی در وب، کره‌ی زمین را روشن کنید.",
   "Their cookies and stored data are removed, so you will be signed out of them.": "کوکی‌ها و داده‌های ذخیره‌شده آن‌ها حذف می‌شود، پس از آن‌ها خارج خواهید شد.",
   "Their request goes away and they cannot send another. You can unblock them in settings.": "درخواستش از بین می‌رود و نمی‌تواند درخواست دیگری بفرستد. می‌توانید در تنظیمات انسداد او را بردارید.",
   "Theme": "طرح زمینه",
