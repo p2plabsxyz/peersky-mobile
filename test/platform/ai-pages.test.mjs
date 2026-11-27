@@ -6,6 +6,7 @@ import vm from 'node:vm'
 
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
+import { hasSlideBreaks, splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
 import {
   addAIMemory,
   aiMemoryContext,
@@ -568,6 +569,150 @@ describe('Local AI in P2PMD', () => {
     assert.equal(ai.withoutSlideMarks('# A\n\n---\n\nB'), '# A\n\n***\n\nB')
     assert.equal(ai.withoutSlideMarks('```\n---\n```'), '```\n--- \n```')
     assert.equal(ai.countWords('one two  three'), 3)
+  })
+
+  // He asked Local AI for slides and the deck came out wrong. The prompt's
+  // own example had no empty lines around its ---, so a deck written like
+  // it stayed one slide in the slides view and in Export slides, here and on
+  // the desktop. A small model also numbers its slides, writes front matter,
+  // puts speaker notes in plain text, or forgets the --- altogether.
+  describe('slides from Local AI', () => {
+    const desktopSplit = (md) => md.split(/\n\n---\n\n|^---\n\n|\n\n---$|^<!-- slide -->$/gm).map((s) => s.trim()).filter(Boolean)
+    const slidesOf = (md) => {
+      const phone = splitMarkdownSlides(md)
+      assert.deepEqual(desktopSplit(md), phone, 'the phone and the desktop split it alike')
+      assert.equal(hasSlideBreaks(md), phone.length > 0)
+      return phone
+    }
+
+    test('tells the model the exact format the slides view splits on', () => {
+      const [system] = ai.buildMessages('new', 'Create slides about bees', '', { slides: true })
+      assert.match(system.content, /presentation slides/)
+      assert.match(system.content, /a line with only --- on it, with an empty line before it and an empty line after it/)
+      assert.match(system.content, /No front matter/)
+      // Its example is a deck as it should be.
+      const example = system.content.slice(system.content.indexOf('Example:\n\n') + 'Example:\n\n'.length)
+      assert.deepEqual(slidesOf(example).map((s) => s.split('\n')[0]), ['# Title of the talk', '## First point', '## Thank you'])
+      assert.equal(ai.toSlides(example), example)
+      assert.match(ai.EDIT_SLIDES, /empty line before it and an empty line after it/)
+    })
+
+    test('puts empty lines around a --- written right under a slide', () => {
+      // What the test model (Qwen3.5 0.8B) wrote for "slides for my team
+      // meeting about the Q3 roadmap": one slide before, two after.
+      const answer = '# Q3 Roadmap\n\n---\n## 1. Objectives\n- Faster delivery\n- More customers\n---\n## 2. Risks\n| Risk | Fix |\n| :--- | :--- |\n| Delays | Buffer |\n---\n## 3. Q&A\n- Questions'
+      assert.equal(splitMarkdownSlides(answer).length, 2)
+      assert.equal(desktopSplit(answer).length, 2)
+      const deck = ai.toSlides(answer)
+      assert.deepEqual(slidesOf(deck).map((s) => s.split('\n')[0]), ['# Q3 Roadmap', '## 1. Objectives', '## 2. Risks', '## 3. Q&A'])
+      // A table's own rule is not a line between slides.
+      assert.match(deck, /\| Risk \| Fix \|\n\| :--- \| :--- \|\n\| Delays \| Buffer \|/)
+    })
+
+    test('splits a deck written with no line between slides at its headings', () => {
+      const answer = '# How Bees Make Honey\n\n## Collecting nectar\nBees fly out.\n\n### On the way\n- Flowers\n\n## In the hive\nThey fan it.\n\n## Conclusion\nHoney keeps.'
+      assert.equal(hasSlideBreaks(answer), false)
+      assert.deepEqual(slidesOf(ai.toSlides(answer)).map((s) => s.split('\n')[0]), ['# How Bees Make Honey', '## Collecting nectar', '## In the hive', '## Conclusion'])
+      // Headings of one level throughout.
+      assert.equal(slidesOf(ai.toSlides('# One\nA\n# Two\nB\n# Three\nC')).length, 3)
+      // One slide's worth still shows as slides.
+      assert.deepEqual(slidesOf(ai.toSlides('# Only one\n\nSome words')), ['# Only one\n\nSome words'])
+    })
+
+    test('takes out what is not part of a deck, and keeps what is', () => {
+      const answer = [
+        '---',
+        'marp: true',
+        'theme: default',
+        'title: "Solar power"',
+        '---',
+        '',
+        '### Slide 1: Title Slide',
+        '**Title:** Solar Energy',
+        '**Subtitle:** Power from the sun',
+        '**Speaker notes:** Say who you are.',
+        '***',
+        '## Slide 2: How it works',
+        '- Panels',
+        '',
+        '```yaml',
+        '---',
+        'cells: 60',
+        '```',
+        '',
+        'Speaker notes:',
+        'Point at the panel.',
+        '- - -',
+        '<!-- Speaker notes: Ask for questions. -->',
+        '<!-- slide -->',
+        '## Slide 2: How it works',
+        '- Panels',
+        '',
+        '```yaml',
+        '---',
+        'cells: 60',
+        '```',
+        '',
+        '<!--slide-->',
+        '**Slide 3: Thank you**',
+        'Questions?'
+      ].join('\n')
+      const deck = ai.toSlides(answer)
+      assert.equal(deck, [
+        '# Solar Energy',
+        'Power from the sun',
+        '<!-- Speaker notes: Say who you are. -->',
+        '',
+        '---',
+        '',
+        '## How it works',
+        '- Panels',
+        '',
+        '```yaml',
+        '---',
+        'cells: 60',
+        '```',
+        '',
+        '<!-- Speaker notes: Point at the panel. -->',
+        '',
+        '<!-- Speaker notes: Ask for questions. -->',
+        '',
+        '---',
+        '',
+        '## Thank you',
+        'Questions?'
+      ].join('\n'))
+      assert.equal(slidesOf(deck).length, 3)
+      // Front matter's title, when the deck has no heading of its own.
+      assert.equal(ai.toSlides('---\ntitle: Bees\n---\nThey make honey.\n\n---\n\n## Hives\n\nWax'), '# Bees\n\nThey make honey.\n\n---\n\n## Hives\n\nWax')
+    })
+
+    test('an edit keeps a part of a deck in its place', () => {
+      // A slide as an edit gets it: its heading down to the --- after it.
+      const part = '# Plan\n\n- One\n- Two\n\n---'
+      assert.equal(ai.toSlides('# Plan\n- One\n- Two\n- Three', { original: part, whole: false }), '# Plan\n- One\n- Two\n- Three\n\n---')
+      assert.equal(ai.toSlides('# Plan\n- One\n---\n# Next\n- Two', { original: part, whole: false }), '# Plan\n- One\n\n---\n\n# Next\n- Two\n\n---')
+      // A line under words the note had is a heading, and stays one.
+      const note = 'Agenda\n---\n- Coffee\n\n---\n\n# End'
+      assert.equal(ai.toSlides('Agenda\n---\n- Coffee\n- Tea\n\n---\n\n# End', { original: note }), 'Agenda\n---\n- Coffee\n- Tea\n\n---\n\n# End')
+      // A part with no --- gets none.
+      assert.equal(ai.toSlides('Some words\n\n---', { original: 'Some word', whole: false }), 'Some words')
+    })
+
+    test('notes alone, and the same slide again, are no slides of their own', () => {
+      const looped = '# Q3\n- Grow\n\n---\n<!-- Speaker notes: Targets. -->\n\n---\n# Q3\n- Grow\n\n---\n<!-- Speaker notes: Budget. -->\n\n---\n# Risks\n- Delays'
+      assert.deepEqual(slidesOf(ai.toSlides(looped)), ['# Q3\n- Grow\n\n<!-- Speaker notes: Targets. -->\n\n<!-- Speaker notes: Budget. -->', '# Risks\n- Delays'])
+    })
+
+    test('the editor repairs a deck before it goes into the note, a new one or an edit', async () => {
+      const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+      const finish = server.slice(server.indexOf('async function finishAiJob('), server.indexOf('async function finishAiEdit('))
+      assert.match(finish, /else raw = aiSlides\(job, aiText\.withoutChatter\(raw, \{ original: job\.meta\.part \|\| '' \}\)\)/)
+      assert.match(finish, /else if \(mode !== 'question'\) output = aiSlides\(job, output\)/)
+      const slides = server.slice(server.indexOf('function aiSlides('), server.indexOf('async function finishAiJob('))
+      assert.match(slides, /if \(scope && scope\.kind === 'heading'\) return raw/)
+      assert.match(slides, /const whole = !scope \|\| \(scope\.kind === 'note' && aiText\.wantsSlides\(job\.prompt\)\)/)
+    })
   })
 
   // "create an invoice template" gave a note that began "Here's a

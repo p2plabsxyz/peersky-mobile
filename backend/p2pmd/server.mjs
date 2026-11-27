@@ -4872,6 +4872,17 @@ export function getP2pmdEditorPage () {
         }
       }
 
+      // Slides as the slides view and Export slides split them, whatever
+      // shape the model wrote them in (ai-text.mjs). A deck asked for whole
+      // is made whole; part of a deck, or a deck edited for something else,
+      // keeps its slides as they are.
+      function aiSlides(job, raw) {
+        const scope = job.meta.scope
+        if (scope && scope.kind === 'heading') return raw
+        const whole = !scope || (scope.kind === 'note' && aiText.wantsSlides(job.prompt))
+        return aiText.toSlides(raw, { original: scope ? job.meta.part || '' : '', whole }).trim()
+      }
+
       // A run that ended: into the note, the panel, or kept as stopped.
       // A finished one goes into the note once: claimed first, and when a
       // page that claimed it went before the note had it, the next one sees
@@ -4896,11 +4907,13 @@ export function getP2pmdEditorPage () {
         if (mode === 'edit' && job.meta.scope) {
           let raw = aiText.stripThink(job.text).trim()
           if (!job.meta.slides) raw = aiText.withoutSlideMarks(raw)
+          else raw = aiSlides(job, aiText.withoutChatter(raw, { original: job.meta.part || '' }))
           await finishAiEdit(job, raw)
           return
         }
         let output = aiWritten(job, true).trim()
         if (mode !== 'question' && !job.meta.slides) output = aiText.withoutSlideMarks(output)
+        else if (mode !== 'question') output = aiSlides(job, output)
         if (!output) {
           if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
           setAiStatus('The model gave no answer. Try again.', { error: true })

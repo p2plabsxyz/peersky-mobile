@@ -11,8 +11,20 @@ export function createP2pmdAiText () {
   const QUESTION_VERB = /^(is|are|was|were|does|do|did|has|have|had)\b/i
   const SLIDES_WORDS = /\b(slides?|slideshow|slide ?deck|deck|presentation|keynote|powerpoint|pptx?)\b/i
   const SLIDE_MARK = /^---$|^<!-- slide -->$/m
-  const NEW_SLIDES = "For presentation slides: Use '---' to separate slides. Add speaker notes as HTML comments like <!-- Speaker notes: your notes here -->. Each slide should be concise and focused. Example:\n# Title Slide\nYour opening content\n<!-- Speaker notes: Introduce yourself and topic -->\n---\n# Key Points\n- Point 1\n- Point 2\n<!-- Speaker notes: Elaborate on each point -->"
-  const EDIT_SLIDES = "For presentation slides: Use '---' to separate slides. Add speaker notes as HTML comments like <!-- Speaker notes: your notes here -->. Example:\n# Title Slide\nContent here\n<!-- Speaker notes: Introduction -->\n---\n# Second Slide\nMore content"
+  // How P2PMD splits a note into slides: the slides view, Export slides and
+  // Publish (preview.mjs here, p2p.js on the desktop) split at a line with
+  // only --- on it and an empty line on each side. The model is told that
+  // very format. The old example put no empty lines around the ---, and a
+  // deck written like it stayed one long slide.
+  const SLIDES_RULES = 'Write presentation slides in Markdown, in this exact format:\n' +
+    '- Between two slides, a line with only --- on it, with an empty line before it and an empty line after it.\n' +
+    '- Each slide starts with a heading: # for the first slide, ## for the others. Never "Slide 1" in a heading.\n' +
+    '- A slide is short: its heading, then at most five bullet points or two short sentences.\n' +
+    '- What the speaker says goes at the end of its slide, in a comment: <!-- Speaker notes: ... -->\n' +
+    '- No front matter, and no code fence around the slides.\n' +
+    'Example:\n\n# Title of the talk\n\nOne line about it\n\n<!-- Speaker notes: Say who you are. -->\n\n---\n\n## First point\n\n- A short point\n- Another short point\n\n---\n\n## Thank you\n\nQuestions?'
+  const NEW_SLIDES = SLIDES_RULES
+  const EDIT_SLIDES = SLIDES_RULES
 
   function isEditRequest (prompt) {
     return EDIT_KEYWORDS.test(String(prompt || '').toLowerCase().trim())
@@ -82,6 +94,257 @@ export function createP2pmdAiText () {
       out.push(line)
     }
     return out.join('\n')
+  }
+
+  // A line a model puts between slides: three or more dashes, stars or
+  // underscores, spaced or not, or a <!-- slide --> comment.
+  const SLIDE_BREAK = /^ {0,3}(?:([-*_])(?:[ \t]*\1){2,}|<!--[ \t]*(?:new[ \t]+|next[ \t]+)?slide[ \t]*-->)[ \t]*$/i
+  // "Slide 3:" or "Slide 3" before a slide's title, which is no part of it.
+  const SLIDE_NUMBER = /^slide[ \t]*#?[ \t]*\d+[ \t]*(?:$|[:.)|\u2013\u2014-][ \t]*)/i
+  // A title that only says what kind of slide it is.
+  const SLIDE_KIND = /^(?:title|title slide|cover|cover slide|opening slide|closing slide|final slide|end slide)$/i
+  const SPEAKER_NOTES = /^[ \t]*(?:>[ \t]?)?(?:[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*(?:speaker|presenter)(?:'s)?[ \t]+notes?[ \t]*(?:\*\*|__|\*|_)?[ \t]*:[ \t]*(?:\*\*|__|\*|_)?[ \t]*(.*)$/i
+  const SLIDE_TITLE = /^(?:\*\*|__)?[ \t]*title[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*(.+)$/i
+  const SLIDE_SUBTITLE = /^(?:\*\*|__)?[ \t]*subtitle[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*(.+)$/i
+  const ATX = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/
+
+  // A line's words without the bold or italic around all of them.
+  function unwrapped (text) {
+    let value = String(text || '').trim()
+    for (;;) {
+      const wrap = /^(\*\*|__|\*|_)(.+)\1$/.exec(value)
+      if (!wrap) return value
+      value = wrap[2].trim()
+    }
+  }
+
+  // What is left of "Slide 3: Why it matters": "Why it matters", or '' when
+  // the line only numbers the slide or says what kind it is. null when the
+  // line is not a slide label at all.
+  function slideLabel (text) {
+    const inner = unwrapped(text)
+    const number = SLIDE_NUMBER.exec(inner)
+    if (!number) return SLIDE_KIND.test(inner) ? '' : null
+    const rest = unwrapped(inner.slice(number[0].length).replace(/[*_]+$/, ''))
+    return SLIDE_KIND.test(rest) ? '' : rest
+  }
+
+  // Speaker notes as a comment on one line: the views leave them out.
+  function notesComment (text) {
+    const words = String(text || '').replace(/[*_]+$/, '').replace(/--+>?/g, '-').replace(/\s+/g, ' ').trim()
+    return words ? '<!-- Speaker notes: ' + words + ' -->' : ''
+  }
+
+  // A deck as P2PMD shows it, whatever shape the model wrote it in: one
+  // line of --- with empty lines around it between two slides, no front
+  // matter, no "Slide 1" labels, speaker notes as comments, and no slide
+  // left empty or the same as the one before it. A small model gets these
+  // wrong whatever it is told. Code blocks and comments are left as they
+  // are.
+  //
+  // `whole` is a deck written whole, new or in place of the note. With no
+  // line between slides at all, it is split at its headings. Otherwise it is
+  // part of a deck, or a deck edited for something else: its slides stay as
+  // they are, and so do a --- at its start or end, as `original` had them.
+  // `original` is what the model was given: a line of dashes under words
+  // there is a heading, and a line of stars there is a rule, and they stay.
+  function toSlides (text, { original = '', whole = true } = {}) {
+    let lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
+    const given = String(original ?? '').replace(/\r\n?/g, '\n').split('\n')
+    const kept = new Set()
+    for (let i = 0; i < given.length; i++) {
+      if (!SLIDE_BREAK.test(given[i])) continue
+      const above = i > 0 && given[i - 1].trim() ? given[i - 1] : ''
+      if (above || given[i].trim() !== '---') kept.add(above + '\n' + given[i])
+    }
+    const edge = (list) => {
+      const line = list.find((l) => l.trim())
+      return !!line && SLIDE_BREAK.test(line)
+    }
+    const startsWithBreak = !whole && edge(given)
+    const endsWithBreak = !whole && edge([...given].reverse())
+
+    // Front matter, as some deck tools want: gone, its title kept as one.
+    let title = ''
+    if (whole) {
+      let at = 0
+      while (at < lines.length && !lines[at].trim()) at++
+      if (lines[at] !== undefined && lines[at].trim() === '---') {
+        let end = at + 1
+        while (end < lines.length && end - at < 40 && !/^(?:---|\.\.\.)[ \t]*$/.test(lines[end])) end++
+        const inside = lines.slice(at + 1, end).filter((l) => l.trim())
+        if (end < lines.length && end - at < 40 && inside.length && inside.every((l) => /^[ \t]*[A-Za-z_][\w-]*[ \t]*:|^[ \t]+\S|^[ \t]*-[ \t]/.test(l))) {
+          const named = inside.map((l) => /^title[ \t]*:[ \t]*(.+)$/i.exec(l)).find(Boolean)
+          if (named) title = named[1].trim().replace(/^(["'])(.*)\1$/, '$2').trim()
+          lines = lines.slice(end + 1)
+        }
+      }
+    }
+
+    // Into slides at the lines between them, never in code or a comment.
+    let slides = [[]]
+    let fence = null
+    let comment = false
+    let breaks = 0
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      const slide = slides[slides.length - 1]
+      const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      if (fence) {
+        if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null
+        slide.push(line)
+        continue
+      }
+      if (comment) {
+        if (line.includes('-->')) comment = false
+        slide.push(line)
+        continue
+      }
+      if (mark) {
+        fence = mark[1]
+        slide.push(line)
+        continue
+      }
+      if (SLIDE_BREAK.test(line)) {
+        const above = slide.length && slide[slide.length - 1].trim() ? slide[slide.length - 1] : ''
+        if (!kept.has(above + '\n' + line)) {
+          breaks++
+          slides.push([])
+          continue
+        }
+      }
+      const opened = line.lastIndexOf('<!--')
+      if (opened !== -1 && !line.includes('-->', opened + 4)) comment = true
+      slide.push(line)
+    }
+
+    // Each slide: its labels, title lines and speaker notes as the views
+    // want them.
+    slides = slides.map((slide, index) => {
+      const out = []
+      let inFence = null
+      let heading = slide.some((line) => ATX.test(line) && slideLabel(ATX.exec(line)[2]) !== '')
+      for (let i = 0; i < slide.length; i++) {
+        const line = slide[i]
+        const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+        if (inFence) {
+          if (mark && mark[1][0] === inFence[0] && mark[1].length >= inFence.length && !mark[2].trim()) inFence = null
+          out.push(line)
+          continue
+        }
+        if (mark) {
+          inFence = mark[1]
+          out.push(line)
+          continue
+        }
+        const atx = ATX.exec(line)
+        const label = slideLabel(atx ? atx[2] : line)
+        if (label !== null && (atx || SLIDE_NUMBER.test(unwrapped(line)))) {
+          // "## Slide 2: Plan" is "## Plan". A line that only numbers the
+          // slide goes, unless it is all the slide has.
+          if (label) {
+            out.push((atx ? atx[1] : '##') + ' ' + label)
+            heading = true
+          } else if (!slide.some((l, j) => j !== i && l.trim())) {
+            out.push(line)
+          }
+          continue
+        }
+        const notes = SPEAKER_NOTES.exec(line)
+        if (notes && !/^[ \t]*<!--/.test(line)) {
+          let words = notes[1]
+          // Notes under a label of their own, down to an empty line.
+          if (!words.trim()) {
+            while (i + 1 < slide.length && slide[i + 1].trim() && !ATX.test(slide[i + 1])) words += ' ' + slide[++i].replace(/^[ \t]*(?:>[ \t]?)?(?:[-*+][ \t]+)?/, '')
+          }
+          const said = notesComment(words)
+          if (said) out.push(said)
+          continue
+        }
+        const titled = !heading && !out.some((l) => l.trim()) ? SLIDE_TITLE.exec(line.trim()) : null
+        if (titled) {
+          out.push((index === 0 ? '#' : '##') + ' ' + unwrapped(titled[1].replace(/[*_]+$/, '')))
+          heading = true
+          continue
+        }
+        const subtitle = SLIDE_SUBTITLE.exec(line.trim())
+        if (subtitle) {
+          out.push(unwrapped(subtitle[1].replace(/[*_]+$/, '')))
+          continue
+        }
+        out.push(line)
+      }
+      return out
+    })
+
+    // A deck written whole with no line between slides: split at its
+    // headings, at the level that comes more than once (under a single
+    // title at the top).
+    if (whole && breaks === 0 && slides.length === 1) {
+      const slide = slides[0]
+      const levels = []
+      let inFence = null
+      slide.forEach((line, i) => {
+        const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+        if (inFence) {
+          if (mark && mark[1][0] === inFence[0] && mark[1].length >= inFence.length && !mark[2].trim()) inFence = null
+          return
+        }
+        if (mark) {
+          inFence = mark[1]
+          return
+        }
+        const atx = ATX.exec(line)
+        if (atx) levels.push({ i, level: atx[1].length })
+      })
+      const count = (level) => levels.filter((h) => h.level === level).length
+      const top = Math.min(...levels.map((h) => h.level))
+      const next = Math.min(...levels.map((h) => h.level).filter((level) => level > top))
+      const cut = count(top) > 1 ? top : Number.isFinite(next) ? next : 0
+      if (cut) {
+        const at = new Set(levels.filter((h) => h.level <= cut).map((h) => h.i))
+        const split = [[]]
+        slide.forEach((line, i) => {
+          const current = split[split.length - 1]
+          if (at.has(i) && current.some((l) => l.trim() && !/^[ \t]*<!--.*-->[ \t]*$/.test(l))) split.push([])
+          split[split.length - 1].push(line)
+        })
+        slides = split
+      }
+    }
+
+    const trimmed = (slide) => {
+      const out = [...slide]
+      while (out.length && !out[0].trim()) out.shift()
+      while (out.length && !out[out.length - 1].trim()) out.pop()
+      return out
+    }
+    const onlyNotes = (slide) => slide.every((line) => !line.trim() || /^[ \t]*<!--.*-->[ \t]*$/.test(line))
+    const words = (slide) => slide.filter((line) => !/^[ \t]*<!--.*-->[ \t]*$/.test(line)).join('\n').trim()
+    let deck = []
+    for (const raw of slides) {
+      const slide = trimmed(raw)
+      if (!slide.length) continue
+      if (whole && onlyNotes(slide)) {
+        // Notes on a slide of their own belong to the slide before.
+        if (deck.length) deck[deck.length - 1].push('', ...slide)
+        else deck.push(slide)
+        continue
+      }
+      // The same slide again, as a model caught in a loop writes it.
+      if (whole && deck.length && words(deck[deck.length - 1]) === words(slide)) continue
+      deck.push(slide)
+    }
+    if (whole && deck.length > 1 && onlyNotes(deck[0])) deck = [[...deck[1], '', ...deck[0]], ...deck.slice(2)]
+    if (title && deck.length && !deck[0].some((line) => ATX.test(line))) deck[0].unshift('# ' + title, '')
+    else if (title && !deck.length) deck.push(['# ' + title])
+
+    let result = deck.map((slide) => slide.join('\n')).join('\n\n---\n\n')
+    if (startsWithBreak) result = '---\n\n' + result
+    // A deck of one slide still ends with its line, or the note would not
+    // show as slides at all.
+    if (endsWithBreak || (whole && deck.length === 1)) result = result + '\n\n---'
+    return result
   }
 
   // What a model says to the person around a document, which never belongs
@@ -271,5 +534,5 @@ export function createP2pmdAiText () {
     return ''
   }
 
-  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, withoutChatter, noteHash, buildMessages, historyRows, useBlocked, EDIT_SLIDES }
+  return { chooseMode, isEditRequest, isQuestion, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, toSlides, withoutChatter, noteHash, buildMessages, historyRows, useBlocked, EDIT_SLIDES }
 }
