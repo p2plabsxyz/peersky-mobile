@@ -8,6 +8,7 @@
 
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 import { aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
+import { cleanAISplit } from '../settings/ai-state.mjs'
 
 export const AI_CHATS_FILE = 'ai-chats.json'
 export const MAX_SAVED_CHATS = 50
@@ -54,7 +55,8 @@ function cleanSource (source) {
 
 /**
  * A message as a saved chat keeps it: what was asked and answered, the model
- * that answered, how it ended, the sources of a web search, and its map.
+ * that answered, how it ended, the sources of a web search, its map, and
+ * for a split the layers each device ran (device names and numbers only).
  * Thinking, routes and errors in words are not kept.
  */
 export function savedAIMessage (message) {
@@ -73,6 +75,8 @@ export function savedAIMessage (message) {
     const model = cleanString(message.model, 128)
     if (model) out.model = model
     if (sources.length > 0) out.sources = sources
+    const split = cleanAISplit(message.split)
+    if (split.length > 0) out.split = split
     // A map with its pictures, so it shows again without asking for it
     // again; one that did not load, its place. Both keep where it is, for
     // a maps app to open.
@@ -184,6 +188,7 @@ export function restoreAIMessages (saved) {
       content: message.content,
       status: message.status,
       model: message.model || '',
+      ...(message.split ? { split: message.split } : {}),
       error: message.error || (message.status === 'error' ? 'FAILED' : ''),
       ...(message.map ? { map: savedAIMap(message.map) } : {}),
       search: message.sources

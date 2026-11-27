@@ -387,6 +387,7 @@
   "Find people": "Znajdź osoby",
   "Folder": "Folder",
   "Folders": "Foldery",
+  "Layers per device: {devices}": "Warstwy na urządzenie: {devices}",
   "Loading the model": "Wczytywanie modelu",
   "Loading the model on {devices}": "Wczytywanie modelu na {devices}",
   "Loading {model}": "Wczytywanie modelu {model}",

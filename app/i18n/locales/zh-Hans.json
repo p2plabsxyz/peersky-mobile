@@ -387,6 +387,7 @@
   "Find people": "查找用户",
   "Folder": "文件夹",
   "Folders": "文件夹",
+  "Layers per device: {devices}": "每台设备的层数：{devices}",
   "Loading the model": "正在加载模型",
   "Loading the model on {devices}": "正在 {devices} 上加载模型",
   "Loading {model}": "正在加载 {model}",

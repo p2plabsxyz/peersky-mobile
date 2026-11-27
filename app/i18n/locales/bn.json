@@ -387,6 +387,7 @@
   "Find people": "লোক খুঁজুন",
   "Folder": "ফোল্ডার",
   "Folders": "ফোল্ডারগুলো",
+  "Layers per device: {devices}": "প্রতিটি ডিভাইসে লেয়ার: {devices}",
   "Loading the model": "মডেল লোড হচ্ছে",
   "Loading the model on {devices}": "{devices}-এ মডেল লোড হচ্ছে",
   "Loading {model}": "{model} লোড হচ্ছে",

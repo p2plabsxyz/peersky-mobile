@@ -387,6 +387,7 @@
   "Find people": "Tìm người",
   "Folder": "Thư mục",
   "Folders": "Thư mục",
+  "Layers per device: {devices}": "Số lớp trên mỗi thiết bị: {devices}",
   "Loading the model": "Đang tải mô hình",
   "Loading the model on {devices}": "Đang tải mô hình trên {devices}",
   "Loading {model}": "Đang tải {model}",

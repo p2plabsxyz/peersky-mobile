@@ -387,6 +387,7 @@
   "Find people": "البحث عن أشخاص",
   "Folder": "مجلد",
   "Folders": "مجلدات",
+  "Layers per device: {devices}": "الطبقات على كل جهاز: {devices}",
   "Loading the model": "جارٍ تحميل النموذج",
   "Loading the model on {devices}": "جارٍ تحميل النموذج على {devices}",
   "Loading {model}": "جارٍ تحميل {model}",

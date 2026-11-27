@@ -188,6 +188,17 @@ describe('reading an answer', () => {
     assert.equal(isAIAnswerOpen(result.message), false)
   })
 
+  test('a split another device ran says, once it ends, the layers each device ran', () => {
+    const route = { mode: 'delegate', executor: 'a'.repeat(64), executorName: 'MacBook Air', stages: [] }
+    let message = applyAIChatRead(createAIAnswerMessage(), { ok: true, text: 'Big', next: 3, done: false, route }, 0).message
+    assert.deepEqual(message.split, [])
+    const served = { mode: 'pipeline', stages: 2, devices: [{ name: 'MacBook Air', bytes: 30e9, layers: 60, modelBytes: 28e9 }, { name: 'Mac mini', bytes: 7e9, layers: 20, modelBytes: 6e9 }] }
+    message = applyAIChatRead(message, { ok: true, text: ' answer.', next: 11, done: true, route: { ...route, served }, error: null }, 3).message
+    assert.deepEqual(message.split, [{ name: 'MacBook Air', layers: 60, modelBytes: 28e9 }, { name: 'Mac mini', layers: 20, modelBytes: 6e9 }])
+    // A later read without it keeps it.
+    assert.deepEqual(applyAIChatRead(message, { ok: true, text: '', next: 11, done: true, route: null }, 11).message.split, message.split)
+  })
+
   test('an answer cut at the model\'s limit says so', () => {
     const message = { ...createAIAnswerMessage(), content: 'Once upon a', status: 'streaming' }
     const result = applyAIChatRead(message, { ok: true, text: ' time', next: 16, done: true, finish: 'length', error: null }, 11)

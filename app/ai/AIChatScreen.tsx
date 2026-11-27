@@ -34,6 +34,7 @@ import {
   describeAIError,
   describeAIModelDevices,
   describeAIRecovery,
+  describeAISplit,
   describeAIRoute,
   formatAIModelSize,
   shapeAIStatus
@@ -1342,6 +1343,7 @@ export function AIChatScreen ({
                   message={item as ChatMessage}
                   slow={isSlowAnswer(item as ChatMessage, askedAtRef.current.get(item.id), clock)}
                   moved={describeAIRecovery(item.recovered, devices)}
+                  split={describeAISplit((item as ChatMessage).split)}
                   thinkingOpen={openThinking.has(item.id)}
                   where={[item.model, describeAIRoute(item.route, devices)].filter(Boolean).join(' · ')}
                   onOpenSettings={onOpenSettings}
@@ -1736,6 +1738,7 @@ function AnswerBubble ({
   message,
   moved,
   slow,
+  split,
   thinkingOpen,
   where,
   onOpenSettings,
@@ -1751,6 +1754,8 @@ function AnswerBubble ({
   moved: string
   // No words yet for a while: a note says why it can take longer.
   slow: boolean
+  // A split answer: the layers each device ran, or ''.
+  split: string
   thinkingOpen: boolean
   // The model that answered and where it ran, once the mesh says.
   where: string
@@ -1870,6 +1875,9 @@ function AnswerBubble ({
         )}
         {moved !== '' && (
           <Text style={[styles.note, { color: colors.muted }]}>{moved}</Text>
+        )}
+        {split !== '' && message.status !== 'waiting' && (
+          <Text style={[styles.note, { color: colors.muted }]}>{split}</Text>
         )}
         {Array.isArray(message.memoryFrom) && message.memoryFrom.length > 0 && message.status !== 'waiting' && (
           <Text style={[styles.note, { color: colors.muted }]}>{t('From what {device} remembers', { device: message.memoryFrom.join(t(', ')) })}</Text>

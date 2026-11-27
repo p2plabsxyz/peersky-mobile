@@ -387,6 +387,7 @@
   "Find people": "लोगों को ढूँढें",
   "Folder": "फ़ोल्डर",
   "Folders": "फ़ोल्डर",
+  "Layers per device: {devices}": "हर डिवाइस पर लेयर: {devices}",
   "Loading the model": "मॉडल लोड हो रहा है",
   "Loading the model on {devices}": "{devices} पर मॉडल लोड हो रहा है",
   "Loading {model}": "{model} लोड हो रहा है",

@@ -387,6 +387,7 @@
   "Find people": "Trouver des personnes",
   "Folder": "Dossier",
   "Folders": "Dossiers",
+  "Layers per device: {devices}": "Couches par appareil : {devices}",
   "Loading the model": "Chargement du modèle",
   "Loading the model on {devices}": "Chargement du modèle sur {devices}",
   "Loading {model}": "Chargement de {model}",

@@ -20,6 +20,8 @@ import {
   describeAIMeshCodeProblem,
   describeAIModelDevices,
   describeAIRecovery,
+  describeAISplit,
+  shapeAISplit,
   describeAIRoute,
   failedAIStart,
   formatAIModelSize,
@@ -503,6 +505,24 @@ describe('errors', () => {
   })
 })
 
+describe('a split answer', () => {
+  test('says the layers each device ran and its part of the model, by name only', () => {
+    const GB = 1024 ** 3
+    const planned = { mode: 'pipeline', executor: STUDIO, devices: [{ id: STUDIO, name: 'Studio', bytes: 21 * GB, self: false, layers: 40, modelBytes: 19.8 * GB }, { id: 'b'.repeat(64), name: 'Laptop', bytes: 20 * GB, layers: 40, modelBytes: 19.6 * GB }] }
+    assert.deepEqual(shapeAISplit(planned), [{ name: 'Studio', layers: 40, modelBytes: Math.round(19.8 * GB) }, { name: 'Laptop', layers: 40, modelBytes: Math.round(19.6 * GB) }])
+    assert.equal(describeAISplit(shapeAISplit(planned)), 'Layers per device: Studio 40 (19.8 GB) · Laptop 40 (19.6 GB)')
+    // What the device that split it said at the end comes first.
+    const served = { ...planned, served: { mode: 'pipeline', devices: [{ name: 'Studio', layers: 30, modelBytes: 14 * GB }, { name: 'Laptop', layers: 50, modelBytes: 25 * GB }] } }
+    assert.equal(describeAISplit(shapeAISplit(served)), 'Layers per device: Studio 30 (14.0 GB) · Laptop 50 (25.0 GB)')
+    // One device, junk, or a route that is not a split: nothing.
+    assert.deepEqual(shapeAISplit({ mode: 'delegate', devices: planned.devices }), [])
+    assert.deepEqual(shapeAISplit({ mode: 'pipeline', devices: [planned.devices[0]] }), [])
+    assert.deepEqual(shapeAISplit({ mode: 'pipeline', devices: [{ name: 'X', layers: -1 }, { name: 'Y', layers: 'a' }] }), [])
+    assert.equal(describeAISplit(null), '')
+    assert.ok(!JSON.stringify(shapeAISplit(planned)).includes(STUDIO))
+  })
+})
+
 describe('in the language picked', () => {
   test('routes and errors come from the catalog', () => {
     const catalog = (code) => JSON.parse(readFileSync(new URL(`../../app/i18n/locales/${code}.json`, import.meta.url), 'utf8'))
@@ -517,6 +537,10 @@ describe('in the language picked', () => {
       // An answer another device carried on.
       assert.equal(describeAIRecovery([{ to: STUDIO, toName: 'Studio' }], [{ id: STUDIO, name: 'Studio Mac' }]), german['Continued on {device}'].replace('{device}', 'Studio Mac'))
       assert.equal(german['Continued on {device}'], 'Auf {device} fortgesetzt')
+
+      // A split: the layers each device ran and its part of the model.
+      const split = shapeAISplit({ mode: 'delegate', served: { mode: 'pipeline', devices: [{ name: 'Studio', layers: 40, modelBytes: 19.8 * 1024 ** 3 }, { name: 'Laptop', layers: 40, modelBytes: 0 }] } })
+      assert.equal(describeAISplit(split), german['Layers per device: {devices}'].replace('{devices}', 'Studio 40 (' + german['{size} GB'].replace('{size}', '19.8') + ') · Laptop 40'))
 
       setLanguage('ru')
       const russian = catalog('ru')

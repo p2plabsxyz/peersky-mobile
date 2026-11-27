@@ -387,6 +387,7 @@
   "Find people": "尋找使用者",
   "Folder": "資料夾",
   "Folders": "資料夾",
+  "Layers per device: {devices}": "每台裝置的層數：{devices}",
   "Loading the model": "正在載入模型",
   "Loading the model on {devices}": "正在 {devices} 上載入模型",
   "Loading {model}": "正在載入 {model}",

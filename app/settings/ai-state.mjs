@@ -697,6 +697,43 @@ export function shapeAIRecovered (value) {
     .map((moved) => ({ to: cleanId(moved.to), toName: cleanText(moved.toName, MAX_NAME) }))
 }
 
+/**
+ * How a split answer ran: each device by name, the layers it ran and its
+ * part of the model, as the device that split it says at the end
+ * (route.served), else as the route planned them. [] for an answer one
+ * device ran. Names and numbers only, as a saved chat keeps them.
+ */
+export function shapeAISplit (route) {
+  const served = route?.served && typeof route.served === 'object' && route.served.mode === 'pipeline' ? route.served.devices : null
+  const listed = Array.isArray(served) ? served : route?.mode === 'pipeline' ? route.devices : null
+  return cleanAISplit(listed)
+}
+
+/** A split as it is kept: at most 16 devices, each { name, layers, modelBytes }. */
+export function cleanAISplit (value) {
+  const devices = list(value, 16)
+    .filter((device) => device && typeof device === 'object' && Number.isInteger(device.layers) && device.layers >= 0 && device.layers <= 4096)
+    .map((device) => ({
+      name: cleanText(device.name, MAX_NAME),
+      layers: device.layers,
+      modelBytes: Number.isFinite(device.modelBytes) && device.modelBytes > 0 && device.modelBytes < 2 ** 50 ? Math.round(device.modelBytes) : 0
+    }))
+  return devices.length >= 2 ? devices : []
+}
+
+/** Under a split answer: "Layers per device: Studio 40 (19.8 GB) · Laptop 40 (19.6 GB)". */
+export function describeAISplit (split) {
+  const devices = cleanAISplit(split)
+  if (devices.length === 0) return ''
+  const each = devices.map((device) => {
+    const size = formatAIModelSize(device.modelBytes)
+    // The mesh names every device, "Device" and the start of its key at least.
+    const named = `${device.name} ${device.layers}`.trim()
+    return size ? `${named} (${size})` : named
+  })
+  return t('Layers per device: {devices}', { devices: each.join(' · ') })
+}
+
 /** Under an answer another device carried on: "Continued on Laptop". */
 export function describeAIRecovery (recovered, devices = []) {
   const moves = Array.isArray(recovered) ? recovered : []

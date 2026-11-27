@@ -387,6 +387,7 @@
   "Find people": "ค้นหาผู้คน",
   "Folder": "โฟลเดอร์",
   "Folders": "โฟลเดอร์",
+  "Layers per device: {devices}": "เลเยอร์ต่ออุปกรณ์: {devices}",
   "Loading the model": "กำลังโหลดโมเดล",
   "Loading the model on {devices}": "กำลังโหลดโมเดลบน {devices}",
   "Loading {model}": "กำลังโหลด {model}",

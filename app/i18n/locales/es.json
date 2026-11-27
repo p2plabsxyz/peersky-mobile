@@ -387,6 +387,7 @@
   "Find people": "Encontrar personas",
   "Folder": "Carpeta",
   "Folders": "Carpetas",
+  "Layers per device: {devices}": "Capas por dispositivo: {devices}",
   "Loading the model": "Cargando el modelo",
   "Loading the model on {devices}": "Cargando el modelo en {devices}",
   "Loading {model}": "Cargando {model}",

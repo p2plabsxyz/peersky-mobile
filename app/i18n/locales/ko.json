@@ -387,6 +387,7 @@
   "Find people": "사람 찾기",
   "Folder": "폴더",
   "Folders": "폴더",
+  "Layers per device: {devices}": "기기별 레이어: {devices}",
   "Loading the model": "모델을 불러오는 중",
   "Loading the model on {devices}": "{devices}에서 모델을 불러오는 중",
   "Loading {model}": "{model} 불러오는 중",

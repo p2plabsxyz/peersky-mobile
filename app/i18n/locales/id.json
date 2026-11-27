@@ -387,6 +387,7 @@
   "Find people": "Cari orang",
   "Folder": "Folder",
   "Folders": "Folder",
+  "Layers per device: {devices}": "Lapisan per perangkat: {devices}",
   "Loading the model": "Memuat model",
   "Loading the model on {devices}": "Memuat model di {devices}",
   "Loading {model}": "Memuat {model}",

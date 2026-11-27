@@ -387,6 +387,7 @@
   "Find people": "Знайти людей",
   "Folder": "Папка",
   "Folders": "Папки",
+  "Layers per device: {devices}": "Шари на кожному пристрої: {devices}",
   "Loading the model": "Завантаження моделі",
   "Loading the model on {devices}": "Завантаження моделі на {devices}",
   "Loading {model}": "Завантаження {model}",

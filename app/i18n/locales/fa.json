@@ -387,6 +387,7 @@
   "Find people": "یافتن افراد",
   "Folder": "پوشه",
   "Folders": "پوشه‌ها",
+  "Layers per device: {devices}": "لایه‌ها روی هر دستگاه: {devices}",
   "Loading the model": "در حال بارگیری مدل",
   "Loading the model on {devices}": "در حال بارگیری مدل روی {devices}",
   "Loading {model}": "در حال بارگیری {model}",

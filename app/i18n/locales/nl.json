@@ -387,6 +387,7 @@
   "Find people": "Mensen zoeken",
   "Folder": "Map",
   "Folders": "Mappen",
+  "Layers per device: {devices}": "Lagen per apparaat: {devices}",
   "Loading the model": "Model laden",
   "Loading the model on {devices}": "Model laden op {devices}",
   "Loading {model}": "{model} laden",

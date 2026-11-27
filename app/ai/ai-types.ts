@@ -124,6 +124,12 @@ export type AISearch = {
   stale?: true
 }
 
+export type AISplitDevice = {
+  name: string
+  layers: number
+  modelBytes: number
+}
+
 export type AIMessage = {
   id: string
   role: 'user' | 'assistant'
@@ -134,6 +140,8 @@ export type AIMessage = {
   // The name of the model that answers, once the backend or its route says.
   model: string
   recovered: AIMove[]
+  // A split answer: the layers each device ran and its part of the model.
+  split?: AISplitDevice[]
   // The backend's code when an answer failed, put into words on screen, and
   // why there was no route when it says.
   error: string

@@ -387,6 +387,7 @@
   "Find people": "Kişi bul",
   "Folder": "Klasör",
   "Folders": "Klasörler",
+  "Layers per device: {devices}": "Cihaz başına katman: {devices}",
   "Loading the model": "Model yükleniyor",
   "Loading the model on {devices}": "Model {devices} üzerinde yükleniyor",
   "Loading {model}": "{model} yükleniyor",

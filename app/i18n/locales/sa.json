@@ -387,6 +387,7 @@
   "Find people": "जनान् अन्विष्यतु",
   "Folder": "कोशः",
   "Folders": "कोशाः",
+  "Layers per device: {devices}": "प्रत्येकस्मिन् यन्त्रे स्तराः: {devices}",
   "Loading the model": "प्रतिरूपम् आरोप्यते",
   "Loading the model on {devices}": "{devices} इत्यत्र प्रतिरूपम् आरोप्यते",
   "Loading {model}": "{model} आरोप्यते",

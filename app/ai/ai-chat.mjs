@@ -2,7 +2,7 @@
 // long poll moves an answer on. Kept apart from the screen so it can be
 // tested. The history lives in memory only, for as long as the app runs.
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
-import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAIWaiting } from '../settings/ai-state.mjs'
+import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAISplit, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
 export const AI_READ_WAIT_MS = 10000
@@ -157,6 +157,9 @@ export function applyAIChatRead (message, reply, from = 0) {
   // Automatic says in the route which model it picked.
   const model = aiRouteModelName(route) || message.model || ''
   const recovered = !failed && Array.isArray(reply?.recovered) ? shapeAIRecovered(reply.recovered) : (message.recovered || [])
+  // A split: the layers each device ran, kept with the chat.
+  const routed = shapeAISplit(route)
+  const split = routed.length > 0 ? routed : (message.split || [])
   const search = (!failed && shapeAISearch(reply?.search)) || message.search || null
   const searchMoved = (search?.version || 0) !== (message.search?.version || 0)
 
@@ -186,7 +189,7 @@ export function applyAIChatRead (message, reply, from = 0) {
   }
 
   return {
-    message: { ...message, content, reasoning: thought, route, model, recovered, status, error, reason, finish, search, waiting, ...detail },
+    message: { ...message, content, reasoning: thought, route, model, recovered, split, status, error, reason, finish, search, waiting, ...detail },
     next,
     done,
     // Nothing new and not over: the long poll ran out, or the backend

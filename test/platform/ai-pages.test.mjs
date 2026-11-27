@@ -1046,6 +1046,20 @@ describe('AI Chat\'s past chats', () => {
     assert.equal(restored.reasoning, '')
   })
 
+  test('keeps the layers each device of a split ran, by name and numbers only', () => {
+    const split = [{ name: 'Studio', layers: 40, modelBytes: 21e9 }, { name: 'Laptop', layers: 40, modelBytes: 20e9 }]
+    const answer = { ...createAIAnswerMessage(), content: 'Big.', status: 'done', route: { executor: 'a'.repeat(64) }, split: [...split, { name: 'x'.repeat(200), layers: 2, modelBytes: 1, id: 'a'.repeat(64) }] }
+    const saved = savedAIMessage(answer)
+    assert.equal(saved.split.length, 3)
+    assert.deepEqual(saved.split.slice(0, 2), split)
+    assert.equal(saved.split[2].name.length, 64)
+    assert.ok(!JSON.stringify(saved).includes('a'.repeat(64)))
+    const [restored] = restoreAIMessages(parseAIChats(serializeAIChats(saveAIChat([], { id: 'split', messages: [createAIUserMessage('run the big one'), answer] })))[0].messages).slice(-1)
+    assert.deepEqual(restored.split.slice(0, 2), split)
+    // One device ran it: nothing kept.
+    assert.equal(savedAIMessage({ ...answer, split: [split[0]] }).split, undefined)
+  })
+
   // A chat opened again lost its map. It is kept now, pictures and all, so
   // it shows again without asking OpenStreetMap again.
   test('keeps a map with its chat, and the place of one that did not load', () => {

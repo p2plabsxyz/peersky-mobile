@@ -387,6 +387,7 @@
   "Find people": "ユーザーを探す",
   "Folder": "フォルダ",
   "Folders": "フォルダ",
+  "Layers per device: {devices}": "デバイスごとのレイヤー: {devices}",
   "Loading the model": "モデルを読み込み中",
   "Loading the model on {devices}": "{devices} でモデルを読み込み中",
   "Loading {model}": "{model} を読み込み中",
