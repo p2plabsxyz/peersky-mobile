@@ -46,7 +46,7 @@ import {
 } from '../../app/ai/ai-chats.mjs'
 import { createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
-import { createDeltaTracker, isModelPath, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
+import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
 import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 
@@ -116,6 +116,55 @@ describe('what llama.rn is asked for', () => {
     const raw = createDeltaTracker()
     assert.deepEqual(raw.push({ token: 'a' }), { content: 'a', reasoning: '' })
     assert.deepEqual(raw.push({ token: 'b' }), { content: 'b', reasoning: '' })
+  })
+
+  test('an answer another device began goes on from where it stopped', () => {
+    const ask = { role: 'user', content: 'Count from 1 to 12.' }
+    assert.deepEqual(continuation('chat', { messages: [ask, { role: 'assistant', content: '1, 2,', reasoning_content: 'Count up.' }] }), { content: '1, 2,', reasoning: 'Count up.' })
+    assert.deepEqual(continuation('chat', { messages: [ask, { role: 'assistant', content: '', reasoning_content: 'The user wants' }] }), { content: '', reasoning: 'The user wants' })
+    // Any other chat runs as it is.
+    assert.equal(continuation('chat', { messages: [ask] }), null)
+    assert.equal(continuation('chat', { messages: [ask, { role: 'assistant', content: '' }] }), null)
+    assert.equal(continuation('chat', { messages: [ask, { role: 'assistant', content: 'x', tool_calls: [{ id: 'c' }] }] }), null)
+    assert.equal(continuation('completion', { prompt: 'x' }), null)
+
+    // Qwen3.5's template, as llama.rn formats the chat before the answer.
+    // The prompts are the ones llama-server b12063 builds for its own
+    // assistant prefill from the same messages.
+    const chat = '<|im_start|>user\nCount from 1 to 12.<|im_end|>\n'
+    const thinking = { prompt: chat + '<|im_start|>assistant\n<think>\n', generation_prompt: '<|im_start|>assistant\n<think>\n', thinking_forced_open: true, thinking_start_tag: '<think>', thinking_end_tag: '</think>' }
+    assert.deepEqual(continuationPrompt(thinking, { content: '1, 2, 3, 4,', reasoning: 'The user wants numbers 1 to 12.' }), {
+      prompt: chat + '<|im_start|>assistant\n<think>\nThe user wants numbers 1 to 12.\n</think>\n\n1, 2, 3, 4,',
+      thinking: false
+    })
+    assert.deepEqual(continuationPrompt(thinking, { content: '', reasoning: 'The user wants me to count. I will write' }), {
+      prompt: chat + '<|im_start|>assistant\n<think>\nThe user wants me to count. I will write',
+      thinking: true
+    })
+    const quiet = { prompt: chat + '<|im_start|>assistant\n<think>\n\n</think>\n\n', generation_prompt: '<|im_start|>assistant\n<think>\n\n</think>\n\n', thinking_forced_open: false, thinking_start_tag: '<think>', thinking_end_tag: '</think>' }
+    assert.deepEqual(continuationPrompt(quiet, { content: '1, 2, 3, 4,' }), { prompt: chat + '<|im_start|>assistant\n<think>\n\n</think>\n\n1, 2, 3, 4,', thinking: false })
+    // A template without reasoning goes on from the text alone.
+    const plain = { prompt: '<start_of_turn>user\nHi<end_of_turn>\n<start_of_turn>model\n', generation_prompt: '<start_of_turn>model\n' }
+    assert.deepEqual(continuationPrompt(plain, { content: 'Hello' }), { prompt: plain.prompt + 'Hello', thinking: false })
+    assert.equal(continuationPrompt(plain, { reasoning: 'Hmm' }), null)
+    assert.equal(continuationPrompt({ prompt: 'x', generation_prompt: 'y' }, { content: 'a' }), null)
+  })
+
+  test('a run that goes on inside the thinking splits it from the answer at the end tag', () => {
+    const tracker = createContinuationTracker({ thinking: true, end: '</think>' })
+    const pieces = [' out', ' the numbers.', '\n</', 'think', '>\n\n', '5,', ' 6.']
+    const got = pieces.map((token) => tracker.push({ token }))
+    got.push(tracker.finish())
+    assert.equal(got.map((d) => d.reasoning).join(''), ' out the numbers.\n')
+    assert.equal(got.map((d) => d.content).join(''), '5, 6.')
+    // The tag split over pieces is never passed on.
+    assert.ok(got.every((d) => !d.reasoning.includes('<') && !d.content.includes('>')))
+    // Text that only looks like the start of the tag is not lost.
+    const short = createContinuationTracker({ thinking: true, end: '</think>' })
+    assert.deepEqual([short.push({ token: 'a </' }), short.finish()].map((d) => d.reasoning).join(''), 'a </')
+    // Going on from the text, every token is text.
+    const text = createContinuationTracker({ thinking: false, end: '</think>' })
+    assert.deepEqual([text.push({ token: ' 5,' }), text.push({ token: ' 6.' })], [{ content: ' 5,', reasoning: '' }, { content: ' 6.', reasoning: '' }])
   })
 
   test('ends with how it finished, as the mesh reads an engine', () => {

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
 import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/peer-llm'
-import { cleanDeviceState, createAppEngineHost, lendingState, modelBudget, PHONE_RUN, PhoneEngine, phoneNeed, phonePlan as planForPhone } from '../../backend/ai/engine.mjs'
+import { cleanDeviceState, createAppEngineHost, lendingState, modelBudget, PHONE_RUN, PhoneEngine, phoneNeed, phonePlan as planForPhone, SHORT_MEMORY_MS } from '../../backend/ai/engine.mjs'
 import { createAIMeshClient } from '../../backend/ai/mesh.mjs'
 
 // The phone's engine (backend/ai/engine.mjs): llama.cpp runs in the app,
@@ -65,8 +65,10 @@ class FakeStore extends EventEmitter {
 
 // The app's side of RPC_APP_AI_ENGINE (app/ai/ai-engine-host.ts), scripted:
 // each run gives its words over two reads. loadMs: the app loads the model
-// first, for this long, and says so when the run starts (loads).
-function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], loadMs = 0 } = {}) {
+// first, for this long, and says so when the run starts (loads). shortAfter:
+// after this many words the system runs short of memory and the app stops
+// the model, as on a memory warning.
+function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], loadMs = 0, shortAfter = null } = {}) {
   const calls = []
   const runs = new Map()
   const host = {
@@ -83,6 +85,9 @@ function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], load
           const run = runs.get(payload.id)
           if (!run) return { ok: false, code: 'ERR_NOT_FOUND', error: 'No such run' }
           if (run.stopped) return { ok: true, next: payload.from, done: true, error: { code: 'ERR_ABORTED', message: 'Stopped' } }
+          if (shortAfter !== null && run.sent >= shortAfter) {
+            return { ok: true, started: true, loaded: { model: run.payload.model.id, bytes: run.payload.model.bytes }, content: '', reasoning: '', next: payload.from, done: true, error: { code: 'ERR_ENGINE', message: 'The phone ran short of memory', why: 'memory' } }
+          }
           // A read waits while the model loads, as the app's does until the
           // run starts.
           if (run.loadedAt > Date.now()) await new Promise((resolve) => setTimeout(resolve, run.loadedAt - Date.now()))
@@ -301,6 +306,44 @@ describe('the phone engine', () => {
     assert.equal(caps.memory.lend, caps.memory.usable)
     assert.equal(caps.compute, 30)
     assert.deepEqual(engine.models().map((model) => [model.id, model.layers, model.params]), [[MODEL_ID, 8, 752393024]])
+  })
+})
+
+describe('a phone short of memory', () => {
+  it('stops the model, says so as an engine failure, and offers less than that model needs for a while', async () => {
+    const store = new FakeStore([{ ...phoneModel(), bytes: 508 * MiB }])
+    store.plan = (id) => (store.has(id) ? qwenSmallPlan() : null)
+    let clock = 1000
+    const app = fakeApp({ words: ['Hello ', 'from ', 'the phone'], shortAfter: 1 })
+    const engine = new PhoneEngine({ store, host: app.host, platform: () => 'ios-arm64', memory: () => ({ total: 3.66 * GiB, free: GiB }), layers: DEFAULT_LAYERS, memoryNeed, now: () => clock, logger: { warn () {} } })
+    await engine.open()
+    engine.setDevice({ total: 3.66 * GiB, available: 1.75 * GiB })
+    const need = memoryNeed(engine.modelPlan(MODEL_ID), { contextLength: 8192 }).total
+    assert.ok(need <= (await engine.capabilities()).memory.usable)
+    const instances = []
+    engine.on('instance', (event) => instances.push(event))
+    const deltas = []
+    await assert.rejects(async () => {
+      for await (const part of engine.run(MODEL_ID, { kind: 'chat', body: { messages: [{ role: 'user', content: 'Hi' }] } })) deltas.push(part.delta)
+    }, (error) => {
+      // What the SDK carries on elsewhere, not the request's own failure.
+      assert.equal(error.code, 'ERR_ENGINE')
+      assert.equal(error.message, 'The phone ran short of memory')
+      return true
+    })
+    assert.deepEqual(deltas.filter((d) => d?.content).map((d) => d.content), ['Hello '])
+    // The model is gone, and the mesh hears so.
+    assert.deepEqual(engine.running(), [])
+    assert.deepEqual(instances.at(-1), { model: MODEL_ID, key: 'local', state: 'stopped' })
+    // The scheduler counts the phone too small for it now, though iOS says
+    // the memory is back.
+    engine.setDevice({ total: 3.66 * GiB, available: 1.75 * GiB })
+    assert.ok((await engine.capabilities()).memory.usable < need)
+    clock += SHORT_MEMORY_MS - 1
+    assert.ok((await engine.capabilities()).memory.usable < need)
+    // After a while it offers it again.
+    clock += 2
+    assert.ok(need <= (await engine.capabilities()).memory.usable)
   })
 })
 
@@ -572,5 +615,115 @@ describe('a computer using the phone\'s model', () => {
     await until(() => computer.peers().find((entry) => entry.id === me)?.why === 'off', { what: 'the desktop to hear lending is off' })
     status = await client.status({})
     assert.equal(status.local.settings.publicServe, false)
+  })
+})
+
+// A computer that has the phone's model too, slower than the phone by its
+// advert: words a token at a time, going on from an answer the chat ends
+// with, as llama.cpp's assistant prefill does.
+class DeskEngine extends EventEmitter {
+  constructor (words) {
+    super()
+    this.words = words
+    this.calls = []
+  }
+
+  info () { return { name: 'llama.cpp', build: 10256, rpc: null } }
+  async capabilities () {
+    return { platform: 'test-desk', memory: { total: 16 * GiB, free: 8 * GiB, usable: 8 * GiB, unified: true }, devices: [{ kind: 'cpu', api: 'cpu', name: 'Desk CPU', memory: 16 * GiB, free: 8 * GiB }], compute: 5, load: { utilization: 0, active: 0, queued: 0 } }
+  }
+
+  models () { return [phoneModel()] }
+  modelPlan () { return phonePlan() }
+  running () { return [] }
+  async memoryPressure () { return 'normal' }
+  async release () {}
+  async close () {}
+  async * run (modelId, { body }) {
+    this.calls.push(body)
+    const last = body.messages.at(-1)
+    const said = last.role === 'assistant' ? last.content : ''
+    let text = ''
+    let from = 0
+    for (let i = 0; i < this.words.length; i++) {
+      text += this.words[i]
+      if (said.endsWith(text)) from = i + 1
+    }
+    yield { delta: { role: 'assistant' } }
+    for (const word of this.words.slice(from)) yield { delta: { content: word } }
+    return { done: true, finish_reason: 'stop', usage: { prompt_tokens: 5, completion_tokens: this.words.length - from, total_tokens: 5 } }
+  }
+}
+
+describe('an answer on a phone that runs short of memory', () => {
+  let testnet = null
+  let computer = null
+  let desk = null
+  let client = null
+
+  before(async () => {
+    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT + 10 })
+  })
+
+  after(async () => {
+    await client?.close().catch(() => {})
+    await desk?.close()
+    await computer?.close()
+    await testnet?.destroy()
+  })
+
+  it('goes on on another device from where it stopped, and the phone offers that model\'s size no more for a while', async () => {
+    const words = ['One, ', 'two, ', 'three, ', 'four.']
+    computer = new Mesh({ storage: new MemoryStorage(), name: 'Pi', bootstrap: testnet.bootstrap })
+    await computer.ready()
+    const { code } = await computer.create('Home')
+    await computer.private.swarm.flush()
+    desk = new Mesh({ storage: new MemoryStorage(), name: 'Mac mini', bootstrap: testnet.bootstrap, engine: new DeskEngine(words) })
+    await desk.ready()
+    await desk.join(code)
+    await desk.private.swarm.flush()
+    const app = fakeApp({ words, shortAfter: 2 })
+    const store = new FakeStore()
+    client = createAIMeshClient({
+      storage: new MemoryStorage(),
+      bootstrap: testnet.bootstrap,
+      memory: () => ({ total: 6 * GiB, free: 2 * GiB }),
+      platform: () => 'ios-arm64',
+      models: () => store,
+      engineHost: () => app.host,
+      changeDelayMs: 50,
+      logger: { warn () {} }
+    })
+    assert.equal((await client.enable({ enabled: true, name: 'iPhone' })).ok, true)
+    assert.equal((await client.configure({ device: { charging: true, total: 6 * GiB, available: 3 * GiB } })).ok, true)
+    assert.equal((await client.join({ code })).ok, true)
+    const me = (await client.status({})).id
+    await until(() => computer.plan({ model: { id: MODEL_ID } }).executor === me && computer.peers().some((p) => p.id === desk.id && p.roles.delegate), { what: 'the phone to be picked first' })
+
+    const events = []
+    const run = computer.chat({ model: { id: MODEL_ID }, body: { messages: [{ role: 'user', content: 'Count to four.' }] } })
+    let final = null
+    for (;;) {
+      const { value, done } = await run.next()
+      if (done) {
+        final = value
+        break
+      }
+      events.push(value)
+    }
+    assert.equal(events.map((e) => e.delta?.content || '').join(''), 'One, two, three, four.')
+    const moves = events.filter((e) => e.recovered).map((e) => e.recovered)
+    // Its thinking and two words.
+    assert.deepEqual(moves.map((m) => [m.fromName, m.toName, m.code, m.afterTokens]), [['iPhone', 'Mac mini', 'ERR_ENGINE', 3]])
+    assert.equal(final.route.executor, desk.id)
+    assert.deepEqual(desk.engine.calls.at(-1).messages.at(-1), { role: 'assistant', content: 'One, two, ', reasoning_content: 'Thinking.' })
+    // Even once the computer forgets that the phone failed, the phone's
+    // advert keeps it from being picked for that model for a while: it
+    // offers less memory than the model needs.
+    await until(() => {
+      computer.cooldowns.clear()
+      const plan = computer.plan({ model: { id: MODEL_ID } })
+      return plan.executor === desk.id && plan.reasons.some((r) => r.id === me && r.reason === 'memory')
+    }, { what: 'the phone to offer less than the model needs' })
   })
 })

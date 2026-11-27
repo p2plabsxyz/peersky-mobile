@@ -35,6 +35,10 @@ const THERMAL = new Set(['nominal', 'fair', 'serious', 'critical'])
 // (app/ai/ai-engine-host.ts, IDLE_RELEASE_MS), and when PeerSky leaves the
 // screen; after that it holds nothing for it.
 const APP_IDLE_RELEASE_MS = 5 * 60 * 1000
+// A model the app stopped because the system said memory was short: for this
+// long the phone lends less than that model needs, so the mesh runs that
+// size on another device instead of here again. A smaller one still runs.
+export const SHORT_MEMORY_MS = 10 * 60 * 1000
 
 /**
  * The bytes a phone may give a model now. iOS says how much more memory the
@@ -160,6 +164,9 @@ export class PhoneEngine extends EventEmitter {
     this.device = cleanDeviceState()
     // { model, bytes, seen } once the app said it loaded one; null before.
     this.loaded = null
+    // { below, until } after the system ran short of memory for a model:
+    // the budget stays under `below` bytes until then.
+    this.short = null
     this.runs = new Map()
     this.closed = false
   }
@@ -203,13 +210,44 @@ export class PhoneEngine extends EventEmitter {
   /** The bytes this phone may give a model now. */
   budget () {
     const { total } = this.memory()
-    return modelBudget({
+    const budget = modelBudget({
       platform: this.platform(),
       total: this.device.total > 0 ? this.device.total : total,
       available: this.device.available,
       loaded: this.loaded?.bytes || 0,
       holds: this.loadedNeed()
     })
+    if (this.short && this.now() < this.short.until) return Math.max(0, Math.min(budget, this.short.below - 1))
+    this.short = null
+    return budget
+  }
+
+  /**
+   * The app stopped a model because the system ran short of memory: it is
+   * let go, and for SHORT_MEMORY_MS this phone offers less than that model
+   * needs, as the mesh counts it against what the phone says it has.
+   */
+  ranShort (modelId) {
+    const plan = this.memoryNeed ? this.modelPlan(modelId) : null
+    let need = 0
+    if (plan) {
+      try {
+        need = this.memoryNeed(plan, { contextLength: this.contextLength }).total - Math.max(0, this.layers.reserve - PHONE_RUN.reserve)
+      } catch {}
+    }
+    if (!(Number.isFinite(need) && need > 0)) {
+      const model = this.store?.list?.().find((entry) => entry.id === modelId)
+      need = Number.isFinite(model?.bytes) && model.bytes > 0 ? model.bytes : 0
+    }
+    if (need > 0) {
+      const below = Math.ceil(need)
+      this.short = { below: this.short && this.now() < this.short.until ? Math.min(this.short.below, below) : below, until: this.now() + SHORT_MEMORY_MS }
+    }
+    if (this.loaded) {
+      const loaded = this.loaded
+      this.loaded = null
+      this.emit('instance', { model: loaded.model, key: 'local', state: 'stopped' })
+    }
   }
 
   /**
@@ -334,7 +372,13 @@ export class PhoneEngine extends EventEmitter {
         from = read.next
         if (!read.done) continue
         finished = true
-        if (read.error) throw appError({ code: read.error.code, error: read.error.message })
+        if (read.error) {
+          // The device that asked carries the answer on elsewhere (an
+          // engine failure, as the SDK reads it), and this phone stops
+          // offering that size for a while.
+          if (read.error.why === 'memory') this.ranShort(modelId)
+          throw appError({ code: read.error.code, error: read.error.message })
+        }
         const result = read.result && typeof read.result === 'object' ? read.result : {}
         if (Array.isArray(result.tool_calls) && result.tool_calls.length > 0) {
           yield { delta: { tool_calls: result.tool_calls.map((call, index) => ({ index, ...call })) } }

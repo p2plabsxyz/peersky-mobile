@@ -2,7 +2,7 @@ import { AppState, Platform } from 'react-native'
 
 import { RPC_APP_AI_ENGINE } from '../../backend/rpc/commands.mjs'
 import { getIdentityStoragePath, onBackendCall } from '../backend'
-import { createDeltaTracker, isModelPath, llamaParams, llamaResult } from './llama-params.mjs'
+import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, llamaParams, llamaResult } from './llama-params.mjs'
 
 // llama.cpp on this phone, through llama.rn (MIT). The mesh runs in the
 // backend and asks for an answer here (RPC_APP_AI_ENGINE), then reads it
@@ -15,7 +15,9 @@ type LlamaModule = typeof import('llama.rn')
 type LlamaContext = import('llama.rn').LlamaContext
 
 type Piece = { kind: 'content' | 'reasoning', text: string }
-type EngineError = { code: string, message: string }
+// why 'memory': the system ran short of memory, so the backend stops
+// offering this model's size for a while (backend/ai/engine.mjs).
+type EngineError = { code: string, message: string, why?: 'memory' }
 type Run = {
   id: string
   model: string
@@ -83,9 +85,10 @@ export function installAIEngineHost () {
   AppState.addEventListener('change', (state) => {
     if (state === 'background') void stopEverything('ERR_CLOSED', 'PeerSky went to the background')
   })
-  // The system is short of memory: the model goes first.
+  // The system is short of memory: the model goes first. ERR_ENGINE, so a
+  // device that asked carries the answer on elsewhere.
   AppState.addEventListener('memoryWarning', () => {
-    void stopEverything('ERR_ENGINE', 'The phone ran short of memory')
+    void stopEverything('ERR_ENGINE', 'The phone ran short of memory', 'memory')
   })
 }
 
@@ -235,7 +238,7 @@ function finish (run: Run, { result = null, error = null }: { result?: object | 
   wake(run)
 }
 
-async function stopRun (run: Run, code: string, message: string) {
+async function stopRun (run: Run, code: string, message: string, why?: EngineError['why']) {
   if (run.done) return
   run.stopping = true
   if (current === run && context) {
@@ -244,11 +247,11 @@ async function stopRun (run: Run, code: string, message: string) {
       await context.stopCompletion()
     } catch {}
   }
-  finish(run, { error: { code, message } })
+  finish(run, { error: { code, message, ...(why ? { why } : {}) } })
 }
 
-async function stopEverything (code: string, message: string) {
-  for (const run of [...runs.values()]) await stopRun(run, code, message)
+async function stopEverything (code: string, message: string, why?: EngineError['why']) {
+  for (const run of [...runs.values()]) await stopRun(run, code, message, why)
   await unload()
 }
 
@@ -284,10 +287,12 @@ async function execute (run: Run) {
   current = run
   run.started = true
   wake(run)
-  const tracker = createDeltaTracker()
   try {
     const params = llamaParams(run.kind, run.body, { contextLength: run.contextLength })
-    const result = await ctx.completion(params as Parameters<LlamaContext['completion']>[0], (data) => {
+    // An answer another device began goes on from where it stopped.
+    const carried = await continueFrom(ctx, run, params)
+    const tracker = carried ? createContinuationTracker(carried) : createDeltaTracker()
+    const result = await ctx.completion((carried ? carried.params : params) as Parameters<LlamaContext['completion']>[0], (data) => {
       if (run.done) return
       const delta = tracker.push(data)
       append(run, 'reasoning', delta.reasoning)
@@ -315,6 +320,39 @@ async function execute (run: Run) {
     })
   } finally {
     if (current === run) current = null
+  }
+}
+
+// A chat that ends with the assistant's message (the mesh carrying an answer
+// on): llama.rn has no assistant prefill of its own, so the prompt is the
+// chat before it as the template writes it, then the answer so far, and
+// the run reads raw tokens. null runs the chat as it is, as for one under a
+// grammar, which a raw prompt would not keep to.
+const RAW_PARAMS = ['n_predict', 'temperature', 'top_p', 'top_k', 'min_p', 'penalty_present', 'penalty_freq', 'penalty_repeat', 'seed']
+
+async function continueFrom (ctx: LlamaContext, run: Run, chat: object) {
+  const params = chat as Record<string, unknown>
+  const carry = continuation(run.kind, run.body)
+  if (!carry || !Array.isArray(params.messages) || params.response_format) return null
+  const before = (params.messages as unknown[]).slice(0, -1)
+  const formatted = await ctx.getFormattedChat(before as Parameters<LlamaContext['getFormattedChat']>[0], null, {
+    jinja: true,
+    reasoning_format: 'none',
+    add_generation_prompt: true,
+    ...(typeof params.enable_thinking === 'boolean' ? { enable_thinking: params.enable_thinking } : {}),
+    ...(params.chat_template_kwargs ? { chat_template_kwargs: params.chat_template_kwargs as Record<string, boolean> } : {})
+  }) as Record<string, unknown>
+  const built = continuationPrompt(formatted, carry)
+  if (!built) return null
+  const raw: Record<string, unknown> = { prompt: built.prompt }
+  for (const key of RAW_PARAMS) if (params[key] !== undefined) raw[key] = params[key]
+  const stops = [...(Array.isArray(params.stop) ? params.stop : []), ...(Array.isArray(formatted.additional_stops) ? formatted.additional_stops : [])]
+    .filter((stop): stop is string => typeof stop === 'string' && stop.length > 0)
+  if (stops.length > 0) raw.stop = stops.slice(0, 16)
+  return {
+    params: raw,
+    thinking: built.thinking,
+    end: typeof formatted.thinking_end_tag === 'string' ? formatted.thinking_end_tag : ''
   }
 }
 

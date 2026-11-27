@@ -122,6 +122,103 @@ export function createDeltaTracker () {
   }
 }
 
+/**
+ * A chat that ends with the assistant's own message: the mesh sends one to
+ * carry an answer on from a device that stopped part way, and the answer
+ * goes on from it, as llama.cpp's assistant prefill does on a computer.
+ * Its text and reasoning so far, or null for any other request.
+ */
+export function continuation (kind, body = {}) {
+  if (kind !== 'chat' || !Array.isArray(body.messages) || body.messages.length < 2) return null
+  const last = body.messages[body.messages.length - 1]
+  if (last?.role !== 'assistant' || (Array.isArray(last.tool_calls) && last.tool_calls.length > 0)) return null
+  let content = ''
+  try {
+    content = messageText(last.content)
+  } catch {
+    return null
+  }
+  const reasoning = typeof last.reasoning_content === 'string' ? last.reasoning_content : ''
+  if (!content && !reasoning) return null
+  return { content, reasoning }
+}
+
+/**
+ * The prompt that goes on from an answer: the chat before it as llama.rn's
+ * template writes it, the assistant's turn as it begins (formatted is
+ * getFormattedChat's result for the messages before it, with the
+ * generation prompt), then the answer so far. With text, a reasoning block
+ * the turn opened is closed first; with reasoning only, the new tokens go
+ * on inside it. { prompt, thinking }, thinking when they start in the
+ * reasoning; null when the template's output cannot be read that way.
+ */
+export function continuationPrompt (formatted, { content = '', reasoning = '' } = {}) {
+  const prompt = typeof formatted?.prompt === 'string' ? formatted.prompt : ''
+  const opening = typeof formatted?.generation_prompt === 'string' ? formatted.generation_prompt : ''
+  if (!prompt || !prompt.endsWith(opening)) return null
+  const start = typeof formatted.thinking_start_tag === 'string' ? formatted.thinking_start_tag.trim() : ''
+  const end = typeof formatted.thinking_end_tag === 'string' ? formatted.thinking_end_tag.trim() : ''
+  // The turn opens a reasoning block for the model to fill.
+  const open = !!start && !!end && (formatted.thinking_forced_open === true || opening.trimEnd().endsWith(start))
+  if (content) {
+    const thought = open ? reasoning.replace(/\s+$/, '') + '\n' + end + '\n\n' : ''
+    return { prompt: prompt + thought + content, thinking: false }
+  }
+  if (open) return { prompt: prompt + reasoning, thinking: true }
+  if (start && end) return { prompt: prompt + start + '\n' + reasoning, thinking: true }
+  return null
+}
+
+/**
+ * Splits what a continuation run writes, raw tokens, into reasoning and
+ * text: inside the reasoning until its end tag, then text, without the
+ * blank lines a template puts after the tag. A piece that may be the start
+ * of the tag waits for the next one.
+ */
+export function createContinuationTracker ({ thinking = false, end = '' } = {}) {
+  const tag = String(end || '').trim()
+  let inside = thinking && !!tag
+  let held = ''
+  let lead = false
+  function take (text, final) {
+    const out = { content: '', reasoning: '' }
+    if (!inside) {
+      if (lead) {
+        text = text.replace(/^\s+/, '')
+        if (text) lead = false
+      }
+      out.content = text
+      return out
+    }
+    held += text
+    const at = held.indexOf(tag)
+    if (at >= 0) {
+      out.reasoning = held.slice(0, at)
+      const rest = held.slice(at + tag.length)
+      held = ''
+      inside = false
+      lead = true
+      out.content = take(rest, final).content
+      return out
+    }
+    // Hold back what could be the start of the tag.
+    const keep = final ? 0 : Math.min(held.length, tag.length - 1)
+    let cut = held.length - keep
+    while (cut < held.length && !tag.startsWith(held.slice(cut))) cut++
+    out.reasoning = held.slice(0, cut)
+    held = held.slice(cut)
+    return out
+  }
+  return {
+    push (data = {}) {
+      return take(typeof data.token === 'string' ? data.token : '', false)
+    },
+    finish () {
+      return take('', true)
+    }
+  }
+}
+
 /** The end of a run, as the mesh reads it from an engine. */
 export function llamaResult (result = {}) {
   const calls = Array.isArray(result.tool_calls)
