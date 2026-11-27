@@ -22,9 +22,10 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // is said so far, newest() giving its newest file as the pass starts, in
 // the language heard last ('' before any), or gives null when speech to
 // text is busy. warm(), optional, loads speech to text ahead when it
-// listens again and as talk starts. ask(words, tap, { again }) sends a
-// question as typed and resolves once it is on its way, again: in place
-// of the last one, which was stopped to add to it;
+// listens again and as talk starts; letGo(), optional, lets it go while
+// the answer is made, on a phone with little memory. ask(words, tap,
+// { again }) sends a question as typed and resolves once it is on its way,
+// again: in place of the last one, which was stopped to add to it;
 // tap.update(content) hears the answer so far and tap.end({ answer,
 // aborted }) its end. stopAnswer() stops it. whenIdle() resolves once no
 // answer is on its way. onChange(view) gets { state, heard, said, muted,
@@ -55,11 +56,11 @@ export const END_PAUSE_MS = 800
 
 /**
  * @param {{ native: any, voiceDir: string, sid?: number, transcribe: (path: string) => Promise<any>,
- *   transcribeLive?: ((newest: () => string, language: string) => Promise<any>) | null, warm?: () => void,
+ *   transcribeLive?: ((newest: () => string, language: string) => Promise<any>) | null, warm?: () => void, letGo?: () => void,
  *   ask: (words: string, tap: any, options?: { again?: boolean }) => Promise<void>, stopAnswer: () => void, whenIdle: () => Promise<void>,
  *   onChange?: (view: any) => void, onEnd?: () => void, setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (timer: any) => void }} options
  */
-export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, ask, stopAnswer, whenIdle, onChange = () => {}, onEnd = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, letGo = () => {}, ask, stopAnswer, whenIdle, onChange = () => {}, onEnd = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let open = false
   let state = 'starting'
   let muted = false
@@ -306,9 +307,10 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         } catch {}
         const words = heardWords(result?.text)
         if (!open || !words || state === 'speaking' || muted) continue
-        // Only for the stretch being said: one that ended shows its full words.
+        // Only for the stretch being said, or one that ended and is still
+        // being written down in full; never after its full words came.
         const index = next.index
-        if (index !== stretch) continue
+        if (index !== stretch && !parts.some((part) => part.index === index && part.words === null)) continue
         live = { index, words }
         render()
       }
@@ -403,6 +405,9 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   async function askFor (words, { again = false } = {}) {
     cut = false
     interrupt({ listen: false })
+    // A phone with little memory lets speech to text go while the answer is
+    // made; talk loads it again.
+    try { letGo() } catch {}
     const mine = { words, again }
     asking = mine
     setState('thinking')

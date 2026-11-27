@@ -172,18 +172,13 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
         native: voiceNative,
         voiceDir: voicePackFolder('supertonic-3'),
         sid: settings.voice,
-        // On a phone with little memory it is let go while the answer is
-        // made and spoken (keepSpeechToText).
-        transcribe: async (path: string) => {
-          try {
-            return await transcribeFile(stt, path, 'auto')
-          } finally {
-            if (!keep) void releaseSpeechToText()
-          }
-        },
+        transcribe: (path: string) => transcribeFile(stt, path, 'auto'),
         // What is said so far, shown as it is said, in the language heard last.
         transcribeLive: (newest: () => string, language: string) => transcribeLive(stt, newest, language || 'auto'),
         warm: () => warmSpeechToText(stt),
+        // On a phone with little memory it is let go while the answer is
+        // made and spoken (keepSpeechToText), never in the middle of a turn.
+        letGo: () => { if (!keep) void releaseSpeechToText() },
         ask: (words: string, tap: VoiceTap, options?: { again?: boolean }) => hooks.current.ask(words, tap, options),
         stopAnswer: () => hooks.current.stopAnswer(),
         whenIdle: () => hooks.current.whenIdle(),

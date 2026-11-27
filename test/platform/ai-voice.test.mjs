@@ -283,7 +283,7 @@ describe('voice mode on a phone with little memory', () => {
     assert.equal(keepSpeechToText(8 * GB), true)
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /const keep = keepSpeechToText\(\(await readAIDeviceState\(\)\)\?\.total\)/)
-    assert.match(view, /return await transcribeFile\(stt, path, 'auto'\)\n\s+\} finally \{\n\s+if \(!keep\) void releaseSpeechToText\(\)/)
+    assert.match(view, /letGo: \(\) => \{ if \(!keep\) void releaseSpeechToText\(\) \}/)
   })
 
   test('a spoken question gets a short spoken answer, thinking off, searched only when it clearly needs the web', async () => {
@@ -1043,6 +1043,174 @@ function slowHeard (clock, table, ms = 300) {
     return { text: table[path] ?? '', language: 'en' }
   }
 }
+
+// Someone talking, as talk(), with what is said so far coming every half
+// second while voice detection counts it as talk (VoiceEngine's partials),
+// named <file>#<n>.
+async function talkLive (native, clock, stretches) {
+  for (const { path, ms, pause } of stretches) {
+    await clock.advance(200)
+    native.emit('onSpeaking', { speaking: true })
+    let n = 0
+    for (let at = LIVE_MS; at <= ms - 200 + 500; at += LIVE_MS) {
+      await clock.advance(LIVE_MS)
+      native.emit('onPartial', { path: `${path}#${++n}`, ms: at })
+    }
+    await clock.advance((ms - 200 + 500) % LIVE_MS)
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path, ms })
+    await clock.advance(Math.max(0, pause - 500))
+  }
+}
+
+// whisper.rn as a phone runs it, on the test's clock: loading takes
+// loadMs, each pass passMs. A file <file>#<n> holds the first n words.
+function timedWhisper (clock, table, { loadMs, passMs }) {
+  const log = []
+  const textOf = (path) => {
+    const [file, n] = path.split('#')
+    const words = String(table[file] || '').split(' ')
+    return (n ? words.slice(0, Number(n)) : words).join(' ')
+  }
+  return {
+    log,
+    async load (pack) {
+      log.push(['load', clock.now])
+      await clock.wait(loadMs)
+      return {
+        transcribe (path) {
+          let finish = null
+          const promise = new Promise((resolve) => { finish = resolve })
+          clock.setTimer(() => finish({ result: textOf(path), language: 'en', isAborted: false }), passMs)
+          return { promise, stop: async () => { finish({ result: '', isAborted: true }) } }
+        },
+        async release () { log.push(['release', clock.now]) }
+      }
+    }
+  }
+}
+
+// The owner, 2026-11-26: "So again, the words should show up as i speak in
+// voice mode like on desktop.. when it's listening". On a phone with less
+// than 6 GB (his is 4 GB), speech to text was let go after every stretch of
+// speech, so each new stretch had to load Whisper again (on an iPhone that
+// also builds its Metal kernels, whisper.rn 0.7.4 ships them as source)
+// before a pass over what is said so far could run, and the stretch's full
+// words then stopped that pass. Every pause of half a second ended a
+// stretch. The simulator and the emulator never showed it: they report the
+// Mac's memory, so Whisper stayed loaded there.
+describe('voice mode shows your words as you speak, on a phone with little memory', () => {
+  const words = { '/tmp/a.wav': 'What should I pack', '/tmp/b.wav': 'for a week in Goa', '/tmp/c.wav': 'when it rains a lot' }
+
+  // Voice mode on a 4 GB phone: the real speech to text queue, Whisper as
+  // timed above, let go as the screen lets it go.
+  function phone ({ before = false } = {}) {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const whisper = timedWhisper(clock, words, { loadMs: 1500, passMs: 500 })
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack) })
+    const made = makeLoop(native, {
+      clock,
+      // Before: let go after each stretch was written down in full.
+      transcribe: async (path) => {
+        try {
+          return await speech.transcribe('whisper-base', path, 'auto')
+        } finally {
+          if (before) speech.release()
+        }
+      },
+      transcribeLive: (newest, language) => speech.transcribeLive('whisper-base', newest, language || 'auto'),
+      warm: () => speech.warm('whisper-base'),
+      letGo: before ? () => {} : () => { speech.release() }
+    })
+    return { native, clock, whisper, ...made }
+  }
+
+  // Whether some of a stretch's words showed while it was said, after the
+  // stretches before it and before all of its own words came.
+  const shownWhileSaid = (views, before, path) => {
+    const all = [before, words[path]].filter(Boolean).join(' ')
+    return views.some((view) => view.state === 'hearing' && view.heard.length > before.length && view.heard.length < all.length && all.startsWith(view.heard))
+  }
+
+  test('the words of each stretch show as it is said, after the ones before it, and Whisper loads once for the turn', async () => {
+    const { native, clock, whisper, loop, views, asked } = phone()
+    await loop.start()
+    await clock.advance(2000)
+    await talkLive(native, clock, [
+      { path: '/tmp/a.wav', ms: 1500, pause: 700 },
+      { path: '/tmp/b.wav', ms: 1500, pause: 700 },
+      { path: '/tmp/c.wav', ms: 1500, pause: 3000 }
+    ])
+    assert.ok(shownWhileSaid(views, '', '/tmp/a.wav'), 'the first stretch shows as it is said')
+    assert.ok(shownWhileSaid(views, 'What should I pack', '/tmp/b.wav'), 'the second shows as it is said, after the first')
+    assert.ok(shownWhileSaid(views, 'What should I pack for a week in Goa', '/tmp/c.wav'), 'and the third')
+    assert.deepEqual(asked, ['What should I pack for a week in Goa when it rains a lot'])
+    const loads = whisper.log.filter((entry) => entry[0] === 'load')
+    const releases = whisper.log.filter((entry) => entry[0] === 'release')
+    assert.equal(loads.length, 1, 'loaded once, as voice mode opened')
+    assert.equal(releases.length, 1, 'let go once, as the turn was asked')
+  })
+
+  test('as it was, Whisper let go after each stretch, the words of the next never showed while it was said', async () => {
+    const { native, clock, whisper, loop, views } = phone({ before: true })
+    await loop.start()
+    await clock.advance(2000)
+    await talkLive(native, clock, [
+      { path: '/tmp/a.wav', ms: 1500, pause: 700 },
+      { path: '/tmp/b.wav', ms: 1500, pause: 700 },
+      { path: '/tmp/c.wav', ms: 1500, pause: 3000 }
+    ])
+    assert.ok(shownWhileSaid(views, '', '/tmp/a.wav'))
+    assert.equal(shownWhileSaid(views, 'What should I pack', '/tmp/b.wav'), false)
+    assert.equal(shownWhileSaid(views, 'What should I pack for a week in Goa', '/tmp/c.wav'), false)
+    assert.equal(whisper.log.filter((entry) => entry[0] === 'load').length, 3, 'loaded again for each stretch')
+  })
+
+  test('the screen lets speech to text go once the turn is asked, never after each stretch', async () => {
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /transcribe: \(path: string\) => transcribeFile\(stt, path, 'auto'\),/)
+    assert.match(view, /letGo: \(\) => \{ if \(!keep\) void releaseSpeechToText\(\) \},/)
+    let lets = 0
+    const native = fakeNative()
+    const { loop, asked, clock } = makeLoop(native, {
+      transcribe: heardFrom(words),
+      letGo: () => { lets++ }
+    })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 700 }, { path: '/tmp/b.wav', ms: 1200, pause: 700 }])
+    assert.equal(lets, 0)
+    await clock.advance(1000)
+    assert.deepEqual(asked, ['What should I pack for a week in Goa'])
+    assert.equal(lets, 1)
+  })
+
+  test('the words so far of a stretch that just ended keep showing until its full words come', async () => {
+    const native = fakeNative()
+    const clock = fakeClock()
+    let release = null
+    const { loop, views } = makeLoop(native, {
+      clock,
+      transcribe: slowHeard(clock, words, 600),
+      transcribeLive: async () => {
+        await new Promise((resolve) => { release = resolve })
+        return { text: 'What should I' }
+      }
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onPartial', { path: '/tmp/a.wav#1', ms: 500 })
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/a.wav', ms: 1200 })
+    // The pass ends after the stretch did, before its full words came.
+    await clock.advance(100)
+    release()
+    await clock.advance(100)
+    assert.equal(views.at(-1).heard, 'What should I')
+    await clock.advance(500)
+    assert.equal(views.at(-1).heard, 'What should I pack')
+  })
+})
 
 // The owner, 2026-11-26: "when i interrupt, it gives answer two times..
 // for my interrupted one.. it should give ans as whole at end for my
