@@ -1489,3 +1489,17 @@ test('the Android release keeps sherpa-onnx as its native code finds it', async 
   const rules = await read('modules/peersky-voice/android/proguard-rules.pro')
   assert.match(rules, /^-keep class com\.k2fsa\.sherpa\.onnx\.\*\* \{ \*; \}$/m)
 })
+
+// Found 2026-11-26 on an Android emulator: PeerSky closed the moment voice
+// mode began to speak an answer. sherpa-onnx's native code calls the
+// progress callback's invoke([F)Ljava/lang/Integer; by name, and a Kotlin
+// lambda, once built, only has invoke(Object): "no non-static method
+// ...ExternalSyntheticLambda0.invoke([F)Ljava/lang/Integer;".
+test('Android speaks answers through a callback with the method sherpa-onnx calls, kept in release builds', async () => {
+  const kotlin = await read('modules/peersky-voice/android/src/sherpa/java/xyz/p2plabs/peersky/voice/SpeechBackends.kt')
+  assert.match(kotlin, /class SpeechProgress\(private val stopped: \(\) -> Boolean\) : \(FloatArray\) -> Int \{\n\s+override fun invoke\(samples: FloatArray\): Int = if \(stopped\(\)\) 0 else 1\n\s*\}/)
+  assert.match(kotlin, /tts\.generateWithConfigAndCallback\(text, generation, SpeechProgress\(stopped\)\)/)
+  assert.doesNotMatch(kotlin, /generateWithConfigAndCallback\([^)]*\)\s*\{/, 'no lambda goes to sherpa-onnx')
+  const rules = await read('modules/peersky-voice/android/proguard-rules.pro')
+  assert.match(rules, /^-keep class xyz\.p2plabs\.peersky\.voice\.SpeechProgress \{ \*; \}$/m)
+})

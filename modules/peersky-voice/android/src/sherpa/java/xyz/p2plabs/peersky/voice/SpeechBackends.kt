@@ -15,6 +15,15 @@ object SpeechBackends {
   fun create(): SpeechBackend = SherpaBackend
 }
 
+// Asked by sherpa-onnx as the answer is made: 1 goes on, 0 stops. Its
+// native code calls invoke([F)Ljava/lang/Integer; by that name. A Kotlin
+// lambda has no such method once built (only invoke(Object)), so PeerSky
+// closed the moment an answer was to be spoken. This class has it, and
+// proguard-rules.pro keeps it.
+class SpeechProgress(private val stopped: () -> Boolean) : (FloatArray) -> Int {
+  override fun invoke(samples: FloatArray): Int = if (stopped()) 0 else 1
+}
+
 private object SherpaBackend : SpeechBackend {
   override val available = true
 
@@ -85,7 +94,7 @@ private object SherpaBackend : SpeechBackend {
           numSteps = steps,
           extra = mapOf("lang" to lang)
         )
-        val audio = tts.generateWithConfigAndCallback(text, generation) { if (stopped()) 0 else 1 }
+        val audio = tts.generateWithConfigAndCallback(text, generation, SpeechProgress(stopped))
         return if (stopped()) null else audio.samples
       }
       override fun release() = tts.release()
