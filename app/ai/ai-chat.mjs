@@ -2,6 +2,7 @@
 // long poll moves an answer on. Kept apart from the screen so it can be
 // tested. The history lives in memory only, for as long as the app runs.
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
+import { splitThink } from './thinking.mjs'
 import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAISplit, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
@@ -151,8 +152,17 @@ export function applyAIChatRead (message, reply, from = 0) {
     : reply?.error && typeof reply.error === 'object' ? answerErrorCode(reply.error.code) : ''
   const done = failed || errorCode !== '' || reply?.done === true
 
-  const content = (message.content + text).slice(0, MAX_ANSWER_CHARS)
-  const thought = (message.reasoning + reasoning).slice(0, MAX_ANSWER_CHARS)
+  let content = (message.content + text).slice(0, MAX_ANSWER_CHARS)
+  let thought = (message.reasoning + reasoning).slice(0, MAX_ANSWER_CHARS)
+  // The mesh sends thinking apart. A device on an older PeerSky may send it
+  // inside the answer, with no opening tag when the model's prompt opened
+  // the block (DeepSeek R1). The answer that is kept, shown and read aloud
+  // once it is over has none of it: it goes with the thinking.
+  if (done && /<\/?think>/i.test(content)) {
+    const parts = splitThink(content)
+    content = parts.answer
+    thought = [thought, parts.thought].filter(Boolean).join('\n').slice(0, MAX_ANSWER_CHARS)
+  }
   const route = reply?.route && typeof reply.route === 'object' && !failed ? reply.route : message.route
   // Automatic says in the route which model it picked.
   const model = aiRouteModelName(route) || message.model || ''

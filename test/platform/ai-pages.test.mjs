@@ -46,7 +46,7 @@ import {
 } from '../../app/ai/ai-chats.mjs'
 import { createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
-import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
+import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
 import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 
@@ -116,6 +116,20 @@ describe('what llama.rn is asked for', () => {
     const raw = createDeltaTracker()
     assert.deepEqual(raw.push({ token: 'a' }), { content: 'a', reasoning: '' })
     assert.deepEqual(raw.push({ token: 'b' }), { content: 'b', reasoning: '' })
+  })
+
+  test('a prompt that leaves a reasoning block open is told from one that does not', () => {
+    // DeepSeek R1's template ends the prompt with the block open, and so
+    // does Qwen3.5's when thinking is on.
+    assert.equal(leavesThinkingOpen({ prompt: '<｜User｜>Hi<｜Assistant｜><think>\n', thinking_forced_open: true, thinking_start_tag: '<think>', thinking_end_tag: '</think>' }), true)
+    assert.equal(leavesThinkingOpen({ prompt: '<｜User｜>Hi<｜Assistant｜><think>\n' }), true)
+    assert.equal(leavesThinkingOpen({ prompt: '<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think>\n', thinking_start_tag: '<think>', thinking_end_tag: '</think>' }), true)
+    assert.equal(leavesThinkingOpen({ prompt: '[INST]Hi[/INST][THINK]', thinking_start_tag: '[THINK]', thinking_end_tag: '[/THINK]' }), true)
+    // Closed in the prompt (thinking off), or no block at all.
+    assert.equal(leavesThinkingOpen({ prompt: '<|im_start|>assistant\n<think>\n\n</think>\n\n', thinking_forced_open: false, thinking_start_tag: '<think>', thinking_end_tag: '</think>' }), false)
+    assert.equal(leavesThinkingOpen({ prompt: '<｜User｜>Hi<｜Assistant｜><think>\n</think>' }), false)
+    assert.equal(leavesThinkingOpen({ prompt: '<start_of_turn>user\nHi<end_of_turn>\n<start_of_turn>model\n' }), false)
+    for (const bad of [null, undefined, 'x', {}, { prompt: 7 }]) assert.equal(leavesThinkingOpen(bad), false)
   })
 
   test('an answer another device began goes on from where it stopped', () => {
@@ -615,6 +629,12 @@ describe('Local AI in P2PMD', () => {
   test('keeps the thinking and stray slide marks out of the note', () => {
     assert.equal(ai.stripThink('<think>plan</think>\n# Note'), '# Note')
     assert.equal(ai.stripThink('<think>still thinking'), '')
+    // DeepSeek R1 thinks in a block its prompt opened: no opening tag.
+    assert.equal(ai.stripThink('Alright, a note about bees.\nThat should do it.\n</think>\n\n# Bees'), '# Bees')
+    assert.equal(ai.stripThink('\n</think>\n\nAlright, a note about bees.\n</think>\n\n# Bees'), '# Bees')
+    assert.equal(ai.stripThink('</think>\n\n# Bees'), '# Bees')
+    // A tag in code, or one the note only names, is part of the note.
+    for (const text of ['Close it with `</think>`.', '```\n<think>\nplan\n</think>\n```\ndone', 'It thinks between <think> and </think> tags.']) assert.equal(ai.stripThink(text), text)
     assert.equal(ai.withoutSlideMarks('Intro\n---\nNext'), '## Intro\nNext')
     assert.equal(ai.withoutSlideMarks('# A\n\n---\n\nB'), '# A\n\n***\n\nB')
     assert.equal(ai.withoutSlideMarks('```\n---\n```'), '```\n--- \n```')

@@ -67,8 +67,10 @@ class FakeStore extends EventEmitter {
 // each run gives its words over two reads. loadMs: the app loads the model
 // first, for this long, and says so when the run starts (loads). shortAfter:
 // after this many words the system runs short of memory and the app stops
-// the model, as on a memory warning.
-function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], loadMs = 0, shortAfter = null } = {}) {
+// the model, as on a memory warning. thinking: what llama.rn sends as
+// reasoning with the first words. opens: the model's prompt leaves a
+// reasoning block open, as DeepSeek R1's does.
+function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], loadMs = 0, shortAfter = null, thinking = 'Thinking.', opens = false } = {}) {
   const calls = []
   const runs = new Map()
   const host = {
@@ -100,9 +102,10 @@ function fakeApp ({ available = true, words = ['Hello ', 'from the phone'], load
             started: true,
             loaded: { model: run.payload.model.id, bytes: run.payload.model.bytes },
             content: word,
-            reasoning: run.sent === 1 ? 'Thinking.' : '',
-            next: payload.from + word.length + (run.sent === 1 ? 9 : 0),
+            reasoning: run.sent === 1 ? thinking : '',
+            next: payload.from + word.length + (run.sent === 1 ? thinking.length : 0),
             done,
+            ...(opens ? { opens: true } : {}),
             ...(done ? { result: { finish_reason: 'stop', usage: { prompt_tokens: 5, completion_tokens: words.length, total_tokens: 5 + words.length } } } : {})
           }
         }
@@ -242,6 +245,43 @@ describe('the phone engine', () => {
     await engine.release()
     assert.deepEqual(engine.running(), [])
     assert.equal(instances.at(-1).state, 'stopped')
+  })
+
+  // DeepSeek R1 and its distills think in a block their prompt opened, and
+  // write no opening tag. What llama.rn then sends as answer text is held
+  // until its closing tag says it was thinking.
+  it('keeps thinking that came as answer text apart, for a model whose prompt opens the block', async () => {
+    const chat = { kind: 'chat', body: { messages: [{ role: 'user', content: 'hola' }] } }
+    const words = ['Alright, the user ', 'said hola.\n</th', 'ink>\n\n', 'Hello', '!']
+    const open = await collect((await engineWith({ words, thinking: '', opens: true })).engine.run(MODEL_ID, chat))
+    // A delta with no words first: the run goes on while its text is held.
+    assert.deepEqual(open.deltas, [{}, { reasoning_content: 'Alright, the user said hola.\n' }, { content: 'Hello' }, { content: '!' }])
+    assert.equal(open.final.finish_reason, 'stop')
+    // An answer with no thinking at all is held, then given whole.
+    const plain = await collect((await engineWith({ thinking: '', opens: true })).engine.run(MODEL_ID, chat))
+    assert.deepEqual(plain.deltas, [{}, { content: 'Hello from the phone' }])
+    // Thinking llama.rn sent as reasoning: nothing is held.
+    const thought = await collect((await engineWith({ opens: true })).engine.run(MODEL_ID, chat))
+    assert.deepEqual(thought.deltas, [{ reasoning_content: 'Thinking.' }, { content: 'Hello ' }, { content: 'from the phone' }])
+    // A model that does not think first: its words go out as they come,
+    // and a closing tag after them stays in the text.
+    const other = await collect((await engineWith({ words, thinking: '' })).engine.run(MODEL_ID, chat))
+    assert.deepEqual(other.deltas.slice(0, 1), [{ content: 'Alright, the user ' }])
+    assert.equal(other.deltas.map((delta) => delta.content).join(''), 'Alright, the user said hola.\n</think>\n\nHello!')
+    // Thinking between its tags goes to its field with any model.
+    const tagged = await collect((await engineWith({ words: ['<thi', 'nk>plan</think>', '\n\nHello!'], thinking: '' })).engine.run(MODEL_ID, chat))
+    assert.deepEqual(tagged.deltas, [{}, { reasoning_content: 'plan' }, { content: 'Hello!' }])
+    // A long thought that was held goes out in pieces another device takes
+    // whole (a delta past 64 KiB of text is cut on the way), nothing lost.
+    const pondered = 'Hm. '.repeat(10000)
+    const long = await collect((await engineWith({ words: [pondered, '\n</think>\n\n', 'Hello!'], thinking: '', opens: true })).engine.run(MODEL_ID, chat))
+    assert.equal(long.deltas.map((delta) => delta.reasoning_content || '').join(''), pondered + '\n')
+    assert.equal(long.deltas.map((delta) => delta.content || '').join(''), 'Hello!')
+    assert.ok(long.deltas.length > 3)
+    assert.ok(long.deltas.every((delta) => (delta.reasoning_content || delta.content || '').length <= 16 * 1024))
+    // A completion is text as it is.
+    const raw = await collect((await engineWith({ words: ['plan\n</think>\n', 'Hello!'], thinking: '', opens: true })).engine.run(MODEL_ID, { kind: 'completion', body: { prompt: 'x' } }))
+    assert.deepEqual(raw.deltas, [{ content: 'plan\n</think>\n' }, { content: 'Hello!' }])
   })
 
   it('says the app loads the model until the run starts, then streams the words', async () => {

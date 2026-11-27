@@ -5,6 +5,8 @@
 // does it (src/pages/p2p/ai-chat/voice.js, src/llm/voice/text.js). No React
 // Native here, so tests run it as it is (test/platform/ai-voice.test.mjs).
 
+import { splitThink } from '../thinking.mjs'
+
 export const RATE = 16000
 
 /** How loud a stretch of samples is, 0 to 1, as a person hears it. */
@@ -124,10 +126,14 @@ export function heardWords (text) {
 
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}|\u{200D}/gu
 
-/** An AI answer as it should be read out: no reasoning, code, addresses or Markdown marks. */
+/**
+ * An AI answer as it should be read out: no reasoning, code, addresses or
+ * Markdown marks. A model's thinking is never said, whichever way it came:
+ * between its tags, still open, or before a closing tag that nothing opened
+ * (DeepSeek R1, whose prompt opens the block).
+ */
 export function cleanForSpeech (text) {
-  return String(text || '')
-    .replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ')
+  return splitThink(String(text || '')).answer
     .replace(/```[\s\S]*?(```|$)/g, '\n')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

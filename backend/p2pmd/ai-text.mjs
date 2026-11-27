@@ -42,12 +42,94 @@ export function createP2pmdAiText () {
     return !isQuestion(prompt) && isEditRequest(prompt) ? 'edit' : 'question'
   }
 
-  // A model that thinks inside its answer starts with <think>...</think>.
+  // A model's thinking is never part of what it wrote: the answer is what
+  // comes after it, and nothing while the thinking is still open. PeerSky's
+  // engine sends thinking apart. Another server, or a device on an older
+  // PeerSky, may send it inside the answer: between <think> and </think> at
+  // its start, or with no opening tag at all, from a model whose prompt opened
+  // the block (DeepSeek R1 and its distills). What stands before a </think>
+  // that nothing opened is thinking once an answer follows it. Such a tag
+  // starts its line or ends it. A tag inside code is text, and so are tags
+  // the answer only names. AI Chat reads it the same way (markdown.js).
   function stripThink (text) {
     const value = String(text ?? '')
-    const match = /^\s*<think>[\s\S]*?(?:<\/think>\s*([\s\S]*))?$/.exec(value)
-    if (!match) return value
-    return match[1] ?? ''
+    if (!/<\/?think>/i.test(value)) return value
+    let answer = ''
+    // Inside a block an opening tag began.
+    let inside = false
+    // What stood before the last closing tag nothing opened.
+    let before = null
+    let found = false
+    // Opening tags the answer only named, not yet closed.
+    let named = 0
+    // Inside a fenced code block: the mark that opened it.
+    let fence = ''
+    const say = (piece) => {
+      if (inside || !piece) return
+      if (/\S/.test(piece)) before = null
+      answer += piece
+    }
+    for (let pos = 0; pos < value.length;) {
+      const end = value.indexOf('\n', pos)
+      const line = value.slice(pos, end < 0 ? value.length : end + 1)
+      pos += line.length
+      const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+      if (mark && (!fence || (mark[1][0] === fence[0] && mark[1].length >= fence.length))) {
+        fence = fence ? '' : mark[1]
+        say(line)
+        continue
+      }
+      if (fence) {
+        say(line)
+        continue
+      }
+      let from = 0
+      // Inside a code span: how many backticks opened it. It ends with its line.
+      let span = 0
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '`') {
+          let n = 1
+          while (line[i + n] === '`') n++
+          if (!span) span = n
+          else if (span === n) span = 0
+          i += n - 1
+          continue
+        }
+        if (span || line[i] !== '<') continue
+        const tag = /^<(\/?)think>/i.exec(line.slice(i, i + 8))
+        if (!tag) continue
+        say(line.slice(from, i))
+        const alone = !line.slice(0, i).trim() || !line.slice(i + tag[0].length).trim()
+        from = i + tag[0].length
+        i = from - 1
+        if (!tag[1]) {
+          // Only at the answer's start: later it is a word of the answer.
+          if (!inside && before === null && !/\S/.test(answer)) {
+            inside = true
+            found = true
+            answer = ''
+          } else if (!inside) {
+            named++
+            say(tag[0])
+          }
+        } else if (inside) {
+          inside = false
+        } else if (named > 0 || !alone) {
+          // The other half of a tag the answer named, or one in mid-line.
+          if (named > 0) named--
+          say(tag[0])
+        } else {
+          found = true
+          if (/\S/.test(answer)) before = answer
+          answer = ''
+        }
+      }
+      say(line.slice(from))
+    }
+    if (!found) return value
+    // Nothing came after the closing tag: what stood before it is the answer.
+    if (before !== null && !/\S/.test(answer)) answer = before
+    return answer.replace(/^\s+/, '')
   }
 
   function countWords (text) {

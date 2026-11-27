@@ -59,6 +59,7 @@ import {
   aiPrivateMapLink,
   aiVoiceActionAnswer
 } from '../../app/ai/ai-chat.mjs'
+import { splitThink } from '../../app/ai/thinking.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown } from '../../app/ai/markdown.mjs'
 import { describeAIError, describeAIRecovery } from '../../app/settings/ai-state.mjs'
 import { aiMemoryAbout } from '../../app/ai/ai-memory.mjs'
@@ -149,6 +150,48 @@ describe('what a chat sends', () => {
   test('only questions and answers with text go', () => {
     assert.deepEqual(buildAIChatMessages([null, { role: 'system', content: 'x' }, { role: 'user', content: 7 }, user('  '), user('ok')]), [{ role: 'user', content: 'ok' }])
     assert.deepEqual(buildAIChatMessages(undefined), [])
+  })
+})
+
+describe('thinking a device sent inside its answer', () => {
+  // DeepSeek R1 and its distills think in a block their prompt opened: the
+  // thinking has no opening tag, only "</think>" where it ends. The mesh
+  // sends thinking apart; a device on an older PeerSky may not.
+  const thought = 'Alright, the user just sent "hola," which is Spanish for "hello."\nThat should do it.'
+  const answer = 'Hello! How can I assist you?'
+
+  test('is told from the answer, with or without its opening tag', () => {
+    assert.deepEqual(splitThink(`<think>${thought}</think>\n\n${answer}`), { thought, answer })
+    assert.deepEqual(splitThink(`${thought}\n</think>\n\n${answer}`), { thought, answer })
+    assert.deepEqual(splitThink(`\n</think>\n\n${thought}\n</think>\n\n${answer}`), { thought, answer })
+    assert.deepEqual(splitThink(`</think>\n\n${answer}`), { thought: '', answer })
+    assert.deepEqual(splitThink('<think>still going'), { thought: 'still going', answer: '' })
+    assert.deepEqual(splitThink(answer), { thought: '', answer })
+    // Until an answer follows the closing tag, what was written stays.
+    assert.deepEqual(splitThink(`${thought}\n</think>`), { thought: '', answer: `${thought}\n` })
+    // A tag in code, or one the answer only names, is part of the answer.
+    for (const text of ['Close the block with `</think>` and go on.', '```\n<think>\nplan\n</think>\n```\ndone', 'DeepSeek R1 thinks between <think> and </think> tags.', 'Its thinking ends with </think> and the answer follows.']) {
+      assert.deepEqual(splitThink(text), { thought: '', answer: text })
+    }
+  })
+
+  test('is kept out of the answer once it is over, and goes with the thinking', () => {
+    let message = createAIAnswerMessage()
+    let result = applyAIChatRead(message, { ok: true, text: `${thought}\n`, reasoning: '', next: 10, done: false }, 0)
+    message = result.message
+    result = applyAIChatRead(message, { ok: true, text: `</think>\n\n${answer}`, reasoning: '', next: 20, done: true, error: null }, 10)
+    assert.equal(result.message.status, 'done')
+    assert.equal(result.message.content, answer)
+    assert.equal(result.message.reasoning, thought)
+    // With thinking the mesh sent apart, both are kept.
+    message = applyAIChatRead(createAIAnswerMessage(), { ok: true, text: '', reasoning: 'First.', next: 6, done: false }, 0).message
+    result = applyAIChatRead(message, { ok: true, text: `<think>Then this.</think>${answer}`, reasoning: '', next: 40, done: true, error: null }, 6)
+    assert.equal(result.message.content, answer)
+    assert.equal(result.message.reasoning, 'First.\nThen this.')
+    // An answer with no thinking is as it came.
+    result = applyAIChatRead(createAIAnswerMessage(), { ok: true, text: ' Use `</think>` to close.\n', reasoning: '', next: 9, done: true, error: null }, 0)
+    assert.equal(result.message.content, ' Use `</think>` to close.\n')
+    assert.equal(result.message.reasoning, '')
   })
 })
 

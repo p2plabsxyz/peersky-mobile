@@ -41,6 +41,12 @@ describe('voice mode words', () => {
 
   test('what is read aloud has no Markdown, links or emoji, and English numbers in words', () => {
     assert.equal(cleanForSpeech('**Bold** and [a link](https://example.com) 🎉'), 'Bold and a link')
+    // A model's thinking is never said: between its tags, still open, or
+    // with no opening tag at all (DeepSeek R1, whose prompt opens the block).
+    assert.equal(cleanForSpeech('<think>plan</think>Hello!'), 'Hello!')
+    assert.equal(cleanForSpeech('<think>The user says hola. I will greet'), '')
+    assert.equal(cleanForSpeech('Alright, the user just sent hola.\nThat should do it.\n</think>\n\nHello! How can I assist you?'), 'Hello! How can I assist you?')
+    assert.equal(cleanForSpeech('\n</think>\n\nAlright, the user just sent hola.\n</think>\n\nHello!'), 'Hello!')
     assert.equal(spokenSentence('It costs $5 at 10:30.', 'en'), 'It costs five dollars at ten thirty.')
     assert.equal(spokenSentence('```\ncode\n```', 'en'), '')
     // A web answer's source marks are not read out.

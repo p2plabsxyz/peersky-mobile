@@ -170,6 +170,23 @@ export function continuationPrompt (formatted, { content = '', reasoning = '' } 
 }
 
 /**
+ * Whether a chat's prompt, as llama.rn's template writes it (formatted is
+ * getFormattedChat's result, with the generation prompt), leaves a
+ * reasoning block open for the model to fill, as DeepSeek R1's does: the
+ * last reasoning tag in it is an opening one. The model then writes no
+ * opening tag of its own, and the backend holds the answer's first text
+ * until it is known whether it is thinking (backend/ai/engine.mjs).
+ */
+export function leavesThinkingOpen (formatted) {
+  if (!formatted || typeof formatted !== 'object') return false
+  if (formatted.thinking_forced_open === true) return true
+  const prompt = typeof formatted.prompt === 'string' ? formatted.prompt.slice(-2000).toLowerCase() : ''
+  const tag = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim() : fallback).toLowerCase()
+  const opened = prompt.lastIndexOf(tag(formatted.thinking_start_tag, '<think>'))
+  return opened !== -1 && opened > prompt.lastIndexOf(tag(formatted.thinking_end_tag, '</think>'))
+}
+
+/**
  * Splits what a continuation run writes, raw tokens, into reasoning and
  * text: inside the reasoning until its end tag, then text, without the
  * blank lines a template puts after the tag. A piece that may be the start

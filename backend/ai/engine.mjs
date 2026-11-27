@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events'
 import { randomBytes } from 'node:crypto'
 import b4a from 'b4a'
+import { ThinkingStream, deltaPieces } from '@p2plabs/peer-llm/think'
 import { aiError } from './chat.mjs'
 
 // The phone's engine, as the SDK's Mesh asks for one (README.md here).
@@ -25,6 +26,10 @@ const SDK_LAYERS = Object.freeze({ contextLength: 8192, reserve: 384 * MiB, ubat
 const MEMORY_SHARE = { ios: 0.45, android: 0.5 }
 // Room left for the rest of the app when iOS says how much more it may take.
 const MEMORY_MARGIN = 512 * MiB
+// While an answer's first text is held, to see whether it is thinking, a
+// delta with no words goes out this often, so the device that asked sees the
+// run is still going (as the SDK's own engine does).
+const HOLD_PING = 5000
 // A phone answers slower than a computer with the same model. Below a
 // desktop CPU's 40, so a computer that has the model is picked first.
 const PHONE_COMPUTE = 30
@@ -356,6 +361,13 @@ export class PhoneEngine extends EventEmitter {
       let loading = started.loads === true
       if (loading) yield { waiting: { reason: 'busy', ahead: 0, why: 'loading' } }
       let from = 0
+      // A chat's thinking goes out in its own field, whichever way the
+      // model wrote it: a model whose prompt opens the reasoning block
+      // (DeepSeek R1) writes no opening tag, and what llama.rn then sends as
+      // answer text is held until its closing tag says it was thinking
+      // (the SDK's lib/think.js). The app says whether the prompt does.
+      let thinking = null
+      let told = 0
       for (;;) {
         if (signal?.aborted) throw stopReason(signal)
         const read = await whileRunning(this.host.call({ op: 'read', id, from, waitMs: READ_WAIT_MS }, { timeoutMs: READ_WAIT_MS + 10000 }), signal)
@@ -366,8 +378,24 @@ export class PhoneEngine extends EventEmitter {
           loading = false
           yield { waiting: false }
         }
-        if (typeof read.reasoning === 'string' && read.reasoning) yield { delta: { reasoning_content: read.reasoning } }
-        if (typeof read.content === 'string' && read.content) yield { delta: { content: read.content } }
+        const said = {}
+        if (typeof read.reasoning === 'string' && read.reasoning) said.reasoning_content = read.reasoning
+        if (typeof read.content === 'string' && read.content) said.content = read.content
+        if (kind !== 'chat') {
+          // A completion is text as it is.
+          if (said.reasoning_content) yield { delta: { reasoning_content: said.reasoning_content } }
+          if (said.content) yield { delta: { content: said.content } }
+        } else if (said.reasoning_content || said.content) {
+          thinking ||= new ThinkingStream({ open: read.opens === true })
+          const delta = thinking.push(said)
+          if (delta) {
+            told = Date.now()
+            yield * textDeltas(delta)
+          } else if (Date.now() - told >= HOLD_PING) {
+            told = Date.now()
+            yield { delta: {} }
+          }
+        }
         if (!Number.isSafeInteger(read.next) || read.next < from) throw aiError('ERR_ENGINE', 'The app sent a bad answer')
         from = read.next
         if (!read.done) continue
@@ -380,6 +408,9 @@ export class PhoneEngine extends EventEmitter {
           throw appError({ code: read.error.code, error: read.error.message })
         }
         const result = read.result && typeof read.result === 'object' ? read.result : {}
+        // What was held of an answer that is now over.
+        const held = thinking?.end(result.finish_reason || 'stop')
+        if (held) yield * textDeltas(held)
         if (Array.isArray(result.tool_calls) && result.tool_calls.length > 0) {
           yield { delta: { tool_calls: result.tool_calls.map((call, index) => ({ index, ...call })) } }
         }
@@ -420,6 +451,16 @@ export class PhoneEngine extends EventEmitter {
     if (this.closed) return
     this.closed = true
     await this.release()
+  }
+}
+
+// The thinking first, as the app shows them. Text that was held goes out at
+// once, so in pieces another device takes whole (the SDK cuts a delta that
+// carries more than 64 KiB of text).
+function * textDeltas (delta) {
+  for (const field of ['reasoning_content', 'content']) {
+    if (!delta[field]) continue
+    for (const piece of deltaPieces({ [field]: delta[field] })) yield { delta: piece }
   }
 }
 

@@ -2,7 +2,7 @@ import { AppState, Platform } from 'react-native'
 
 import { RPC_APP_AI_ENGINE } from '../../backend/rpc/commands.mjs'
 import { getIdentityStoragePath, onBackendCall } from '../backend'
-import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, llamaParams, llamaResult } from './llama-params.mjs'
+import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from './llama-params.mjs'
 
 // llama.cpp on this phone, through llama.rn (MIT). The mesh runs in the
 // backend and asks for an answer here (RPC_APP_AI_ENGINE), then reads it
@@ -27,6 +27,9 @@ type Run = {
   body: Record<string, unknown>
   contextLength: number
   pieces: Piece[]
+  // The prompt leaves a reasoning block open (DeepSeek R1): the backend
+  // holds the answer's first text until it knows what it is.
+  opens: boolean
   started: boolean
   done: boolean
   stopping: boolean
@@ -136,6 +139,7 @@ function start (payload: Record<string, unknown>) {
     body,
     contextLength,
     pieces: [],
+    opens: false,
     started: false,
     done: false,
     stopping: false,
@@ -185,6 +189,7 @@ async function read (payload: Record<string, unknown>) {
     next: run.pieces.length,
     started: run.started,
     done: run.done,
+    ...(run.opens ? { opens: true } : {}),
     ...(run.done && run.result ? { result: run.result } : {}),
     ...(run.done && run.error ? { error: run.error } : {}),
     // As the backend reads it (backend/ai/engine.mjs, _sawLoaded): the model
@@ -291,6 +296,7 @@ async function execute (run: Run) {
     const params = llamaParams(run.kind, run.body, { contextLength: run.contextLength })
     // An answer another device began goes on from where it stopped.
     const carried = await continueFrom(ctx, run, params)
+    if (!carried && run.kind === 'chat') run.opens = await opensThinking(ctx, params)
     const tracker = carried ? createContinuationTracker(carried) : createDeltaTracker()
     const result = await ctx.completion((carried ? carried.params : params) as Parameters<LlamaContext['completion']>[0], (data) => {
       if (run.done) return
@@ -320,6 +326,24 @@ async function execute (run: Run) {
     })
   } finally {
     if (current === run) current = null
+  }
+}
+
+// Whether this model's template leaves a reasoning block open at the end of
+// the prompt, with the chat's own thinking setting: llama.rn writes the
+// prompt of a one-line chat, never the person's own.
+async function opensThinking (ctx: LlamaContext, chat: object) {
+  const params = chat as Record<string, unknown>
+  try {
+    const formatted = await ctx.getFormattedChat([{ role: 'user', content: 'Hi' }] as Parameters<LlamaContext['getFormattedChat']>[0], null, {
+      jinja: true,
+      add_generation_prompt: true,
+      ...(typeof params.enable_thinking === 'boolean' ? { enable_thinking: params.enable_thinking } : {}),
+      ...(params.chat_template_kwargs ? { chat_template_kwargs: params.chat_template_kwargs as Record<string, boolean> } : {})
+    }) as Record<string, unknown>
+    return leavesThinkingOpen(formatted)
+  } catch {
+    return false
   }
 }
 
