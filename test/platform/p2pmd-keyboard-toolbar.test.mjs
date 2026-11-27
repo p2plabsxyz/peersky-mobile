@@ -83,7 +83,7 @@ test('the bar keeps up with a keyboard that iOS moves without telling us', () =>
   // editor holds focus the viewport is read every frame instead. It stops as
   // soon as focus goes, and skips the write unless the number changed.
   assert.match(server, /keyboardToolbarFrame = window\.requestAnimationFrame\(trackKeyboardToolbar\)/)
-  assert.match(server, /if \(offset === keyboardToolbarOffsetApplied\) return/)
+  assert.match(server, /if \(offset !== keyboardToolbarOffsetApplied\) \{\n\s+keyboardToolbarOffsetApplied = offset\n\s+keyboardToolbar\.style\.transform = /)
   const start = server.indexOf('function trackKeyboardToolbar()')
   const tracker = server.slice(start, server.indexOf('\n      }', start))
   assert.match(tracker, /document\.activeElement === input && viewMode === 'edit'/)

@@ -980,12 +980,23 @@ export function getP2pmdEditorPage () {
       }
       p { line-height: 1.5; }
       code { color: var(--accent); }
+      /* While the keyboard is up, the page ends where the Markdown bar over
+         the keyboard starts (--keyboard-cover, syncKeyboardToolbar), so the
+         line being typed is never under the bar or the keyboard. */
       .app-shell {
         display: flex;
         flex-direction: column;
         width: 100vw;
-        height: 100vh;
+        height: calc(100vh - var(--keyboard-cover, 0px));
       }
+      /* Little room left over the keyboard, as on a phone held sideways:
+         the bar at the top steps aside (the bar over the keyboard has the
+         formatting), and the note's margins get smaller, so the line being
+         typed still fits. */
+      body.keyboard-compact #formatting-toolbar,
+      body.keyboard-compact #template-menu { display: none; }
+      body.keyboard-compact textarea { padding-top: 4px; padding-bottom: 4px; }
+      body.keyboard-compact #line-gutter { top: 4px; }
       body.preview-mode .app-shell {
         height: auto;
         min-height: 100vh;
@@ -3520,12 +3531,76 @@ export function getP2pmdEditorPage () {
         if (keyboardToolbar.hidden === open) keyboardToolbar.hidden = !open
         if (!open) {
           keyboardToolbarOffsetApplied = null
+          setKeyboardCover(0)
+          setKeyboardCompact(false)
           return
         }
         const offset = keyboardToolbarOffset(keyboardToolbar.offsetHeight)
-        if (offset === keyboardToolbarOffsetApplied) return
-        keyboardToolbarOffsetApplied = offset
-        keyboardToolbar.style.transform = 'translate3d(0, ' + offset + 'px, 0)'
+        if (offset !== keyboardToolbarOffsetApplied) {
+          keyboardToolbarOffsetApplied = offset
+          keyboardToolbar.style.transform = 'translate3d(0, ' + offset + 'px, 0)'
+        }
+        setKeyboardCover(keyboardCoverFor(offset))
+        setKeyboardCompact(!!appShell && offset - appShell.getBoundingClientRect().top < KEYBOARD_COMPACT_ROOM)
+      }
+
+      // Less room than this between the top of the page and the bar over
+      // the keyboard, and the page makes do with less (keyboard-compact).
+      // Measured from the page's top, which the change does not move.
+      const KEYBOARD_COMPACT_ROOM = 200
+
+      function setKeyboardCompact(compact) {
+        if (document.body.classList.contains('keyboard-compact') === compact) return
+        document.body.classList.toggle('keyboard-compact', compact)
+        syncLineGutterScroll()
+        if (compact) window.requestAnimationFrame(revealCaretLine)
+      }
+
+      // How much of the page, from its bottom up, the keyboard and the bar
+      // over it cover: the page then ends where the bar starts. Measured from
+      // where the bar is and where the page ends now, never a guess at the
+      // keyboard's height, which differs with each phone, keyboard and
+      // orientation. On Android the view has already shrunk above the
+      // keyboard, and only the bar is left to make room for.
+      const appShell = document.querySelector('.app-shell')
+      let keyboardCover = 0
+
+      function keyboardCoverFor(barTop) {
+        if (!appShell) return 0
+        return Math.max(0, Math.round(keyboardCover + appShell.getBoundingClientRect().bottom - barTop))
+      }
+
+      function setKeyboardCover(cover) {
+        if (cover === keyboardCover) return
+        keyboardCover = cover
+        document.documentElement.style.setProperty('--keyboard-cover', cover + 'px')
+        if (cover) {
+          // iOS slid the whole page up to show the caret over the keyboard,
+          // which hid the bar at the top. Now that the page fits above the
+          // keyboard, it comes back down.
+          const viewport = window.visualViewport
+          if (window.scrollY > 0 || (viewport && viewport.offsetTop > 0)) window.scrollTo(0, 0)
+          // After the tap that brought the keyboard has put the caret: the
+          // focus comes first, with the caret still where it was before.
+          window.requestAnimationFrame(() => window.requestAnimationFrame(revealCaretLine))
+        }
+        schedulePeerCarets()
+      }
+
+      // The line with the caret, all of it, in sight in the editor. Lines
+      // never wrap here (wrap="off"), so a line's place is its number times
+      // the line height.
+      function revealCaretLine() {
+        if (document.activeElement !== input) return
+        const style = getComputedStyle(input)
+        const lineHeight = parseFloat(style.lineHeight) || 20
+        const padTop = parseFloat(style.paddingTop) || 0
+        const padBottom = parseFloat(style.paddingBottom) || 0
+        const line = input.value.slice(0, input.selectionEnd).split(newline).length - 1
+        const top = padTop + line * lineHeight
+        const bottom = top + lineHeight + padBottom
+        if (bottom > input.scrollTop + input.clientHeight) input.scrollTop = bottom - input.clientHeight
+        else if (top - padTop < input.scrollTop) input.scrollTop = Math.max(0, top - padTop)
       }
 
       // iOS does not fire a visualViewport event for every movement that
@@ -4564,6 +4639,11 @@ export function getP2pmdEditorPage () {
 
       input.addEventListener('focus', scheduleKeyboardToolbarSync)
       input.addEventListener('blur', scheduleKeyboardToolbarSync)
+      // A new line at the end of the note, with the keyboard up, is shown
+      // whole: the browser's own scrolling stopped at the bar's edge.
+      input.addEventListener('input', () => {
+        if (keyboardCover) window.requestAnimationFrame(revealCaretLine)
+      })
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', syncKeyboardToolbar)
         window.visualViewport.addEventListener('scroll', syncKeyboardToolbar)

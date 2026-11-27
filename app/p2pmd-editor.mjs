@@ -56,3 +56,13 @@ export function isP2pmdEditorMessage (reportedUrl, editorUrl) {
     return false
   }
 }
+
+/**
+ * Whether the note's two header rows step aside for typing: a phone held
+ * sideways with the keyboard up has room for a line or two under them, and
+ * the line being typed went behind the keyboard. A tablet's short side is
+ * long enough to keep them.
+ */
+export function isP2pmdLandscapeTypingLayout ({ keyboardVisible, width, height }) {
+  return keyboardVisible === true && width > height && height < 600
+}

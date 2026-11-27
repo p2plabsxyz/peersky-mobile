@@ -369,7 +369,8 @@ import {
   createP2pmdEditorUrl,
   createP2pmdNonce,
   getP2pmdEditorRequestAction,
-  isP2pmdEditorMessage
+  isP2pmdEditorMessage,
+  isP2pmdLandscapeTypingLayout
 } from './p2pmd-editor.mjs'
 import { createServerTokenScript } from './server-token.mjs'
 import { MODAL_ORIENTATIONS } from './modal-orientations'
@@ -991,6 +992,11 @@ export default function App () {
     void reattachRunningP2pmdRoom()
   }, [activeTab, browserSource.kind, isBooting])
   const isP2pmdLandscapeSlides = p2pmdViewMode === 'slides' && browserWindowWidth > browserWindowHeight
+  // Typing on a phone held sideways, the keyboard leaves room for a line or
+  // two under the note's two header rows, and the line being typed went
+  // behind the keyboard. The rows step aside while the keyboard is up.
+  const isP2pmdLandscapeTyping = isP2pmdLandscapeTypingLayout({ keyboardVisible: isKeyboardVisible, width: browserWindowWidth, height: browserWindowHeight })
+  const isP2pmdHeaderHidden = isP2pmdLandscapeSlides || isP2pmdLandscapeTyping
   const [p2pmdSyncStatus, setP2pmdSyncStatus] = useState('Ready')
   // The editor says when a joined note's host has been gone a moment; until
   // it is back the note is read only.
@@ -5655,7 +5661,7 @@ export default function App () {
           backgroundColor={browserIsDark ? '#1f2027' : '#ffffff'}
           barStyle={browserStatusBarStyle}
         />
-        {!isP2pmdLandscapeSlides && <View style={[styles.p2pmdWorkspaceHeader, p2pmdTheme?.p2pmdWorkspaceHeader]}>
+        {!isP2pmdHeaderHidden && <View style={[styles.p2pmdWorkspaceHeader, p2pmdTheme?.p2pmdWorkspaceHeader]}>
           <Text style={[styles.p2pmdWorkspaceTitle, p2pmdTheme?.p2pmdWorkspaceTitle]}>P2PMD</Text>
           <Pressable
             accessibilityRole='button'
@@ -5727,7 +5733,7 @@ export default function App () {
           />
         </View>}
 
-        {!isP2pmdLandscapeSlides && <View style={[styles.p2pmdWorkspaceMeta, p2pmdTheme?.p2pmdWorkspaceMeta]}>
+        {!isP2pmdHeaderHidden && <View style={[styles.p2pmdWorkspaceMeta, p2pmdTheme?.p2pmdWorkspaceMeta]}>
           <View style={styles.p2pmdRoomIdentity}>
             <View style={styles.p2pmdWorkspaceKeyRow}>
               <Text style={[styles.p2pmdWorkspaceKeyLabel, p2pmdTheme?.p2pmdWorkspaceKeyLabel]}>{t('Key')}</Text>
