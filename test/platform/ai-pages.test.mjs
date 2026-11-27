@@ -7,6 +7,7 @@ import vm from 'node:vm'
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
 import { hasSlideBreaks, splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
+import { getP2pmdEditorPage } from '../../backend/p2pmd/server.mjs'
 import {
   addAIMemory,
   aiMemoryContext,
@@ -569,6 +570,96 @@ describe('Local AI in P2PMD', () => {
     assert.equal(ai.withoutSlideMarks('# A\n\n---\n\nB'), '# A\n\n***\n\nB')
     assert.equal(ai.withoutSlideMarks('```\n---\n```'), '```\n--- \n```')
     assert.equal(ai.countWords('one two  three'), 3)
+  })
+
+  // He asked for the input to close once the answer is done. The note took
+  // the answer by focusing the editor, which brought the keyboard up over
+  // the panel, and the panel stayed over the note it had just written.
+  describe('once an answer is in the note', () => {
+    const page = getP2pmdEditorPage()
+    const slice = (from, to) => {
+      const start = page.indexOf(from)
+      const end = page.indexOf(to, start)
+      assert.ok(start !== -1 && end > start, from)
+      return page.slice(start, end)
+    }
+
+    test('it goes in without the keyboard: the note is never focused', () => {
+      const code = slice('function replaceNoteWithAi(text) {', '// Done, and what it wrote is in the note') +
+        slice('function applyAiChange(start, end, text) {', '// The editor scrolled to a place in the note')
+      const events = []
+      const input = {
+        value: '# Old\n\nwords',
+        selectionStart: 5,
+        selectionEnd: 5,
+        scrollTop: 300,
+        focus: () => events.push('focus'),
+        setSelectionRange (start, end) { this.selectionStart = start; this.selectionEnd = end },
+        dispatchEvent: (event) => events.push(event.type)
+      }
+      // eslint-disable-next-line no-new-func
+      const replaceNoteWithAi = new Function('input', 'preview', 'renderPreview', 'Event', `${code}; return replaceNoteWithAi`)(
+        input, { hidden: true }, () => {}, class { constructor (type) { this.type = type } }
+      )
+      replaceNoteWithAi('# Slides\n\n---\n\n## Two')
+      assert.equal(input.value, '# Slides\n\n---\n\n## Two')
+      assert.deepEqual(events, ['input'])
+      assert.equal(input.selectionStart, 0)
+      assert.equal(input.scrollTop, 0)
+    })
+
+    function panel ({ undo = null } = {}) {
+      const code = slice('function closeAiAfterWrite() {', '// Text selected in the note a moment ago') + slice('function closeAiPanel() {', '// The note as the model wrote it')
+      const el = (hidden) => ({ hidden, textContent: '', blurred: false, blur () { this.blurred = true } })
+      const ui = { aiBackdrop: el(false), aiStatus: el(false), aiPrompt: el(false), aiDone: el(true), aiDoneText: el(false), aiDoneUndo: el(true) }
+      ui.aiStatus.textContent = 'Done. Wrote 120 words.'
+      const timers = []
+      // eslint-disable-next-line no-new-func
+      const api = new Function(...Object.keys(ui), 'aiLastUndo', 'hideAiHistory', 'setTimeout', 'clearTimeout', `
+        const AI_DONE_MS = 8000
+        let aiDoneTimer = 0
+        ${code}
+        return { closeAiAfterWrite, hideAiDone }
+      `)(...Object.values(ui), undo, () => {}, (fn, ms) => timers.push(ms), () => {})
+      return { ui, api, timers }
+    }
+
+    test('the panel closes, and a notice says what changed, with Undo', () => {
+      const { ui, api, timers } = panel({ undo: { before: '', after: '# Slides' } })
+      api.closeAiAfterWrite()
+      assert.equal(ui.aiBackdrop.hidden, true)
+      assert.equal(ui.aiPrompt.blurred, true)
+      assert.equal(ui.aiDone.hidden, false)
+      assert.equal(ui.aiDoneText.textContent, 'Done. Wrote 120 words.')
+      assert.equal(ui.aiDoneUndo.hidden, false)
+      assert.deepEqual(timers, [8000])
+      api.hideAiDone()
+      assert.equal(ui.aiDone.hidden, true)
+      // Nothing to take back: the notice alone, for less long.
+      const plain = panel()
+      plain.api.closeAiAfterWrite()
+      assert.equal(plain.ui.aiDoneUndo.hidden, true)
+      assert.deepEqual(plain.timers, [4000])
+    })
+
+    test('only an answer that went into the note closes it: a question, a failure or a stop keeps the prompt there', () => {
+      const finish = slice('async function finishAiJob(job, end) {', 'async function finishAiEdit(job, raw) {')
+      assert.equal(finish.match(/closeAiAfterWrite\(\)/g).length, 1)
+      assert.match(finish, /setAiStatus\(mode === 'edit' \? 'Done\. Edited the note\.' : 'Done\. Wrote ' \+ words \+ \(words === 1 \? ' word\.' : ' words\.'\)\)\n\s+clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+\} else \{/)
+      const question = finish.slice(finish.indexOf("if (mode === 'question') {"), finish.indexOf('await aiNoteEditable()'))
+      assert.doesNotMatch(question, /closeAiAfterWrite|aiBackdrop\.hidden = true/)
+      const stopped = finish.slice(0, finish.indexOf("if (mode === 'edit' && job.meta.scope) {"))
+      assert.doesNotMatch(stopped, /closeAiAfterWrite|closeAiPanel/)
+      const edit = slice('async function finishAiEdit(job, raw) {', 'function applyAiChange(start, end, text) {')
+      assert.equal(edit.match(/closeAiAfterWrite\(\)/g).length, 1)
+      assert.match(edit, /await aiNoteSynced\(\)\n\s+if \(!result\.count\) aiBackdrop\.hidden = false/)
+      assert.match(edit, /clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+settle\(\)\n\s+if \(aiMemoryOn\)/)
+      // Opening the panel, typing in the note, or AI going off ends the notice.
+      assert.match(slice('async function openAiPanel() {', 'function closeAiPanel() {'), /hideAiDone\(\)/)
+      assert.match(page, /input\.addEventListener\('focus', hideAiDone\)/)
+      assert.match(page, /html\[data-peersky-ai="off"\] #ai-done \{ display: none !important; \}/)
+      assert.match(page, /<div id="ai-done" role="status" aria-live="polite" hidden>/)
+    })
   })
 
   // He asked Local AI for slides and the deck came out wrong. The prompt's

@@ -57,7 +57,8 @@ describe('the screens with AI off', () => {
   })
 
   test('P2PMD has no Local AI, and an open panel closes', () => {
-    assert.match(p2pmd, /html\[data-peersky-ai="off"\] #ai-open,\s+html\[data-peersky-ai="off"\] #ai-backdrop,\s+html\[data-peersky-ai="off"\] #ai-news \{ display: none !important; \}/)
+    // And the notice of what it put in the note, with its Undo.
+    assert.match(p2pmd, /html\[data-peersky-ai="off"\] #ai-open,\s+html\[data-peersky-ai="off"\] #ai-backdrop,\s+html\[data-peersky-ai="off"\] #ai-news,\s+html\[data-peersky-ai="off"\] #ai-done \{ display: none !important; \}/)
     assert.match(p2pmd, /document\.addEventListener\('peersky-ai-change', \(\) => \{\s+if \(!aiOff\(\)\) return\s+closeAiPanel\(\)/)
     assert.match(p2pmd, /if \(aiJob \|\| input\.readOnly \|\| !input\.value\.trim\(\) \|\| aiOff\(\)\) return/)
     // The app marks the editor before it draws, and again when AI changes.

@@ -1657,6 +1657,40 @@ export function getP2pmdEditorPage () {
       .ai-history-label { margin-top: 10px; color: var(--ink-muted); font: 700 12px/1.3 var(--ui-font); letter-spacing: 0.04em; text-transform: uppercase; }
       #ai-history-prompt, #ai-history-text { margin: 4px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-sunken); white-space: pre-wrap; word-break: break-word; }
       #ai-history-prompt { max-height: 96px; overflow-y: auto; }
+      /* What Local AI put into the note, said once its panel has gone, with
+         Undo a tap away for a while. */
+      #ai-done {
+        position: fixed;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        left: 12px;
+        z-index: 20;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 8px 8px 8px 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        background: var(--sheet);
+        color: var(--ink);
+        box-shadow: 0 8px 24px var(--shadow-soft);
+        font: 400 14px/1.4 var(--ui-font);
+      }
+      #ai-done-text { flex: 1; min-width: 0; }
+      #ai-done button {
+        flex: none;
+        min-height: 36px;
+        padding: 0 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: var(--panel-raised);
+        color: var(--accent-ink);
+        font: 700 14px/1 var(--ui-font);
+        touch-action: manipulation;
+      }
       #ai-history-text { max-height: 30dvh; overflow-y: auto; }
       body.host-away #keyboard-toolbar,
       body.host-away #formatting-toolbar {
@@ -1783,7 +1817,8 @@ export function getP2pmdEditorPage () {
          there at all. */
       html[data-peersky-ai="off"] #ai-open,
       html[data-peersky-ai="off"] #ai-backdrop,
-      html[data-peersky-ai="off"] #ai-news { display: none !important; }
+      html[data-peersky-ai="off"] #ai-news,
+      html[data-peersky-ai="off"] #ai-done { display: none !important; }
       /* Local AI at work, with its panel closed. */
       #ai-open.busy .toolbar-icon { animation: ai-busy 1.2s ease-in-out infinite; }
       @keyframes ai-busy { 50% { opacity: .35; } }
@@ -1972,6 +2007,10 @@ export function getP2pmdEditorPage () {
           </div>
         </div>
       </section>
+    </div>
+    <div id="ai-done" role="status" aria-live="polite" hidden>
+      <span id="ai-done-text"></span>
+      <button id="ai-done-undo" type="button" hidden>Undo</button>
     </div>
     <script>
       const input = document.getElementById('document-input')
@@ -4611,6 +4650,12 @@ export function getP2pmdEditorPage () {
       const aiNewsText = document.getElementById('ai-news-text')
       const aiNewsUpdate = document.getElementById('ai-news-update')
       const aiNewsDismiss = document.getElementById('ai-news-dismiss')
+      const aiDone = document.getElementById('ai-done')
+      const aiDoneText = document.getElementById('ai-done-text')
+      const aiDoneUndo = document.getElementById('ai-done-undo')
+      // How long the notice stays after Local AI put its answer in.
+      const AI_DONE_MS = 8000
+      let aiDoneTimer = 0
       // A run belongs to the app (app/ai/p2pmd-ai-jobs.mjs), not to this
       // page: it goes on while the page is away (Settings, the tab list, a
       // reload) and when the page is back it shows the run still going, or
@@ -4682,6 +4727,7 @@ export function getP2pmdEditorPage () {
       }
 
       async function openAiPanel() {
+        hideAiDone()
         aiBackdrop.hidden = false
         hideAiHistory()
         if (aiJob || aiStarting) return
@@ -4700,10 +4746,34 @@ export function getP2pmdEditorPage () {
       }
 
       // The note as the model wrote it, as one change the note can take back.
+      // Put in the way an edit is (applyAiChange), never by focusing the
+      // note: that brought the keyboard up over the panel once it was done.
       function replaceNoteWithAi(text) {
-        replaceDocumentRange(0, input.value.length, text, 0, 0)
+        applyAiChange(0, input.value.length, text)
+        input.setSelectionRange(0, 0)
         input.scrollTop = 0
-        if (!preview.hidden) renderPreview()
+      }
+
+      // Done, and what it wrote is in the note: the panel goes, so the note
+      // is in sight, and a notice says what changed, with Undo while it
+      // shows. An answer to read, a failure or a stop keeps the panel open.
+      function closeAiAfterWrite() {
+        const said = aiStatus.textContent
+        closeAiPanel()
+        showAiDone(said, !!aiLastUndo)
+      }
+
+      function showAiDone(text, undo) {
+        clearTimeout(aiDoneTimer)
+        aiDoneText.textContent = text || ''
+        aiDoneUndo.hidden = !undo
+        aiDone.hidden = !text
+        if (text) aiDoneTimer = setTimeout(hideAiDone, undo ? AI_DONE_MS : AI_DONE_MS / 2)
+      }
+
+      function hideAiDone() {
+        clearTimeout(aiDoneTimer)
+        aiDone.hidden = true
       }
 
       function aiSleep(ms) {
@@ -4951,6 +5021,7 @@ export function getP2pmdEditorPage () {
           const words = aiText.countWords(output)
           setAiStatus(mode === 'edit' ? 'Done. Edited the note.' : 'Done. Wrote ' + words + (words === 1 ? ' word.' : ' words.'))
           clearAiPrompt()
+          closeAiAfterWrite()
         } else {
           // The note changed while the model wrote, or the host went away:
           // what it wrote waits here rather than going over the note.
@@ -5029,12 +5100,13 @@ export function getP2pmdEditorPage () {
           notInNote(plan.text, 'The host is away, so the note was not changed. The text is below.')
           return
         } else {
-          // Out of the way while the changes go in, then back to say so.
+          // Out of the way while the changes go in. It comes back only when
+          // none could go in, to say so.
           aiBackdrop.hidden = true
           const done = await applyAiEdit(hunks)
           result = { ...done, count: done.applied.length }
           await aiNoteSynced()
-          aiBackdrop.hidden = false
+          if (!result.count) aiBackdrop.hidden = false
         }
         if (!result.count) {
           notInNote(plan.text, 'The note changed there while this was written, so it was not put in. The text is below.')
@@ -5049,6 +5121,7 @@ export function getP2pmdEditorPage () {
           aiUndo.hidden = false
         }
         clearAiPrompt()
+        closeAiAfterWrite()
         settle()
         if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
       }
@@ -5377,6 +5450,7 @@ export function getP2pmdEditorPage () {
       document.addEventListener('peersky-ai-change', () => {
         if (!aiOff()) return
         closeAiPanel()
+        hideAiDone()
         aiNews.hidden = true
       })
       aiOpen.addEventListener('click', () => { openAiPanel() })
@@ -5409,7 +5483,14 @@ export function getP2pmdEditorPage () {
       aiRetry.addEventListener('click', () => {
         if (!aiJob && !aiStarting) runAi()
       })
-      aiUndo.addEventListener('click', () => {
+      aiUndo.addEventListener('click', undoAiAnswer)
+      aiDoneUndo.addEventListener('click', () => {
+        undoAiAnswer()
+        showAiDone(aiStatus.textContent, false)
+      })
+      // Typing in the note, or Local AI going off, ends the notice.
+      input.addEventListener('focus', hideAiDone)
+      function undoAiAnswer() {
         if (!aiLastUndo || aiJob || aiStarting) return
         if (input.readOnly) {
           setAiStatus('The host is away, so the note cannot change right now.', { error: true })
@@ -5431,7 +5512,7 @@ export function getP2pmdEditorPage () {
         aiLastUndo = null
         aiUndo.hidden = true
         setAiStatus('The note is back as it was.')
-      })
+      }
       aiCopy.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(aiAnswerText.textContent)
