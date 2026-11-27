@@ -517,7 +517,8 @@ describe('the phone in an AI mesh', () => {
       ['https://birds.example.org/falcon', 'Peregrine falcon', 'Dives at 389 km/h']
     ].map(([href, title, snippet]) => `<div class="result results_links web-result"><h2 class="result__title"><a rel="nofollow" class="result__a" href="${href}">${title}</a></h2><a class="result__snippet" href="${href}">${snippet}</a></div>`).join('\n')
 
-    function webTable ({ blocked = false, hang = false } = {}) {
+    // lite: DuckDuckGo's lite page answers with these results.
+    function webTable ({ blocked = false, hang = false, lite = null } = {}) {
       const asked = []
       const locales = []
       const signals = []
@@ -531,6 +532,9 @@ describe('the phone in an AI mesh', () => {
           }
           if (url === 'https://html.duckduckgo.com/html/') {
             return { status: blocked ? 202 : 200, url, type: 'text/html', text: blocked ? '<div class="anomaly-modal__title">x</div>' : RESULTS }
+          }
+          if (url === 'https://lite.duckduckgo.com/lite/') {
+            return lite ? { status: 200, url, type: 'text/html', text: lite } : { status: 202, url, type: 'text/html', text: '<div class="anomaly-modal__title">x</div>' }
           }
           return { status: 200, url, type: 'text/html; charset=utf-8', text: `<html><head><title>About ${url}</title></head><body><p>What ${url} says.</p></body></html>` }
         }
@@ -603,6 +607,29 @@ describe('the phone in an AI mesh', () => {
       const answer = engine.runs.at(-1)
       assert.equal(engine.runs.length - runs, 2)
       assert.match(answer.body.messages[0].content, /did not answer this time/)
+    })
+
+    // "I want to book a flight from SF to LA" was answered with "I could not
+    // check the web": DuckDuckGo turned the phone's search away. Its lite
+    // page is asked once; with nothing anywhere, the answer gets a real
+    // link to the same search.
+    it('asks DuckDuckGo\'s lite page when the search is turned away, and points to where a flight is booked', async () => {
+      const lite = "<table><tr><td><a rel=\"nofollow\" href=\"https://flights.example.com/sfo/lax\" class='result-link'>Cheap flights SFO to LAX</a></td></tr><tr><td class='result-snippet'>Fares from $19.</td></tr></table>"
+      const web = webTable({ blocked: true, lite })
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      const question = [{ role: 'user', content: 'i want to book a flight from SF to LA' }]
+      const done = await readAll(client, (await client.chatStart({ messages: question, search: true })).streamId)
+      assert.deepEqual([done.search.searched, done.search.reason], [true, null])
+      assert.deepEqual(done.search.sources.map((source) => source.url), ['https://flights.example.com/sfo/lax'])
+      assert.ok(web.asked.some((entry) => entry.url === 'https://lite.duckduckgo.com/lite/'))
+      const answer = engine.runs.at(-1)
+      assert.match(answer.body.messages[0].content, /point to the sites in the results where they can, with their links/)
+      // Turned away there too: a link the person can open.
+      const none = webTable({ blocked: true })
+      const { client: other } = await joined({ searchFetch: none.searchFetch })
+      const failed = await readAll(other, (await other.chatStart({ messages: question, search: true })).streamId)
+      assert.equal(failed.search.reason, 'blocked')
+      assert.match(engine.runs.at(-1).body.messages[0].content, /https:\/\/duckduckgo\.com\/\?q=i\+want\+to\+book\+a\+flight\+from\+SF\+to\+LA/)
     })
 
     it('stops the search with the reply, and never searches a chat that did not ask, nor a greeting', async () => {
