@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Clipboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Clipboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
@@ -254,7 +254,7 @@ export function AgentInviteSheet ({
                   <Text style={[styles.shownName, { color: colors.text }]}>{shown.name}</Text>
                 </View>
                 {shown.instructions !== '' && (
-                  <Text selectable style={[styles.instructions, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}>{shown.instructions}</Text>
+                  <Text selectable={Platform.OS === 'ios'} style={[styles.instructions, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}>{shown.instructions}</Text>
                 )}
                 <View style={styles.tools}>
                   <Text style={[styles.note, styles.strong, { color: colors.text }]}>{t('It will be able to:')}</Text>

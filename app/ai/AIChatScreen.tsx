@@ -294,6 +294,9 @@ export function AIChatScreen ({
   const [editor, setEditor] = useState<AgentEditorTarget | null>(null)
   const [inviteVisible, setInviteVisible] = useState(false)
   const [making, setMaking] = useState(false)
+  // The search box of the list of chats has the focus: the list is the
+  // past chats alone, so the box and what it finds sit above the keyboard.
+  const [searchFocused, setSearchFocused] = useState(false)
   const [answering, setAnswering] = useState(false)
   // Search the web: on to start with, and as the person last left it.
   const [webSearch, setWebSearch] = useState(() => readAISettings().web)
@@ -1284,6 +1287,7 @@ export function AIChatScreen ({
     setHistory(null)
     setHistoryQuery('')
     historyQueryRef.current = ''
+    setSearchFocused(false)
     setHistoryVisible(true)
     void refreshAgents()
     if (!isAIMemoryOn()) return
@@ -1360,7 +1364,7 @@ export function AIChatScreen ({
     : []
   // The list of chats, over the plain chat and an agent's alike: a new plain
   // chat, the agents with their chats, then the past chats.
-  const searchingChats = historyQuery.trim() !== ''
+  const searchingChats = searchFocused || historyQuery.trim() !== ''
   const chatList = (
     <Modal
       supportedOrientations={MODAL_ORIENTATIONS}
@@ -1425,7 +1429,9 @@ export function AIChatScreen ({
                 returnKeyType='search'
                 style={[styles.historySearch, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
                 value={historyQuery}
+                onBlur={() => setSearchFocused(false)}
                 onChangeText={(text) => void searchHistory(text)}
+                onFocus={() => setSearchFocused(true)}
               />
             )}
             {!isAIMemoryOn()

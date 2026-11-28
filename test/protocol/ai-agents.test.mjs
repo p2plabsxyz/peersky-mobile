@@ -404,9 +404,21 @@ describe('agents on the phone', () => {
     }
   }
 
-  async function send (device, agent, text, options = {}) {
-    const reply = await device.agent({ op: 'send', agentId: agent.id, text, locale: 'en-US', ...(options.chatId ? { chatId: options.chatId } : {}) })
+  // A run started once the desktop's model can be planned on. On a busy
+  // machine the desktop is listed a moment before a turn can go to it, and
+  // an op sent in that moment is refused with ERR_NO_ROUTE.
+  async function start (device, payload) {
+    let reply = null
+    await until(async () => {
+      reply = await device.agent(payload)
+      return reply.code !== 'ERR_NO_ROUTE'
+    }, { timeout: 10000, every: 50, what: 'a device to run the agent on' }).catch(() => {})
     assert.equal(reply.ok, true, `${reply.code}: ${reply.error}`)
+    return reply
+  }
+
+  async function send (device, agent, text, options = {}) {
+    const reply = await start(device, { op: 'send', agentId: agent.id, text, locale: 'en-US', ...(options.chatId ? { chatId: options.chatId } : {}) })
     return { ...reply, result: await follow(device, reply.runId, options) }
   }
 
@@ -445,7 +457,7 @@ describe('agents on the phone', () => {
       const device = await phone({ notes })
       const agent = await made(device)
       engine.turns = [call('append_note', { name: 'Reading', text: '- Hyperion' })]
-      const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Add Hyperion' })
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Add Hyperion' })
       const asking = await follow(device, started.runId, { until: (read) => read.ask !== null })
       assert.equal(asking.ask.preview.name, 'Reading')
       assert.equal((await device.client.enable({ enabled: false })).ok, true)
@@ -770,7 +782,7 @@ describe('agents on the phone', () => {
       const device = await phone()
       const agent = await made(device)
       engine.hold()
-      const first = await device.agent({ op: 'send', agentId: agent.id, text: 'One' })
+      const first = await start(device, { op: 'send', agentId: agent.id, text: 'One' })
       assert.equal(first.ok, true, first.error)
       assert.equal((await device.agent({ op: 'send', agentId: agent.id, chatId: first.chatId, text: 'Again' })).code, 'ERR_BUSY')
       const more = []
@@ -800,7 +812,7 @@ describe('agents on the phone', () => {
       const agent = await made(device)
       engine.runs.length = 0
       engine.turns = [call('append_note', { name: 'reading', text: '- Hyperion\n- Ubik' }), say('Added.')]
-      const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Add Hyperion and Ubik' })
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Add Hyperion and Ubik' })
       const asking = await follow(device, started.runId, { until: (read) => read.ask !== null })
       // The SDK's preview: the note, that it adds, how many lines, the text.
       assert.deepEqual(asking.ask.preview, { kind: 'note', mode: 'append', name: 'Reading', exists: true, lines: 2, before: 3, after: 5, text: '- Hyperion\n- Ubik' })
@@ -832,7 +844,7 @@ describe('agents on the phone', () => {
         const agent = await made(device)
         engine.runs.length = 0
         engine.turns = [call('write_note', { name: 'Reading', text: 'everything replaced' }), say('I left it as it was.')]
-        const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Rewrite it' })
+        const started = await start(device, { op: 'send', agentId: agent.id, text: 'Rewrite it' })
         const asking = await follow(device, started.runId, { until: (read) => read.ask !== null })
         // A replace is shown as one, with both line counts.
         assert.deepEqual([asking.ask.preview.mode, asking.ask.preview.before, asking.ask.preview.after], ['replace', 3, 1])
@@ -956,7 +968,7 @@ describe('agents on the phone', () => {
       const device = await phone({ notes, ...options })
       const agent = await made(device)
       engine.turns = [call('append_note', { name: 'Reading', text: '- Hyperion' })]
-      const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Add Hyperion' })
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Add Hyperion' })
       const read = await follow(device, started.runId, { until: (state) => state.ask !== null })
       return { device, notes, agent, started, ask: read.ask }
     }
@@ -1218,7 +1230,7 @@ describe('agents on the phone', () => {
       const agent = await made(device)
       engine.runs.length = 0
       engine.turns = [call('append_note', { name: 'Reading', text: '- Hyperion' }), call('read_note', { name: 'Reading' })]
-      const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Add Hyperion, then read it back' })
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Add Hyperion, then read it back' })
       // The first tool has run and its result is saved. The model's next
       // turn hangs, and the app is killed there.
       await follow(device, started.runId, {
@@ -1245,7 +1257,7 @@ describe('agents on the phone', () => {
 
       engine.runs.length = 0
       engine.turns = [call('read_note', { name: 'Reading' }), say('It now has Dune and Hyperion.')]
-      const resumed = await again.agent({ op: 'resume', agentId: agent.id, chatId: started.chatId })
+      const resumed = await start(again, { op: 'resume', agentId: agent.id, chatId: started.chatId })
       assert.equal(resumed.ok, true, resumed.error)
       const result = await follow(again, resumed.runId, { onAsk: () => assert.fail('the write must not be asked again') })
       assert.deepEqual([result.status, result.text], ['done', 'It now has Dune and Hyperion.'])
@@ -1265,7 +1277,7 @@ describe('agents on the phone', () => {
       const device = await phone({ notes })
       const agent = await made(device)
       engine.turns = [call('append_note', { name: 'Reading', text: '- Hyperion' })]
-      const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Add Hyperion' })
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Add Hyperion' })
       const folder = await mkdtemp(join(tmpdir(), 'peersky-agents-killed-'))
       folders.push(folder)
       // Killed after Allow, while the tool ran: the state on disk has the
@@ -1278,7 +1290,7 @@ describe('agents on the phone', () => {
 
       const again = await phone({ notes, dir: folder })
       engine.turns = [say('Done.')]
-      const resumed = await again.agent({ op: 'resume', agentId: agent.id, chatId: started.chatId })
+      const resumed = await start(again, { op: 'resume', agentId: agent.id, chatId: started.chatId })
       const asks = []
       const result = await follow(again, resumed.runId, { onAsk: (ask) => { asks.push(ask); return false } })
       assert.deepEqual(asks.map((ask) => [ask.tool, ask.again]), [['append_note', true]])
@@ -1290,12 +1302,12 @@ describe('agents on the phone', () => {
       const device = await phone()
       const agent = await made(device)
       engine.hold()
-      const started = await device.agent({ op: 'send', agentId: agent.id, text: 'Hello there' })
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Hello there' })
       await device.agent({ op: 'stop', runId: started.runId })
       engine.open()
       engine.runs.length = 0
       engine.turns = [say('Hello.')]
-      const resumed = await device.agent({ op: 'resume', agentId: agent.id, chatId: started.chatId })
+      const resumed = await start(device, { op: 'resume', agentId: agent.id, chatId: started.chatId })
       const result = await follow(device, resumed.runId)
       assert.deepEqual([result.status, result.text], ['done', 'Hello.'])
       assert.deepEqual(engine.runs[0].body.messages.map((message) => message.role), ['system', 'user'])

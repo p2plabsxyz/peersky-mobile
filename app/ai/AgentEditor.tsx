@@ -6,6 +6,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -672,7 +673,7 @@ export function AgentEditor ({
               <Text style={[styles.shareText, { color: colors.text }]}>
                 {t('Anyone with this invite can add this agent. It carries the name, picture, instructions, what it may do, starters and answer style. It never carries memory, notes, files or chats.')}
               </Text>
-              <Text numberOfLines={2} selectable style={[styles.invite, { backgroundColor: colors.input, borderColor: colors.border, color: colors.muted }]}>{invite}</Text>
+              <Text numberOfLines={2} selectable={Platform.OS === 'ios'} style={[styles.invite, { backgroundColor: colors.input, borderColor: colors.border, color: colors.muted }]}>{invite}</Text>
               <View style={styles.actions}>
                 <Pressable
                   accessibilityRole='button'

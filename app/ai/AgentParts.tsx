@@ -123,7 +123,8 @@ export function AgentAskSheet ({
             {said.warning !== '' && <Text style={[styles.askDetail, { color: colors.danger }]}>{said.warning}</Text>}
             {said.again !== '' && <Text style={[styles.askDetail, { color: colors.danger }]}>{said.again}</Text>}
             <ScrollView style={[styles.askBox, { backgroundColor: colors.input, borderColor: colors.border }]} contentContainerStyle={styles.askBoxContent}>
-              <Text selectable style={[said.address ? styles.askAddress : styles.askText, { color: colors.text }]}>{said.body}</Text>
+              {/* Selectable on iOS only: on Android a selectable text in a new window takes the focus and is drawn with a grey block over it. */}
+              <Text selectable={Platform.OS === 'ios'} style={[said.address ? styles.askAddress : styles.askText, { color: colors.text }]}>{said.body}</Text>
             </ScrollView>
             <View style={styles.askButtons}>
               <Pressable

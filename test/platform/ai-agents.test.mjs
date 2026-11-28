@@ -325,10 +325,29 @@ describe('the agent\'s chat screen', () => {
     // A tap outside the sheet does nothing: the backdrop is no button.
     assert.match(sheet, /<View style=\{styles\.askBackdrop\} \/>/)
     // All of the text, to scroll through and select.
-    assert.match(sheet, /<ScrollView style=\{\[styles\.askBox,[^\n]+\n\s+<Text selectable [^\n]+\{said\.body\}<\/Text>/)
+    assert.match(sheet, /<ScrollView style=\{\[styles\.askBox,[^\n]+\n[^\n]+\n\s+<Text selectable=\{Platform\.OS === 'ios'\} [^\n]+\{said\.body\}<\/Text>/)
     const chat = await read('app/ai/AgentChat.tsx')
     assert.match(chat, /void agentCall\(call, 'answer', \{ runId: run\.runId, askId: pending\.id, allow \}\)/)
     assert.equal((chat.match(/agentCall\([^)]*'answer'/g) || []).length, 1)
+  })
+
+  test('the list of chats: agents above Past chats, and a search shows past chats alone', async () => {
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    const list = screen.slice(screen.indexOf('const chatList = ('), screen.indexOf('const agentSheets = ('))
+    // One sheet, in this order: the agents, the Past chats heading, its
+    // search box, then the chats.
+    const order = ['<AgentsSection', "{t('Past chats')}", "placeholder={t('Search chats')}", 'history.map((chat) =>'].map((part) => list.indexOf(part))
+    assert.ok(order.every((at) => at !== -1), String(order))
+    assert.deepEqual(order, order.slice().sort((a, b) => a - b))
+    // While the box has the focus or a search is typed, the agents and New
+    // chat step aside: the box and what it finds stay above the keyboard.
+    assert.match(screen, /const searchingChats = searchFocused \|\| historyQuery\.trim\(\) !== ''/)
+    assert.match(list, /\{!searchingChats && \(\s+<AgentsSection/)
+    assert.match(list, /\{!searchingChats && \(agentShown \|\| messages\.length > 0\) && \(/)
+    assert.match(list, /onBlur=\{\(\) => setSearchFocused\(false\)\}/)
+    assert.match(list, /onFocus=\{\(\) => setSearchFocused\(true\)\}/)
+    // The sheet rides above the keyboard.
+    assert.match(list, /<KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style=\{styles\.sheetRoot\}>/)
   })
 
   test('the list of an agent chat rests, so the buttons in it can be tapped', async () => {
