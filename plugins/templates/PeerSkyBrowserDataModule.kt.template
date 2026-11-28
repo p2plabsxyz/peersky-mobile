@@ -6,6 +6,9 @@ import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebStorage
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -129,6 +132,23 @@ class PeerSkyBrowserDataModule(
         promise.resolve(false)
       } catch (error: Exception) {
         promise.reject("ERR_APP_LINK", error.message, error)
+      }
+    }
+  }
+
+  // The browser's full screen: the status bar and the navigation bar go, and
+  // a swipe in from an edge shows them for a moment, as a video player does.
+  // Only the app's own screen asks, never a page.
+  @ReactMethod
+  fun setSystemBarsHidden(hidden: Boolean) {
+    UiThreadUtil.runOnUiThread {
+      val window = reactApplicationContext.currentActivity?.window ?: return@runOnUiThread
+      val controller = WindowCompat.getInsetsController(window, window.decorView)
+      if (hidden) {
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+      } else {
+        controller.show(WindowInsetsCompat.Type.systemBars())
       }
     }
   }

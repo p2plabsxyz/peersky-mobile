@@ -416,7 +416,8 @@ describe('browser tab state helpers', () => {
     const styles = await readFile(new URL('../../app/styles.ts', import.meta.url), 'utf8')
 
     const layer = index.slice(index.indexOf('{browserTabsState.tabs.map((tab) => {'), index.indexOf('<WebView', index.indexOf('{browserTabsState.tabs.map((tab) => {')))
-    assert.match(layer, /isActive\s+\? null\s+: Platform\.OS === 'ios' \? styles\.browserWebViewLayerOffscreen : styles\.browserWebViewLayerHidden/)
+    // The tab in front only steps in from the notch's side (browser-full-screen.test.mjs).
+    assert.match(layer, /isActive\s+(?:\/\/[^\n]*\n\s+)*\? \{ left: browserInsets\.left, right: browserInsets\.right \}\s+: Platform\.OS === 'ios' \? styles\.browserWebViewLayerOffscreen : styles\.browserWebViewLayerHidden/)
     const hidden = styles.slice(styles.indexOf('browserWebViewLayerHidden: {'), styles.indexOf('}', styles.indexOf('browserWebViewLayerHidden: {')))
     assert.match(hidden, /display: 'none'/)
 

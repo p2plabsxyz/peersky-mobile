@@ -151,6 +151,12 @@ import {
   shouldCompleteForwardSwipe
 } from './browser-back-gesture.mjs'
 import {
+  canUseBrowserFullScreen,
+  FULL_SCREEN_CONTROL_MS,
+  isFullScreenTap,
+  keepsBrowserFullScreen
+} from './browser-full-screen.mjs'
+import {
   BROWSER_HOME_ICON,
   P2P_APPS,
   type RuntimeTab,
@@ -174,6 +180,7 @@ import { getSiteDataHosts } from './privacy/site-data.mjs'
 import { BrowserToolbar, type AddressBarAction } from './BrowserToolbar'
 import { BrowserNavBar } from './BrowserNavBar'
 import { BrowserBackSwipe } from './BrowserBackSwipe'
+import { BrowserFullScreenControl } from './BrowserFullScreenControl'
 import { BrowserPullRefresh } from './BrowserPullRefresh'
 import {
   createPullRefreshScript,
@@ -842,6 +849,11 @@ export default function App () {
   const [browserSettingsVisible, setBrowserSettingsVisible] = useState(false)
   const [browserBookmarksVisible, setBrowserBookmarksVisible] = useState(false)
   const [browserHistoryVisible, setBrowserHistoryVisible] = useState(false)
+  // The tab whose page has the whole screen, or null (browser-full-screen.mjs),
+  // and when the way out last showed, or 0 while it is out of sight.
+  const [browserFullScreenTabId, setBrowserFullScreenTabId] = useState<string | null>(null)
+  const [browserFullScreenControlAt, setBrowserFullScreenControlAt] = useState(0)
+  const browserFullScreenTouchRef = useRef<{ x: number, y: number, at: number } | null>(null)
   const [pendingRestoredUrl, setPendingRestoredUrl] = useState<string | null>(null)
   const [pendingHomeShortcutUrl, setPendingHomeShortcutUrl] = useState<string | null>(null)
   // Counts up each time the search widget asks for the cursor in the box.
@@ -5057,12 +5069,91 @@ export default function App () {
     onBrowserForward()
   }
 
+  // Full screen, offered from the menu with the phone on its side and a page
+  // open. It ends once the phone is upright again, the tab leaves the page for
+  // the home screen or an app, another screen comes up or another tab is
+  // picked, and does not come back by itself.
+  const browserFullScreenAvailable = canUseBrowserFullScreen({
+    width: browserWindowWidth,
+    height: browserWindowHeight,
+    sourceKind: browserSource.kind
+  })
+  const browserFullScreenActive = browserFullScreenTabId !== null && keepsBrowserFullScreen({
+    width: browserWindowWidth,
+    height: browserWindowHeight,
+    sourceKind: browserSource.kind,
+    covered: browserTabsVisible || browserSettingsVisible || browserBookmarksVisible ||
+      browserHistoryVisible || browserDownloadsVisible,
+    tabChanged: browserFullScreenTabId !== browserTabsState.activeTabId
+  })
+
+  function enterBrowserFullScreen () {
+    if (!browserFullScreenAvailable) return
+    Keyboard.dismiss()
+    setBrowserFullScreenTabId(browserTabsStateRef.current.activeTabId)
+    // The way out shows first, so it is plain where it is.
+    setBrowserFullScreenControlAt(Date.now())
+  }
+
+  function exitBrowserFullScreen () {
+    setBrowserFullScreenTabId(null)
+    setBrowserFullScreenControlAt(0)
+  }
+
+  useEffect(() => {
+    if (browserFullScreenTabId !== null && !browserFullScreenActive) exitBrowserFullScreen()
+  }, [browserFullScreenActive, browserFullScreenTabId])
+
+  useEffect(() => {
+    if (!browserFullScreenActive || browserFullScreenControlAt === 0) return
+    const timer = setTimeout(() => setBrowserFullScreenControlAt(0), FULL_SCREEN_CONTROL_MS)
+    return () => clearTimeout(timer)
+  }, [browserFullScreenActive, browserFullScreenControlAt])
+
+  // Android's own bars go too, and a swipe in from an edge brings them back
+  // for a moment. iOS hides its status bar through StatusBar below.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const browserData = NativeModules.PeerSkyBrowserData as { setSystemBarsHidden?: (hidden: boolean) => void } | undefined
+    const setSystemBarsHidden = browserData?.setSystemBarsHidden
+    if (typeof setSystemBarsHidden !== 'function') return
+    setSystemBarsHidden(browserFullScreenActive)
+    if (!browserFullScreenActive) return
+    // Back from another app, Android draws them again.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setSystemBarsHidden(true)
+    })
+    return () => subscription.remove()
+  }, [browserFullScreenActive])
+
+  function onBrowserContentTouchStart (event: { nativeEvent: { pageX: number, pageY: number } }) {
+    browserFullScreenTouchRef.current = browserFullScreenActive
+      ? { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY, at: Date.now() }
+      : null
+    if (!(browserSource.kind === 'app' && activeTab === 'peerchat')) Keyboard.dismiss()
+  }
+
+  // A tap on the page in full screen brings the way out back for a while.
+  function onBrowserContentTouchEnd (event: { nativeEvent: { pageX: number, pageY: number, touches?: unknown[] } }) {
+    const start = browserFullScreenTouchRef.current
+    browserFullScreenTouchRef.current = null
+    if (!browserFullScreenActive || !isFullScreenTap(start, {
+      x: event.nativeEvent.pageX,
+      y: event.nativeEvent.pageY,
+      at: Date.now(),
+      touches: event.nativeEvent.touches?.length ?? 0
+    })) return
+    setBrowserFullScreenControlAt(Date.now())
+  }
+
   // One definition of "back", so the Android button, the toolbar arrow and the
   // edge swipe cannot disagree about what the step before this one was.
   function goBrowserBack () {
     if (browserMediaTarget) setBrowserMediaTarget(null)
     else if (browserZoomVisible) setBrowserZoomVisible(false)
     else if (browserMenuVisible) setBrowserMenuVisible(false)
+    // Android's Back leaves full screen before it leaves the page.
+    else if (browserFullScreenActive) exitBrowserFullScreen()
     else if (browserTabsVisible) setBrowserTabsVisible(false)
     else if (browserBookmarksVisible) setBrowserBookmarksVisible(false)
     else if (browserHistoryVisible) setBrowserHistoryVisible(false)
@@ -5092,6 +5183,7 @@ export default function App () {
   }, [
     browserBookmarksVisible,
     browserDownloadsVisible,
+    browserFullScreenActive,
     browserHistory,
     browserHistoryIndex,
     browserHistoryVisible,
@@ -5707,6 +5799,7 @@ export default function App () {
       addressBarAction={browserAddressBarAction}
       currentUrl={browserCurrentUrl}
       focusRequest={browserAddressFocusRequest}
+      hidden={browserFullScreenActive}
       isDark={browserIsDark}
       isIncognito={browserTabsState.tabs.some((tab) => tab.id === browserTabsState.activeTabId && tab.incognito === true)}
       isLoading={browserIsLoading}
@@ -5754,6 +5847,7 @@ export default function App () {
       canGoBack={browserBackAvailable}
       canGoForward={canBrowserGoForward}
       desktopView={activeBrowserDesktopView}
+      fullScreenAvailable={browserFullScreenAvailable}
       isBookmarked={browserPageIsBookmarked}
       isDark={browserIsDark}
       isHome={browserSource.kind === 'home'}
@@ -5778,6 +5872,7 @@ export default function App () {
       onBack={goBrowserBack}
       onBurnTabs={onBrowserBurnTabs}
       onCloseMenu={() => setBrowserMenuVisible(false)}
+      onEnterFullScreen={enterBrowserFullScreen}
       onForward={goBrowserForward}
       onGoHome={() => {
         browserUserInteractedRef.current = true
@@ -5885,11 +5980,14 @@ export default function App () {
         <StatusBar
           backgroundColor={browserTopInsetColor}
           barStyle={browserStatusBarStyle}
+          hidden={browserFullScreenActive}
         />
-        <SafeAreaView
-          edges={['top']}
-          style={[styles.browserSystemInset, { backgroundColor: browserTopInsetColor }]}
-        />
+        {!browserFullScreenActive && (
+          <SafeAreaView
+            edges={['top']}
+            style={[styles.browserSystemInset, { backgroundColor: browserTopInsetColor }]}
+          />
+        )}
         <KeyboardAvoidingView
           behavior='padding'
           enabled={
@@ -5943,7 +6041,8 @@ export default function App () {
               paddingRight: browserInsets.right
             }
           ]}
-          onTouchStart={browserSource.kind === 'app' && activeTab === 'peerchat' ? undefined : Keyboard.dismiss}
+          onTouchStart={onBrowserContentTouchStart}
+          onTouchEnd={onBrowserContentTouchEnd}
         >
         {browserHomeMounted && (
           // Kept once drawn and hidden while anything else is open. Built
@@ -6709,7 +6808,11 @@ export default function App () {
               style={[
                 styles.browserWebViewLayer,
                 isActive
-                  ? null
+                  // Placed from the edges of the glass, which the padding
+                  // around it does not move, so it steps in itself: in
+                  // landscape the page sat under the notch, and on Android
+                  // under the buttons on that side.
+                  ? { left: browserInsets.left, right: browserInsets.right }
                   : Platform.OS === 'ios' ? styles.browserWebViewLayerOffscreen : styles.browserWebViewLayerHidden
               ]}
             >
@@ -7157,7 +7260,7 @@ export default function App () {
             you are reading and worth nothing when you are filling in a
             field, which on a short screen is the difference between seeing
             that field and not. */}
-        {!isKeyboardVisible && browserNavBar}
+        {!isKeyboardVisible && !browserFullScreenActive && browserNavBar}
 
         <BrowserSiteInfoSheet
           blockingEnabled={browserPreferences.contentBlockingEnabled}
@@ -7193,11 +7296,21 @@ export default function App () {
 
         </KeyboardAvoidingView>
         {/* Painted in the navigation bar's colour so the two read as one bar
-            that happens to be taller where the home indicator is. */}
-        <SafeAreaView
-          edges={['bottom']}
-          style={[styles.browserSystemInset, { backgroundColor: browserBottomInsetColor }]}
-        />
+            that happens to be taller where the home indicator is. In full
+            screen the page goes down to the edge, as a video does. */}
+        {!browserFullScreenActive && (
+          <SafeAreaView
+            edges={['bottom']}
+            style={[styles.browserSystemInset, { backgroundColor: browserBottomInsetColor }]}
+          />
+        )}
+        {browserFullScreenActive && (
+          <BrowserFullScreenControl
+            insets={browserInsets}
+            visible={browserFullScreenControlAt !== 0}
+            onExit={exitBrowserFullScreen}
+          />
+        )}
     </View>
   )
 

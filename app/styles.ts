@@ -18,6 +18,9 @@ export const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 10
   },
+  browserFullScreenHidden: {
+    display: 'none'
+  },
   browserToolbar: {
     alignItems: 'center',
     backgroundColor: '#f5f8ff',

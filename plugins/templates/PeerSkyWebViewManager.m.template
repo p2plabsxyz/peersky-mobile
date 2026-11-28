@@ -251,6 +251,17 @@ static NSString *PeerSkyBrowserApplicationName(void)
   // tap. react-native-webview held all media for one, and WebKit did not
   // even load a video held that way, so those videos stayed blank.
   configuration.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAudio;
+  // As in Safari on an iPad, a page can make one of its own elements full
+  // screen, as a site's player or a game does with its full screen button.
+  // WebKit leaves that off in an app, so on an iPad a page could only make a
+  // bare video full screen. Safari on an iPhone has no such full screen
+  // either, so there a site keeps playing its video full screen the iPhone's
+  // way, as before.
+  if (@available(iOS 15.4, *)) {
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+      configuration.preferences.elementFullscreenEnabled = YES;
+    }
+  }
   if (self.incognito && PeerSkyIsIncognitoSession(self.incognitoSession)) {
     configuration.websiteDataStore = PeerSkyIncognitoStoreForSession(self.incognitoSession);
   } else if (self.hyperSession) {
