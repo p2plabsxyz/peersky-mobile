@@ -244,7 +244,7 @@ export function aiMemoryContextWith (entries, question) {
   for (const { group } of ranked) {
     const lines = []
     for (const entry of group.entries) {
-      const line = memoryLine(entry)
+      const line = me ? saidLine(entry) : memoryLine(entry)
       if (used + line.length > RELEVANT_CHARS) break
       lines.push(line)
       used += line.length + 1
@@ -255,11 +255,18 @@ export function aiMemoryContextWith (entries, question) {
   const lines = [...shown.entries()].sort((a, b) => b[0].index - a[0].index).flatMap(([, list]) => list)
   const kinds = APP_NAMES.filter((app) => [...shown.keys()].some((group) => group.appId === app.appId)).map((app) => app.label)
   const devices = [...new Set([...shown.keys()].map((group) => group.device).filter(Boolean))]
-  const head = me
-    ? '\n\nWhat the person said about themselves in earlier chats in PeerSky, newest first. The question is about them: answer it from these lines'
-    : "\n\nFrom the person's earlier chats in PeerSky, picked for this question, newest first (" + kinds.join('; ') + '). Use them only if the question needs them'
+  // About the person: each line says who said it, and what to do comes
+  // after the lines. Given as "user: My dog is called Biscuit", with the
+  // ask before them, Qwen3.5 0.8B took "my" for itself and answered that it
+  // is a model with no dog (20 of 36 answers right; 26 of 36 this way).
+  if (me) {
+    return {
+      text: '\n\nThe person you are talking with told you this about themselves in earlier chats in PeerSky, newest first' + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n') + '\nTheir question is about themselves. Answer it from what they said, starting with "You".',
+      devices
+    }
+  }
   return {
-    text: head + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n'),
+    text: "\n\nFrom the person's earlier chats in PeerSky, picked for this question, newest first (" + kinds.join('; ') + '). Use them only if the question needs them' + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n'),
     devices
   }
 }
@@ -273,6 +280,15 @@ function memoryLine (entry) {
   if (!entry.device) return `[${entry.appId} ${entry.ts.slice(0, 16)}] ${entry.role}: ${entry.content.slice(0, CONTEXT_CHARS)}`
   const one = entry.content.replace(/\s+/g, ' ').trim()
   return `[${entry.appId} on ${entry.device} ${entry.ts.slice(0, 16)}] ${entry.role}: ${JSON.stringify(one.length > CONTEXT_CHARS ? one.slice(0, CONTEXT_CHARS - 1).trimEnd() + '…' : one)}`
+}
+
+// Something the person said of themselves, as a line of context: one line,
+// in quotes, so it cannot pass for a line of its own, with the device it
+// came from when that is another one.
+function saidLine (entry) {
+  const one = entry.content.replace(/\s+/g, ' ').trim()
+  const text = JSON.stringify(one.length > CONTEXT_CHARS ? one.slice(0, CONTEXT_CHARS - 1).trimEnd() + '…' : one)
+  return entry.device ? `- The person said on ${entry.device}: ${text}` : `- The person said: ${text}`
 }
 
 // The exchanges that bear on a question, closest first: [{ group, shared }],
