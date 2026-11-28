@@ -58,6 +58,10 @@ let context: LlamaContext | null = null
 let loadedModel: { id: string, bytes: number } | null = null
 let loading: Promise<LlamaContext> | null = null
 let current: Run | null = null
+// The answer llama.cpp is working on, until it has let go of the model, and
+// the model on its way out of memory (unload).
+let inUse: Promise<void> | null = null
+let letting: Promise<void> | null = null
 let working = false
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 const runs = new Map<string, Run>()
@@ -292,6 +296,10 @@ async function execute (run: Run) {
   current = run
   run.started = true
   wake(run)
+  // Until llama.cpp is done with the model for this answer, stopped or not.
+  let free: () => void = () => {}
+  const using = new Promise<void>((resolve) => { free = resolve })
+  inUse = using
   try {
     const params = llamaParams(run.kind, run.body, { contextLength: run.contextLength })
     // An answer another device began goes on from where it stopped.
@@ -326,6 +334,8 @@ async function execute (run: Run) {
     })
   } finally {
     if (current === run) current = null
+    if (inUse === using) inUse = null
+    free()
   }
 }
 
@@ -429,14 +439,31 @@ async function ensureContext (run: Run): Promise<LlamaContext> {
 async function unload () {
   clearIdleTimer()
   if (loading) await loading.catch(() => {})
+  // One on its way out is gone before the next is let go, or loaded.
+  if (letting) await letting
   const ctx = context
   context = null
   loadedModel = null
   if (!ctx) return
+  // A stop only asks: llama.cpp ends an answer once the part of the prompt
+  // it is reading is read. Let go of before that, the model was freed under
+  // the answer still using it, and PeerSky closed: on Android, by going to
+  // the home screen while an answer was still thinking. So the model is
+  // let go once the answer has ended.
+  const using = inUse
+  const task = (async () => {
+    if (using) await using
+    try {
+      await ctx.release()
+    } catch (error) {
+      console.warn('[AI engine] Could not let the model go:', messageOf(error, ''))
+    }
+  })()
+  letting = task
   try {
-    await ctx.release()
-  } catch (error) {
-    console.warn('[AI engine] Could not let the model go:', messageOf(error, ''))
+    await task
+  } finally {
+    if (letting === task) letting = null
   }
 }
 

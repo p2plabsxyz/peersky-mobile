@@ -450,6 +450,34 @@ describe('how the mesh plans a model on the phone', () => {
     assert.ok(memoryNeed(qwenSmallPlan(), { contextLength: 8192 }).total > caps.memory.usable)
   })
 
+  // On Android PeerSky closed when it went to the home screen while an
+  // answer was still thinking: the app stopped the answer and let the model
+  // go at once, and llama.cpp freed the model under the answer, which ends
+  // only once the part of the prompt it is reading is read (SIGABRT in
+  // llama_context's destructor). The model is let go once the answer that
+  // uses it has ended, whatever asked for it: the home screen, AI turned
+  // off, a model removed, a memory warning.
+  it('lets a model go only once the answer using it has ended', async () => {
+    const source = await readFile(new URL('../../app/ai/ai-engine-host.ts', import.meta.url), 'utf8')
+    const unload = source.slice(source.indexOf('async function unload ()'), source.indexOf('function startIdleTimer ()'))
+    // The model in memory is taken out of use first, so no new answer starts on it.
+    assert.match(unload, /const ctx = context\n\s+context = null\n\s+loadedModel = null\n\s+if \(!ctx\) return/)
+    // Then the answer in llama.cpp is waited for, and only then is it let go.
+    assert.match(unload, /const using = inUse\n\s+const task = \(async \(\) => \{\n\s+if \(using\) await using\n\s+try \{\n\s+await ctx\.release\(\)/)
+    assert.equal(unload.match(/ctx\.release\(\)/g).length, 1)
+    assert.ok(unload.indexOf('if (using) await using') < unload.indexOf('await ctx.release()'))
+    // One on its way out is gone before another is let go or loaded.
+    assert.match(unload, /if \(letting\) await letting\n\s+const ctx = context/)
+    assert.match(unload, /letting = task\n\s+try \{\n\s+await task\n\s+\} finally \{\n\s+if \(letting === task\) letting = null/)
+    // An answer is in use from before llama.cpp gets it until it gives it back, stopped or failed too.
+    const execute = source.slice(source.indexOf('async function execute (run: Run)'), source.indexOf('// Whether this model\'s template leaves a reasoning block open'))
+    assert.match(execute, /const using = new Promise<void>\(\(resolve\) => \{ free = resolve \}\)\n\s+inUse = using\n\s+try \{/)
+    assert.match(execute, /\} finally \{\n\s+if \(current === run\) current = null\n\s+if \(inUse === using\) inUse = null\n\s+free\(\)\n\s+\}/)
+    assert.ok(execute.indexOf('inUse = using') < execute.indexOf('ctx.completion('))
+    // Every way the model is let go goes through it.
+    assert.equal(source.match(/\.release\(\)/g).length, 1)
+  })
+
   it('hears from the app which model it holds, under the name it reads', async () => {
     // The app's read reply (app/ai/ai-engine-host.ts) said { id, bytes }
     // and this side reads { model, bytes }: the loaded model was never seen.
