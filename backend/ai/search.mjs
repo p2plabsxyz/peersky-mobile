@@ -1,5 +1,5 @@
 import b4a from 'b4a'
-import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, smallModel, webSearch } from '@p2plabs/peer-llm/web'
+import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, mayBeOutOfDate, messageText, smallModel, webNeed, webSearch } from '@p2plabs/peer-llm/web'
 
 // Whether a question asks for a picture or audio to be made: the SDK's
 // words for it, for AI Chat to answer that a text model cannot. And whether
@@ -438,15 +438,50 @@ export function shownStep (step) {
   return out
 }
 
+// A model up to this size cannot say whether a question needs the web. Asked
+// with the globe off, Qwen3.5 0.8B wrote search queries for "What is the
+// capital of France?" and for "My dog is called Biscuit", searched for
+// "NO" when it meant no, and each search turned the globe back on, so it
+// never stayed off. Qwen3.5 4B said NONE to every one of them. 2.5 billion
+// parameters is where the mesh's smallest models end; with no count, a
+// file of that many at four bits a weight.
+export const UNSURE_MODEL_PARAMS = 2.5e9
+const UNSURE_MODEL_BYTES = 1.75 * 1024 ** 3
+
+/**
+ * Whether a model can be asked if a question needs the web, from what a
+ * plan or a model list says of it: { params } or, with none, { bytes }.
+ * One of unknown size is asked, as before.
+ */
+export function decidesSearch (model) {
+  const params = Number(model?.params)
+  if (Number.isFinite(params) && params > 0) return params > UNSURE_MODEL_PARAMS
+  const bytes = Number(model?.bytes)
+  if (Number.isFinite(bytes) && bytes > 0) return bytes > UNSURE_MODEL_BYTES
+  return true
+}
+
 /**
  * The web search before an answer: resolves with the SDK's { searched,
  * queries, sources, messages, reason, stale? }. strict: the person's globe is
  * off. small: the model is a small one (the SDK's smallModel), which knows
- * too little to say no search would help. chatOnce(messages, { maxTokens,
- * temperature, signal }) gives a whole short reply's text. onStep hears each
- * step, as shownStep has it.
+ * too little to say no search would help. decides: false for a model that
+ * cannot say whether a question needs the web (decidesSearch): with the
+ * globe off it is not asked, and the question's own words decide.
+ * chatOnce(messages, { maxTokens, temperature, signal }) gives a whole short
+ * reply's text. onStep hears each step, as shownStep has it.
  */
-export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, about = '', date = new Date() }) {
+export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, decides = true, about = '', date = new Date() }) {
+  if (strict && decides === false) {
+    const list = Array.isArray(messages) ? messages : []
+    const question = messageText([...list].reverse().find((message) => message?.role === 'user')).trim()
+    // Only words that clearly need the web ("the weather in Tokyo today")
+    // search with the globe off. Anything else is answered as it is, with
+    // a line under it when the answer may be out of date.
+    if (webNeed(question, { date, about }) !== 'yes') {
+      return Promise.resolve({ searched: false, queries: [], sources: [], messages: list, reason: null, ...(mayBeOutOfDate(question, { date }) ? { stale: true } : {}) })
+    }
+  }
   return webSearch({
     messages,
     chat: chatOnce,

@@ -791,6 +791,29 @@ describe('the phone in an AI mesh', () => {
       }
     })
 
+    // The desktop's model here is a small file, as a phone's own model is:
+    // too small to say whether a question needs the web. With the globe off
+    // it is not asked. Asked, Qwen3.5 0.8B wrote queries for anything, a
+    // line about the person's own dog too, and the globe never stayed off.
+    it('never asks a model that small whether to search with the globe off', async () => {
+      const web = webTable()
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      const steps = engine.steps
+      engine.steps = [{ content: 'capital of France\nFrance capital city' }]
+      try {
+        for (const content of ['What is the capital of France?', 'My dog is called Biscuit and she is a beagle.']) {
+          const runs = engine.runs.length
+          const reply = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content }], autoSearch: true })).streamId)
+          // One run, the answer's: no question to the model about searching.
+          assert.equal(engine.runs.length - runs, 1, content)
+          assert.equal(web.asked.length, 0, content)
+          assert.notEqual(reply.search?.searched, true, content)
+        }
+      } finally {
+        engine.steps = steps
+      }
+    })
+
     // A question about a place gets a map, so with the globe off it is
     // searched all the same, shown from its first step: the app turns the
     // globe on and asks for the map.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import { describe, it } from 'node:test'
-import { makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, pinnedLookup, publicAddresses, shownStep } from '../../backend/ai/search.mjs'
+import { decidesSearch, makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, pinnedLookup, publicAddresses, searchTheWeb, shownStep } from '../../backend/ai/search.mjs'
 import { createIconCache } from '../../backend/ai/favicons.mjs'
 import { readFile } from 'node:fs/promises'
 import { createMapCache, placeLanguages } from '../../backend/ai/maps.mjs'
@@ -435,5 +435,84 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     assert.equal(asked, 3)
     assert.equal(shown.failed, undefined)
     assert.ok(shown.tiles.length > 0)
+  })
+})
+
+// With the globe off a question is searched only when it clearly needs the
+// web. A model of under a billion parameters could not say: asked, it wrote
+// queries for "What is the capital of France?" and for a line about the
+// person's own dog, searched for "NO" when it meant no, and every search
+// turned the globe back on. A model that small is not asked.
+describe('the globe off, with a model too small to say what needs the web', () => {
+  const GiB = 1024 ** 3
+  const ask = (content) => [{ role: 'user', content }]
+  // The model, as Qwen3.5 0.8B answered when asked to decide.
+  const model = () => {
+    const calls = []
+    return { calls, chatOnce: async (messages) => { calls.push(messages); return 'capital of France\nFrance capital city' } }
+  }
+  const web = () => {
+    const asked = []
+    return { asked, fetchText: async (url) => { asked.push(url); throw new Error('offline') } }
+  }
+
+  it('tells a model that can decide from one that cannot, by its parameters or its file', () => {
+    // The phone's own models: 0.8B, 1B and 2B cannot, 4B can.
+    for (const params of [270e6, 360e6, 752e6, 1e9, 1.9e9, 2.5e9]) assert.equal(decidesSearch({ params }), false, String(params))
+    for (const params of [4e9, 9e9, 27e9]) assert.equal(decidesSearch({ params }), true, String(params))
+    // With no count, by the file.
+    assert.equal(decidesSearch({ bytes: 508 * 1024 ** 2 }), false)
+    assert.equal(decidesSearch({ bytes: 1.2 * GiB }), false)
+    assert.equal(decidesSearch({ bytes: 2.6 * GiB }), true)
+    // The count wins over the file, and a model nothing is known of is asked, as before.
+    assert.equal(decidesSearch({ params: 4e9, bytes: 1 * GiB }), true)
+    for (const unknown of [null, undefined, {}, { params: 0 }, { params: 'big' }, { bytes: -1 }]) assert.equal(decidesSearch(unknown), true)
+  })
+
+  it('does not ask it: a question, or a line about the person, is answered with no search', async () => {
+    for (const question of ['What is the capital of France?', 'Why is the sky blue?', 'My dog is called Biscuit and she is a beagle.', 'I am allergic to peanuts.', 'Explain how photosynthesis works.']) {
+      const llm = model()
+      const net = web()
+      const result = await searchTheWeb({ messages: ask(question), chatOnce: llm.chatOnce, fetchText: net.fetchText, strict: true, small: true, decides: false })
+      assert.deepEqual([result.searched, result.queries, result.sources], [false, [], []], question)
+      // Neither the model nor the web heard of it, and the chat goes on as it was.
+      assert.equal(llm.calls.length, 0, question)
+      assert.equal(net.asked.length, 0, question)
+      assert.deepEqual(result.messages, ask(question))
+    }
+    // A question for facts says its answer may be out of date; a line about oneself does not.
+    const facts = await searchTheWeb({ messages: ask('Who is Dana Whitlock?'), chatOnce: model().chatOnce, fetchText: web().fetchText, strict: true, decides: false })
+    assert.equal(facts.stale, true)
+    const mine = await searchTheWeb({ messages: ask('I feel sad today'), chatOnce: model().chatOnce, fetchText: web().fetchText, strict: true, decides: false })
+    assert.equal('stale' in mine, false)
+  })
+
+  it('still searches what clearly needs the web, and still asks a model that can decide', async () => {
+    // Words that need the web: searched, the globe off or not.
+    const llm = model()
+    const net = web()
+    const weather = await searchTheWeb({ messages: ask('What is the weather in Tokyo today?'), chatOnce: llm.chatOnce, fetchText: net.fetchText, strict: true, small: true, decides: false })
+    assert.equal(weather.searched, true)
+    assert.ok(weather.queries.includes('What is the weather in Tokyo today?'))
+    assert.ok(net.asked.length > 0)
+    // A model that can decide is asked, and what it says counts.
+    const big = model()
+    const asked = await searchTheWeb({ messages: ask('What is the capital of France?'), chatOnce: big.chatOnce, fetchText: web().fetchText, strict: true, decides: true })
+    assert.equal(big.calls.length, 1)
+    assert.equal(asked.searched, true)
+    // With the globe on (not strict) a small model searches as before.
+    const on = model()
+    const globe = await searchTheWeb({ messages: ask('What is the capital of France?'), chatOnce: on.chatOnce, fetchText: web().fetchText, small: true, decides: false })
+    assert.equal(on.calls.length, 1)
+    assert.equal(globe.searched, true)
+  })
+
+  it('is what a chat with the globe off goes by', async () => {
+    const mesh = await readFile(new URL('../../backend/ai/mesh.mjs', import.meta.url), 'utf8')
+    // The plan names the model; its size is read from the mesh's list.
+    assert.match(mesh, /searchFirst\(running, stream, request, locale, \{ strict: !place, about, note, small: await smallModelFor\(plan\.model\), decides: web\.decidesSearch\(sizedModel\(running, plan\.model\)\) \}\)/)
+    assert.match(mesh, /return running\.models\(\)\.find\(\(entry\) => entry\.id === model\?\.id\) \|\| model/)
+    // The globe on: the search the person asked for is the model's to write.
+    assert.match(mesh, /searchFirst\(running, stream, request, locale, \{ about, note, small: await smallModelFor\(plan\.model\) \}\)/)
   })
 })

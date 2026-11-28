@@ -946,9 +946,12 @@ export function createAIMeshClient (options = {}) {
       // searched (the SDK's strict search), and the app turns the globe on
       // once it sees the search begin. A question about a place is one: it
       // gets a map, and the pages about the place with it.
-      const place = (await import('./search.mjs')).askedForPlace(lastQuestion(messages))?.sure === true
+      const web = await import('./search.mjs')
+      const place = web.askedForPlace(lastQuestion(messages))?.sure === true
       if (place) stream.setSearch({ step: 'queries' })
-      searchFirst(running, stream, request, locale, { strict: !place, about, note, small: await smallModelFor(plan.model) })
+      // A model too small to say whether a question needs the web is not
+      // asked: the question's own words decide (search.mjs decidesSearch).
+      searchFirst(running, stream, request, locale, { strict: !place, about, note, small: await smallModelFor(plan.model), decides: web.decidesSearch(sizedModel(running, plan.model)) })
     } else {
       pump(running, stream, noted(request, note))
     }
@@ -966,7 +969,7 @@ export function createAIMeshClient (options = {}) {
   // search; P2PMD and window.llm never do, so no page can make the phone
   // open web pages. The queries and the page requests are all that leave:
   // the question and the answer stay with the person's own model.
-  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false } = {}) {
+  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true } = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
     let began = !strict
@@ -992,6 +995,7 @@ export function createAIMeshClient (options = {}) {
         signal: stream.signal,
         strict,
         small,
+        decides,
         about,
         onStep: (step) => {
           if (!began && step.step !== 'searching') return
@@ -1018,6 +1022,16 @@ export function createAIMeshClient (options = {}) {
       return
     }
     pump(running, stream, noted({ ...request, body: { ...request.body, messages: result.messages } }, note))
+  }
+
+  // A plan names its model (id, name, alias). How large it is, in
+  // parameters and bytes, is in the mesh's list of models.
+  function sizedModel (running, model) {
+    try {
+      return running.models().find((entry) => entry.id === model?.id) || model
+    } catch {
+      return model
+    }
   }
 
   // Whether a model is a small one, as the SDK's web search counts them.

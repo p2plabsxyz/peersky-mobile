@@ -127,7 +127,7 @@ The pages are fetched in the worklet (`backend/ai/search.mjs`) with the same rul
 - Text types only, read as sent (`Accept-Encoding: identity`), at most 1.5 MB of a page.
 - A stop, or the SDK's time limit, ends the request.
 
-With the globe off, a question that clearly needs the web is searched anyway (the SDK's strict search: `webNeed`, then the model), and the globe turns on and stays on. Deciding shows nothing; only a search that begins does. A question that is surely about a place (`askedForPlace(...).sure`) is one of them, shown from its first step, so it gets its map.
+With the globe off, a question that clearly needs the web is searched anyway (the SDK's strict search: `webNeed`, then the model), and the globe turns on and stays on. Deciding shows nothing; only a search that begins does. A model of up to 2.5 billion parameters is not asked (`decidesSearch` in `backend/ai/search.mjs`; its size comes from the mesh's list of models): the question's own words decide. Asked, Qwen3.5 0.8B wrote queries for "What is the capital of France?" and for a line about the person's own dog, so every message was searched and the globe never stayed off; Qwen3.5 4B says none to both. A question that is surely about a place (`askedForPlace(...).sure`) is one of them, shown from its first step, so it gets its map.
 
 Beside the answer (`RPC_AI_WEB`, `backend/ai/favicons.mjs` and `backend/ai/maps.mjs`), fetched by the worklet with the same rules (`makeAssetFetch`: public addresses checked and pinned, redirects checked, no cookies, https only, the whole body at most a set size of the types asked for, else nothing):
 
