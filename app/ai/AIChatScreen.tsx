@@ -45,11 +45,13 @@ import {
   AI_READ_WAIT_MS,
   AI_VOICE_MAX_TOKENS,
   aiAnswerNote,
+  aiChatStaysOwn,
   aiIconHosts,
   aiLinkLabel,
   aiLinksIn,
   aiNeedsDetails,
   aiPrivacyAnswer,
+  aiRetryWithoutMemory,
   aiStartTitle,
   aiStatusFileName,
   aiStatusWords,
@@ -757,9 +759,12 @@ export function AIChatScreen ({
         else messages[messages.length - 1] = turn
         if (planned.left.length > 0 && mountedRef.current) setFileNote(t('Some files did not fit what the model reads at once, so they were left out.'))
       }
-      const reply = await call(RPC_AI_CHAT_START, {
-        messages: context ? [{ role: 'system', content: context }, ...messages] : messages,
+      // own: the chat stays on the person's own devices, never the public
+      // mesh (the backend's chatStart).
+      const start = (system: string, own: boolean) => call(RPC_AI_CHAT_START, {
+        messages: system ? [{ role: 'system', content: system }, ...messages] : messages,
         model,
+        ...(own ? { private: true } : {}),
         // Pages are asked for in the language PeerSky shows. A question with
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
@@ -773,6 +778,17 @@ export function AIChatScreen ({
         ...(aiAnswerNote(question) ? { note: aiAnswerNote(question) } : {}),
         ...(voice ? { maxTokens: AI_VOICE_MAX_TOKENS, think: false } : {})
       })
+      // Files, pictures and what memory keeps stay on the person's own
+      // devices (ai-chat.mjs aiChatStaysOwn).
+      let reply = await start(context, aiChatStaysOwn({ files: files.length, memory: memory.text }))
+      // None of their own devices can answer, and "Use public devices when
+      // mine can't" is on: the question goes again without what memory
+      // keeps, which never goes to a stranger's device. Not one with files,
+      // nor one about the past, which only memory answers.
+      if (!run.stopped && aiRetryWithoutMemory(reply, { files: files.length, memory: memory.text, fromMemory, publicMesh: status?.local?.settings?.publicUse === true })) {
+        updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, memoryFrom: undefined } : message))
+        reply = await start(aiSystemText({ ask: askMode, voice, question, publicMesh: true, memory: '', help }), false)
+      }
       if (run.stopped) {
         // Stopped before the backend said which stream it made.
         if (reply?.ok && typeof reply.streamId === 'string') void call(RPC_AI_CHAT_CANCEL, { streamId: reply.streamId }).catch(() => {})

@@ -55,7 +55,9 @@ import {
   aiAnswerNote,
   aiAsksAction,
   aiAsksPrivacy,
+  aiChatStaysOwn,
   aiPrivacyAnswer,
+  aiRetryWithoutMemory,
   aiPrivateMapLink,
   aiVoiceActionAnswer
 } from '../../app/ai/ai-chat.mjs'
@@ -965,6 +967,38 @@ describe('what AI Chat says about privacy', () => {
     // With the public mesh on, it says where a question may go.
     assert.ok(aiSystemText({ question: 'How secure are you?', publicMesh: true }).includes(AI_PRIVACY_PUBLIC))
     assert.ok(!aiSystemText({ question: 'How secure are you?' }).includes(AI_PRIVACY_PUBLIC))
+  })
+
+  test('a chat with files, pictures or lines from memory stays on the person\'s own devices', async () => {
+    assert.equal(aiChatStaysOwn({ files: 1, memory: '' }), true)
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '\n\nWhat memory keeps:\n- ...' }), true)
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '' }), false)
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '  \n' }), false)
+    assert.equal(aiChatStaysOwn(), false)
+    // None of their own devices can answer, and the public mesh is on: the
+    // question goes again without memory, which never goes to a stranger.
+    const none = { ok: false, code: 'ERR_NO_ROUTE', reason: 'no-model' }
+    const memory = 'What memory keeps: the trip is in May.'
+    assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true }), true)
+    assert.equal(aiRetryWithoutMemory({ ok: false, code: 'NO_ROUTE' }, { memory, publicMesh: true }), true)
+    // Not with the public mesh off, with files, for a question only memory
+    // answers, with no memory in it, or for another failure.
+    assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: false }), false)
+    assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, files: 1 }), false)
+    assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, fromMemory: true }), false)
+    assert.equal(aiRetryWithoutMemory(none, { memory: '', publicMesh: true }), false)
+    assert.equal(aiRetryWithoutMemory({ ok: false, code: 'ERR_BUSY' }, { memory, publicMesh: true }), false)
+    assert.equal(aiRetryWithoutMemory({ ok: true, streamId: 'x' }, { memory, publicMesh: true }), false)
+    assert.equal(aiRetryWithoutMemory(null, { memory, publicMesh: true }), false)
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /let reply = await start\(context, aiChatStaysOwn\(\{ files: files\.length, memory: memory\.text \}\)\)/)
+    assert.match(chat, /\.\.\.\(own \? \{ private: true \} : \{\}\),/)
+    assert.match(chat, /if \(!run\.stopped && aiRetryWithoutMemory\(reply, \{ files: files\.length, memory: memory\.text, fromMemory, publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\) \{/)
+    assert.match(chat, /reply = await start\(aiSystemText\(\{ ask: askMode, voice, question, publicMesh: true, memory: '', help \}\), false\)/)
+    // The model is told so where it is told the public mesh is on, in words
+    // that say what is true.
+    assert.match(AI_PRIVACY_PUBLIC, /A question with their files, pictures, notes or memory stays on their own devices\.$/)
+    assert.doesNotMatch(AI_PRIVACY_PUBLIC, /consent|\bnever\b/i)
   })
 
   test('a question about how private AI Chat is gets PeerSky\'s own answer, not the model\'s', async () => {

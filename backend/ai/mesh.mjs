@@ -886,13 +886,20 @@ export function createAIMeshClient (options = {}) {
     // (op 'read'): answered from them, with no search, and they are its
     // sources. They must still fit in one request, and the
     // model is planned for the chat with them.
+    // What stays on the person's own devices, whatever "Use public devices
+    // when mine can't" says: a chat with a picture, and one the app marks
+    // private, as it does for a question with files or with lines from
+    // memory, for P2PMD's notes and for a page's own prompts. The Mesh then
+    // plans and runs it on their devices alone (the SDK's public: false).
+    // The app can only ask for this, never ask to be let out of it.
+    const own = pictures || payload.private === true
     const linked = pictures ? { pages: [] } : (await import('./links.mjs')).cleanLinkPages(payload.pages, payload.unread)
     if (linked.pages.length > 0) {
       const { withLinkPages } = await import('./links.mjs')
       linked.messages = withLinkPages(messages, linked, { maxChars: linkRoom(messages) })
       if (b4a.byteLength(JSON.stringify(linked.messages)) > MAX_CHAT_BYTES - REQUEST_ROOM) throw aiError('ERR_TOO_LARGE', 'This chat is too long')
     }
-    const plan = await planChat(running, ref, linked.messages || messages, auto)
+    const plan = await planChat(running, ref, linked.messages || messages, auto, own)
     check()
     if (!plan.ok) {
       throw aiError('ERR_NO_ROUTE', noRouteMessage(plan), {
@@ -912,7 +919,7 @@ export function createAIMeshClient (options = {}) {
     if (typeof payload.temperature === 'number' && Number.isFinite(payload.temperature)) body.temperature = Math.min(2, Math.max(0, payload.temperature))
     // With 'auto' the Mesh picks again as it runs, so its route says which
     // model and why (route.choice). The graph is the one just planned on.
-    const request = { model: auto ? AUTO_MODEL : { id: plan.model.id }, body }
+    const request = { model: auto ? AUTO_MODEL : { id: plan.model.id }, body, ...(own && { public: false }) }
     const locale = typeof payload.locale === 'string' && LOCALE.test(payload.locale) ? payload.locale : 'en-US'
     // The ask this turn answers a question about, when AI Chat asked first
     // ("Plan a hike trip", "Where?", "Near Pune"): only for that turn.
@@ -970,7 +977,7 @@ export function createAIMeshClient (options = {}) {
         messages: request.body.messages,
         chatOnce: async (messages, options) => {
           try {
-            return await chatOnce(running, request.model, messages, { ...options, stream })
+            return await chatOnce(running, request.model, messages, { ...options, stream, own: request.public === false })
           } catch (error) {
             if (error?.code === 'ERR_BUSY' && error?.why === 'memory') short = error
             throw error
@@ -1019,12 +1026,13 @@ export function createAIMeshClient (options = {}) {
 
   // One short reply as text, thinking off: the web search's queries. While
   // it waits on the person's devices, the reply it is for says which and why.
-  async function chatOnce (running, model, messages, { maxTokens, temperature, signal, stream = null } = {}) {
+  // own: it stays on the person's own devices, as the answer it is for does.
+  async function chatOnce (running, model, messages, { maxTokens, temperature, signal, stream = null, own = false } = {}) {
     const body = { messages, chat_template_kwargs: { enable_thinking: false } }
     if (Number.isInteger(maxTokens) && maxTokens > 0) body.max_tokens = Math.min(maxTokens, MAX_ANSWER_TOKENS)
     if (typeof temperature === 'number' && Number.isFinite(temperature)) body.temperature = Math.min(2, Math.max(0, temperature))
     let text = ''
-    for await (const value of running.chat({ model, body }, { signal })) {
+    for await (const value of running.chat({ model, body, ...(own && { public: false }) }, { signal })) {
       if (value?.waiting !== undefined) {
         stream?.setWaiting(value.waiting, ownDevice(running))
         continue
@@ -1040,10 +1048,11 @@ export function createAIMeshClient (options = {}) {
   // the plan as it is after a short wait for one. Model 'auto' also waits
   // while a device with models is left out for that: a better model for the
   // question may be there.
-  async function planChat (running, ref, messages, auto) {
+  // own: planned on the person's own devices alone (chatStart).
+  async function planChat (running, ref, messages, auto, own = false) {
     const until = Date.now() + FIRST_ROUND_TRIP_WAIT_MS
     for (;;) {
-      const plan = running.plan({ model: ref, messages })
+      const plan = running.plan({ model: ref, messages, ...(own && { public: false }) })
       const settled = plan.ok && !(auto && waitingForRoundTrip(running, plan, { withModels: true }))
       if (settled || running !== mesh || Date.now() >= until || !waitingForRoundTrip(running, plan)) return plan
       await new Promise((resolve) => setTimeout(resolve, FIRST_ROUND_TRIP_CHECK_MS))

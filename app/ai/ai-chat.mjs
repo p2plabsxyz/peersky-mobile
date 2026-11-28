@@ -880,7 +880,7 @@ export const AI_SERVICES_NOTE = "Recommend private, open services: DuckDuckGo fo
 // if there were something to share. Only what is true: told what not to
 // say, it said it.
 export const AI_PRIVACY = "Facts for questions about privacy and security: P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own, so nothing is collected and there is nothing to share or sell. Chats, memory, notes and models stay on the person's own devices, and the AI runs on them: this phone, or their other devices in their AI mesh, connected directly and encrypted. With web search on, the question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map. A VPN app hides the person's IP address from them."
-export const AI_PRIVACY_PUBLIC = 'The public mesh is on, so when their own devices cannot answer, a question may go to other people\'s devices.'
+export const AI_PRIVACY_PUBLIC = 'The public mesh is on, so when their own devices cannot answer, a question may go to other people\'s devices. A question with their files, pictures, notes or memory stays on their own devices.'
 
 // What the model is told when asked to do something in the browser ("open
 // P2PMD"): it can't, says so, and gives the steps with links that open the
@@ -973,6 +973,29 @@ export function aiVoiceActionAnswer (question) {
 export function aiAsksAction (question) {
   const text = String(question ?? '').slice(0, 2000)
   return ACTION_WORDS.test(text) && BROWSER_THINGS.test(text)
+}
+
+/**
+ * Whether a chat stays on the person's own devices whatever the public
+ * mesh's switch says: it carries a file or picture, or lines from memory.
+ * The backend then never plans it on a stranger's device (chatStart).
+ * @param {{ files?: number, memory?: string }} carries
+ */
+export function aiChatStaysOwn ({ files = 0, memory = '' } = {}) {
+  return files > 0 || (typeof memory === 'string' && memory.trim() !== '')
+}
+
+/**
+ * Whether a chat that found none of the person's own devices to answer it
+ * is sent again without what memory keeps: only with "Use public devices
+ * when mine can't" on, only when memory was all that kept it to their
+ * devices (no files), and not for a question about the past, which only
+ * memory answers.
+ * @param {{ ok?: boolean, code?: string }} reply The first start's reply.
+ */
+export function aiRetryWithoutMemory (reply, { files = 0, memory = '', fromMemory = false, publicMesh = false } = {}) {
+  if (reply?.ok !== false || String(reply.code || '').replace(/^ERR_/, '') !== 'NO_ROUTE') return false
+  return publicMesh === true && files === 0 && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
 }
 
 /**

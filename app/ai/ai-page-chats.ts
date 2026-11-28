@@ -48,10 +48,15 @@ export function pageChatCount (owner: string) {
   return owners.get(owner)?.size || 0
 }
 
-/** RPC_AI_CHAT_START for a page: the reply, with the stream kept as its own. */
+/**
+ * RPC_AI_CHAT_START for a page: the reply, with the stream kept as its own.
+ * A page's chat stays on the person's own devices (private: true), never the
+ * public mesh: P2PMD sends the note with what memory keeps, and a hyper://
+ * page was allowed "the AI on your devices".
+ */
 export async function startPageChat (call: AICallRpc, owner: string, body: object): Promise<AIRpcReply> {
   if (pageChatCount(owner) >= MAX_PAGE_CHATS) return { ok: false, code: 'ERR_TOO_MANY_STREAMS' }
-  const reply = await call(RPC_AI_CHAT_START, body)
+  const reply = await call(RPC_AI_CHAT_START, { ...body, private: true })
   if (reply?.ok && typeof reply.streamId === 'string') {
     const streams = owners.get(owner) || new Set<string>()
     streams.add(reply.streamId)

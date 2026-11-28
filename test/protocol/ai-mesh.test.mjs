@@ -1394,6 +1394,61 @@ describe('the phone in an AI mesh', () => {
     }
   })
 
+  it('keeps a chat the app marks private, or one with a picture, on the person\'s own devices', async () => {
+    const nothing = () => async (url) => ({ status: 200, url, type: 'text/html', text: '' })
+    const { client } = await joined({ searchFetch: nothing })
+    // What the phone's own Mesh is asked, by the SDK's public: false for a
+    // request that never goes to a stranger's device, whatever "Use public
+    // devices when mine can't" says.
+    const asked = []
+    const { plan, chat } = Mesh.prototype
+    // Only what the backend asks: the Mesh plans again inside its own plan
+    // and chat, its own devices first.
+    let inside = 0
+    Mesh.prototype.plan = function (request, ...rest) {
+      if (this.name === 'Test iPhone' && inside === 0) asked.push(['plan', request.public])
+      inside++
+      try {
+        return plan.call(this, request, ...rest)
+      } finally {
+        inside--
+      }
+    }
+    Mesh.prototype.chat = function (request, ...rest) {
+      if (this.name === 'Test iPhone') asked.push(['chat', request.public])
+      return chat.call(this, request, ...rest)
+    }
+    const ways = async (payload) => {
+      asked.length = 0
+      const started = await client.chatStart(payload)
+      if (started.ok && started.streamId) await readAll(client, started.streamId)
+      assert.ok(asked.length > 0, JSON.stringify(payload).slice(0, 80))
+      return [...new Set(asked.map(([, open]) => open))]
+    }
+    try {
+      // A plain question goes where the person's prompts go.
+      assert.deepEqual(await ways({ messages: HI }), [undefined])
+      assert.deepEqual(await ways({ messages: HI, private: false }), [undefined])
+      assert.deepEqual(await ways({ messages: HI, private: 'yes' }), [undefined])
+      // One the app marks private (files, notes, lines from memory, a
+      // page's own prompts): the plan and the answer both.
+      assert.deepEqual(await ways({ messages: HI, private: true }), [false])
+      assert.ok(asked.some(([what]) => what === 'plan') && asked.some(([what]) => what === 'chat'))
+      // With the web search on, the search's own question to the model too.
+      assert.deepEqual(await ways({ messages: [{ role: 'user', content: 'What is the weather in Tokyo today?' }], private: true, search: true }), [false])
+      assert.ok(asked.filter(([what]) => what === 'chat').length >= 2, 'the search asked the model, then the answer')
+      assert.deepEqual(await ways({ messages: [{ role: 'user', content: 'What is the weather in Tokyo today?' }], search: true }), [undefined])
+      // A picture, whatever the app says: the desktop's model reads none,
+      // so there is only the plan, and it is for the person's devices.
+      const picture = [{ role: 'user', content: [{ type: 'text', text: 'What is this?' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }]
+      assert.deepEqual(await ways({ messages: picture }), [false])
+      assert.deepEqual(await ways({ messages: picture, private: false }), [false])
+    } finally {
+      Mesh.prototype.plan = plan
+      Mesh.prototype.chat = chat
+    }
+  })
+
   it('says why no device can answer, and refuses chats it cannot send', async () => {
     const { client } = await joined()
     const unknown = await client.chatStart({ messages: HI, model: 'llama3.2:3b' })

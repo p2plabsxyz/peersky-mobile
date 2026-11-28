@@ -611,6 +611,25 @@ describe('window.llm on hyper:// pages', () => {
   })
 })
 
+describe('what a page\'s chat may reach', () => {
+  test('a page\'s chat stays on the person\'s own devices, never the public mesh', async () => {
+    const chats = await readFile(new URL('../../app/ai/ai-page-chats.ts', import.meta.url), 'utf8')
+    // P2PMD's Local AI and window.llm both start their chats here, and
+    // nothing a page sends can take the mark off.
+    assert.match(chats, /const reply = await call\(RPC_AI_CHAT_START, \{ \.\.\.body, private: true \}\)/)
+    assert.equal(chats.match(/call\(RPC_AI_CHAT_START/g).length, 1)
+    for (const file of ['app/ai/llm-page-host.ts', 'app/ai/p2pmd-ai.ts']) {
+      const source = await readFile(new URL(`../../${file}`, import.meta.url), 'utf8')
+      assert.doesNotMatch(source, /RPC_AI_CHAT_START/, file)
+      assert.match(source, /startPageChat\(/, file)
+    }
+    // The backend takes the mark, and a picture, as the SDK's public: false.
+    const backend = await readFile(new URL('../../backend/ai/mesh.mjs', import.meta.url), 'utf8')
+    assert.match(backend, /const own = pictures \|\| payload\.private === true/)
+    assert.match(backend, /const request = \{ model: auto \? AUTO_MODEL : \{ id: plan\.model\.id \}, body, \.\.\.\(own && \{ public: false \}\) \}/)
+  })
+})
+
 describe('Local AI in P2PMD', () => {
   const ai = createP2pmdAiText()
 
