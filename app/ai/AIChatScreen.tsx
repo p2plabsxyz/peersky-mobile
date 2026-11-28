@@ -1218,8 +1218,11 @@ export function AIChatScreen ({
             <Text numberOfLines={1} style={[styles.modelName, { color: colors.text }]}>
               {modelTitle}
             </Text>
+            {/* Two lines when one is too short: beside the ghost of a new
+                chat, in a longer language or with large text, the line was
+                cut off. */}
             {(incognito || modelPlace !== '') && (
-              <Text numberOfLines={1} style={[styles.modelWhere, { color: colors.muted }]}>
+              <Text numberOfLines={2} style={[styles.modelWhere, { color: colors.muted }]}>
                 {incognito ? t('Incognito chat') : modelPlace}
               </Text>
             )}

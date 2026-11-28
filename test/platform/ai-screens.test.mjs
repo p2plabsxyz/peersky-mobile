@@ -413,6 +413,16 @@ describe('Settings > Local AI\'s models', () => {
 })
 
 describe('AI Chat on a phone in the hand', () => {
+  // In a new chat the ghost takes room at the top, and "Picks a model for
+  // each question" was cut to "Picks a model for each quest...": on every
+  // new chat on a narrow phone, and in any chat in a longer language.
+  test('the line under the model wraps to a second line instead of being cut off', () => {
+    const header = chat.slice(chat.indexOf('ref={modelTargetRef}'), chat.indexOf('{/* Only in a new, empty chat, as on the desktop. */}'))
+    assert.match(header, /<Text numberOfLines=\{2\} style=\{\[styles\.modelWhere, \{ color: colors\.muted \}\]\}>\n\s+\{incognito \? t\('Incognito chat'\) : modelPlace\}/)
+    // The model's name stays one line: a name can be 128 characters long.
+    assert.match(header, /<Text numberOfLines=\{1\} style=\{\[styles\.modelName, \{ color: colors\.text \}\]\}>/)
+  })
+
   test('a settings button in AI Chat opens Settings > Local AI', () => {
     const header = chat.slice(chat.indexOf("accessibilityLabel={t('New chat')}"), chat.indexOf('{empty\n'))
     assert.match(header, /accessibilityLabel=\{t\('Local AI settings'\)\}\n\s+accessibilityRole='button'\n\s+hitSlop=\{6\}\n[^\n]+\n\s+onPress=\{onOpenSettings\}\n\s+>\n\s+<GearIcon/)
