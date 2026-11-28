@@ -195,7 +195,7 @@ describe('the chat screen', () => {
     assert.match(chat, /saveAISettings\(\{ \.\.\.readAISettings\(\), web: on \}\)/)
     assert.match(chat, /accessibilityLabel=\{t\('Search the web'\)\}\n\s+accessibilityRole='switch'\n\s+accessibilityState=\{\{ checked: webSearch \}\}/)
     // A question with files is about them, and never searched.
-    assert.match(chat, /\.\.\.\(linked\n\s+\? \{ pages: linked\.pages, unread: linked\.unread \}\n\s+: files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} : search \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
+    assert.match(chat, /\.\.\.\(linked\n\s+\? \{ pages: linked\.pages, unread: linked\.unread \}\n\s+: files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} : search && askMode !== 'answer' \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
     assert.match(chat, /\(webSearch \? t\('Search or chat'\) : t\('Message'\)\)/)
   })
 
@@ -495,6 +495,11 @@ describe('AI Chat on a phone in the hand', () => {
     // that turn: its reply may name a place, searched and mapped as one.
     assert.match(ask, /const about = askMode === 'answer' \? \(history\[history\.length - 3\]\?\.content \|\| ''\)\.slice\(0, AI_MAX_PROMPT_CHARS\) : ''\n\s+run\.reply = about !== ''/)
     assert.match(ask, /\.\.\.\(about \? \{ about \} : \{\}\)/)
+    // The reply itself ("at home, 20 minutes a day") is not sent as a
+    // search, the globe on or off: only one that clearly needs the web is
+    // searched, where a small model listed the pages found in place of the
+    // plan that was asked for.
+    assert.match(ask, /fromMemory \|\| help \? \{\} : search && askMode !== 'answer' \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}\)/)
     assert.match(chat, /op: 'map', question, locale: getLanguage\(\), \.\.\.\(answersWhere \? \{ reply: true \} : \{\}\)/)
   })
 

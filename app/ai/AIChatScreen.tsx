@@ -772,9 +772,14 @@ export function AIChatScreen ({
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
         // The pages of its links: answered from them, with no search.
+        // A reply to AI Chat's own question ("at home, 20 minutes a day") is
+        // a few words about the person: searched as it is, a small model
+        // listed the pages found in place of the plan asked for. With the
+        // globe on too it is searched only when it clearly needs the web,
+        // as a place to go does.
         ...(linked
           ? { pages: linked.pages, unread: linked.unread }
-          : files.length > 0 || askMode === 'first' || fromMemory || help ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+          : files.length > 0 || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote). PeerSky's own
