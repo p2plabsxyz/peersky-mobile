@@ -4922,8 +4922,18 @@ export function getP2pmdEditorPage () {
         const mode = aiText.chooseMode(prompt, draft)
         const slides = aiText.wantsSlides(prompt) || (mode === 'edit' && aiText.hasSlideMarks(draft))
         const meta = { mode, slides, sourceHash: aiText.noteHash(draft) }
-        let messages = aiText.buildMessages(mode, prompt, draft, { slides })
         let maxTokens = 4096
+        // A question about a note too long to go whole with a full answer
+        // (a phone's model reads 8192 tokens at once) goes with the parts
+        // of the note that bear on it and room for a short answer, and
+        // without what memory keeps, which there is no room for.
+        let fitted = null
+        if (mode === 'question' && draft.length > aiText.noteRoom(8192, { answerTokens: maxTokens })) {
+          fitted = aiText.noteForQuestion(prompt, draft, aiText.noteRoom(8192))
+          maxTokens = aiText.NOTE_ANSWER_TOKENS
+          if (fitted.cut) meta.parts = true
+        }
+        let messages = aiText.buildMessages(mode, prompt, fitted ? fitted.text : draft, { slides, parts: !!(fitted && fitted.cut) })
         if (mode === 'edit') {
           // An edit is kept to the part of the note it is about: the model
           // writes that part again, and only what differs goes in.
@@ -4957,7 +4967,8 @@ export function getP2pmdEditorPage () {
             // An edit goes without memory: it is about the words in the
             // note, and a small model wrote the memory into it. Not an
             // update from news in memory, which is about that memory.
-            memory: mode !== 'edit' || fromNews,
+            // Nor a question about a long note, which fills what is read.
+            memory: (mode !== 'edit' && !fitted) || fromNews,
             temperature: 0.6
           })
           if (started.error) throw Object.assign(new Error(started.error), { settings: started.settings === true })
@@ -5073,7 +5084,7 @@ export function getP2pmdEditorPage () {
         }
         if (mode === 'question') {
           showAiAnswer(output, 'Answer')
-          setAiStatus('Done. The note was not changed.')
+          setAiStatus(job.meta.parts ? 'Done. This note is longer than the model reads at once, so it read the parts that match your question. The note was not changed.' : 'Done. The note was not changed.')
           clearAiPrompt()
           settle()
           if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote: false, memoryAt: job.memoryAt }).catch(() => {})

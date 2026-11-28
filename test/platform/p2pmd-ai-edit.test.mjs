@@ -200,7 +200,7 @@ describe('the editor', () => {
     assert.match(server, /aiEdit\.editScope\(draft, prompt, freshAiSelection\(\)\)/)
     assert.match(server, /aiEdit\.editMessages\(prompt, part, '', \{ heading: scope\.kind === 'heading'/)
     // Without memory, as on the desktop, unless Update came from news in memory.
-    assert.match(server, /memory: mode !== 'edit' \|\| fromNews,/)
+    assert.match(server, /memory: \(mode !== 'edit' && !fitted\) \|\| fromNews,/)
     assert.match(server, /aiFromNews = true\n\s+runAi\(\)/)
     const apply = server.slice(server.indexOf('async function applyAiEdit('), server.indexOf('function undoAiEdit('))
     assert.match(apply, /aiEdit\.placeHunk\(input\.value, hunk, hunk\.at \+ shift\)/)

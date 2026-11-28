@@ -748,6 +748,63 @@ describe('Local AI in P2PMD', () => {
     })
   })
 
+  // A question about a 5,000 word note went with the whole note, more than
+  // a phone's model reads at once, and got an error instead of an answer.
+  describe('a question about a long note', () => {
+    const section = (name, n) => `## ${name}, part ${n}\n\n` + Array.from({ length: 4 }, (_, i) => `The ${name.toLowerCase()} of part ${n} has paragraph ${i + 1}. `.repeat(12).trim()).join('\n\n')
+    const long = ['# A long field guide', 'Notes from a year of walks.', ...Array.from({ length: 30 }, (_, i) => section(['Rivers', 'Mountains', 'Forests'][i % 3], i + 1)), '## The one fact that matters', 'The ferry to Skerry Island leaves at 7:40 every morning from pier nine.'].join('\n\n')
+
+    test('leaves room for the note: what the model reads, less a short answer', () => {
+      assert.equal(ai.noteRoom(8192), (8192 - ai.NOTE_ANSWER_TOKENS - 700) * 3)
+      assert.equal(ai.noteRoom(undefined), ai.noteRoom(8192))
+      assert.ok(ai.noteRoom(32768) > ai.noteRoom(8192))
+      assert.equal(ai.noteRoom(8192, { used: 1000 }), ai.noteRoom(8192) - 1000)
+      assert.equal(ai.noteRoom(512), 2000)
+      // With a full answer's 4096 tokens kept, less of a note fits.
+      assert.ok(ai.noteRoom(8192, { answerTokens: 4096 }) < ai.noteRoom(8192))
+    })
+
+    test('a note that fits goes whole, as before', () => {
+      assert.deepEqual(ai.noteForQuestion('What is this?', '# Trip\n\nFour nights in Lisbon.', ai.noteRoom(8192)), { text: '# Trip\n\nFour nights in Lisbon.', cut: false })
+      assert.equal(ai.buildMessages('question', 'What is this?', '# Trip')[1].content, 'Question: What is this?\n\nDocument for context:\n# Trip')
+    })
+
+    test('a long note sends its opening lines and the parts that bear on the question', () => {
+      const room = ai.noteRoom(8192)
+      assert.ok(long.length > room * 1.5)
+      const fit = ai.noteForQuestion('When does the ferry to Skerry Island leave, and from which pier?', long, room)
+      assert.equal(fit.cut, true)
+      assert.ok(fit.text.length <= room + 200)
+      assert.ok(fit.text.startsWith('# A long field guide\n\nNotes from a year of walks.'))
+      assert.ok(fit.text.endsWith('## The one fact that matters\n\nThe ferry to Skerry Island leaves at 7:40 every morning from pier nine.'))
+      assert.ok(fit.text.includes('[…]'))
+      // A section's heading counts for what stands under it, and comes with it.
+      const rivers = ai.noteForQuestion('What does it say about rivers?', long, room)
+      assert.match(rivers.text, /## Rivers, part 1\n\nThe rivers of part 1 has paragraph 1\./)
+      assert.doesNotMatch(rivers.text, /## Mountains/)
+      // With nothing that shares a word, the start and the end.
+      const none = ai.noteForQuestion('zzz qqq', long, room)
+      assert.ok(none.cut && none.text.startsWith('# A long field guide') && none.text.includes('pier nine'))
+      // One paragraph longer than everything is cut, never sent whole.
+      const wall = ai.noteForQuestion('anything', 'word '.repeat(20000), 3000)
+      assert.ok(wall.cut && wall.text.length <= 3300)
+    })
+
+    test('the model is told it has parts of the note, and the page says so when it is done', () => {
+      const [system, user] = ai.buildMessages('question', 'When does the ferry leave?', '## The one fact\n\nAt 7:40.', { parts: true })
+      assert.match(system.content, /The document is long: you get the parts of it that match the question/)
+      assert.match(system.content, /If they do not have the answer, say so\./)
+      assert.equal(user.content, 'Question: When does the ferry leave?\n\nParts of the document:\n## The one fact\n\nAt 7:40.')
+      const page = getP2pmdEditorPage({ hasNote: true })
+      // Only a question, and only a note too long to go whole with a full answer.
+      assert.match(page, /if \(mode === 'question' && draft\.length > aiText\.noteRoom\(8192, \{ answerTokens: maxTokens \}\)\) \{\n\s+fitted = aiText\.noteForQuestion\(prompt, draft, aiText\.noteRoom\(8192\)\)\n\s+maxTokens = aiText\.NOTE_ANSWER_TOKENS/)
+      assert.match(page, /aiText\.buildMessages\(mode, prompt, fitted \? fitted\.text : draft, \{ slides, parts: !!\(fitted && fitted\.cut\) \}\)/)
+      // What memory keeps does not go with it: there is no room for both.
+      assert.match(page, /memory: \(mode !== 'edit' && !fitted\) \|\| fromNews,/)
+      assert.match(page, /This note is longer than the model reads at once, so it read the parts that match your question\. The note was not changed\./)
+    })
+  })
+
   test('writes a new note, rewrites one, or answers about it', () => {
     assert.equal(ai.chooseMode('A packing list for a hike', ''), 'new')
     assert.equal(ai.chooseMode('Add a table of costs', '# Trip'), 'edit')
