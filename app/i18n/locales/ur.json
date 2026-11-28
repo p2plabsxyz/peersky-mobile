@@ -2460,5 +2460,7 @@
   "AI Chat opens only public web pages": "AI Chat صرف عوامی ویب صفحات کھولتا ہے",
   "AI Chat reads only http and https links": "AI Chat صرف http اور https لنکس پڑھتا ہے",
   "the PDF could not be read": "PDF پڑھی نہیں جا سکی",
-  "the site could not be reached": "سائٹ تک رسائی نہیں ہو سکی"
+  "the site could not be reached": "سائٹ تک رسائی نہیں ہو سکی",
+  "{device} is not answering. Still trying.": "{device} جواب نہیں دے رہا۔ کوشش جاری ہے۔",
+  "A device is not answering. Still trying.": "ایک آلہ جواب نہیں دے رہا۔ کوشش جاری ہے۔"
 }

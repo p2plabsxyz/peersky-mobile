@@ -33,6 +33,7 @@ import {
   aiNoRouteReason,
   aiPromptsLine,
   describeAIError,
+  describeAIWait,
   describeAIModelDevices,
   describeAIRecovery,
   describeAISplit,
@@ -1918,6 +1919,11 @@ function AnswerBubble ({
                 its own step (ai-chat.mjs describeAIStatus). */}
             <Text numberOfLines={1} style={[styles.note, styles.waitingText, { color: colors.muted }]}>{describeAIStatus(message)}</Text>
           </View>
+        )}
+        {message.status === 'streaming' && message.waiting?.reason === 'silent' && (
+          // The device writing it went quiet: what it wrote stays, and
+          // this says the mesh is still trying (ai-state.mjs describeAIWait).
+          <Text style={[styles.note, { color: colors.muted }]}>{describeAIWait(message.waiting)}</Text>
         )}
         {slow && !pictureStep && (
           <Text style={[styles.note, styles.slowNote, { color: colors.muted }]}>

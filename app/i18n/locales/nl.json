@@ -2460,5 +2460,7 @@
   "AI Chat opens only public web pages": "AI Chat opent alleen openbare webpagina's",
   "AI Chat reads only http and https links": "AI Chat leest alleen http- en https-links",
   "the PDF could not be read": "de pdf kon niet worden gelezen",
-  "the site could not be reached": "de site was niet bereikbaar"
+  "the site could not be reached": "de site was niet bereikbaar",
+  "{device} is not answering. Still trying.": "{device} antwoordt niet. Er wordt verder geprobeerd.",
+  "A device is not answering. Still trying.": "Een apparaat antwoordt niet. Er wordt verder geprobeerd."
 }

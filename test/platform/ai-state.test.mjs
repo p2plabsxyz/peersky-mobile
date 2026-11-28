@@ -288,6 +288,12 @@ describe('devices and models in words', () => {
     assert.equal(describeAIWait({ reason: 'busy', ahead: 0 }), 'Waiting for one of your devices to be free')
     assert.equal(describeAIWait({ reason: 'memory', ahead: 1, devices: [{ name: 'Studio' }] }), 'Waiting for another answer on Studio to finish')
     assert.equal(describeAIWait({ reason: 'memory', ahead: 1 }), 'Waiting for another answer to finish')
+    // The device running an answer went quiet and the mesh still tries: said
+    // with its name, never a stranger's, and never mistaken for a wait for
+    // memory.
+    assert.equal(describeAIWait({ reason: 'silent', ahead: 0, devices: [{ name: 'Laptop' }] }), 'Laptop is not answering. Still trying.')
+    assert.equal(describeAIWait({ reason: 'silent', ahead: 0 }), 'A device is not answering. Still trying.')
+    assert.equal(describeAIWait({ reason: 'silent', ahead: 0, devices: [{ name: 'Laptop' }, { name: 'Studio' }] }), 'A device is not answering. Still trying.')
     // The model loading on this phone itself: the backend names no device.
     assert.equal(describeAIWait({ reason: 'busy', ahead: 0, why: 'loading' }, { model: 'Qwen3.5 0.8B' }), 'Loading Qwen3.5 0.8B')
     assert.equal(describeAIWait({ reason: 'busy', ahead: 0, why: 'loading' }), 'Loading the model')

@@ -387,6 +387,21 @@ describe('answers that end early', () => {
     assert.equal(stopAIAnswer([question], question.id)[0].status, 'done')
   })
 
+  // The device writing an answer went quiet in the middle of it: the words
+  // already shown stay, a line under them says it is still trying, and it
+  // goes when the words come again.
+  test('a device that goes quiet mid-answer keeps its words and says it is still trying', () => {
+    const answer = applyAIChatRead(createAIAnswerMessage(), { ok: true, text: 'Bread is old.', reasoning: '', next: 13, done: false }, 0).message
+    assert.equal(answer.status, 'streaming')
+    const quiet = applyAIChatRead(answer, { ok: true, text: '', reasoning: '', next: 13, done: false, waiting: { reason: 'silent', ahead: 0, devices: [{ name: 'Laptop' }] } }, 13).message
+    assert.deepEqual([quiet.status, quiet.content, quiet.waiting], ['streaming', 'Bread is old.', { reason: 'silent', devices: [{ name: 'Laptop' }] }])
+    // Any other wait is for before the first words only, as it was.
+    const other = applyAIChatRead(answer, { ok: true, text: '', reasoning: '', next: 13, done: false, waiting: { reason: 'busy', ahead: 1 } }, 13).message
+    assert.equal(other.waiting, null)
+    const back = applyAIChatRead(quiet, { ok: true, text: ' Very old.', reasoning: '', next: 23, done: false }, 13).message
+    assert.deepEqual([back.content, back.waiting], ['Bread is old. Very old.', null])
+  })
+
   test('while it waits it says which device and why, and a wait for memory that ended names where', () => {
     const waiting = createAIAnswerMessage()
     const waits = applyAIChatRead(waiting, { ok: true, text: '', reasoning: '', next: 0, done: false, waiting: { reason: 'busy', why: 'memory', devices: [{ name: 'Studio', why: 'memory' }] } }, 0).message

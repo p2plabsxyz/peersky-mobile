@@ -47,7 +47,9 @@ const MAX_WAIT_DEVICES = 8
 export function cleanWait (value, known = null) {
   if (!plain(value)) return null
   const out = {
-    reason: value.reason === 'busy' ? 'busy' : 'memory',
+    // 'silent': the device running it has gone quiet, and the mesh still
+    // tries (the SDK's own event, never another device's word).
+    reason: value.reason === 'busy' ? 'busy' : value.reason === 'silent' ? 'silent' : 'memory',
     ahead: Number.isSafeInteger(value.ahead) && value.ahead > 0 ? Math.min(value.ahead, 1_000_000) : 0
   }
   const devices = (Array.isArray(value.devices) ? value.devices : []).slice(0, MAX_WAIT_DEVICES)

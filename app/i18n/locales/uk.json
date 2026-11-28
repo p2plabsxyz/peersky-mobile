@@ -2612,5 +2612,7 @@
   "AI Chat opens only public web pages": "AI Chat відкриває лише загальнодоступні вебсторінки",
   "AI Chat reads only http and https links": "AI Chat читає лише посилання http і https",
   "the PDF could not be read": "не вдалося прочитати PDF",
-  "the site could not be reached": "сайт недоступний"
+  "the site could not be reached": "сайт недоступний",
+  "{device} is not answering. Still trying.": "{device} не відповідає. Спроби тривають.",
+  "A device is not answering. Still trying.": "Пристрій не відповідає. Спроби тривають."
 }

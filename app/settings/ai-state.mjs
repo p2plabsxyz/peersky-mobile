@@ -551,7 +551,7 @@ export function shapeAIWaiting (value) {
   const devices = (Array.isArray(value.devices) ? value.devices : []).slice(0, 8)
     .map((device) => ({ name: deviceName('', device?.name), ...(WAIT_WHY.has(device?.why) ? { why: device.why } : {}) }))
     .filter((device) => device.name)
-  const out = { reason: value.reason === 'busy' ? 'busy' : 'memory' }
+  const out = { reason: value.reason === 'busy' ? 'busy' : value.reason === 'silent' ? 'silent' : 'memory' }
   if (devices.length > 0) {
     out.devices = devices
     if (WAIT_WHY.has(value.why)) out.why = value.why
@@ -577,6 +577,10 @@ export function describeAIWait (waiting, { model = '' } = {}) {
   const names = (shaped.devices || []).map((device) => device.name)
   const name = cleanText(model, 60)
   const devices = names.join(t(', '))
+  // The device running the answer has gone quiet, and the mesh still tries
+  // it or the next one: said so, in the middle of an answer too. A
+  // stranger's device has no name here.
+  if (shaped.reason === 'silent') return names.length === 1 ? t('{device} is not answering. Still trying.', { device: names[0] }) : t('A device is not answering. Still trying.')
   if (names.length === 0 && shaped.why === 'loading') return name ? t('Loading {model}', { model: name }) : t('Loading the model')
   switch (names.length > 0 ? shaped.why : null) {
     case 'memory':

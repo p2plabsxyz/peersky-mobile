@@ -161,7 +161,7 @@ export type AIMessage = {
   // The person's other devices whose memory went with the question.
   memoryFrom?: string[]
   // Why it waits before it starts, while it does (describeAIWait).
-  waiting?: { reason: 'memory' | 'busy', why?: 'memory' | 'slots' | 'loading', devices?: Array<{ name: string, why?: string }> } | null
+  waiting?: { reason: 'memory' | 'busy' | 'silent', why?: 'memory' | 'slots' | 'loading', devices?: Array<{ name: string, why?: string }> } | null
 }
 
 // A map beside an answer (backend/ai/maps.mjs): a window of width by

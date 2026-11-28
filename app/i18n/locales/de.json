@@ -2460,5 +2460,7 @@
   "AI Chat opens only public web pages": "AI Chat öffnet nur öffentliche Webseiten",
   "AI Chat reads only http and https links": "AI Chat liest nur http- und https-Links",
   "the PDF could not be read": "das PDF konnte nicht gelesen werden",
-  "the site could not be reached": "die Website war nicht erreichbar"
+  "the site could not be reached": "die Website war nicht erreichbar",
+  "{device} is not answering. Still trying.": "{device} antwortet nicht. Es wird weiter versucht.",
+  "A device is not answering. Still trying.": "Ein Gerät antwortet nicht. Es wird weiter versucht."
 }

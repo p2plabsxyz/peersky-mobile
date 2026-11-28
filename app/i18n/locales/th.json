@@ -2384,5 +2384,7 @@
   "AI Chat opens only public web pages": "AI Chat เปิดได้เฉพาะหน้าเว็บสาธารณะ",
   "AI Chat reads only http and https links": "AI Chat อ่านได้เฉพาะลิงก์ http และ https",
   "the PDF could not be read": "อ่าน PDF ไม่ได้",
-  "the site could not be reached": "เข้าถึงเว็บไซต์ไม่ได้"
+  "the site could not be reached": "เข้าถึงเว็บไซต์ไม่ได้",
+  "{device} is not answering. Still trying.": "{device} ไม่ตอบ กำลังลองต่อ",
+  "A device is not answering. Still trying.": "อุปกรณ์เครื่องหนึ่งไม่ตอบ กำลังลองต่อ"
 }

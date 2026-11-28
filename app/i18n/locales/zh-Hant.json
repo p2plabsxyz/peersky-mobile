@@ -2384,5 +2384,7 @@
   "AI Chat opens only public web pages": "AI Chat 只開啟公開網頁",
   "AI Chat reads only http and https links": "AI Chat 只讀取 http 和 https 連結",
   "the PDF could not be read": "無法讀取該 PDF",
-  "the site could not be reached": "無法連線到該網站"
+  "the site could not be reached": "無法連線到該網站",
+  "{device} is not answering. Still trying.": "{device} 沒有回應。仍在重試。",
+  "A device is not answering. Still trying.": "有一台裝置沒有回應。仍在重試。"
 }

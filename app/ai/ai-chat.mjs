@@ -194,6 +194,10 @@ export function applyAIChatRead (message, reply, from = 0) {
     finish = cleanReason(reply?.finish)
   } else if (content || thought) {
     status = 'streaming'
+    // A device gone quiet in the middle of an answer: its words stay, and
+    // the line under them says it is still trying.
+    const quiet = shapeAIWaiting(reply?.waiting)
+    if (quiet?.reason === 'silent') waiting = quiet
   } else {
     waiting = shapeAIWaiting(reply?.waiting)
   }

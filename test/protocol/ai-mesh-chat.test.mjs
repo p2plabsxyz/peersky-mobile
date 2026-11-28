@@ -204,6 +204,15 @@ describe('an AI reply read by offset', () => {
     assert.equal('waiting' in stream.read(0), false)
     assert.deepEqual(cleanWait({ reason: 'odd', ahead: -1, devices: 'x' }), { reason: 'memory', ahead: 0 })
     assert.equal(cleanWait(null), null)
+    // The mesh's word that the device running it went quiet keeps its
+    // reason, and comes in the middle of an answer too: the words stay.
+    assert.deepEqual(cleanWait({ reason: 'silent', ahead: 0, devices: [{ id: 'x', name: 'Laptop' }] }), { reason: 'silent', ahead: 0, devices: [{ name: 'Laptop' }] })
+    stream.setWaiting({ reason: 'silent', ahead: 0, devices: [{ id: 'a'.repeat(64), name: 'Laptop' }] }, null)
+    const quiet = stream.read(0)
+    assert.equal(quiet.waiting.reason, 'silent')
+    assert.equal(quiet.text.endsWith('Hi'), true)
+    stream.append('text', ' there')
+    assert.equal('waiting' in stream.read(0), false)
   })
 
   it('ends a wait for memory with why, and the devices it waited on', () => {
