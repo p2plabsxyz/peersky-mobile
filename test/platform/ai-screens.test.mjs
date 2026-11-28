@@ -63,6 +63,38 @@ describe('the AI app in the browser', () => {
   })
 })
 
+describe('joining a mesh in Settings > Local AI', () => {
+  test('Paste code shows the code, and only Join joins it', () => {
+    const paste = settings.slice(settings.indexOf('async function pasteCode ()'), settings.indexOf('async function join (text: string)'))
+    // A code another app, or a web page in a tab, left on the clipboard
+    // never joins a mesh by itself.
+    assert.match(paste, /const parsed = parseAIMeshCode\(await Clipboard\.getString\(\)\)/)
+    assert.match(paste, /setPastedCode\(parsed\.code\)/)
+    assert.doesNotMatch(paste, /\bjoin\(|RPC_AI_JOIN/)
+    // What is not a code is said, and nothing is shown to join.
+    assert.match(paste, /if \(parsed\.kind !== 'code' \|\| !parsed\.code\) \{\s+setPastedCode\(null\)\s+setError\(describeAIMeshCodeProblem\(parsed\.kind\)\)/)
+    // The code shows as text with Join and Cancel, in words the app has.
+    assert.match(settings, /\{pastedCode !== null && \(/)
+    assert.match(settings, /t\('Does the other device show this code\?'\)/)
+    assert.match(settings, /accessibilityLabel=\{t\('Code'\)\}\s+selectable/)
+    assert.match(settings, /onPress=\{\(\) => void join\(pastedCode\)\}\s+>\s+<Text style=\{styles\.primaryButtonText\}>\{t\('Join'\)\}<\/Text>/)
+    assert.match(settings, /onPress=\{\(\) => setPastedCode\(null\)\}/)
+    // Joined, by Join or by a scan: the pasted code goes.
+    assert.match(settings, /setJoinOpen\(false\)\s+setPastedCode\(null\)\s+setNotice\(t\('You joined the mesh\.'\)\)/)
+  })
+
+  test('the scanner opens only from Scan code on that screen', async () => {
+    // A scan is the person's own act there, so it joins at once.
+    assert.equal(settings.match(/setScanning\(true\)/g).length, 1)
+    assert.match(settings, /onPress=\{\(\) => void openScanner\(\)\}/)
+    assert.equal(settings.match(/openScanner\(\)/g).length, 1)
+    // No other screen, link or share joins a mesh.
+    for (const file of ['app/index.tsx', 'app/settings/SettingsScreen.tsx', 'app/settings/LinkDevice.tsx', 'app/ai/AIChatScreen.tsx']) {
+      assert.doesNotMatch(await read(file), /RPC_AI_JOIN|parseAIMeshCode/, file)
+    }
+  })
+})
+
 describe('the chat screen', () => {
   test('reads an answer by long poll, from where the last read ended', () => {
     assert.match(chat, /const messages = buildAIChatMessages\(history\)/)
@@ -278,7 +310,7 @@ describe('Settings > Local AI', () => {
     assert.match(settings, /barcodeScannerSettings=\{\{ barcodeTypes: \['qr'\] \}\}/)
     assert.match(settings, /if \(scanHandledRef\.current\) return\n\s+scanHandledRef\.current = true/)
     assert.match(settings, /<SafeAreaProvider initialMetrics=\{initialWindowMetrics\}>/)
-    assert.match(settings, /await join\(await Clipboard\.getString\(\)\)/)
+    assert.match(settings, /const parsed = parseAIMeshCode\(await Clipboard\.getString\(\)\)/)
   })
 
   test('only an aimesh1 code goes to the backend', () => {

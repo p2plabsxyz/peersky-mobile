@@ -7,6 +7,7 @@ import {
   AppState,
   Clipboard,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -91,6 +92,11 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | 'rename' | null>(null)
   // Another mesh to join, with one joined already: the scan and paste row.
   const [joinOpen, setJoinOpen] = useState(false)
+  // A code pasted from the clipboard, shown before anything joins: Join
+  // joins it. Another app, or a web page in a tab, can have put a code of
+  // its own there, and the devices of a mesh this phone joins can be given
+  // its prompts.
+  const [pastedCode, setPastedCode] = useState<string | null>(null)
   // The mesh being renamed, and what is typed so far.
   const [renaming, setRenaming] = useState<{ id: string, name: string } | null>(null)
   const [phoneSettings, setPhoneSettings] = useState<AIPhoneSettings>(() => readAISettings())
@@ -219,7 +225,14 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     setError(null)
     setNotice(null)
     try {
-      await join(await Clipboard.getString())
+      const parsed = parseAIMeshCode(await Clipboard.getString()) as { kind: string, code?: string }
+      if (parsed.kind !== 'code' || !parsed.code) {
+        setPastedCode(null)
+        setError(describeAIMeshCodeProblem(parsed.kind))
+        return
+      }
+      // Only shown: Join joins it.
+      setPastedCode(parsed.code)
     } catch {
       setError(describeAIError(''))
     }
@@ -241,6 +254,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       }
       tapFeedback()
       setJoinOpen(false)
+      setPastedCode(null)
       setNotice(t('You joined the mesh.'))
     } catch {
       setError(describeAIError(''))
@@ -549,7 +563,42 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                   <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Paste code')}</Text>
                 </Pressable>
               </View>
-              {meshes.length > 0 && (
+              {pastedCode !== null && (
+                <View style={styles.pastedBlock}>
+                  <Text style={[styles.pastedHint, isDark ? darkStyles.muted : null]}>{t('Does the other device show this code?')}</Text>
+                  <Text
+                    accessibilityLabel={t('Code')}
+                    selectable
+                    style={[styles.pastedCode, isDark ? [darkStyles.text, darkStyles.secondaryButton] : null]}
+                  >
+                    {pastedCode}
+                  </Text>
+                  <View style={styles.buttonRow}>
+                    <Pressable
+                      accessibilityRole='button'
+                      disabled={busy !== null}
+                      style={({ pressed }) => [styles.primaryButton, busy ? styles.disabled : null, pressed ? styles.pressed : null]}
+                      onPress={() => void join(pastedCode)}
+                    >
+                      <Text style={styles.primaryButtonText}>{t('Join')}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole='button'
+                      disabled={busy !== null}
+                      style={({ pressed }) => [
+                        styles.secondaryButton,
+                        isDark ? darkStyles.secondaryButton : null,
+                        busy ? styles.disabled : null,
+                        pressed ? styles.pressed : null
+                      ]}
+                      onPress={() => setPastedCode(null)}
+                    >
+                      <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Cancel')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+              {meshes.length > 0 && pastedCode === null && (
                 <Pressable accessibilityRole='button' hitSlop={8} onPress={() => setJoinOpen(false)}>
                   <Text style={[styles.textButtonLabel, isDark ? darkStyles.muted : null]}>{t('Cancel')}</Text>
                 </Pressable>
@@ -1005,6 +1054,26 @@ const styles = StyleSheet.create({
   joinBlock: {
     gap: 14,
     padding: 16
+  },
+  pastedBlock: {
+    gap: 10
+  },
+  pastedHint: {
+    color: '#687086',
+    fontSize: 13,
+    lineHeight: 18
+  },
+  pastedCode: {
+    backgroundColor: '#ffffff',
+    borderColor: '#cdd5e1',
+    borderRadius: 8,
+    borderWidth: 1,
+    color: '#1f2a44',
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontSize: 13,
+    lineHeight: 19,
+    paddingHorizontal: 10,
+    paddingVertical: 8
   },
   joining: {
     marginTop: 4
