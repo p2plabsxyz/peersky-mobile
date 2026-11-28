@@ -941,11 +941,30 @@ describe('Local AI in P2PMD', () => {
       assert.match(system.content, /presentation slides/)
       assert.match(system.content, /a line with only --- on it, with an empty line before it and an empty line after it/)
       assert.match(system.content, /No front matter/)
-      // Its example is a deck as it should be.
-      const example = system.content.slice(system.content.indexOf('Example:\n\n') + 'Example:\n\n'.length)
-      assert.deepEqual(slidesOf(example).map((s) => s.split('\n')[0]), ['# Title of the talk', '## First point', '## Thank you'])
-      assert.equal(ai.toSlides(example), example)
+      // Its sample is a deck as it should be, with no speaker notes to copy:
+      // "Speaker notes: Say who you are." went into notes word for word.
+      const mark = 'Example of the format only. Write your own words, never these:\n\n'
+      const sample = system.content.slice(system.content.indexOf(mark) + mark.length)
+      assert.deepEqual(slidesOf(sample).map((s) => s.split('\n')[0]), ['# Title of the talk', '## First point', '## Thank you'])
+      assert.equal(ai.toSlides(sample), '# Title of the talk\n\n---\n\n## First point\n\n---\n\n## Thank you\n\nQuestions?')
+      assert.doesNotMatch(system.content, /Say who you are/)
+      assert.doesNotMatch(sample, /Speaker notes/)
+      assert.match(system.content, /Leave the comment out when there is nothing to say\./)
       assert.match(ai.EDIT_SLIDES, /empty line before it and an empty line after it/)
+      assert.doesNotMatch(ai.buildMessages('edit', 'Make it slides', '# Bees', { slides: true })[0].content, /Say who you are/)
+    })
+
+    test('takes a line copied from the sample, and the old sample line, out of what the model wrote', () => {
+      const copied = '# Bees\n\nOne line about it\n\n---\n\n## Why they matter\n\n- A short point\n- They pollinate\n- Another short point\n\n<!-- Speaker notes: Say who you are. -->\n\n---\n\n## Thanks\n\nQuestions?'
+      const clean = ai.withoutPlaceholders(copied)
+      assert.doesNotMatch(clean, /One line about it|A short point|Another short point|Say who you are/)
+      assert.match(clean, /# Bees/)
+      assert.match(clean, /- They pollinate/)
+      assert.doesNotMatch(ai.toSlides(copied), /A short point|One line about it|Say who you are/)
+      // A person's own lines, links and speaker notes stay.
+      const own = '# Plan\n\n- [ ] buy seeds\n- A short point about bees\n- One line about it, and more\n\n<!-- Speaker notes: Say hello. -->'
+      assert.equal(ai.withoutPlaceholders(own), own)
+      assert.equal(ai.withoutPlaceholders('no change'), 'no change')
     })
 
     test('puts empty lines around a --- written right under a slide', () => {
@@ -981,7 +1000,7 @@ describe('Local AI in P2PMD', () => {
         '### Slide 1: Title Slide',
         '**Title:** Solar Energy',
         '**Subtitle:** Power from the sun',
-        '**Speaker notes:** Say who you are.',
+        '**Speaker notes:** Welcome everyone.',
         '***',
         '## Slide 2: How it works',
         '- Panels',
@@ -1012,7 +1031,7 @@ describe('Local AI in P2PMD', () => {
       assert.equal(deck, [
         '# Solar Energy',
         'Power from the sun',
-        '<!-- Speaker notes: Say who you are. -->',
+        '<!-- Speaker notes: Welcome everyone. -->',
         '',
         '---',
         '',
