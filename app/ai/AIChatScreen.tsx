@@ -1846,10 +1846,10 @@ function AnswerBubble ({
   const search = message.search
   const searchNote = describeAISearchNote(search)
   const sources = search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : []
-  // Still coming, or cut off before its end (stopped, or the device went
-  // away): what the model opened and never closed is closed for it, so a
-  // cut answer shows no "**" either.
-  const streaming = message.status !== 'done'
+  // Still coming, or cut off before its end (stopped, the device went
+  // away, or it hit the length limit): what the model opened and never
+  // closed is closed for it, so a cut answer shows no "**" either.
+  const streaming = message.status !== 'done' || message.finish === 'length'
   const pictureStep = message.pictureStep && message.status === 'waiting' ? message.pictureStep : null
   const picture = message.picture || null
   const [saveNote, setSaveNote] = useState('')

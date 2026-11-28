@@ -244,8 +244,10 @@ describe('the chat screen', () => {
     assert.match(bubble, /<AIMarkdown\n\s+colors=\{markdownColors\}\n\s+sources=\{sources\}\n\s+streaming=\{streaming\}/)
     // The Markdown as it comes, its marks never shown, each [n] a link.
     assert.match(markdown, /parseBlocks\(streaming \? streamingMarkdown\(text\) : text\)/)
-    // An answer cut off (stopped, or its device went away) ended "the **Lighthouse of Phar": only a finished one is drawn as written.
-    assert.match(bubble, /const streaming = message\.status !== 'done'/)
+    // An answer cut off (stopped, its device went away, or it hit the
+    // length limit) ended "the **Lighthouse of Phar": only one the model
+    // ended itself is drawn as written.
+    assert.match(bubble, /const streaming = message\.status !== 'done' \|\| message\.finish === 'length'\n/)
     assert.match(markdown, /citationParts\(node\.text, \(n: number\) => bySource\.has\(n\)\)/)
     assert.match(markdown, /onPress=\{\(\) => onOpenUrl\(source\.url\)\}/)
     // A code block scrolls sideways only, so it is as tall as its code: a
