@@ -2610,5 +2610,6 @@
   "This agent runs on this device only, and this device could not run it now.": "Este agente roda só neste dispositivo, e este dispositivo não conseguiu rodá-lo agora.",
   "This agent stopped: the answer was not kept on your own devices.": "Este agente parou: a resposta não ficou nos seus próprios dispositivos.",
   "This replaces everything in the note.": "Isto substitui tudo o que está na nota.",
-  "What you did not allow was not done.": "O que você não permitiu não foi feito."
+  "What you did not allow was not done.": "O que você não permitiu não foi feito.",
+  "Not asked": "Sem perguntar"
 }

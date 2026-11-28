@@ -2610,5 +2610,6 @@
   "This agent runs on this device only, and this device could not run it now.": "यह एजेंट सिर्फ़ इस डिवाइस पर चलता है, और यह डिवाइस अभी इसे नहीं चला सका।",
   "This agent stopped: the answer was not kept on your own devices.": "यह एजेंट रुक गया: जवाब आपके अपने डिवाइस तक नहीं रहा।",
   "This replaces everything in the note.": "इससे नोट में मौजूद सब कुछ बदल जाएगा।",
-  "What you did not allow was not done.": "जिसकी आपने अनुमति नहीं दी, वह नहीं किया गया।"
+  "What you did not allow was not done.": "जिसकी आपने अनुमति नहीं दी, वह नहीं किया गया।",
+  "Not asked": "बिना पूछे"
 }

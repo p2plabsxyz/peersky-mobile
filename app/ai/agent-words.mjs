@@ -161,6 +161,8 @@ export function describeAgentStep (step) {
   if (changes || (step?.kind === 'page' && (status === 'asking' || status === 'denied'))) {
     // What the person said no to keeps its line, with the no after it.
     if (status === 'denied') return `${changeWords(step, 'wants')} · ${t('You said no')}`
+    // A write that ran by "Don't ask for notes it made" says so.
+    if (done && step.unasked === true) return `${changeWords(step, 'did')} · ${t('Not asked')}`
     return changeWords(step, status === 'asking' ? 'wants' : working ? 'doing' : done ? 'did' : 'failed')
   }
   const host = step?.host || step?.url || ''

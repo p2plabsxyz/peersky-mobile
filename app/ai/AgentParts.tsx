@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   askName: { flexShrink: 1, fontSize: 13, fontWeight: '700' },
   askTitle: { fontSize: 19, fontWeight: '800', lineHeight: 25 },
   askDetail: { fontSize: 14, lineHeight: 20 },
-  askBox: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexGrow: 0, flexShrink: 1, minHeight: 56 },
+  askBox: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexGrow: 0, flexShrink: 1, minHeight: 43 },
   askBoxContent: { padding: 12 },
   askText: { fontSize: 14, lineHeight: 20 },
   askAddress: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },

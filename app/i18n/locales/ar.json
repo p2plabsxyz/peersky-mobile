@@ -2934,5 +2934,6 @@
   "This agent runs on this device only, and this device could not run it now.": "يعمل هذا الوكيل على هذا الجهاز فقط، وتعذّر على هذا الجهاز تشغيله الآن.",
   "This agent stopped: the answer was not kept on your own devices.": "توقف هذا الوكيل: لم تبقَ الإجابة على أجهزتك أنت.",
   "This replaces everything in the note.": "هذا يستبدل كل ما في الملاحظة.",
-  "What you did not allow was not done.": "ما لم تسمح به لم يُنفَّذ."
+  "What you did not allow was not done.": "ما لم تسمح به لم يُنفَّذ.",
+  "Not asked": "دون سؤال"
 }

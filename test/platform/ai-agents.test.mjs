@@ -165,6 +165,9 @@ describe('a step in plain words', () => {
     assert.equal(describeAgentStep(step('open_tab', 'done', { url: tab.url }, tab)), 'Opened example.com')
     assert.equal(describeAgentStep(step('open_tab', 'failed', { url: tab.url }, tab)), 'Could not open example.com')
     assert.equal(describeAgentStep(step('read_page', 'asking', { url: 'https://example.org/x' }, writePreview('read_page', { url: 'https://example.org/x' }))), 'Wants to read example.org')
+    // A write that ran by "Don't ask for notes it made" says it was not asked.
+    assert.equal(describeAgentStep({ ...step('append_note', 'done', add, preview('append_note', add, 'x')), unasked: true }), 'Added 3 lines to Reading · Not asked')
+    assert.equal(describeAgentStep({ ...step('append_note', 'failed', add, preview('append_note', add, 'x')), unasked: true }), describeAgentStep(step('append_note', 'failed', add, preview('append_note', add, 'x'))))
     // What the person said no to keeps its line, with the no after it.
     assert.equal(describeAgentStep(step('append_note', 'denied', add, preview('append_note', add, 'x'))), 'Wants to add 3 lines to Reading · You said no')
     assert.equal(describeAgentStep(step('write_note', 'denied', add, preview('write_note', add, 'old'))), 'Wants to replace the note Reading · You said no')

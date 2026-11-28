@@ -2529,5 +2529,6 @@
   "This agent runs on this device only, and this device could not run it now.": "このエージェントはこのデバイスでのみ動きますが、今はこのデバイスで実行できませんでした。",
   "This agent stopped: the answer was not kept on your own devices.": "回答が自分のデバイス内にとどまらなかったため、このエージェントは停止しました。",
   "This replaces everything in the note.": "ノートの内容がすべて置き換えられます。",
-  "What you did not allow was not done.": "許可しなかった操作は実行されていません。"
+  "What you did not allow was not done.": "許可しなかった操作は実行されていません。",
+  "Not asked": "確認なし"
 }

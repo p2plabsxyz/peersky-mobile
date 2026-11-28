@@ -2529,5 +2529,6 @@
   "This agent runs on this device only, and this device could not run it now.": "เอเจนต์นี้ทำงานบนอุปกรณ์นี้เท่านั้น และตอนนี้อุปกรณ์นี้ให้เอเจนต์ทำงานไม่ได้",
   "This agent stopped: the answer was not kept on your own devices.": "เอเจนต์นี้หยุดแล้ว: คำตอบไม่ได้อยู่แค่ในอุปกรณ์ของคุณเอง",
   "This replaces everything in the note.": "การทำแบบนี้จะแทนที่ทุกอย่างในโน้ต",
-  "What you did not allow was not done.": "ไม่ได้ทำสิ่งที่คุณไม่อนุญาต"
+  "What you did not allow was not done.": "ไม่ได้ทำสิ่งที่คุณไม่อนุญาต",
+  "Not asked": "ไม่ได้ถาม"
 }

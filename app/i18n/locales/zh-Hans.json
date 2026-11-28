@@ -2529,5 +2529,6 @@
   "This agent runs on this device only, and this device could not run it now.": "这个智能体只在此设备上运行，而此设备现在无法运行它。",
   "This agent stopped: the answer was not kept on your own devices.": "这个智能体已停止：回答没有留在你自己的设备上。",
   "This replaces everything in the note.": "这会替换笔记中的全部内容。",
-  "What you did not allow was not done.": "你不允许的操作没有执行。"
+  "What you did not allow was not done.": "你不允许的操作没有执行。",
+  "Not asked": "未询问"
 }

@@ -2691,5 +2691,6 @@
   "This agent runs on this device only, and this device could not run it now.": "अयं प्रतिनिधिः केवलम् अस्मिन् उपकरणे चलति, इदम् उपकरणं च सम्प्रति तं चालयितुं नाशक्नोत्।",
   "This agent stopped: the answer was not kept on your own devices.": "अयं प्रतिनिधिः स्थगितः: प्रत्युत्तरं भवतः स्वकीयेषु उपकरणेषु न स्थितम्।",
   "This replaces everything in the note.": "इदं टिप्पण्यां सर्वं प्रतिस्थापयति।",
-  "What you did not allow was not done.": "यत् भवता न अनुमतं तत् न कृतम्।"
+  "What you did not allow was not done.": "यत् भवता न अनुमतं तत् न कृतम्।",
+  "Not asked": "अपृष्ट्वा"
 }

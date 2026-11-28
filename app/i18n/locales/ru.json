@@ -2772,5 +2772,6 @@
   "This agent runs on this device only, and this device could not run it now.": "Этот агент работает только на этом устройстве, а устройство сейчас не смогло его запустить.",
   "This agent stopped: the answer was not kept on your own devices.": "Этот агент остановлен: ответ не остался на ваших собственных устройствах.",
   "This replaces everything in the note.": "Это заменит весь текст заметки.",
-  "What you did not allow was not done.": "То, что вы не разрешили, не было сделано."
+  "What you did not allow was not done.": "То, что вы не разрешили, не было сделано.",
+  "Not asked": "Без запроса"
 }

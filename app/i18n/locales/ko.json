@@ -2529,5 +2529,6 @@
   "This agent runs on this device only, and this device could not run it now.": "이 에이전트는 이 기기에서만 실행되는데, 지금은 이 기기에서 실행하지 못했어요.",
   "This agent stopped: the answer was not kept on your own devices.": "이 에이전트가 멈췄어요: 답변이 내 기기 안에 머물지 않았어요.",
   "This replaces everything in the note.": "노트의 모든 내용이 대체돼요.",
-  "What you did not allow was not done.": "허용하지 않은 일은 하지 않았어요."
+  "What you did not allow was not done.": "허용하지 않은 일은 하지 않았어요.",
+  "Not asked": "묻지 않음"
 }
