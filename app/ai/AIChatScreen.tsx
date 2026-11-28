@@ -1291,7 +1291,8 @@ export function AIChatScreen ({
                   style={({ pressed }) => [styles.startCard, { backgroundColor: colors.surface, borderColor: colors.border }, pressed ? styles.pressed : null]}
                   onPress={() => { sendQuestion(suggestion.prompt, webSearch, [], { askFirst: suggestion.ask }) }}
                 >
-                  <Text numberOfLines={1} style={[styles.startCardTitle, { color: colors.text }]}>{suggestion.title}</Text>
+                  {/* Two lines for a longer language or large text: one line cut the title off. */}
+                  <Text numberOfLines={2} style={[styles.startCardTitle, { color: colors.text }]}>{suggestion.title}</Text>
                   <Text numberOfLines={2} style={[styles.startCardPrompt, { color: colors.muted }]}>{suggestion.prompt}</Text>
                 </Pressable>
               ))}

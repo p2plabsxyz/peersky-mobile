@@ -423,6 +423,12 @@ describe('AI Chat on a phone in the hand', () => {
     assert.match(header, /<Text numberOfLines=\{1\} style=\{\[styles\.modelName, \{ color: colors\.text \}\]\}>/)
   })
 
+  // "Peer to peer, explained" in Arabic, or any title with large text, was
+  // cut to its first words on the first screen a person sees.
+  test('a card\'s title wraps to a second line instead of being cut off', () => {
+    assert.match(chat, /<Text numberOfLines=\{2\} style=\{\[styles\.startCardTitle, \{ color: colors\.text \}\]\}>\{suggestion\.title\}<\/Text>/)
+  })
+
   test('a settings button in AI Chat opens Settings > Local AI', () => {
     const header = chat.slice(chat.indexOf("accessibilityLabel={t('New chat')}"), chat.indexOf('{empty\n'))
     assert.match(header, /accessibilityLabel=\{t\('Local AI settings'\)\}\n\s+accessibilityRole='button'\n\s+hitSlop=\{6\}\n[^\n]+\n\s+onPress=\{onOpenSettings\}\n\s+>\n\s+<GearIcon/)
