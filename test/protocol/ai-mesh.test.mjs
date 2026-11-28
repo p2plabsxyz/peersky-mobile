@@ -1110,6 +1110,27 @@ describe('the phone in an AI mesh', () => {
     await until(async () => (await client.status({})).models.length > 0, { what: 'the desktop again' })
   })
 
+  it('stops a voice model on its way down when AI is turned off', async () => {
+    // The voice models' store, as backend/ai/voice.mjs makes it: close()
+    // stops its downloads.
+    const stores = []
+    const voice = async () => {
+      const store = { downloads: [], closed: 0, list: () => [], download: (id) => { store.downloads.push(id); return new Promise(() => {}) }, close: async () => { store.closed++ } }
+      stores.push(store)
+      return store
+    }
+    const { client } = await joined({ voice })
+    assert.equal((await client.media({ op: 'voice-download', id: 'whisper-base' })).ok, true)
+    assert.deepEqual(stores.map((store) => [store.downloads.length, store.closed]), [[1, 0]])
+    assert.deepEqual(await client.enable({ enabled: false }), { ok: true, enabled: false })
+    assert.deepEqual(stores.map((store) => store.closed), [1], 'the download stopped with AI')
+    assert.equal((await client.media({ op: 'voice-status' })).code, 'ERR_AI_DISABLED')
+    // On again, the models are listed by a store of their own.
+    assert.equal((await client.enable({ enabled: true })).ok, true)
+    assert.equal((await client.media({ op: 'voice-status' })).ok, true)
+    assert.equal(stores.length, 2)
+  })
+
   it('closes with the backend, ends its replies, and starts again on the next request', async (t) => {
     const { client } = await joined()
     engine.hold()

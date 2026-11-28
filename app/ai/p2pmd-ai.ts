@@ -5,7 +5,7 @@ import { cancelPageChat, readPageChat, startPageChat } from './ai-page-chats'
 import { getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { createP2pmdAIJobs } from './p2pmd-ai-jobs.mjs'
 import { createP2pmdAINotes } from './p2pmd-memory.mjs'
-import { readAIStatus } from './ai-setting'
+import { isAISettingOn, readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
 import { describeAIUnavailable, pageChatMessages } from './page-ai.mjs'
 
@@ -80,7 +80,7 @@ export async function handleP2pmdAIRequest (
         ok: true,
         ready: availability === 'ready',
         message: availability === 'ready' ? '' : describeAIUnavailable(availability, status),
-        memory: isAIMemoryOn()
+        memory: memoryOn()
       }
     }
     case 'ai-start': {
@@ -95,7 +95,7 @@ export async function handleP2pmdAIRequest (
       // it was given (ai-save, ai-memory-news). Not for an edit: it is about
       // the words in the note, and a small model wrote the memory into it.
       let memoryAt = ''
-      if (isAIMemoryOn() && payload.memory !== false) {
+      if (memoryOn() && payload.memory !== false) {
         const context = await getAIMemory().contextWithTime()
         if (context.text) {
           messages[0] = { ...messages[0], content: messages[0].content + context.text }
@@ -132,7 +132,7 @@ export async function handleP2pmdAIRequest (
       if (jobs.isJobId(payload.jobId)) jobs.settle(noteKey, payload.jobId)
       return { ok: true }
     case 'ai-save':
-      if (isAIMemoryOn() && typeof payload.prompt === 'string' && typeof payload.answer === 'string') {
+      if (memoryOn() && typeof payload.prompt === 'string' && typeof payload.answer === 'string') {
         await getAIMemory().add({ appId: 'p2pmd', prompt: payload.prompt, answer: payload.answer })
         // The note itself was written from memory: kept, so newer memory
         // about it can be offered later.
@@ -144,20 +144,20 @@ export async function handleP2pmdAIRequest (
     // Whether memory has something newer about this note than what it was
     // written with: a local check of the words they share, no model.
     case 'ai-memory-news': {
-      if (!isAIMemoryOn() || !noteKey || typeof payload.text !== 'string') return { ok: true }
+      if (!memoryOn() || !noteKey || typeof payload.text !== 'string') return { ok: true }
       const entry = await aiNotes.get(await noteId(noteKey))
       if (!entry) return { ok: true }
       const news = await getAIMemory().news({ since: entry.since, text: payload.text.slice(0, MAX_NEWS_TEXT) })
       return news ? { ok: true, topic: news.topic, count: news.count } : { ok: true }
     }
     case 'ai-memory-dismiss':
-      if (noteKey) await aiNotes.dismissed(await noteId(noteKey), await getAIMemory().newest())
+      if (memoryOn() && noteKey) await aiNotes.dismissed(await noteId(noteKey), await getAIMemory().newest())
       return { ok: true }
     case 'ai-history':
-      if (!isAIMemoryOn()) return { ok: true, off: true, items: [] }
+      if (!memoryOn()) return { ok: true, off: true, items: [] }
       return { ok: true, items: await getAIMemory().history('p2pmd', 50) }
     case 'ai-history-remove':
-      if (isAIMemoryOn() && Number.isSafeInteger(payload.index)) await getAIMemory().remove('p2pmd', payload.index as number)
+      if (memoryOn() && Number.isSafeInteger(payload.index)) await getAIMemory().remove('p2pmd', payload.index as number)
       return { ok: true }
     case 'ai-settings':
       openSettings()
@@ -165,6 +165,12 @@ export async function handleP2pmdAIRequest (
     default:
       return null
   }
+}
+
+// Memory, for the note's page: only while AI is on. With AI off the editor
+// hides Local AI, and nothing here reads, writes or lists what memory keeps.
+function memoryOn () {
+  return isAISettingOn() && isAIMemoryOn()
 }
 
 // The failures Settings > AI fixes: AI off, no model, no mesh.

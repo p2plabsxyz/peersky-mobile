@@ -66,6 +66,19 @@ describe('the screens with AI off', () => {
     assert.match(index, /p2pmdWebViewRef\.current\?\.injectJavaScript\(p2pmdAiScript\(aiSettingOn\)\)\s+\}, \[aiSettingOn\]\)/)
   })
 
+  test('P2PMD reads, writes and lists nothing of AI memory while AI is off', async () => {
+    const host = await read('app/ai/p2pmd-ai.ts')
+    assert.match(host, /function memoryOn \(\) \{\s+return isAISettingOn\(\) && isAIMemoryOn\(\)\s+\}/)
+    // Every memory action of the note's page asks it, and none asks memory alone.
+    assert.equal(host.match(/isAIMemoryOn\(\)/g).length, 1)
+    for (const action of ['ai-save', 'ai-memory-news', 'ai-memory-dismiss', 'ai-history', 'ai-history-remove']) {
+      const at = host.indexOf(`case '${action}':`)
+      assert.ok(at > 0, action)
+      assert.match(host.slice(at, host.indexOf('return {', at)), /memoryOn\(\)/, action)
+    }
+    assert.match(host, /memory: memoryOn\(\)/)
+  })
+
   test('the editor mark is set once, and the page hears only a change', () => {
     const start = index.indexOf('function p2pmdAiScript (on: boolean) {')
     const body = index.slice(start, index.indexOf('\n  }\n', start))

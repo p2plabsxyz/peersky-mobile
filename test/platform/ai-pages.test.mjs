@@ -972,7 +972,7 @@ describe('Local AI in P2PMD', () => {
     assert.match(server, /if \(aiMemoryOn\) aiSaving = callNativeBridge\('ai-save', \{ prompt: job\.prompt, answer: output, wrote, memoryAt: job\.memoryAt \}\)/)
     assert.match(server, /when\.toLocaleString\(\[\], \{ dateStyle: 'medium', timeStyle: 'short' \}\)/)
     const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
-    assert.match(p2pmd, /case 'ai-history':\n\s+if \(!isAIMemoryOn\(\)\) return \{ ok: true, off: true, items: \[\] \}/)
+    assert.match(p2pmd, /case 'ai-history':\n\s+if \(!memoryOn\(\)\) return \{ ok: true, off: true, items: \[\] \}/)
   })
 
   test('the panel has a settings button, and a stopped run keeps what it wrote, with Try again', async () => {
@@ -1274,7 +1274,7 @@ describe('AI memory has something new about a note', () => {
     assert.match(server, /<button id="ai-news-dismiss" type="button">Dismiss<\/button>/)
     assert.match(server, /callNativeBridge\('ai-memory-dismiss', \{\}\)/)
     const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
-    assert.match(p2pmd, /case 'ai-memory-news': \{\n\s+if \(!isAIMemoryOn\(\) \|\| !noteKey/)
+    assert.match(p2pmd, /case 'ai-memory-news': \{\n\s+if \(!memoryOn\(\) \|\| !noteKey/)
     // Kept only for a note AI wrote with memory in its context.
     assert.match(p2pmd, /if \(payload\.wrote === true && typeof payload\.memoryAt === 'string' && noteKey\)/)
     assert.match(p2pmd, /meta: payload\.meta,\n\s+memoryAt\n/)

@@ -796,7 +796,12 @@ export function createAIMeshClient (options = {}) {
     }
     if (!payload.enabled) {
       enabled = false
+      // A voice model on its way down stops too: off means nothing of AI
+      // goes on. It goes on from where it was when asked for again.
+      const voices = voiceStore
+      voiceStore = null
       await closeMesh('ERR_AI_DISABLED', 'AI was turned off')
+      if (voices) await voices.close().catch(() => {})
       changed()
       return { enabled: false }
     }
