@@ -44,6 +44,7 @@ import {
   commitBrowserEntryState,
   getBrowserBackState,
   getBrowserForwardState,
+  createBlankPageCheckScript,
   getFileHandoffAction,
   formatBridgeSite,
   getBrowserMessagePageUrl,
@@ -61,6 +62,7 @@ import {
   MAX_BROWSER_URL_LENGTH,
   needsNewBrowserWebView,
   normalizeBrowserAddress,
+  parseBlankPageMessage,
   recordBrowserErrorState,
   recordBrowserWebNavigationState,
   replaceBrowserEntryState,
@@ -129,6 +131,7 @@ import { clearWebsiteData } from './browser-data.mjs'
 import {
   canPromptExternalLink,
   formatExternalLinkForPrompt,
+  getAppStoreAppLink,
   getExternalAppName,
   getExternalLinkTarget,
   parseAppLink,
@@ -578,6 +581,9 @@ type BrowserWebHistory = {
 // How long an http:// address tried over https:// is remembered, so one sent
 // straight back to http:// is not tried again and again.
 const HTTPS_UPGRADE_LOOP_MS = 10000
+// Long enough for a load a page's redirect stopped to settle before the page
+// is asked whether anything of it is on screen.
+const BLANK_PAGE_CHECK_DELAY_MS = 300
 // The words each system uses for a page refused for being plain http://,
 // which the error page knows (browser-error-copy.mjs).
 const INSECURE_PAGE_MESSAGE = Platform.OS === 'ios'
@@ -603,6 +609,9 @@ export default function App () {
   const browserTabOpenersRef = useRef(new Map<string, string>())
   // What a WebView reports as a page starts to load.
   const browserLoadStartsRef = useRef(new WeakSet<object>())
+  // The step a tab was on when a page sent it to the App Store, while the
+  // app asks that page whether anything of it is on screen.
+  const browserBlankPageChecksRef = useRef(new Map<string, string>())
   // The tab each WebView is, by native view tag, for what native code reports.
   const browserWebViewTabsRef = useRef(new Map<number, string>())
   // On Android, the addresses each tab committed since its last finished page.
@@ -1896,6 +1905,13 @@ export default function App () {
       return
     }
 
+    // Typed in, or opened from Settings, a chat or another app.
+    const appStoreLink = getBrowserAppStoreLink(nextUrl)
+    if (appStoreLink) {
+      openExternalAppLink(appStoreLink)
+      return
+    }
+
     // hs:// is a P2PMD note key, not a page to fetch. It used to come back as
     // "Unsupported URL scheme", so a note shared in a chat had to be copied out
     // of the message by hand. Opening one fills the join field in, leaving the
@@ -2871,6 +2887,12 @@ export default function App () {
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
   function openBrowserUrlInNewTab (targetUrl: string) {
+    // Not a tab left blank behind the App Store.
+    const appStoreLink = getBrowserAppStoreLink(targetUrl)
+    if (appStoreLink) {
+      openExternalAppLink(appStoreLink)
+      return
+    }
     const openerTabId = browserTabsStateRef.current.activeTabId
     if (createBrowserTab(targetUrl)) {
       // Back from it, with nowhere further back in it, returns to this tab:
@@ -3626,7 +3648,7 @@ export default function App () {
     tabId: string,
     expectedEntry: BrowserHistoryEntry,
     webViewGeneration: number,
-    request: { url?: string, isTopFrame?: boolean, navigationType?: string, hasGesture?: boolean }
+    request: { url?: string, isTopFrame?: boolean, navigationType?: string, hasGesture?: boolean, target?: number }
   ) {
     // Only the tab's own WebView, the one built for this step. A page that
     // moves on as soon as it has loaded asks before the tab is drawn again
@@ -3660,9 +3682,33 @@ export default function App () {
       isTopFrame: request.isTopFrame !== false,
       // A link the person tapped: iOS calls it a click, and Android says a
       // gesture came with it (PeerSkyWebViewClient).
-      tapped: request.navigationType === 'click' || request.hasGesture === true
+      tapped: request.navigationType === 'click' || request.hasGesture === true,
+      // Not the tab's own step loading, as a tab brought back on start: it
+      // shows the store's page rather than ask about the App Store unasked.
+      appStoreLinks: canOpenAppStoreLinks() && request.url !== expectedEntry.url
     })
     const isActive = browserTabsStateRef.current.activeTabId === tabId
+
+    if (action.action === 'open-app-store' && action.url) {
+      if (isActive) {
+        openAppStoreLink(action.url, action.tapped === true)
+        // Nothing is left blank behind it. A tab only ever on its way there
+        // goes as it would for a file. A page that sent the tab on by itself
+        // is asked whether any of it is on screen, since one that did it
+        // while loading is blank now, and that page goes too.
+        const handoffUrl = request.url || ''
+        const webViewTag = getNativeViewTag({ nativeEvent: request })
+        const tab = browserTabsStateRef.current.tabs.find((item) => item.id === tabId)
+        const stepUrl = tab?.history[tab.historyIndex]?.url
+        setTimeout(() => {
+          leaveFileHandoff(tabId, handoffUrl, webViewTag)
+          if (action.tapped || !stepUrl || !isCurrentBrowserTabEntry(browserTabsStateRef.current, tabId, expectedEntry)) return
+          browserBlankPageChecksRef.current.set(tabId, stepUrl)
+          browserWebViewRefs.current.get(tabId)?.injectJavaScript(createBlankPageCheckScript(getBrowserTabToken(tabId)))
+        }, BLANK_PAGE_CHECK_DELAY_MS)
+      }
+      return false
+    }
 
     if (action.action === 'allow') {
       const requestUrl = request.url || ''
@@ -3784,8 +3830,15 @@ export default function App () {
 
     const action = getBrowserRequestAction({
       requestUrl: targetUrl,
-      currentSourceKind: expectedEntry.source.kind
+      currentSourceKind: expectedEntry.source.kind,
+      // A tapped one went to the App Store before this, on iOS's own say.
+      appStoreLinks: canOpenAppStoreLinks()
     })
+
+    if (action.action === 'open-app-store' && action.url) {
+      openAppStoreLink(action.url, false)
+      return
+    }
 
     if (action.action === 'open-external' && action.url) {
       openExternalAppLink(action.url)
@@ -3810,6 +3863,25 @@ export default function App () {
     if (!createBrowserTab(targetUrl, { incognito: isIncognitoTab(openerTabId) })) return
     browserTabOpenersRef.current.set(browserTabsStateRef.current.activeTabId, openerTabId)
     setStatus('Popup opened in new tab')
+  }
+
+  // An App Store app page goes to the App Store app on iOS, as in Safari
+  // (getAppStoreAppLink), unless links to other apps are off in Settings,
+  // which leaves it a web page.
+  function canOpenAppStoreLinks () {
+    return Platform.OS === 'ios' &&
+      getExternalLinkBehaviorAction(browserPreferences.externalLinkBehavior) !== 'block'
+  }
+
+  function getBrowserAppStoreLink (url: string) {
+    return canOpenAppStoreLinks() ? getAppStoreAppLink(url) : null
+  }
+
+  // A link the person tapped opens the App Store, as a tapped App Store link
+  // always has. A page sending the tab there by itself asks first.
+  function openAppStoreLink (appStoreUrl: string, tapped: boolean) {
+    if (tapped) launchExternalAppLink(appStoreUrl)
+    else openExternalAppLink(appStoreUrl)
   }
 
   // Mail, phone, messages and maps, which Settings can let open without
@@ -7105,6 +7177,17 @@ export default function App () {
                     setReaderPage({ article: readerArticle, pageUrl, incognito: tabIncognito })
                   } else {
                     setBrowserToast({ id: Date.now(), message: t('This page has no article to show in Reader view') })
+                  }
+                  return
+                }
+
+                const blankPage = parseBlankPageMessage(event.nativeEvent.data, browserMediaToken)
+                if (blankPage !== null) {
+                  const checkedStep = browserBlankPageChecksRef.current.get(tab.id)
+                  browserBlankPageChecksRef.current.delete(tab.id)
+                  const current = browserTabsStateRef.current.tabs.find((item) => item.id === tab.id)
+                  if (blankPage && checkedStep && current?.history[current.historyIndex]?.url === checkedStep) {
+                    leaveFileHandoff(tab.id, checkedStep, null)
                   }
                   return
                 }

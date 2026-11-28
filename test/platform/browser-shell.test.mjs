@@ -6,6 +6,9 @@ import {
   getBrowserBackState,
   getBrowserForwardState,
   formatBridgeSite,
+  createBlankPageCheckScript,
+  getFileHandoffAction,
+  parseBlankPageMessage,
   getBrowserMessagePageUrl,
   getHyperBridgeSite,
   getBrowserRequestAction,
@@ -1097,6 +1100,77 @@ describe('a link to another app', () => {
     assert.deepEqual(getBrowserRequestAction({ requestUrl: link, currentSourceKind: 'web', tapped: true }), { action: 'load-fallback', url: fallback })
     assert.deepEqual(getBrowserRequestAction({ requestUrl: link, currentSourceKind: 'web' }), { action: 'block' })
     assert.deepEqual(getBrowserRequestAction({ requestUrl: 'intent://open/#Intent;package=com.example;end', currentSourceKind: 'web', tapped: true }).action, 'open-external')
+  })
+
+  test('an App Store app page goes to the App Store, asking unless it was tapped', () => {
+    const page = 'https://apps.apple.com/app/peersky/id6819919591'
+    const store = 'itms-apps://apps.apple.com/app/peersky/id6819919591'
+    // The install page's script, and a tapped link.
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: page, currentSourceKind: 'web', navigationType: 'other', appStoreLinks: true }), { action: 'open-app-store', url: store, tapped: false })
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: page, currentSourceKind: 'web', tapped: true, appStoreLinks: true }), { action: 'open-app-store', url: store, tapped: true })
+    // A script sending the tab to the store's own link asks too, rather than
+    // going nowhere.
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: store, currentSourceKind: 'hyper', appStoreLinks: true }), { action: 'open-app-store', url: store, tapped: false })
+    // Off where it does not apply: Android, links to other apps blocked, a frame.
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: page, currentSourceKind: 'web' }), { action: 'allow' })
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: page, currentSourceKind: 'web', appStoreLinks: true, isTopFrame: false }), { action: 'allow' })
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: store, currentSourceKind: 'web' }), { action: 'block' })
+    // The store's other pages stay pages.
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: 'https://apps.apple.com/us/story/id1', currentSourceKind: 'web', appStoreLinks: true }), { action: 'allow' })
+  })
+
+  test('the App Store is reached from every way into a tab, on iOS only', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+    assert.match(app, /return Platform\.OS === 'ios' &&\s+getExternalLinkBehaviorAction\(browserPreferences\.externalLinkBehavior\) !== 'block'/)
+    // The page itself, but not a tab's own step coming back on start.
+    assert.match(app, /appStoreLinks: canOpenAppStoreLinks\(\) && request\.url !== expectedEntry\.url/)
+    // A new window, an address typed in, and a chat's link.
+    assert.match(app, /appStoreLinks: canOpenAppStoreLinks\(\)\n/)
+    const load = app.slice(app.indexOf('async function loadBrowserUrl ('), app.indexOf('async function loadRestoredBrowserUrl ('))
+    assert.match(load, /const appStoreLink = getBrowserAppStoreLink\(nextUrl\)/)
+    const newTab = app.slice(app.indexOf('function openBrowserUrlInNewTab ('), app.indexOf('function closeTabToOpener ('))
+    assert.match(newTab, /const appStoreLink = getBrowserAppStoreLink\(targetUrl\)/)
+    // A tap opens it, a page asks; a tab left with nothing goes as for a file.
+    assert.match(app, /if \(tapped\) launchExternalAppLink\(appStoreUrl\)\s+else openExternalAppLink\(appStoreUrl\)/)
+    assert.match(app, /setTimeout\(\(\) => \{\s+leaveFileHandoff\(tabId, handoffUrl, webViewTag\)/)
+    // A page that sent the tab there by itself is asked whether it is blank.
+    assert.match(app, /if \(action\.tapped \|\| !stepUrl \|\| !isCurrentBrowserTabEntry\(browserTabsStateRef\.current, tabId, expectedEntry\)\) return/)
+    assert.match(app, /injectJavaScript\(createBlankPageCheckScript\(getBrowserTabToken\(tabId\)\)\)/)
+    assert.match(app, /if \(blankPage && checkedStep && current\?\.history\[current\.historyIndex\]\?\.url === checkedStep\) \{\s+leaveFileHandoff\(tab\.id, checkedStep, null\)/)
+  })
+
+  // The install page sends an iPhone on from a script in its head, and
+  // WebKit stops loading a page there, so once the App Store had the address
+  // the tab was left on a blank page.
+  test('a page left blank behind the App Store says so, and goes as a file\'s step does', async () => {
+    const { runInNewContext } = await import('node:vm')
+    const token = 'a'.repeat(32)
+    const run = (body) => {
+      const posted = []
+      runInNewContext(createBlankPageCheckScript(token), {
+        document: { body },
+        window: { ReactNativeWebView: { postMessage: (message) => posted.push(message) } }
+      })
+      return parseBlankPageMessage(posted[0], token)
+    }
+    // Stopped in its head: no body at all, or an empty one.
+    assert.equal(run(null), true)
+    assert.equal(run({ innerText: ' \n ', querySelector: () => null }), true)
+    // Anything to read or look at stays.
+    assert.equal(run({ innerText: 'Install PeerSky', querySelector: () => null }), false)
+    assert.equal(run({ innerText: '', querySelector: () => ({}) }), false)
+    // Only the app's own question, with this tab's token, is an answer.
+    assert.equal(parseBlankPageMessage(JSON.stringify({ type: 'peersky-blank-page', token: 'b'.repeat(32), blank: true }), token), null)
+    assert.equal(parseBlankPageMessage(JSON.stringify({ type: 'peersky-blank-page', token, blank: 'yes' }), token), null)
+    assert.equal(parseBlankPageMessage('{', token), null)
+    assert.match(createBlankPageCheckScript('not a token'), /"token":""/)
+
+    // The blank page goes, and the tab is back on the page before it.
+    const install = 'https://peersky.p2plabs.xyz/install/'
+    const handoff = getFileHandoffAction({ history: [{ url: 'https://example.com/', source: { kind: 'web' } }, { url: install, source: { kind: 'web' } }], historyIndex: 1, fileUrl: install, showedPage: true })
+    assert.equal(handoff.action, 'back')
+    assert.equal(handoff.state.currentUrl, 'https://example.com/')
   })
 
   test('typed into the address bar, a host and port is still a page', () => {

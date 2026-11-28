@@ -1,4 +1,4 @@
-import { getIntentFallbackUrl, parseAppLink, parseExternalAppLink } from './browser-permissions.mjs'
+import { getAppStoreAppLink, getIntentFallbackUrl, parseAppLink, parseExternalAppLink } from './browser-permissions.mjs'
 
 export const BROWSER_HOME_URL = 'peersky://home'
 // The index of the built-in apps. It used to resolve to nothing and come back
@@ -491,15 +491,53 @@ export function getFileHandoffAction ({ history, historyIndex, fileUrl, showedPa
   return { action: 'stay' }
 }
 
+export const BLANK_PAGE_MESSAGE_TYPE = 'peersky-blank-page'
+const BLANK_PAGE_TOKEN = /^[a-f0-9]{32}$/
+
+/**
+ * Asks the page a tab was sent on from whether it has anything on screen. A
+ * page that sends the tab on while it is still loading, as the install page
+ * does with a script in its head, has its loading stopped there, and once the
+ * App Store has the address the tab is left on a blank page.
+ */
+export function createBlankPageCheckScript (token) {
+  const message = JSON.stringify({ type: BLANK_PAGE_MESSAGE_TYPE, token: BLANK_PAGE_TOKEN.test(token) ? token : '' })
+  return `(function () {
+  try {
+    var body = document.body;
+    var blank = !body || (!String(body.innerText || '').trim() &&
+      !body.querySelector('img, picture, svg, video, canvas, iframe, input, button, textarea, select'));
+    var message = ${message};
+    message.blank = blank;
+    window.ReactNativeWebView.postMessage(JSON.stringify(message));
+  } catch (error) {}
+})();
+true;`
+}
+
+/** The page's answer, true for a blank page, or null for any other message. */
+export function parseBlankPageMessage (message, expectedToken) {
+  if (typeof message !== 'string' || message.length > 512 || !BLANK_PAGE_TOKEN.test(expectedToken)) return null
+  try {
+    const parsed = JSON.parse(message)
+    if (parsed?.type !== BLANK_PAGE_MESSAGE_TYPE || parsed.token !== expectedToken || typeof parsed.blank !== 'boolean') return null
+    return parsed.blank
+  } catch {
+    return null
+  }
+}
+
 // tapped: the person's tap started the request. iOS says a link was clicked,
-// and Android that a gesture came with it.
+// and Android that a gesture came with it. appStoreLinks: App Store app pages
+// go to the App Store app (iOS).
 export function getBrowserRequestAction ({
   requestUrl,
   currentSourceKind,
   currentUrl = '',
   navigationType = '',
   isTopFrame = true,
-  tapped = false
+  tapped = false,
+  appStoreLinks = false
 }) {
   const url = String(requestUrl || '')
 
@@ -543,6 +581,15 @@ export function getBrowserRequestAction ({
       action: 'open-external',
       ...externalLink
     }
+  }
+
+  // An App Store app page goes to the App Store app, as Safari sends it there,
+  // whether the person tapped a link or the page sent the tab on by itself:
+  // the install page does that with a script for an iPhone. The WebView would
+  // show the store's web page. The app asks first unless it was a tap.
+  if (appStoreLinks && isTopFrame) {
+    const appStoreLink = getAppStoreAppLink(url)
+    if (appStoreLink) return { action: 'open-app-store', url: appStoreLink, tapped: tapped === true }
   }
 
   // A link to another app's own scheme goes to that app only when the person

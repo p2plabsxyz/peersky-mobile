@@ -23,6 +23,16 @@ Only supported schemes reach the browser renderer. External app schemes are
 handled separately by the permission flow, and unsupported schemes are
 blocked.
 
+On iOS an App Store app page (`apps.apple.com` or `itunes.apple.com`,
+`/app/.../id<number>`) goes to the App Store app as its `itms-apps:` link, as
+Safari sends it there (`getAppStoreAppLink` in `app/browser-permissions.mjs`).
+A tapped link goes straight there. A page that sends the tab there by itself,
+as the install page does for an iPhone, asks first. Nothing is left blank
+behind it: WebKit stops a page that sends itself on while it is still
+loading, so the app asks that page whether any of it is on screen, and a
+blank one goes from the tab's history as a file's step does. With links to
+other apps set to Block in Settings it stays a web page.
+
 ## Browser state
 
 `app/index.tsx` coordinates the active browser state and renders the selected
