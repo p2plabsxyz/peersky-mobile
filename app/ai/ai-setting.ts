@@ -11,6 +11,7 @@ import {
   aiStatusStep,
   backendAISettings,
   cleanCode,
+  createAIDeviceWatch,
   failedAIStart,
   parseAISettings,
   shapeAIStatus
@@ -38,12 +39,16 @@ export function isAISettingOn () {
   }
 }
 
+// Who hears AI turned on or off here (watchAIDevice).
+const settingListeners = new Set<() => void>()
+
 export function saveAISetting (on: boolean) {
   try {
     const file = aiOnFile()
     if (on) file.create({ overwrite: true })
     else if (file.exists) file.delete()
   } catch {}
+  for (const listener of settingListeners) listener()
 }
 
 function aiSettingsFile () {
@@ -101,14 +106,19 @@ export function watchAIDevice (call: AICallRpc) {
       checking = false
     }
   }
-  const timer = setInterval(() => { void check() }, DEVICE_CHECK_MS)
-  const subscription = AppState.addEventListener('change', (state) => {
-    if (state === 'active') void check()
+  // No timer while AI is off or PeerSky is behind another app.
+  const watch = createAIDeviceWatch({
+    wanted: () => isAISettingOn() && AppState.currentState === 'active',
+    check: () => { void check() },
+    every: DEVICE_CHECK_MS
   })
-  void check()
+  const subscription = AppState.addEventListener('change', () => watch.sync())
+  settingListeners.add(watch.sync)
+  watch.sync()
   return () => {
-    clearInterval(timer)
+    watch.stop()
     subscription.remove()
+    settingListeners.delete(watch.sync)
   }
 }
 

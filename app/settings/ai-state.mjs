@@ -96,6 +96,27 @@ export function aiDeviceChanged (before, after) {
   return step(before.available) !== step(after.available) || step(before.total) !== step(after.total)
 }
 
+/**
+ * The timer that reads the phone's state for the backend: it runs only
+ * while `wanted()` holds (AI on and PeerSky on the screen). With AI off, or
+ * behind another app, there is no timer at all. sync() is called whenever
+ * either may have changed; a timer that starts checks once at once.
+ */
+export function createAIDeviceWatch ({ wanted, check, every, setTimer = setInterval, clearTimer = clearInterval }) {
+  let timer = null
+  const stop = () => {
+    if (timer !== null) clearTimer(timer)
+    timer = null
+  }
+  const sync = () => {
+    if (!wanted()) return stop()
+    if (timer !== null) return
+    timer = setTimer(check, every)
+    check()
+  }
+  return { sync, stop, running: () => timer !== null }
+}
+
 export function aiDeviceName (name) {
   const value = cleanText(name, MAX_NAME)
   return value || AI_DEFAULT_DEVICE_NAME

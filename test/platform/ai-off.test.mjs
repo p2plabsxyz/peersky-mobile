@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 import { parseBrowserPreferences, searchEngineForAI } from '../../app/settings/browser-preferences.mjs'
+import { createAIDeviceWatch } from '../../app/settings/ai-state.mjs'
 
 // AI off in Settings > Local AI means off: no AI option shows, the search
 // engine leaves DuckDuckGo's AI, and the backend answers no AI request.
@@ -13,6 +14,7 @@ const settings = await read('app/settings/AI.tsx')
 const settingsScreen = await read('app/settings/SettingsScreen.tsx')
 const preferencesHook = await read('app/settings/useBrowserPreferences.ts')
 const p2pmd = await read('backend/p2pmd/server.mjs')
+const setting = await read('app/ai/ai-setting.ts')
 
 describe('the search engine with AI off', () => {
   test('a new phone, with AI off, searches DuckDuckGo without AI', () => {
@@ -98,5 +100,70 @@ describe('the screens with AI off', () => {
     assert.deepEqual(run(make(true), root), [])
     assert.equal(root.dataset.peerskyAi, 'on')
     assert.deepEqual(run(make(false), null), [])
+  })
+})
+
+// The phone's charging, heat and memory are read for the backend every 20
+// seconds. That timer ran for the life of the app, AI on or off, in front
+// or not, and looked for the AI switch's file each time.
+describe('no timer of AI runs while AI is off', () => {
+  function clock () {
+    const timers = new Set()
+    let next = 1
+    return {
+      timers,
+      setTimer: (fn, ms) => { const id = { id: next++, fn, ms }; timers.add(id); return id },
+      clearTimer: (id) => { timers.delete(id) }
+    }
+  }
+
+  test('the device watch has a timer only while AI is on and PeerSky is on the screen', () => {
+    const { timers, setTimer, clearTimer } = clock()
+    const state = { on: false, active: true }
+    let checks = 0
+    const watch = createAIDeviceWatch({ wanted: () => state.on && state.active, check: () => { checks++ }, every: 20000, setTimer, clearTimer })
+    // The app starts with AI off: nothing runs, nothing is read.
+    watch.sync()
+    assert.equal(timers.size, 0)
+    assert.equal(checks, 0)
+    assert.equal(watch.running(), false)
+    // AI on: read once at once, then every 20 seconds, by one timer.
+    state.on = true
+    watch.sync()
+    watch.sync()
+    assert.equal(timers.size, 1)
+    assert.equal([...timers][0].ms, 20000)
+    assert.equal(checks, 1)
+    ;[...timers][0].fn()
+    assert.equal(checks, 2)
+    // Behind another app: no timer. Back in front: read at once again.
+    state.active = false
+    watch.sync()
+    assert.equal(timers.size, 0)
+    state.active = true
+    watch.sync()
+    assert.equal(timers.size, 1)
+    assert.equal(checks, 3)
+    // AI off: the timer goes.
+    state.on = false
+    watch.sync()
+    assert.equal(timers.size, 0)
+    assert.equal(watch.running(), false)
+    state.on = true
+    watch.sync()
+    watch.stop()
+    assert.equal(timers.size, 0)
+  })
+
+  test('the app runs it that way, and the switch tells it at once', () => {
+    assert.match(setting, /wanted: \(\) => isAISettingOn\(\) && AppState\.currentState === 'active'/)
+    assert.match(setting, /AppState\.addEventListener\('change', \(\) => watch\.sync\(\)\)/)
+    assert.match(setting, /settingListeners\.add\(watch\.sync\)\n\s+watch\.sync\(\)/)
+    assert.match(setting, /\} catch \{\}\n\s+for \(const listener of settingListeners\) listener\(\)\n\}/)
+    assert.match(setting, /watch\.stop\(\)\n\s+subscription\.remove\(\)\n\s+settingListeners\.delete\(watch\.sync\)/)
+    // No timer of its own beside the watch's.
+    assert.doesNotMatch(setting, /setInterval\(/)
+    // Each read still asks whether AI is on, should the file go another way.
+    assert.match(setting, /if \(checking \|\| !isAISettingOn\(\) \|\| AppState\.currentState !== 'active'\) return/)
   })
 })
