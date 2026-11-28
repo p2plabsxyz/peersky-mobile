@@ -84,7 +84,9 @@ export function createP2pmdAIJobs ({ start, read, cancel, now = () => Date.now()
       try {
         reply = await read(job.streamId, job.next, waitMs)
       } catch (error) {
-        reply = { ok: false, error: error instanceof Error ? error.message : String(error) }
+        // A call that threw says nothing a person can use: its own text
+        // (a timeout's, a bridge's) never reaches the note's panel.
+        reply = { ok: false }
       }
       if (job.state !== 'running') return
       if (!reply?.ok) {
@@ -151,7 +153,9 @@ export function createP2pmdAIJobs ({ start, read, cancel, now = () => Date.now()
       try {
         reply = await start(body)
       } catch (error) {
-        reply = { ok: false, error: error instanceof Error ? error.message : String(error) }
+        // A call that threw says nothing a person can use: its own text
+        // (a timeout's, a bridge's) never reaches the note's panel.
+        reply = { ok: false }
       }
       if (!reply?.ok || typeof reply.streamId !== 'string') {
         if (jobs.get(key) === job) jobs.delete(key)

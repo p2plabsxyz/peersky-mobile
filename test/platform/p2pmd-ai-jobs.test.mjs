@@ -131,8 +131,12 @@ describe('Local AI in P2PMD, run by the app', () => {
     const silent = createP2pmdAIJobs({ ...gone, read: async () => { throw new Error('Native bridge request timed out') } })
     await silent.begin(OTHER, { prompt: 'p', meta: {} }, {})
     await until(() => silent.get(OTHER).state === 'error')
-    assert.equal(silent.get(OTHER).error, 'Native bridge request timed out')
+    // What the call threw is its own text, not words for a person: the
+    // panel says something went wrong, never "Native bridge request timed out".
+    assert.equal(silent.get(OTHER).error, 'Something went wrong')
     assert.deepEqual(gone.calls.cancel, ['s1'])
+    const broken = createP2pmdAIJobs({ ...fakeModel(), start: async () => { throw new Error('RPC 91 failed: ECONNRESET at backend.ts:204') } })
+    assert.deepEqual(await broken.begin(OTHER + '2', { prompt: 'p', meta: {} }, {}), { ok: false, error: 'Something went wrong', settings: false })
 
     const failing = createP2pmdAIJobs(fakeModel({ fail: 'The model stopped while it was writing.' }))
     await failing.begin(NOTE, { prompt: 'p', meta: {} }, {})
