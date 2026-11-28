@@ -628,6 +628,19 @@ describe('what a page\'s chat may reach', () => {
     assert.match(backend, /const own = pictures \|\| payload\.private === true/)
     assert.match(backend, /const request = \{ model: auto \? AUTO_MODEL : \{ id: plan\.model\.id \}, body, \.\.\.\(own && \{ public: false \}\) \}/)
   })
+
+  test('a hyper:// page never hears the name of a device', async () => {
+    const host = await readFile(new URL('../../app/ai/llm-page-host.ts', import.meta.url), 'utf8')
+    // The reply names the device that has a model but lends nothing now;
+    // the page hears why, without it.
+    assert.match(host, /if \(!reply\?\.ok\) throw new Error\(describeAIError\(reply\?\.code, aiNoRouteReason\(reply\)\)\)/)
+    assert.doesNotMatch(host, /describeAIError\([^)]*,\s*reply\)/)
+    const reply = { ok: false, code: 'ERR_NO_ROUTE', cause: 'not-lending', device: 'Ada\'s Studio', why: 'battery' }
+    const { aiNoRouteReason, describeAIError } = await import('../../app/settings/ai-state.mjs')
+    assert.equal(describeAIError(reply.code, aiNoRouteReason(reply)), 'A device in your mesh has a model but is not lending it now.')
+    assert.match(describeAIError(reply.code, aiNoRouteReason(reply), reply), /Ada's Studio/)
+    assert.doesNotMatch(describeAIError('ERR_BUSY'), /Studio/)
+  })
 })
 
 describe('Local AI in P2PMD', () => {
