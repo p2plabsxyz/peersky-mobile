@@ -694,6 +694,60 @@ describe('what a page\'s chat may reach', () => {
 describe('Local AI in P2PMD', () => {
   const ai = createP2pmdAiText()
 
+  // "Summarize this note in two sentences." replaced a note with its
+  // summary. The note changes only when a change to it is asked for, by
+  // PeerSky Desktop's rule, so the same words do the same on both.
+  describe('what a prompt does to a note', () => {
+    const note = '# Bees\n\nBees pollinate a third of what we eat.\n\n## Threats\n\n- Pesticides\n- Habitat loss'
+
+    test('an ask that only reads the note is answered in the panel: summarize, explain, list, count, find', () => {
+      for (const prompt of [
+        'Summarize this note in two sentences.', 'summarise it', 'Please summarize this', 'Summary of the threats section',
+        'tl;dr', 'Sum up the note', 'Recap this for me', 'Can you explain the second paragraph?', 'Explain the second paragraph',
+        'List the people it names', 'Count the words in each section', 'Find the link to the docs', 'Describe the tone of this note',
+        'Give me three title ideas', 'Outline this note', 'Check the spelling', 'Show me the dates', 'Tell me what is missing',
+        'Review this note', 'Compare the two sections', 'Name the main threats', 'Which heading is longest',
+        'What is the title?', 'How many items are in the list?', 'Is there a typo in the table?', 'What’s in the table? Keep it brief.', 'Thanks!'
+      ]) {
+        assert.equal(ai.chooseMode(prompt, note), 'question', prompt)
+      }
+    })
+
+    test('a change to the note is one: rewrite, shorten, fix, translate, continue, add, slides, replace', () => {
+      for (const prompt of [
+        'Rewrite this in a formal tone', 'Shorten this note', 'Make it shorter', 'Condense it to five bullets', 'Fix the spelling',
+        'Please fix the typos', 'Translate this to Spanish', 'Translate the first section into French', 'Continue writing',
+        'Add a table of contents', 'Can you add a table?', 'Do a table of contents', 'Make slides from this note', 'Turn this into a checklist',
+        'Number the headings', 'Put the dates in a table', 'Replace the note with a summary', 'Expand the threats section'
+      ]) {
+        assert.equal(ai.chooseMode(prompt, note), 'edit', prompt)
+      }
+    })
+
+    test('an ask that says where in the note the result goes is a change, whatever it starts with', () => {
+      for (const prompt of [
+        'Summarize this and put it at the top', 'Summarize this note and add the summary to the end', 'Write a summary at the top',
+        'tl;dr at the top', 'Explain the second paragraph and add it below it', 'List the action items at the end of the note',
+        'Find the dates and put them in the note', 'Summarize it and replace the note'
+      ]) {
+        assert.equal(ai.chooseMode(prompt, note), 'edit', prompt)
+      }
+      // A question stays one, wherever it points.
+      assert.equal(ai.chooseMode('What is at the top of the note?', note), 'question')
+      assert.equal(ai.chooseMode('Is the summary at the end of the note?', note), 'question')
+      // An empty note is written, whatever is asked.
+      assert.equal(ai.chooseMode('Summarize this', ''), 'new')
+    })
+
+    test('the words are the desktop\'s: a noun for a part of a note changes nothing', () => {
+      for (const noun of ['list', 'table', 'heading', 'title', 'section', 'paragraph', 'sentence', 'bullet', 'link', 'image', 'code', 'quote', 'style', 'tone']) {
+        assert.equal(ai.CHANGE_WORDS.includes(noun), false, noun)
+      }
+      assert.ok(ai.READ_VERBS.includes('summarize') && ai.READ_VERBS.includes('tl;dr'))
+      assert.ok(Object.isFrozen(ai.READ_VERBS) && Object.isFrozen(ai.CHANGE_WORDS))
+    })
+  })
+
   test('writes a new note, rewrites one, or answers about it', () => {
     assert.equal(ai.chooseMode('A packing list for a hike', ''), 'new')
     assert.equal(ai.chooseMode('Add a table of costs', '# Trip'), 'edit')
