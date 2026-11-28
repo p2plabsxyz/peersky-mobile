@@ -7,7 +7,7 @@ import { createP2pmdAIJobs } from './p2pmd-ai-jobs.mjs'
 import { createP2pmdAINotes } from './p2pmd-memory.mjs'
 import { isAISettingOn, readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
-import { describeAIUnavailable, pageChatMessages } from './page-ai.mjs'
+import { describeAIUnavailable, NOTE_TOO_LONG, noteTooLong, pageChatMessages } from './page-ai.mjs'
 
 // The app's side of Local AI in the P2PMD editor (backend/p2pmd/
 // server.mjs). The editor is PeerSky's own page, as on the desktop, so it
@@ -33,13 +33,13 @@ const jobs = createP2pmdAIJobs({
   start: async (body: object) => {
     if (!jobCall) return { ok: false, error: 'Something went wrong' }
     const reply = await startPageChat(jobCall, OWNER, body)
-    if (!reply?.ok) return { ok: false, error: describeAIError(reply?.code, aiNoRouteReason(reply), reply), settings: needsSettings(reply?.code) }
+    if (!reply?.ok) return { ok: false, error: noteError(reply?.code, aiNoRouteReason(reply), reply), settings: needsSettings(reply?.code) }
     return { ok: true, streamId: reply.streamId }
   },
   read: async (streamId: string, from: number, waitMs: number) => {
     if (!jobCall) return { ok: false, error: 'Something went wrong' }
     const reply = await readPageChat(jobCall, OWNER, streamId, from, waitMs)
-    if (!reply?.ok) return { ok: false, done: true, error: describeAIError(reply?.code) }
+    if (!reply?.ok) return { ok: false, done: true, error: noteError(reply?.code) }
     const code = replyErrorCode(reply.error)
     const failed = code !== null && !isAIStopCode(code)
     return {
@@ -48,7 +48,7 @@ const jobs = createP2pmdAIJobs({
       reasoning: typeof reply.reasoning === 'string' ? reply.reasoning : '',
       next: Number.isSafeInteger(reply.next) ? reply.next : 0,
       done: reply.done === true,
-      ...(failed ? { error: describeAIError(code), settings: needsSettings(code) } : {})
+      ...(failed ? { error: noteError(code), settings: needsSettings(code) } : {})
     }
   },
   cancel: async (streamId: string) => {
@@ -89,7 +89,8 @@ export async function handleP2pmdAIRequest (
       try {
         messages = pageChatMessages(payload.messages)
       } catch (error) {
-        return { ok: true, error: error instanceof Error ? error.message : 'Something went wrong' }
+        const message = error instanceof Error ? error.message : ''
+        return { ok: true, error: noteTooLong(message) ? NOTE_TOO_LONG : message || 'Something went wrong' }
       }
       // The newest memory in the context, so a note it writes knows what
       // it was given (ai-save, ai-memory-news). Not for an edit: it is about
@@ -177,6 +178,12 @@ function memoryOn () {
 function needsSettings (code: unknown) {
   const value = typeof code === 'string' ? code.replace(/^ERR_/, '') : ''
   return value === 'AI_DISABLED' || value === 'NO_ROUTE' || value === 'NO_MODEL'
+}
+
+// An error in the note's own words: too much to read is said of the note,
+// not of a chat (page-ai.mjs NOTE_TOO_LONG).
+function noteError (code: unknown, reason = '', detail: Record<string, unknown> | null = null) {
+  return noteTooLong(code) ? NOTE_TOO_LONG : describeAIError(code, reason, detail)
 }
 
 function replyErrorCode (error: unknown) {

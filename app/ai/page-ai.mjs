@@ -64,3 +64,15 @@ export function describeAIUnavailable (availability, status) {
     default: return describeAIError(status?.code)
   }
 }
+
+// P2PMD's words for more than a model reads at once. The app's own are AI
+// Chat's ("try a shorter message or start a new chat"), which say nothing
+// to someone who asked Local AI to rewrite a long note.
+export const NOTE_TOO_LONG = 'This note is more than the model can read at once. Select the part to change, then ask again.'
+const TOO_LONG_CODES = new Set(['CONTEXT', 'TOO_LARGE', 'FRAME_TOO_LARGE'])
+
+/** Whether an error code, or what pageChatMessages threw, says the note was too much to read. */
+export function noteTooLong (codeOrMessage) {
+  const value = String(codeOrMessage ?? '')
+  return TOO_LONG_CODES.has(value.replace(/^ERR_/, '')) || value === 'This chat is too long' || value === 'This chat has too many messages'
+}

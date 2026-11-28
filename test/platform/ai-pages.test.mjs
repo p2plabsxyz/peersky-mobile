@@ -806,6 +806,23 @@ describe('Local AI in P2PMD', () => {
     })
   })
 
+  // "Rewrite this in a formal tone" on a long note ended with "This is too
+  // long for the model. Try a shorter message or start a new chat.": AI
+  // Chat's words, in a note.
+  test('too much for the model to read is said of the note, not of a chat', async () => {
+    const { NOTE_TOO_LONG, noteTooLong } = await import('../../app/ai/page-ai.mjs')
+    assert.equal(NOTE_TOO_LONG, 'This note is more than the model can read at once. Select the part to change, then ask again.')
+    for (const code of ['ERR_CONTEXT', 'CONTEXT', 'ERR_TOO_LARGE', 'ERR_FRAME_TOO_LARGE', 'This chat is too long', 'This chat has too many messages']) assert.equal(noteTooLong(code), true, code)
+    // The answer too long, or anything else, keeps its own words.
+    for (const code of ['ERR_TOO_LONG', 'ERR_ENGINE', 'ERR_NO_ROUTE', '', null, undefined]) assert.equal(noteTooLong(code), false, String(code))
+    const host = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
+    assert.match(host, /return noteTooLong\(code\) \? NOTE_TOO_LONG : describeAIError\(code, reason, detail\)/)
+    // Every error a run can end with goes through it.
+    assert.equal(host.match(/error: noteError\(/g).length, 3)
+    assert.doesNotMatch(host, /error: describeAIError\(/)
+    assert.match(host, /error: noteTooLong\(message\) \? NOTE_TOO_LONG : message \|\| 'Something went wrong'/)
+  })
+
   test('writes a new note, rewrites one, or answers about it', () => {
     assert.equal(ai.chooseMode('A packing list for a hike', ''), 'new')
     assert.equal(ai.chooseMode('Add a table of costs', '# Trip'), 'edit')
