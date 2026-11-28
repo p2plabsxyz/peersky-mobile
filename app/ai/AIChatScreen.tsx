@@ -6,6 +6,7 @@ import {
   AppState,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -263,6 +264,9 @@ export function AIChatScreen ({
   const [pickerVisible, setPickerVisible] = useState(false)
   const [historyVisible, setHistoryVisible] = useState(false)
   const [history, setHistory] = useState<ChatSummary[] | null>(null)
+  // What is typed in Past chats' search box.
+  const [historyQuery, setHistoryQuery] = useState('')
+  const historyQueryRef = useRef('')
   const [openThinking, setOpenThinking] = useState<ReadonlySet<string>>(() => new Set())
   const [answering, setAnswering] = useState(false)
   // Search the web: on to start with, and as the person last left it.
@@ -1099,10 +1103,21 @@ export function AIChatScreen ({
 
   async function openHistory () {
     setHistory(null)
+    setHistoryQuery('')
+    historyQueryRef.current = ''
     setHistoryVisible(true)
     if (!isAIMemoryOn()) return
     const list = await getAIChatHistory().list()
     if (mountedRef.current) setHistory(list || [])
+  }
+
+  // The past chats whose title or messages have the words typed.
+  async function searchHistory (query: string) {
+    setHistoryQuery(query)
+    historyQueryRef.current = query
+    const list = await getAIChatHistory().list(query)
+    // A later letter may have been typed meanwhile: its list wins.
+    if (mountedRef.current && historyQueryRef.current === query) setHistory(list || [])
   }
 
   async function openChat (id: string) {
@@ -1676,7 +1691,8 @@ export function AIChatScreen ({
         transparent
         visible={historyVisible}
       >
-        <View accessibilityViewIsModal style={styles.sheetRoot}>
+        {/* The sheet rides above the keyboard, so the search box and what it finds stay in view. */}
+        <KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style={styles.sheetRoot}>
           <Pressable
             accessibilityLabel={t('Close')}
             accessibilityRole='button'
@@ -1690,6 +1706,22 @@ export function AIChatScreen ({
                 <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
               </Pressable>
             </View>
+            {/* Found by a word of its title or of anything said in it. */}
+            {isAIMemoryOn() && history !== null && (history.length > 0 || historyQuery !== '') && (
+              <TextInput
+                accessibilityLabel={t('Search chats')}
+                autoCapitalize='none'
+                autoCorrect={false}
+                clearButtonMode='while-editing'
+                maxLength={200}
+                placeholder={t('Search chats')}
+                placeholderTextColor={colors.muted}
+                returnKeyType='search'
+                style={[styles.historySearch, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                value={historyQuery}
+                onChangeText={(text) => void searchHistory(text)}
+              />
+            )}
             {!isAIMemoryOn()
               ? (
                 <View style={styles.historyEmpty}>
@@ -1711,9 +1743,9 @@ export function AIChatScreen ({
               : history === null
                 ? <ActivityIndicator style={styles.historySpinner} color={colors.muted} />
                 : history.length === 0
-                  ? <Text style={[styles.emptyBody, styles.historyEmpty, { color: colors.muted }]}>{t('No chats yet.')}</Text>
+                  ? <Text style={[styles.emptyBody, styles.historyEmpty, { color: colors.muted }]}>{historyQuery.trim() ? t('No matching chats or messages') : t('No chats yet.')}</Text>
                   : (
-                    <ScrollView style={styles.sheetList}>
+                    <ScrollView keyboardShouldPersistTaps='handled' style={styles.sheetList}>
                       {history.map((chat) => {
                         const current = chat.id === chatIdRef.current
                         return (
@@ -1743,7 +1775,7 @@ export function AIChatScreen ({
                     </ScrollView>
                     )}
           </SafeAreaView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   )
@@ -2126,6 +2158,7 @@ const styles = StyleSheet.create({
   sheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 12, maxHeight: '75%', paddingBottom: 18, paddingHorizontal: 12, paddingTop: 16 },
   historySheet: { minHeight: '40%' },
+  historySearch: { borderRadius: 10, borderWidth: 1, fontSize: 16, marginHorizontal: 2, paddingHorizontal: 12, paddingVertical: 10 },
   sheetHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
   sheetTitle: { fontSize: 18, fontWeight: '800' },
   sheetClose: { fontSize: 14, fontWeight: '700' },

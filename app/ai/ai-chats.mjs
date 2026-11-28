@@ -198,9 +198,27 @@ export function restoreAIMessages (saved) {
   })
 }
 
-/** What the list of past chats shows of each: no messages, only counts. */
-export function aiChatSummaries (chats) {
-  return chats.map((chat) => ({
+// The words of a search, at most eight: a chat matches when its title or
+// its messages have every one of them, in any order, whatever the case.
+function searchWords (query) {
+  return String(query ?? '').slice(0, 200).toLocaleLowerCase().split(/\s+/).filter(Boolean).slice(0, 8)
+}
+
+/** Whether a past chat has every word of a search in its title or messages. '' matches all. */
+export function aiChatMatches (chat, query) {
+  const words = searchWords(query)
+  if (words.length === 0) return true
+  const text = [chat?.title, ...(Array.isArray(chat?.messages) ? chat.messages.map((message) => message?.content) : [])]
+    .filter((part) => typeof part === 'string').join('\n').toLocaleLowerCase()
+  return words.every((word) => text.includes(word))
+}
+
+/**
+ * What the list of past chats shows of each: no messages, only counts.
+ * query: only the chats a search finds (aiChatMatches).
+ */
+export function aiChatSummaries (chats, query = '') {
+  return chats.filter((chat) => aiChatMatches(chat, query)).map((chat) => ({
     id: chat.id,
     title: chat.title,
     updatedAt: chat.updatedAt,
@@ -238,9 +256,9 @@ export function createAIChatHistory (call) {
   }
 
   return {
-    async list () {
+    async list (query = '') {
       try {
-        return aiChatSummaries(await load())
+        return aiChatSummaries(await load(), query)
       } catch {
         return null
       }

@@ -33,6 +33,7 @@ import {
 } from '../../app/ai/ai-memory.mjs'
 import {
   AI_CHATS_FILE,
+  aiChatMatches,
   aiChatTitle,
   createAIChatHistory,
   createAIChatId,
@@ -1369,6 +1370,35 @@ describe('AI Chat\'s past chats', () => {
     assert.deepEqual(JSON.parse(files.get('ai-memory.json')).entries.map((entry) => entry.sessionId), ['two', 'two'])
     await history.clear()
     assert.deepEqual(await history.list(), [])
+  })
+
+  // Up to 50 past chats, and no way to find one but to read every title.
+  test('past chats are found by a word of their title or of anything said in them', async () => {
+    const { call } = privateFiles()
+    const history = createAIChatHistory(call)
+    await history.save({ id: 'bread', messages: [createAIUserMessage('How do I bake sourdough bread?'), { ...createAIAnswerMessage(), status: 'done', content: 'Feed the starter, then fold the dough every half hour.' }] })
+    await history.save({ id: 'trip', messages: [createAIUserMessage('Plan three days in Lisbon'), { ...createAIAnswerMessage(), status: 'done', content: 'Day 1: Alfama and the tram.' }] })
+    const found = async (query) => (await history.list(query)).map((chat) => chat.id)
+    assert.deepEqual(await found(''), ['trip', 'bread'])
+    assert.deepEqual(await found('   '), ['trip', 'bread'])
+    // In the title, whatever the case.
+    assert.deepEqual(await found('LISBON'), ['trip'])
+    // In an answer, and every word typed, in any order.
+    assert.deepEqual(await found('starter'), ['bread'])
+    assert.deepEqual(await found('dough sourdough'), ['bread'])
+    assert.deepEqual(await found('dough lisbon'), [])
+    assert.deepEqual(await found('nothing like this'), [])
+    assert.equal(aiChatMatches(null, 'x'), false)
+    assert.equal(aiChatMatches({ title: 5, messages: 'no' }, ''), true)
+    // The screen: a box over the list, a line when nothing matches, and the
+    // newest letter typed wins.
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /placeholder=\{t\('Search chats'\)\}/)
+    assert.match(chat, /historyQuery\.trim\(\) \? t\('No matching chats or messages'\) : t\('No chats yet\.'\)/)
+    assert.match(chat, /const list = await getAIChatHistory\(\)\.list\(query\)\n[^\n]*\n\s+if \(mountedRef\.current && historyQueryRef\.current === query\) setHistory\(list \|\| \[\]\)/)
+    // The box stays while a search found nothing, and the sheet rides above the keyboard.
+    assert.match(chat, /isAIMemoryOn\(\) && history !== null && \(history\.length > 0 \|\| historyQuery !== ''\)/)
+    assert.match(chat, /<KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style=\{styles\.sheetRoot\}>/)
   })
 
   test('a session is removed from memory alone, and only that app\'s', () => {
