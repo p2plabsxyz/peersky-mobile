@@ -577,7 +577,9 @@ export function createAgents ({
     }
     const finished = [...runs.values()].filter((run) => run.done)
     for (const run of finished.slice(0, Math.max(0, finished.length - KEEP_DONE_RUNS))) runs.delete(run.id)
-    if (liveRuns() === 0 && finished.length === 0) stopCollecting()
+    // The sweep is for runs at work. With none, no timer runs: not with AI
+    // off, not behind another app, not after the last answer.
+    if (liveRuns() === 0) stopCollecting()
   }
 
   function startCollecting () {
@@ -890,6 +892,8 @@ export function createAgents ({
       notes = null
     },
     collect,
+    /** Whether the sweep's timer runs now. */
+    sweeping: () => gcTimer !== null,
     get runs () { return runs }
   }
 }

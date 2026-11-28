@@ -1,16 +1,19 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { getLanguage, t } from '../i18n/i18n.mjs'
+import { useT } from '../i18n/useT'
 import { describeAIWait } from '../settings/ai-state.mjs'
 import { agentAbout, describeAgentError, describeAgentModel } from './agent-words.mjs'
 import { agentCall, type AgentAsk, type AgentMessage, type AgentModelPick, type AgentRunView, type AgentStep, type AgentSummary } from './agents-client'
+import { AI_READ_PACE_MS } from './ai-chat.mjs'
 import type { AIChatColors } from './ai-colors'
 import { AIMarkdown } from './AIMarkdown'
 import type { AICallRpc } from './ai-types'
 import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
+import { AI_TEXT_ROOM } from './text-room.mjs'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import GearIcon from '../../assets/icons/bootstrap/gear.svg'
 import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
@@ -46,6 +49,8 @@ type Row =
   | { key: string, kind: 'user', content: string }
   | { key: string, kind: 'answer', message: Extract<AgentMessage, { role: 'assistant' }>, last: boolean }
   | { key: string, kind: 'live', live: Live }
+
+type MarkdownColors = Pick<AIChatColors, 'text' | 'muted' | 'accent' | 'accentSoft' | 'border' | 'code'>
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -191,6 +196,7 @@ export function AgentChat ({
     let steps: AgentStep[] = NO_STEPS
     setLive({ runId, text: '', steps, device: '', model: '', retrying: false, limit: 0, waiting: null })
     while (!run.stopped) {
+      const readAt = Date.now()
       const reply = await agentCall(callRef.current, 'read', { runId, version, turn, from, stepsVersion, waitMs: READ_WAIT_MS })
       if (run.stopped || !mountedRef.current) return
       if (!reply.ok) {
@@ -230,6 +236,10 @@ export function AgentChat ({
       if (view.ask) Keyboard.dismiss()
       setAsk(view.ask)
       if (view.done) break
+      // Read at most as often as the plain chat reads an answer: the words
+      // that came meanwhile are drawn together, about once a frame.
+      const early = AI_READ_PACE_MS - (Date.now() - readAt)
+      if (early > 0) await delay(early)
     }
     if (runRef.current === run) runRef.current = null
     if (!mountedRef.current) return
@@ -298,7 +308,13 @@ export function AgentChat ({
   const where = pick?.ok ? [pick.name, pick.local ? t('Only this device') : ''].filter(Boolean).join(' · ') : ''
   const empty = rows.length === 0 && !loading
   const canSend = composer.trim() !== '' && !running
-  const markdownColors = { text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }
+  // The same from one draw to the next, so a word arriving in the answer on
+  // its way draws that answer alone, not the ones above it.
+  const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
+  const rowActionsRef = useRef({ start, onOpenUrl })
+  rowActionsRef.current = { start, onOpenUrl }
+  const goOnFromRow = useCallback(() => { void rowActionsRef.current.start('resume') }, [])
+  const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -418,79 +434,19 @@ export function AgentChat ({
                   setFollow(followAfterListScroll(followRef.current, { y, lastY: lastYRef.current, gap: listGap(event.nativeEvent), touching: touchingRef.current }))
                   lastYRef.current = y
                 }}
-                renderItem={({ item }) => {
-                  if (item.kind === 'user') {
-                    return (
-                      <View style={[styles.messageRow, styles.messageRowSelf]}>
-                        <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
-                          <Text selectable style={[styles.messageText, { color: colors.text }]}>{item.content}</Text>
-                        </View>
-                      </View>
-                    )
-                  }
-                  const isLive = item.kind === 'live'
-                  const steps = isLive ? item.live.steps : item.message.steps
-                  const content = isLive ? item.live.text : item.message.content
-                  const model = isLive ? item.live.model : item.message.model || ''
-                  const device = isLive ? item.live.device : item.message.device || ''
-                  const limit = isLive ? item.live.limit : item.message.limit || 0
-                  const thinking = isLive && content === '' && !steps.some((step) => step.status === 'running' || step.status === 'asking')
-                  const waiting = isLive ? describeAIWait(item.live.waiting, { model }) as string : ''
-                  return (
-                    <View style={styles.messageRow}>
-                      {(model !== '' || device !== '') && (
-                        <Text style={[styles.where, { color: colors.muted }]}>{[model, device].filter(Boolean).join(' · ')}</Text>
-                      )}
-                      <View style={[styles.bubble, styles.answerBubble, { backgroundColor: colors.peerBubble }]}>
-                        <AgentSteps steps={steps} colors={colors} live={isLive} />
-                        {isLive && item.live.retrying && (
-                          <Text style={[styles.note, { color: colors.muted }]}>{t('Trying again on another device')}</Text>
-                        )}
-                        {limit > 0 && (
-                          <Text style={[styles.note, { color: colors.muted }]}>{t('It stopped after {n} steps', { n: limit })}</Text>
-                        )}
-                        {content !== '' && (
-                          <AIMarkdown colors={markdownColors} sources={NO_SOURCES} streaming={isLive} text={content} onOpenUrl={onOpenUrl} />
-                        )}
-                        {/* Before its first words, and whenever a device makes it
-                            wait: short of memory, busy, or gone quiet. */}
-                        {(thinking || waiting !== '') && (
-                          <View style={styles.waitingRow}>
-                            <ActivityIndicator size='small' color={colors.muted} />
-                            <Text numberOfLines={2} style={[styles.note, styles.waitingText, { color: colors.muted }]}>{waiting || t('Thinking…')}</Text>
-                          </View>
-                        )}
-                        {!isLive && item.message.status === 'done' && steps.some((step) => step.status === 'denied') && (
-                          // A small model sometimes says it did it anyway.
-                          <Text style={[styles.note, { color: colors.muted }]}>{t('What you did not allow was not done.')}</Text>
-                        )}
-                        {!isLive && item.message.status === 'stopped' && (
-                          <View style={styles.stoppedRow}>
-                            <Text style={[styles.note, styles.stoppedText, { color: colors.muted }]}>{item.message.cut ? t('It stopped before it finished.') : t('Stopped')}</Text>
-                            {item.last && (
-                              <Pressable accessibilityRole='button' hitSlop={8} onPress={() => { void start('resume') }}>
-                                <Text style={[styles.retry, { color: colors.accent }]}>{t('Go on')}</Text>
-                              </Pressable>
-                            )}
-                          </View>
-                        )}
-                        {!isLive && item.message.status === 'done' && item.message.finish === 'length' && (
-                          <Text style={[styles.note, { color: colors.muted }]}>{t('This answer hit the length limit.')}</Text>
-                        )}
-                        {!isLive && item.message.status === 'error' && (
-                          <View style={styles.errorBlock}>
-                            <Text style={[styles.note, { color: colors.danger }]}>{describeAgentError(item.message.error)}</Text>
-                            {item.last && (
-                              <Pressable accessibilityRole='button' hitSlop={8} onPress={() => { void start('resume') }}>
-                                <Text style={[styles.retry, { color: colors.accent }]}>{t('Go on')}</Text>
-                              </Pressable>
-                            )}
-                          </View>
-                        )}
-                      </View>
-                    </View>
-                  )
-                }}
+                renderItem={({ item }) => item.kind === 'user'
+                  ? <QuestionRow colors={colors} content={item.content} />
+                  : (
+                    <AnswerRow
+                      colors={colors}
+                      last={item.kind === 'answer' && item.last}
+                      live={item.kind === 'live' ? item.live : null}
+                      markdownColors={markdownColors}
+                      message={item.kind === 'answer' ? item.message : null}
+                      onGoOn={goOnFromRow}
+                      onOpenUrl={openUrlFromRow}
+                    />
+                    )}
               />
               {away && (
                 <Pressable
@@ -560,6 +516,104 @@ export function AgentChat ({
   )
 }
 
+// The person's own message.
+const QuestionRow = memo(function QuestionRow ({ colors, content }: { colors: AIChatColors, content: string }) {
+  return (
+    <View style={[styles.messageRow, styles.messageRowSelf]}>
+      <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
+        <Text selectable style={[styles.messageText, { color: colors.text }]}>{content}</Text>
+      </View>
+    </View>
+  )
+})
+
+// An answer: one the chat keeps (message), or the one on its way (live).
+// Drawn again only when what it is given changed. A kept answer is the same
+// object from one read of the run to the next, and its buttons reach the
+// screen through functions that never change (rowActionsRef), so the words
+// arriving in the answer on its way draw that answer alone.
+const AnswerRow = memo(function AnswerRow ({
+  colors,
+  last,
+  live,
+  markdownColors,
+  message,
+  onGoOn,
+  onOpenUrl
+}: {
+  colors: AIChatColors
+  last: boolean
+  live: Live | null
+  markdownColors: MarkdownColors
+  message: Extract<AgentMessage, { role: 'assistant' }> | null
+  onGoOn: () => void
+  onOpenUrl: (url: string) => void
+}) {
+  // A new language draws it again, though nothing it was given changed.
+  useT()
+  const steps = live ? live.steps : message?.steps || NO_STEPS
+  const content = live ? live.text : message?.content || ''
+  const model = live ? live.model : message?.model || ''
+  const device = live ? live.device : message?.device || ''
+  const limit = live ? live.limit : message?.limit || 0
+  const thinking = live !== null && content === '' && !steps.some((step) => step.status === 'running' || step.status === 'asking')
+  const waiting = live ? describeAIWait(live.waiting, { model }) as string : ''
+  return (
+    <View style={styles.messageRow}>
+      {(model !== '' || device !== '') && (
+        <Text style={[styles.where, { color: colors.muted }]}>{[model, device].filter(Boolean).join(' · ')}</Text>
+      )}
+      <View style={[styles.bubble, styles.answerBubble, { backgroundColor: colors.peerBubble }]}>
+        <AgentSteps steps={steps} colors={colors} live={live !== null} />
+        {live?.retrying === true && (
+          <Text style={[styles.note, { color: colors.muted }]}>{t('Trying again on another device')}</Text>
+        )}
+        {limit > 0 && (
+          <Text style={[styles.note, { color: colors.muted }]}>{t('It stopped after {n} steps', { n: limit })}</Text>
+        )}
+        {content !== '' && (
+          <AIMarkdown colors={markdownColors} sources={NO_SOURCES} streaming={live !== null} text={content} onOpenUrl={onOpenUrl} />
+        )}
+        {/* Before its first words, and whenever a device makes it wait:
+            short of memory, busy, or gone quiet. */}
+        {(thinking || waiting !== '') && (
+          <View style={styles.waitingRow}>
+            <ActivityIndicator size='small' color={colors.muted} />
+            <Text numberOfLines={2} style={[styles.note, styles.waitingText, { color: colors.muted }]}>{waiting || t('Thinking…')}</Text>
+          </View>
+        )}
+        {message?.status === 'done' && steps.some((step) => step.status === 'denied') && (
+          // A small model sometimes says it did it anyway.
+          <Text style={[styles.note, { color: colors.muted }]}>{t('What you did not allow was not done.')}</Text>
+        )}
+        {message?.status === 'stopped' && (
+          <View style={styles.stoppedRow}>
+            <Text style={[styles.note, styles.stoppedText, { color: colors.muted }]}>{message.cut ? t('It stopped before it finished.') : t('Stopped')}</Text>
+            {last && (
+              <Pressable accessibilityRole='button' hitSlop={8} onPress={onGoOn}>
+                <Text style={[styles.retry, { color: colors.accent }]}>{t('Go on')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        {message?.status === 'done' && message.finish === 'length' && (
+          <Text style={[styles.note, { color: colors.muted }]}>{t('This answer hit the length limit.')}</Text>
+        )}
+        {message?.status === 'error' && (
+          <View style={styles.errorBlock}>
+            <Text style={[styles.note, { color: colors.danger }]}>{describeAgentError(message.error)}</Text>
+            {last && (
+              <Pressable accessibilityRole='button' hitSlop={8} onPress={onGoOn}>
+                <Text style={[styles.retry, { color: colors.accent }]}>{t('Go on')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  )
+})
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   centered: { alignItems: 'center', flex: 1, justifyContent: 'center' },
@@ -585,9 +639,11 @@ const styles = StyleSheet.create({
   messageRowSelf: { alignItems: 'flex-end' },
   bubble: { borderRadius: 15, maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 9 },
   answerBubble: { gap: 8, maxWidth: '92%', minWidth: 120, width: '92%' },
-  messageText: { fontSize: 15, lineHeight: 21 },
-  where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4 },
-  note: { fontSize: 13, lineHeight: 18 },
+  messageText: { fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM },
+  where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4, paddingBottom: AI_TEXT_ROOM },
+  // Each text of an answer has room under it, so iOS never drops its last
+  // line far down a long chat (text-room.mjs).
+  note: { fontSize: 13, lineHeight: 18, paddingBottom: AI_TEXT_ROOM },
   waitingRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   waitingText: { flexShrink: 1 },
   stoppedRow: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 12 },

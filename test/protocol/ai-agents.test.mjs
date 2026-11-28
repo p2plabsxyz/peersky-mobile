@@ -1024,6 +1024,27 @@ describe('agents on the phone', () => {
       unchanged(notes)
     })
 
+    it('runs no timer once no run is at work', async () => {
+      const device = await phone()
+      const agent = await made(device)
+      assert.equal(device.client.agents.sweeping(), false)
+      engine.turns = [say('Hello.')]
+      const sent = await send(device, agent, 'Hello')
+      assert.equal(sent.result.status, 'done')
+      // The run is over: the next sweep finds nothing at work and stops.
+      device.client.agents.collect()
+      assert.equal(device.client.agents.sweeping(), false)
+      // A run at work has it again, and AI off ends that too.
+      engine.hold()
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Again' })
+      assert.equal(device.client.agents.sweeping(), true)
+      assert.equal((await device.client.enable({ enabled: false })).ok, true)
+      engine.open()
+      device.client.agents.collect()
+      assert.equal(device.client.agents.sweeping(), false)
+      assert.equal(typeof started.runId, 'string')
+    })
+
     it('is a no when the Mesh closes under it', async () => {
       const { device, notes, started, ask } = await asking()
       await device.client.close()

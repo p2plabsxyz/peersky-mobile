@@ -367,13 +367,37 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /mountedRef\.current = false\n\s+if \(releaseRef\.current\) clearTimeout\(releaseRef\.current\)/)
   })
 
+  test('words arriving draw the answer on its way alone, about once a frame', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    // Rows are drawn again only when what they are given changed, and what a
+    // kept answer is given is the same from one read of the run to the next.
+    assert.match(chat, /const QuestionRow = memo\(function QuestionRow \(/)
+    assert.match(chat, /const AnswerRow = memo\(function AnswerRow \(\{/)
+    assert.match(chat, /const markdownColors = useMemo\(\(\) => \(\{ text: colors\.text,[^\n]+\}\), \[colors\]\)/)
+    assert.match(chat, /rowActionsRef\.current = \{ start, onOpenUrl \}/)
+    assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)
+    assert.match(chat, /message=\{item\.kind === 'answer' \? item\.message : null\}\s+onGoOn=\{goOnFromRow\}\s+onOpenUrl=\{openUrlFromRow\}/)
+    // No function made anew at each draw goes to a row.
+    const rows = chat.slice(chat.indexOf('renderItem='), chat.indexOf('{away && ('))
+    assert.doesNotMatch(rows, /=\{\(\) =>/)
+    // A new language still draws every answer again.
+    assert.match(chat, /\/\/ A new language draws it again, though nothing it was given changed\.\n\s+useT\(\)\n/)
+    // The run is read at the plain chat's pace, not as fast as the phone can.
+    assert.match(chat, /const early = AI_READ_PACE_MS - \(Date\.now\(\) - readAt\)\n\s+if \(early > 0\) await delay\(early\)/)
+    // Each text of an answer has room under it (text-room.mjs).
+    for (const style of ['messageText', 'note', 'where']) assert.match(chat, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
+    const parts = await read('app/ai/AgentParts.tsx')
+    for (const style of ['stepText', 'askText', 'askAddress']) assert.match(parts, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
+  })
+
   test('leaving the chat stops the run, so an open ask is a no', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const leave = chat.slice(chat.indexOf('return () => {\n      mountedRef.current = false'), chat.indexOf('// The model it would run on now'))
     assert.match(leave, /run\.stopped = true\s+void agentCall\(callRef\.current, 'stop', \{ runId: run\.runId \}\)/)
     // A stopped or failed answer goes on from where it stopped.
-    assert.match(chat, /onPress=\{\(\) => \{ void start\('resume'\) \}\}>\s+<Text style=\{\[styles\.retry, \{ color: colors\.accent \}\]\}>\{t\('Go on'\)\}<\/Text>/)
-    assert.match(chat, /item\.message\.cut \? t\('It stopped before it finished\.'\) : t\('Stopped'\)/)
+    assert.match(chat, /onPress=\{onGoOn\}>\s+<Text style=\{\[styles\.retry, \{ color: colors\.accent \}\]\}>\{t\('Go on'\)\}<\/Text>/)
+    assert.match(chat, /const goOnFromRow = useCallback\(\(\) => \{ void rowActionsRef\.current\.start\('resume'\) \}, \[\]\)/)
+    assert.match(chat, /message\.cut \? t\('It stopped before it finished\.'\) : t\('Stopped'\)/)
     // An answer after a no says the change was not made, whatever the model wrote.
     assert.match(chat, /steps\.some\(\(step\) => step\.status === 'denied'\) && \([\s\S]{0,300}t\('What you did not allow was not done\.'\)/)
   })

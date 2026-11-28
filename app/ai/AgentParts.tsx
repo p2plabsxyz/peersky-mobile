@@ -6,6 +6,7 @@ import { getRuntimeAppIconSource, type RuntimeTab } from '../internal-apps'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { agentPicture, agentStepMark, describeAgentAsk, describeAgentStep } from './agent-words.mjs'
 import type { AgentAsk, AgentStep } from './agents-client'
+import { AI_TEXT_ROOM } from './text-room.mjs'
 import type { AIChatColors } from './ai-colors'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
   stepMark: { alignItems: 'center', height: 18, justifyContent: 'center', width: 16 },
   stepSpinner: { transform: [{ scale: 0.7 }] },
   stepDot: { borderRadius: 2, height: 4, width: 4 },
-  stepText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  stepText: { flex: 1, fontSize: 13, lineHeight: 18, paddingBottom: AI_TEXT_ROOM },
   askRoot: { flex: 1, justifyContent: 'flex-end' },
   askBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
   askSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 10, maxHeight: '88%', paddingBottom: 16, paddingHorizontal: 18, paddingTop: 18 },
@@ -167,8 +168,8 @@ const styles = StyleSheet.create({
   askDetail: { fontSize: 14, lineHeight: 20 },
   askBox: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexGrow: 0, flexShrink: 1, minHeight: 43 },
   askBoxContent: { padding: 12 },
-  askText: { fontSize: 14, lineHeight: 20 },
-  askAddress: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+  askText: { fontSize: 14, lineHeight: 20, paddingBottom: AI_TEXT_ROOM },
+  askAddress: { fontFamily: MONO, fontSize: 13, lineHeight: 19, paddingBottom: AI_TEXT_ROOM },
   askButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 4 },
   askButton: { alignItems: 'center', borderRadius: 12, borderWidth: 1, flexBasis: 130, flexGrow: 1, justifyContent: 'center', minHeight: 50, paddingHorizontal: 14, paddingVertical: 10 },
   askAllow: {},
