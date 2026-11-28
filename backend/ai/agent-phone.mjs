@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import b4a from 'b4a'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
@@ -10,6 +12,11 @@ import { createAgentNotes } from './agent-notes.mjs'
 // load Bare's own modules, which a phone that never uses an agent need not.
 
 const P2PMD_RECENTS_FILE = 'p2pmd-room-history.json'
+// Where a PDF waits for the app's reader, as for a link in a question
+// (links.mjs): what is left there is swept with the rest.
+const PDF_FOLDER = 'ai-links'
+const PDF_READ_MS = 30000
+const MAX_PDF_BYTES = 10 * 1024 * 1024
 const ROOM_TIMEOUT_MS = 10000
 // A note's Yjs state from its host, at most.
 const MAX_ROOM_REPLY_BYTES = 48 * 1024 * 1024
@@ -75,9 +82,29 @@ async function roomRequest (open, method, path, body) {
   })
 }
 
-/** The deps createAIMeshClient takes as `agents`. openTab: asks the app. */
-export function phoneAgentDeps ({ openTab = null } = {}) {
+/**
+ * The deps createAIMeshClient takes as `agents`. askApp(payload, timeoutMs):
+ * a call the app answers (RPC_APP_AI_AGENT, app/ai/agent-host.ts).
+ */
+export function phoneAgentDeps ({ askApp } = {}) {
   return {
+    // A tab the person allowed, opened by the app behind AI Chat.
+    openTab: async (url) => (await askApp({ op: 'open-tab', url }))?.ok === true,
+    // A page that is a PDF: the phone's PDF reader is the app's, so the
+    // file waits in Documents/ai-links for it and is deleted once read.
+    async readPdf (bytes) {
+      if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_PDF_BYTES) return ''
+      const dir = join(getDefaultIdentityStoragePath(), PDF_FOLDER)
+      const file = `${b4a.toString(randomBytes(16), 'hex')}.pdf`
+      try {
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, file), bytes)
+        const reply = await askApp({ op: 'pdf-text', file }, PDF_READ_MS)
+        return reply?.ok === true && typeof reply.text === 'string' ? reply.text : ''
+      } finally {
+        rmSync(join(dir, file), { force: true })
+      }
+    },
     dir: () => getDefaultIdentityStoragePath(),
     async notes ({ AgentError, names }) {
       const [snapshots, room, document] = await Promise.all([
@@ -115,7 +142,6 @@ export function phoneAgentDeps ({ openTab = null } = {}) {
         const { fetchHyper } = await import('../hyper/fetch.mjs')
         return fetchHyper({ url })
       }
-    },
-    openTab
+    }
   }
 }

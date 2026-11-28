@@ -73,6 +73,10 @@ type Picker = '' | 'note' | 'drive' | 'link'
 const ICON_APPS: Record<string, RuntimeTab> = { 'ai-chat': 'ai', p2pmd: 'p2pmd', hyperdrive: 'hyper', peerchat: 'peerchat', peertunes: 'peertunes' }
 const SWITCH_TRACK = { false: '#bac3d2', true: '#7eb2ee' }
 
+// The top bar holds three things on one line: at the largest text sizes
+// they grow a little and stay whole.
+const HEADER_FONT_SCALE = 1.3
+
 export function AgentEditor ({
   target,
   colors,
@@ -297,9 +301,9 @@ export function AgentEditor ({
       <KeyboardAvoidingView behavior='padding' style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         <View style={[styles.header, { borderBottomColor: colors.border, paddingLeft: Math.max(insets.left, 8), paddingRight: Math.max(insets.right, 8) }]}>
           <Pressable accessibilityRole='button' hitSlop={8} style={({ pressed }) => [styles.headerButton, pressed ? styles.pressed : null]} onPress={onClose}>
-            <Text numberOfLines={1} style={[styles.headerButtonText, { color: colors.muted }]}>{t('Cancel')}</Text>
+            <Text maxFontSizeMultiplier={HEADER_FONT_SCALE} numberOfLines={1} style={[styles.headerButtonText, { color: colors.muted }]}>{t('Cancel')}</Text>
           </Pressable>
-          <Text accessibilityRole='header' numberOfLines={1} style={[styles.title, { color: colors.text }]}>{isNew ? t('New agent') : t('Edit agent')}</Text>
+          <Text accessibilityRole='header' maxFontSizeMultiplier={HEADER_FONT_SCALE} numberOfLines={1} style={[styles.title, { color: colors.text }]}>{isNew ? t('New agent') : t('Edit agent')}</Text>
           <Pressable
             accessibilityRole='button'
             accessibilityState={{ disabled: !draft || busy }}
@@ -308,7 +312,7 @@ export function AgentEditor ({
             style={({ pressed }) => [styles.headerButton, styles.headerSave, pressed ? styles.pressed : null, !draft || busy ? styles.disabled : null]}
             onPress={() => { void save() }}
           >
-            <Text numberOfLines={1} style={[styles.headerButtonText, styles.headerSaveText, { color: colors.accent }]}>{t('Save')}</Text>
+            <Text maxFontSizeMultiplier={HEADER_FONT_SCALE} numberOfLines={1} style={[styles.headerButtonText, styles.headerSaveText, { color: colors.accent }]}>{t('Save')}</Text>
           </Pressable>
         </View>
 
@@ -322,7 +326,7 @@ export function AgentEditor ({
             <ScrollView
               ref={scrollRef}
               contentContainerStyle={[styles.form, { paddingBottom: insets.bottom + 28, paddingLeft: Math.max(insets.left, 16), paddingRight: Math.max(insets.right, 16) }]}
-              keyboardDismissMode='interactive'
+              keyboardDismissMode='on-drag'
               keyboardShouldPersistTaps='handled'
             >
               {error !== '' && <Text accessibilityLiveRegion='polite' style={[styles.error, { color: colors.danger }]}>{error}</Text>}

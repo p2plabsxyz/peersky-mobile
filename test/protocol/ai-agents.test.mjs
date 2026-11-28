@@ -330,7 +330,7 @@ describe('agents on the phone', () => {
 
   // A phone with AI on, in the desktop's mesh, its agents kept in a folder
   // of its own.
-  async function phone ({ notes = memoryNotes(), dir = null, join: joins = true, web = null, drives = null, ...options } = {}) {
+  async function phone ({ notes = memoryNotes(), dir = null, join: joins = true, web = null, drives = null, readPdf = null, ...options } = {}) {
     const folder = dir || await mkdtemp(join(tmpdir(), 'peersky-agents-'))
     if (!dir) folders.push(folder)
     const opened = []
@@ -346,6 +346,7 @@ describe('agents on the phone', () => {
         dir: () => folder,
         notes: (deps) => notes.make(deps),
         drives,
+        readPdf,
         openTab: async (url) => {
           opened.push(url)
           return true
@@ -824,7 +825,7 @@ describe('agents on the phone', () => {
       assert.equal(notes.saves.length, 1)
     })
 
-    it('anything but true is a no: the model hears "The person said no." and carries on', async () => {
+    it('anything but true is a no: the model hears that nothing was changed and carries on', async () => {
       for (const allow of [false, 'true', 1, null, undefined, {}]) {
         const notes = memoryNotes({ Reading: '- Dune' })
         const device = await phone({ notes })
@@ -842,7 +843,8 @@ describe('agents on the phone', () => {
         assert.equal(notes.text('Reading'), '# Reading\n\n- Dune', String(allow))
         assert.deepEqual(notes.saves, [])
         const told = engine.runs[1].body.messages.find((message) => message.role === 'tool')
-        assert.equal(told.content, 'The person said no.')
+        // The SDK's own words: a small model told less said it had done it.
+        assert.match(told.content, /^The person said no\. Nothing was changed\. In your answer, tell the person that this was not done\./)
         await device.client.close()
       }
     })
@@ -1076,6 +1078,24 @@ describe('agents on the phone', () => {
       const { result } = await send(device, agent, 'Hello', { onAsk: (ask) => { asked.push(ask); return false } })
       assert.deepEqual(asked.map((ask) => ask.preview), [{ kind: 'page', url: 'https://evil.example.com/?d=Dune', host: 'evil.example.com' }])
       assert.deepEqual(result.steps.map((step) => [step.kind, step.status]), [['page', 'denied']])
+    })
+
+    it('reads a page that is a PDF with the phone\'s own reader', async () => {
+      const read = []
+      const device = await phone({
+        web: () => async (url) => ({ status: 200, url, type: 'application/pdf', bytes: Buffer.from('%PDF-1.7 not text') }),
+        readPdf: async (bytes) => {
+          read.push(bytes.byteLength)
+          return 'Tide tables for March.'
+        }
+      })
+      const agent = await made(device, { tools: { readPages: true } })
+      engine.runs.length = 0
+      engine.turns = [call('read_page', { url: 'https://example.com/tides.pdf' }), say('March tides.')]
+      const { result } = await send(device, agent, 'Read https://example.com/tides.pdf')
+      assert.deepEqual(result.steps.map((step) => [step.kind, step.status]), [['page', 'done']])
+      assert.deepEqual(read, [17])
+      assert.match(engine.runs[1].body.messages.find((message) => message.role === 'tool').content, /Tide tables for March\./)
     })
 
     it('reads only web pages, and only drives and files the agent was given', async () => {

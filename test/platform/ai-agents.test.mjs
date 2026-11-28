@@ -294,6 +294,9 @@ describe('who may reach the agents', () => {
   test('the app opens a tab for an agent only for an address a tab may have', async () => {
     const host = await read('app/ai/agent-host.ts')
     assert.match(host, /if \(payload\.op !== 'open-tab' \|\| !isAgentTabUrl\(payload\.url\) \|\| !opener\) return \{ ok: false, code: 'ERR_BAD_REQUEST' \}/)
+    // And reads a PDF for one only by the name the backend gave the file.
+    assert.match(host, /const PDF_NAME = \/\^\[0-9a-f\]\{32\}\\\.pdf\$\//)
+    assert.match(host, /if \(typeof file !== 'string' \|\| !PDF_NAME\.test\(file\) \|\| !voiceNative\) return \{ ok: false, code: 'ERR_BAD_REQUEST' \}/)
     const pattern = /\/\^\(https\?\|hyper\):\\\/\\\/\[\^\\s\/\?#\]\+\/i/
     assert.match(host, pattern)
     const allowed = /^(https?|hyper):\/\/[^\s/?#]+/i
@@ -323,6 +326,23 @@ describe('the agent\'s chat screen', () => {
     const chat = await read('app/ai/AgentChat.tsx')
     assert.match(chat, /void agentCall\(call, 'answer', \{ runId: run\.runId, askId: pending\.id, allow \}\)/)
     assert.equal((chat.match(/agentCall\([^)]*'answer'/g) || []).length, 1)
+  })
+
+  test('the list of an agent chat rests, so the buttons in it can be tapped', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    const list = chat.slice(chat.indexOf('<FlatList'), chat.indexOf('renderItem='))
+    // A scroll made in code ends with onMomentumScrollEnd. Answered with
+    // another scroll to the end it never stopped, and a list that is still
+    // moving takes every tap: Go on could not be pressed on a real iPhone.
+    assert.match(list, /onMomentumScrollEnd=\{\(\) => \{ if \(touchingRef\.current\) releaseList\(\) \}\}/)
+    assert.doesNotMatch(list, /onMomentumScrollEnd=\{\(\) => \{\s+touchingRef\.current = false\s+keepAtEnd\(\)/)
+    assert.doesNotMatch(list, /onMomentumScrollEnd=\{keepAtEnd\}/)
+    assert.match(list, /onScrollEndDrag=\{\(\) => \{\s+if \(releaseRef\.current\) clearTimeout\(releaseRef\.current\)\s+releaseRef\.current = setTimeout\(releaseList, 120\)/)
+    assert.match(list, /onScrollBeginDrag=\{\(\) => \{[^}]*touchingRef\.current = true/)
+    assert.match(list, /onMomentumScrollBegin=\{\(\) => \{[^}]*touchingRef\.current = true/)
+    assert.match(chat, /function keepAtEnd \(\) \{\n\s+if \(mayScrollToEnd\(\{ follow: followRef\.current, touching: touchingRef\.current \}\)\) scrollToEnd\(\)/)
+    // The timer does not outlive the screen.
+    assert.match(chat, /mountedRef\.current = false\n\s+if \(releaseRef\.current\) clearTimeout\(releaseRef\.current\)/)
   })
 
   test('leaving the chat stops the run, so an open ask is a no', async () => {

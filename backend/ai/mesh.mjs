@@ -152,7 +152,7 @@ export function createAIMeshClient (options = {}) {
     // which keeps the memory: ({ query, limit, from }, { signal }) -> items.
     memorySearch = null,
     // What AI Chat's agents work with on this phone (agents.mjs): { dir,
-    // notes, drives, openTab }. dir: where their files are kept. Without
+    // notes, drives, readPdf, openTab }. dir: where their files are kept. Without
     // it, there are no agents.
     agents: agentDeps = null,
     now = Date.now,
@@ -229,6 +229,7 @@ export function createAIMeshClient (options = {}) {
       dir: agentDeps.dir,
       notes: agentDeps.notes || null,
       drives: agentDeps.drives || null,
+      readPdf: agentDeps.readPdf || null,
       openTab: agentDeps.openTab || null,
       // The pages an agent reads, with the fetch a web search uses.
       webFetch: async ({ locale }) => searchFetch
@@ -1575,7 +1576,7 @@ function aiMesh () {
       // Agents work with this phone's notes and drives, and ask the app to
       // open a tab the person allowed (app/ai/agent-host.ts).
       agents: phoneAgentDeps({
-        openTab: async (url) => (await callApp(RPC_APP_AI_AGENT, { op: 'open-tab', url }, { timeoutMs: 15000 }))?.ok === true
+        askApp: (payload, timeoutMs = 15000) => callApp(RPC_APP_AI_AGENT, payload, { timeoutMs })
       })
     })
   }

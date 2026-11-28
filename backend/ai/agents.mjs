@@ -140,6 +140,7 @@ export function fitHistory (system, prior, question, { maxBytes = MAX_HISTORY_BY
  * notes(deps): the person's notes (agent-notes.mjs), or null for none.
  * drives: { list(url), read(url) }, the phone's own Hyper folder list and
  * file read. webFetch({ locale }): the checked fetch for pages.
+ * readPdf(bytes, { signal }): the text of a PDF a page turned out to be.
  * openTab(url): asks the app to open a tab; resolves true when it did.
  * ownDevice(mesh): which devices are the person's own, by id.
  */
@@ -152,6 +153,7 @@ export function createAgents ({
   notes: createNotes = null,
   drives = null,
   webFetch = null,
+  readPdf = null,
   openTab = null,
   ownDevice = () => () => false,
   contextLength = 8192,
@@ -262,7 +264,7 @@ export function createAgents ({
     const fetchText = webFetch ? await webFetch({ locale }) : null
     return sdk.agentTools({
       agent,
-      web: fetchText ? { fetchText } : null,
+      web: fetchText ? { fetchText, ...(readPdf && { readPdf }) } : null,
       notes: notes
         ? {
             list: () => notes.list(),

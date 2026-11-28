@@ -1,6 +1,6 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { describeAIWait } from '../settings/ai-state.mjs'
@@ -95,6 +95,7 @@ export function AgentChat ({
   const listRef = useRef<FlatList<Row>>(null)
   const followRef = useRef(true)
   const touchingRef = useRef(false)
+  const releaseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastYRef = useRef(0)
   const madeRef = useRef(new Set<string>())
   const callRef = useRef(call)
@@ -122,6 +123,8 @@ export function AgentChat ({
     }
     return () => {
       mountedRef.current = false
+      if (releaseRef.current) clearTimeout(releaseRef.current)
+      releaseRef.current = null
       // Leaving the chat stops the run: an ask still open is a no.
       const run = runRef.current
       runRef.current = null
@@ -158,6 +161,15 @@ export function AgentChat ({
 
   function keepAtEnd () {
     if (mayScrollToEnd({ follow: followRef.current, touching: touchingRef.current })) scrollToEnd()
+  }
+
+  // The finger is off and the list has stopped: back on the very end if
+  // it follows.
+  function releaseList () {
+    if (releaseRef.current) clearTimeout(releaseRef.current)
+    releaseRef.current = null
+    touchingRef.current = false
+    keepAtEnd()
   }
 
   function setFollow (on: boolean) {
@@ -214,6 +226,8 @@ export function AgentChat ({
         limit: view.limit || 0,
         waiting: view.waiting
       })
+      // The keyboard steps aside for an ask, and does not jump back after it.
+      if (view.ask) Keyboard.dismiss()
       setAsk(view.ask)
       if (view.done) break
     }
@@ -377,16 +391,28 @@ export function AgentChat ({
                 scrollEventThrottle={32}
                 onContentSizeChange={keepAtEnd}
                 onLayout={keepAtEnd}
-                onScrollBeginDrag={() => { touchingRef.current = true }}
+                // As in the plain chat: only the person's own scrolling
+                // leaves the end. A drag that stops lets go after a moment,
+                // a swipe when its glide ends.
+                onScrollBeginDrag={() => {
+                  if (releaseRef.current) clearTimeout(releaseRef.current)
+                  releaseRef.current = null
+                  touchingRef.current = true
+                }}
                 onScrollEndDrag={() => {
-                  touchingRef.current = false
-                  keepAtEnd()
+                  if (releaseRef.current) clearTimeout(releaseRef.current)
+                  releaseRef.current = setTimeout(releaseList, 120)
                 }}
-                onMomentumScrollBegin={() => { touchingRef.current = true }}
-                onMomentumScrollEnd={() => {
-                  touchingRef.current = false
-                  keepAtEnd()
+                onMomentumScrollBegin={() => {
+                  if (releaseRef.current) clearTimeout(releaseRef.current)
+                  releaseRef.current = null
+                  touchingRef.current = true
                 }}
+                // Only the end of a glide from the person's swipe. A scroll
+                // made in code ends with this too: answering that one with
+                // another scroll never rests, and a list that never rests
+                // takes every tap meant for the buttons in it.
+                onMomentumScrollEnd={() => { if (touchingRef.current) releaseList() }}
                 onScroll={(event) => {
                   const y = event.nativeEvent.contentOffset.y
                   setFollow(followAfterListScroll(followRef.current, { y, lastY: lastYRef.current, gap: listGap(event.nativeEvent), touching: touchingRef.current }))
