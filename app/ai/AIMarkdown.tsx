@@ -221,7 +221,9 @@ const styles = StyleSheet.create({
   inlineCode: { fontFamily: MONO, fontSize: 13.5 },
   math: { fontFamily: MONO, fontSize: 14, fontStyle: 'italic' },
   citation: { fontSize: 11, fontWeight: '800', lineHeight: 21 },
-  codeBlock: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, maxHeight: 360, paddingHorizontal: 10, paddingVertical: 8 },
+  // As tall as its code: it scrolls sideways only, so a height limit would
+  // cut the lines under it off with no way to reach them.
+  codeBlock: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, flexGrow: 0, paddingHorizontal: 10, paddingVertical: 8 },
   codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
   quote: { borderLeftWidth: 3, gap: 6, paddingLeft: 10 },

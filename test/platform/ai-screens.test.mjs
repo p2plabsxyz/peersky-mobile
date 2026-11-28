@@ -246,6 +246,10 @@ describe('the chat screen', () => {
     assert.match(markdown, /parseBlocks\(streaming \? streamingMarkdown\(text\) : text\)/)
     assert.match(markdown, /citationParts\(node\.text, \(n: number\) => bySource\.has\(n\)\)/)
     assert.match(markdown, /onPress=\{\(\) => onOpenUrl\(source\.url\)\}/)
+    // A code block scrolls sideways only, so it is as tall as its code: a
+    // height limit cut a longer function off after its first 18 lines.
+    assert.match(markdown, /<ScrollView horizontal style=\{\[styles\.codeBlock,/)
+    assert.doesNotMatch(markdown.match(/codeBlock: \{[^}]*\}/)[0], /maxHeight|height:/)
     // The icons come from the backend, as data addresses, never from a page.
     assert.match(chat, /call\(RPC_AI_WEB, \{ op: 'icons', hosts \}\)/)
     assert.match(chat, /\/\^data:image\\\/\(png\|jpeg\|gif\|webp\|bmp\|x-icon\);base64,\//)
