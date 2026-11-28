@@ -775,8 +775,9 @@ export function AIChatScreen ({
           : files.length > 0 || askMode === 'first' || fromMemory || help ? {} : search ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
-        // alone: the web search never sees it (aiAnswerNote).
-        ...(aiAnswerNote(question) ? { note: aiAnswerNote(question) } : {}),
+        // alone: the web search never sees it (aiAnswerNote). PeerSky's own
+        // help names its apps itself.
+        ...(!help && aiAnswerNote(question) ? { note: aiAnswerNote(question) } : {}),
         ...(voice ? { maxTokens: AI_VOICE_MAX_TOKENS, think: false } : {})
       })
       // Files, pictures and what memory keeps stay on the person's own

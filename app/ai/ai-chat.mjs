@@ -891,10 +891,77 @@ export const AI_ACTIONS = "You can't press buttons, open apps or change settings
 export const AI_VOICE_ACTIONS = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in plain speech, with no headings, tables or code.'
 
 // Questions where an answer names a service: maps, places and directions,
-// and asks for an app, a site or a tool.
-const MAPS_ASK = /\b(?:maps?|directions?|route|navigat\w*|near (?:me|here|us)|nearby|how (?:do|can|should) (?:i|we) (?:get|go|travel)|how to (?:get|go|reach|travel)|get from|(?:best|fastest|quickest|cheapest|easiest) way (?:to get|to go|to travel|from)|distance (?:from|between))\b/i
-const SERVICE_THINGS = /\b(?:apps?|services?|tools?|software|websites?|sites?|search engines?|browsers?|email|e-mail|cloud|vpns?|platforms?|messengers?|share (?:files?|photos?|videos?|documents?)|send (?:files?|photos?|videos?)|back ?up|video calls?|music)\b/i
-const SERVICE_ASK = /\b(?:recommend\w*|suggest\w*|best|good|which|what|alternatives?|should i|use|try|how (?:do|can|should) (?:i|we))\b/i
+// and asks for an app, a site or a tool. A small model follows the note
+// whatever was asked, so each is told apart from the same words in another
+// sense: "distance from the Sun" once put DuckDuckGo Maps in a table of
+// planets, and "what tools did Stone Age people use?" got PeerSky's apps.
+// A place missed costs little: a link to another maps service still opens
+// DuckDuckGo Maps (aiPrivateMapLink).
+const GOES = '(?:get|go|travel|drive|walk|cycle|bike|fly|commute)'
+const SOMEWHERE = '(?:to|from|there|home|around|across)'
+const MAPS_ASK = new RegExp('\\b(?:' + [
+  // A map to look at.
+  'maps? (?:of|for|to|from|around|near)',
+  '(?:on|in) (?:a|the) map',
+  '(?:street|road|trail|city|town|world|country|offline|transit|subway|metro|bus|train|hiking|bike|tourist|satellite|terrain) maps?',
+  // The way somewhere.
+  'directions (?:to|from)',
+  '(?:driving|walking|cycling|transit|bus|train|get|need|give me) directions',
+  'routes? (?:to|from|between)',
+  '(?:best|fastest|quickest|shortest|cheapest|easiest|safest|scenic) route',
+  'navigat(?:e|ion) (?:me )?(?:to|from|home)',
+  `how (?:do|can|should|would|could) (?:i|we|you) ${GOES} ${SOMEWHERE}`,
+  `how to ${GOES} ${SOMEWHERE}`,
+  `${GOES} from \\S.{0,60}? to \\S`,
+  `way (?:to ${GOES} ${SOMEWHERE}|from \\S.{0,60}? to \\S)`,
+  '(?:how (?:do|can|should) (?:i|we)|how to|way to) reach (?!my\\b|your\\b|our\\b|out\\b|an?\\b|more\\b|people\\b|customers?\\b|someone\\b|them\\b|goals?\\b)',
+  'how far (?:is|are|away)',
+  'distance (?:from|between|to)',
+  // What is around.
+  'near (?:me|here|us|my (?:home|house|place|hotel|office))',
+  'nearby',
+  'nearest (?!\\d|ten|tens|hundred|thousand|whole|integer|dollar|cent|minute|hour|second|percent|tenth|hundredth|multiple|neighbou?r)'
+].join('|') + ')\\b', 'i')
+// The same words about code, maths, space or a screen: no place at all.
+const NOT_A_PLACE = /\b(?:code|coding|program(?:ming|s)?|functions?|python|javascript|typescript|kotlin|rust|css|html|sql|regex|apis?|endpoints?|servers?|routers?|flask|django|react|vue|angular|arrays?|hash ?maps?|dictionar(?:y|ies)|strings?|vectors?|matri(?:x|ces)|integers?|(?:two|the|these|both|data) points|nodes?|graphs?|algorithms?|packets?|sun|moon|earth|planets?|mercury|venus|mars|jupiter|saturn|uranus|neptune|pluto|galax(?:y|ies)|orbits?|light[- ]years?|atoms?|electrons?|mind ?maps?|site ?maps?|heat ?maps?|concept maps?|vim|emacs|excel|spreadsheets?|git)\b/i
+// Not going anywhere: "how do I get to sleep", "how do I get to know them",
+// and "get from being a junior to a senior" (a town has a capital letter:
+// Beijing, Reading).
+const NOT_GOING = /\b(?:get|go) to (?:know|sleep|bed|work on|grips|the (?:point|bottom|top|next level))\b/i
+const NOT_FROM = /\bfrom (?:[a-z]+ing|(?:an? |the )?(?:idea|concept|beginner|novice|junior|amateur|draft|sketch|prototype|theory|start|good|bad|poor|rags|zero|scratch|nothing|a to b|point a))\b/
+
+// An app, a site or a tool to use. Words with another sense (a tool is a
+// hammer too, a site a ruin, a service a church's) count only with what
+// they are for.
+const USES = '(?:search\\w*|notes?|chat\\w*|messag\\w*|files?|shar\\w*|music|maps?|e-?mails?|photos?|videos?|calls?|back(?:ing)? ?ups?|sync\\w*|brows\\w*|stor(?:e|ing|age)|passwords?|writing|privacy)'
+const SERVICE_THING = '(?:' + [
+  'apps?', 'software', 'websites?', 'search engines?', 'browsers?', 'vpns?', 'messengers?', 'password managers?', 'cloud storage', 'extensions?', 'add-ons?',
+  'e-?mail (?:services?|providers?|clients?)',
+  `${USES} (?:services?|tools?|sites?|platforms?|players?)`,
+  '(?:online|web|private|secure|open[- ]source) (?:services?|tools?|sites?|platforms?)',
+  `(?:services?|tools?|sites?|platforms?) (?:for|to) ${USES}`
+].join('|') + ')'
+// What people do with one.
+const SERVICE_USE = '(?:' + [
+  'share (?:my |our |some |a |the )?(?:big |large )?(?:files?|photos?|videos?|documents?)',
+  'send (?:my |our |some |a |the )?(?:big |large )?(?:files?|photos?|videos?|documents?)',
+  'back ?up (?:my |our |the )?(?:files?|photos?|phone|data|notes|documents?|videos?|contacts)',
+  'store (?:my |our )?(?:files?|photos?|passwords?|documents?)',
+  'take notes', 'listen to music', 'search the web', '(?:make|have) (?:a )?video calls?'
+].join('|') + ')'
+const SERVICE_ASK = new RegExp('\\b(?:' + [
+  // "Suggest a search engine", "an alternative to that app".
+  `(?:recommend\\w*|suggest\\w*)\\b.{0,80}?\\b(?:${SERVICE_THING}|${SERVICE_USE})`,
+  'alternatives? (?:to|for)\\b',
+  // "What's a good app for maps?", "the best VPN".
+  `(?:best|good|better|great|safest|top|private|secure|free)\\b(?: [\\w-]+){0,3}? ${SERVICE_THING}`,
+  // "Which email app should I use?", "what should I use for notes?".
+  `(?:which|what) (?:[\\w-]+ ){0,3}?${SERVICE_THING}\\b.{0,60}?\\b(?:should|can|could|do|would) (?:i|we)\\b`,
+  `(?:should|can|could|do|would) (?:i|we) use\\b.{0,40}?\\b(?:for|to) ${USES}`,
+  // "How do I back up my photos?", "a good way to share files".
+  `how (?:do|can|should|could) (?:i|we) ${SERVICE_USE}`,
+  `ways? to ${SERVICE_USE}`
+].join('|') + ')\\b', 'i')
 const PRIVACY_WORDS = /\b(?:secure|security|privacy|private|tracks?|tracking|tracked|spy|spying|encrypt(?:s|ed|ion)?|leaks?|leaked|data|information|info)\b|\b(?:share|sell|collect|store|keep|record|save|listen|send)s?\b.{0,40}\b(?:chats?|messages|conversations|questions|prompts|voice|words|what i say|everything)\b|\bdo you (?:share|sell|collect|store|keep|record|save|listen|send)\b/i
 const ABOUT_US = /\b(?:you|your|yours|peersky|p2p labs|this app|ai chat|my|me|our)\b/i
 const ACTION_WORDS = /\b(?:open|launch|start|go to|take me to|bring up|switch to|turn on|turn off|switch on|switch off|enable|disable|close|change|set|clear|delete|bookmark|download)\b/i
@@ -913,8 +980,8 @@ export function aiAsksPrivacy (question) {
  */
 export function aiAnswerNote (question) {
   const text = String(question ?? '').slice(0, 2000)
-  if (MAPS_ASK.test(text)) return AI_MAPS_NOTE
-  if (SERVICE_THINGS.test(text) && SERVICE_ASK.test(text)) return AI_SERVICES_NOTE
+  if (MAPS_ASK.test(text) && !NOT_A_PLACE.test(text) && !NOT_GOING.test(text) && !NOT_FROM.test(text)) return AI_MAPS_NOTE
+  if (SERVICE_ASK.test(text)) return AI_SERVICES_NOTE
   return ''
 }
 

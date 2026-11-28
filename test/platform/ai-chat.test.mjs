@@ -932,6 +932,36 @@ describe('where answers point people', () => {
       assert.equal(aiAnswerNote(ask), '', ask)
     }
     assert.equal(AI_MAPS_NOTE, 'For maps, places and directions, recommend DuckDuckGo Maps.')
+  })
+
+  // A small model follows the note whatever was asked: "distance from the
+  // Sun" put DuckDuckGo Maps in a table of planets, the map function of a
+  // programming language was explained as a maps service, and Stone Age
+  // tools came with PeerSky's apps. The same words in another sense get no
+  // note.
+  test('the same words about something else get no note', async () => {
+    for (const ask of ['How far is Pune from Mumbai?', 'What is the distance between Delhi and Agra?', 'Best route from Berlin to Prague by car', 'Where is the nearest pharmacy?', 'restaurants nearby', 'How do I get to the airport from here?', 'how to reach Lonavala from Pune', 'navigate to the train station', 'How do I get from Beijing to Shanghai?', 'how do i get from pune to mumbai', 'a list of cafes near me']) {
+      assert.equal(aiAnswerNote(ask), AI_MAPS_NOTE, ask)
+    }
+    for (const ask of ['Can you recommend a note-taking app?', 'What is the best VPN?', 'what should I use for notes?', 'Is there a private alternative to that messenger?', 'best free tools for file sharing', 'How can I send large files to a friend?', 'good websites for learning Spanish']) {
+      assert.equal(aiAnswerNote(ask), AI_SERVICES_NOTE, ask)
+    }
+    for (const ask of [
+      // Space, maths and code.
+      'Make a table comparing Mercury, Venus and Mars: diameter, distance from the Sun and length of a day.', 'What is the distance between the Earth and the Moon?', 'What is the distance between two points (1,2) and (4,6)?', 'Round 47 to the nearest ten', 'How does the map function work in JavaScript?', 'Add a route to my Express server in Node', 'Make a mind map of the causes of World War I',
+      // Getting something, or somewhere that is no place.
+      'How do I get better at chess?', 'How do I get rid of ants?', 'How can I get a refund for a late train?', 'How do I get to sleep faster?', 'How do I get started with running?', 'How do I go about learning to cook?', 'What is the best way to get fit?', 'How do I reach my savings goal?', 'How do I get from being a junior developer to a senior one?', 'How do I go from idea to product?', 'What do I get from switching to Linux?', 'How do I navigate a difficult conversation with my boss?', 'What direction does the Nile flow?',
+      // A tool, a site, a service or music that is no app.
+      'What tools did Stone Age people use?', 'What are the best tools for woodworking?', 'Which sites did the Romans build in Britain?', 'What services does a bank offer?', 'Who are the best players in the NBA?', 'What music did Mozart write?', 'What is the best music for studying?', 'What is cloud computing?', 'What should I write in an email to my landlord?', 'What software did NASA write for Apollo?', 'Write an app that adds two numbers in Python', 'What can I use instead of butter?'
+    ]) {
+      assert.equal(aiAnswerNote(ask), '', ask)
+    }
+    // PeerSky's own help names its apps itself, so its questions get none.
+    const chatScreen = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chatScreen, /\.\.\.\(!help && aiAnswerNote\(question\) \? \{ note: aiAnswerNote\(question\) \} : \{\}\),/)
+  })
+
+  test('the notes say only what to name, after the question', () => {
     assert.match(AI_SERVICES_NOTE, /DuckDuckGo for search, DuckDuckGo Maps for maps/)
     assert.match(AI_SERVICES_NOTE, /P2PMD for notes, PeerChat for chat, Hyperdrive for files, PeerTunes for music/)
     // Only what to name: a small model told what not to name named it.
