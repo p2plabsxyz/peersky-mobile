@@ -46,6 +46,7 @@ import {
 import {
   AI_AUTOMATIC,
   AI_MAX_PROMPT_CHARS,
+  AI_MAX_REQUEST_MESSAGES,
   AI_READ_WAIT_MS,
   AI_VOICE_MAX_TOKENS,
   aiAboutMeAnswer,
@@ -90,6 +91,11 @@ import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
 import { AI_TEXT_ROOM } from './text-room.mjs'
+import { agentStockWords, newAgentDraft } from './agent-words.mjs'
+import { type Agent, agentCall, type AgentSummary } from './agents-client'
+import { AgentChat } from './AgentChat'
+import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
+import { AgentInviteSheet, AgentsSection } from './AgentList'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
@@ -135,6 +141,8 @@ type AIChatScreenProps = {
   // Counts taps on the Local AI widget: each new one puts the cursor in the
   // message box (index.tsx, the local-ai shortcut).
   focusRequest?: number
+  // Notes an agent made, for P2PMD's Recent notes: the keys it took.
+  onAgentNotes?: (notes: Array<{ key: string, name: string }>) => Promise<string[]>
 }
 
 export type AIPendingQuestion = { id: number, text: string, tabId: string | null }
@@ -210,6 +218,10 @@ async function askDevicesMemory (call: AICallRpc, question: string, onAsking: ()
 // switching tabs and back finds it again. Past chats are kept apart, on
 // disk, while memory is on (ai-chats.mjs).
 const chatStore = createAIChatStore()
+// And the agent's chat a tab is on, when it is on one: the agent, the chat
+// (null for a new one), and what the list said of the agent when it opened.
+type AgentView = { agentId: string, chatId: string | null, nonce: number, summary: AgentSummary }
+const agentViews = new Map<string, AgentView>()
 // The sites' icons the backend fetched, while the app runs: null for a site
 // without one.
 const iconCache = new Map<string, string | null>()
@@ -247,7 +259,8 @@ export function AIChatScreen ({
   onOpenUrl,
   pendingQuestion = null,
   onPendingQuestionHandled,
-  focusRequest = 0
+  focusRequest = 0,
+  onAgentNotes
 }: AIChatScreenProps) {
   const colors = isDark ? darkColors : lightColors
   // The screen is drawn again for each tab (index.tsx keys it by tab).
@@ -274,6 +287,13 @@ export function AIChatScreen ({
   const [historyQuery, setHistoryQuery] = useState('')
   const historyQueryRef = useRef('')
   const [openThinking, setOpenThinking] = useState<ReadonlySet<string>>(() => new Set())
+  // Agents: the list, the agent's chat on screen, the editor and the invite
+  // sheet (AgentChat.tsx, AgentEditor.tsx, AgentList.tsx).
+  const [agents, setAgents] = useState<AgentSummary[] | null>(null)
+  const [agentView, setAgentViewState] = useState<AgentView | null>(() => agentViews.get(tabId || 'ai') || null)
+  const [editor, setEditor] = useState<AgentEditorTarget | null>(null)
+  const [inviteVisible, setInviteVisible] = useState(false)
+  const [making, setMaking] = useState(false)
   const [answering, setAnswering] = useState(false)
   // Search the web: on to start with, and as the person last left it.
   const [webSearch, setWebSearch] = useState(() => readAISettings().web)
@@ -353,6 +373,138 @@ export function AIChatScreen ({
     remember(next)
     if (mountedRef.current) setMessages(next)
   }, [remember])
+
+  const onAgentNotesRef = useRef(onAgentNotes)
+  onAgentNotesRef.current = onAgentNotes
+
+  function setAgentView (next: AgentView | null) {
+    if (next) agentViews.set(conversationKey, next)
+    else agentViews.delete(conversationKey)
+    setAgentViewState(next)
+  }
+
+  // The agents and their chats, as the backend keeps them. The first read
+  // makes the two PeerSky comes with, in the language shown. A note an agent
+  // made goes to P2PMD's Recent notes, and the backend hears which were taken.
+  const refreshAgents = useCallback(async () => {
+    const reply = await agentCall(call, 'list', { words: agentStockWords() })
+    if (!reply.ok || !Array.isArray(reply.agents)) {
+      if (mountedRef.current) setAgents((current) => current || [])
+      return
+    }
+    if (mountedRef.current) setAgents(reply.agents as AgentSummary[])
+    const made = Array.isArray(reply.made) ? reply.made as Array<{ key: string, name: string }> : []
+    if (made.length > 0 && onAgentNotesRef.current) {
+      const taken = await onAgentNotesRef.current(made).catch(() => [])
+      if (taken.length > 0) await agentCall(call, 'notes-taken', { keys: taken })
+    }
+  }, [call])
+
+  function openAgent (agentId: string, chatId: string | null) {
+    const summary = (agents || []).find((agent) => agent.id === agentId) || (agentView?.agentId === agentId ? agentView.summary : null)
+    setHistoryVisible(false)
+    if (!summary) {
+      // Just made or added: it opens once the list has it.
+      void agentCall(call, 'list', { words: agentStockWords() }).then((reply) => {
+        const found = reply.ok && Array.isArray(reply.agents) ? (reply.agents as AgentSummary[]).find((agent) => agent.id === agentId) : null
+        if (!found || !mountedRef.current) return
+        setAgents(reply.agents as AgentSummary[])
+        stop()
+        setAgentView({ agentId, chatId, nonce: Date.now(), summary: found })
+      })
+      return
+    }
+    // The plain chat's answer stops, as when its screen is left.
+    stop()
+    setAgentView({ agentId, chatId, nonce: Date.now(), summary })
+  }
+
+  // The chat an agent's screen is on now, once the backend gave it an id.
+  function setAgentChat (chatId: string) {
+    const current = agentViews.get(conversationKey)
+    if (!current || current.chatId === chatId) return
+    const next = { ...current, chatId }
+    agentViews.set(conversationKey, next)
+    setAgentViewState(next)
+  }
+
+  function leaveAgent () {
+    setAgentView(null)
+  }
+
+  // Back to a plain chat with no agent, new and empty.
+  function newPlainChat () {
+    setHistoryVisible(false)
+    leaveAgent()
+    if (messagesRef.current.length > 0) resetChat()
+  }
+
+  // The editor and the invite sheet open once the list of chats has gone:
+  // on iOS a sheet shown while another closes does not show.
+  const afterListRef = useRef<(() => void) | null>(null)
+  function afterList (task: () => void) {
+    if (Platform.OS === 'ios' && historyVisible) {
+      afterListRef.current = task
+      setHistoryVisible(false)
+      return
+    }
+    setHistoryVisible(false)
+    task()
+  }
+
+  function listGone () {
+    const task = afterListRef.current
+    afterListRef.current = null
+    task?.()
+  }
+
+  function openEditor (target: AgentEditorTarget) {
+    afterList(() => setEditor(target))
+  }
+
+  // "Make an agent from this chat": a model on the person's own devices
+  // writes its name, instructions and starters from what they wrote here,
+  // and the editor opens on it to check and save.
+  async function makeAgentFromChat () {
+    if (making) return
+    setMaking(true)
+    const said = messagesRef.current
+      .filter((message) => message.content.trim() !== '' && (message.role === 'user' || message.status === 'done'))
+      .slice(-AI_MAX_REQUEST_MESSAGES)
+      .map((message) => ({ role: message.role, content: message.content.slice(0, 4000) }))
+    const used = {
+      search: messagesRef.current.some((message) => message.search?.searched === true),
+      pages: messagesRef.current.some((message) => message.role === 'user' && aiLinksIn(message.content).length > 0)
+    }
+    const reply = await agentCall(call, 'draft', { messages: said, used, name: t('New agent') })
+    if (!mountedRef.current) return
+    setMaking(false)
+    // With no model to write it, or a reply that could not be read, the
+    // editor opens all the same, for the person to fill in.
+    const drafted = reply.ok && reply.agent && String(reply.agent.instructions || '').trim() !== ''
+    openEditor(drafted ? { mode: 'draft', agent: reply.agent } : { mode: 'draft', agent: newAgentDraft() as Agent, empty: true })
+  }
+
+  function confirmDeleteAgentChat (agentId: string, chatId: string) {
+    Alert.alert(
+      t('Delete this chat?'),
+      t('It is deleted from this phone.'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        {
+          text: t('Delete'),
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              await agentCall(call, 'chat-delete', { agentId, chatId })
+              if (agentViews.get(conversationKey)?.chatId === chatId) openAgent(agentId, null)
+              await refreshAgents()
+            })()
+          }
+        }
+      ]
+    )
+  }
 
   // Saved among the past chats as it is now, while memory is on, and never
   // an incognito chat.
@@ -1133,6 +1285,7 @@ export function AIChatScreen ({
     setHistoryQuery('')
     historyQueryRef.current = ''
     setHistoryVisible(true)
+    void refreshAgents()
     if (!isAIMemoryOn()) return
     const list = await getAIChatHistory().list()
     if (mountedRef.current) setHistory(list || [])
@@ -1149,6 +1302,8 @@ export function AIChatScreen ({
 
   async function openChat (id: string) {
     setHistoryVisible(false)
+    // From an agent's chat, back to the plain one.
+    leaveAgent()
     if (id === chatIdRef.current) return
     const chat = await getAIChatHistory().get(id)
     if (!chat || !mountedRef.current) return
@@ -1195,10 +1350,203 @@ export function AIChatScreen ({
   }
 
   const notReady = availability !== 'ready'
+  // An agent's chat shows while AI is on, whatever the mesh has just now:
+  // it says itself when no model can run it.
+  const shownAgent = agentView ? (agents || []).find((agent) => agent.id === agentView.agentId) || agentView.summary : null
+  const agentShown = agentView !== null && shownAgent !== null && availability !== 'off'
   // What this phone could download, while AI is on and has nothing to ask.
   const firstModels = notReady && availability !== 'off' && availability !== 'error' && status?.local?.engine === true
     ? (status.local.models || []) as AIPhoneModel[]
     : []
+  // The list of chats, over the plain chat and an agent's alike: a new plain
+  // chat, the agents with their chats, then the past chats.
+  const searchingChats = historyQuery.trim() !== ''
+  const chatList = (
+    <Modal
+      supportedOrientations={MODAL_ORIENTATIONS}
+      animationType='fade'
+      onDismiss={listGone}
+      onRequestClose={() => setHistoryVisible(false)}
+      statusBarTranslucent
+      transparent
+      visible={historyVisible}
+    >
+      {/* The sheet rides above the keyboard, so the search box and what it finds stay in view. */}
+      <KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style={styles.sheetRoot}>
+        <Pressable
+          accessibilityLabel={t('Close')}
+          accessibilityRole='button'
+          style={styles.sheetBackdrop}
+          onPress={() => setHistoryVisible(false)}
+        />
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.sheet, styles.historySheet, { backgroundColor: colors.surface }]}>
+          <View style={styles.sheetHeader}>
+            <Text style={[styles.sheetTitle, { color: colors.text }]}>{t('Chats')}</Text>
+            <Pressable accessibilityRole='button' hitSlop={10} onPress={() => setHistoryVisible(false)}>
+              <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
+            </Pressable>
+          </View>
+          <ScrollView keyboardShouldPersistTaps='handled' style={styles.sheetList} contentContainerStyle={styles.chatListContent}>
+            {/* A plain chat, with no agent: the way back from one. While a
+                search is typed the list is the past chats it finds. */}
+            {!searchingChats && (agentShown || messages.length > 0) && (
+              <Pressable accessibilityRole='button' style={({ pressed }) => [styles.modelRow, styles.newChatRow, pressed ? styles.pressed : null]} onPress={newPlainChat}>
+                <NewChatIcon width={18} height={18} color={colors.accent} />
+                <Text style={[styles.modelRowName, { color: colors.accent }]}>{t('New chat')}</Text>
+              </Pressable>
+            )}
+            {!searchingChats && (
+              <AgentsSection
+                agents={agents}
+                colors={colors}
+                current={agentShown && agentView ? { agentId: agentView.agentId, chatId: agentView.chatId } : null}
+                canMake={!agentShown && !incognito && messages.some((message) => message.role === 'user') && !answering}
+                making={making}
+                onNew={() => openEditor({ mode: 'new' })}
+                onInvite={() => afterList(() => setInviteVisible(true))}
+                onMakeFromChat={() => { void makeAgentFromChat() }}
+                onOpenAgent={(agent) => openAgent(agent.id, null)}
+                onOpenChat={(agent, chat) => openAgent(agent.id, chat.id)}
+                onDeleteChat={(agent, chat) => confirmDeleteAgentChat(agent.id, chat.id)}
+                onEdit={(agent) => openEditor({ mode: 'edit', id: agent.id })}
+              />
+            )}
+            <Text accessibilityRole='header' style={[styles.listHeading, { color: colors.muted }]}>{t('Past chats')}</Text>
+            {/* Found by a word of its title or of anything said in it. */}
+            {isAIMemoryOn() && history !== null && (history.length > 0 || historyQuery !== '') && (
+              <TextInput
+                accessibilityLabel={t('Search chats')}
+                autoCapitalize='none'
+                autoCorrect={false}
+                clearButtonMode='while-editing'
+                maxLength={200}
+                placeholder={t('Search chats')}
+                placeholderTextColor={colors.muted}
+                returnKeyType='search'
+                style={[styles.historySearch, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                value={historyQuery}
+                onChangeText={(text) => void searchHistory(text)}
+              />
+            )}
+            {!isAIMemoryOn()
+              ? (
+                <View style={styles.historyEmpty}>
+                  <Text style={[styles.emptyBody, { color: colors.muted }]}>
+                    {t('Turn on Remember prompts and answers in Settings > Local AI to keep your chats here.')}
+                  </Text>
+                  <Pressable
+                    accessibilityRole='button'
+                    hitSlop={8}
+                    onPress={() => {
+                      setHistoryVisible(false)
+                      onOpenSettings()
+                    }}
+                  >
+                    <Text style={[styles.retry, { color: colors.accent }]}>{t('Local AI settings')}</Text>
+                  </Pressable>
+                </View>
+                )
+              : history === null
+                ? <ActivityIndicator style={styles.historySpinner} color={colors.muted} />
+                : history.length === 0
+                  ? <Text style={[styles.emptyBody, styles.historyEmpty, { color: colors.muted }]}>{historyQuery.trim() ? t('No matching chats or messages') : t('No chats yet.')}</Text>
+                  : (
+                    <View>
+                      {history.map((chat) => {
+                        const current = !agentShown && chat.id === chatIdRef.current
+                        return (
+                          <View key={chat.id} style={[styles.historyRow, { borderColor: current ? colors.accent : colors.border }, current ? { backgroundColor: colors.accentSoft } : null]}>
+                            <Pressable
+                              accessibilityRole='button'
+                              style={({ pressed }) => [styles.historyOpen, pressed ? styles.pressed : null]}
+                              onPress={() => void openChat(chat.id)}
+                            >
+                              <Text numberOfLines={2} style={[styles.modelRowName, { color: colors.text }]}>{chat.title || t('Untitled')}</Text>
+                              <Text numberOfLines={1} style={[styles.modelRowDetail, { color: colors.muted }]}>
+                                {formatChatTime(chat.updatedAt)}
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              accessibilityLabel={t('Delete {title}', { title: chat.title || t('Untitled') })}
+                              accessibilityRole='button'
+                              hitSlop={8}
+                              style={({ pressed }) => [styles.historyDelete, pressed ? styles.pressed : null]}
+                              onPress={() => confirmDelete(chat)}
+                            >
+                              <TrashIcon width={18} height={18} color={colors.danger} />
+                            </Pressable>
+                          </View>
+                        )
+                      })}
+                    </View>
+                    )}
+          </ScrollView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Modal>
+  )
+
+  // The agent editor and the invite sheet, over either as well.
+  const agentSheets = (
+    <>
+      <AgentEditor
+        target={editor}
+        colors={colors}
+        call={call}
+        onClose={() => setEditor(null)}
+        onSaved={(agent) => {
+          const made = editor?.mode !== 'edit'
+          setEditor(null)
+          void refreshAgents().then(() => { if (made && agent.id) openAgent(agent.id, null) })
+        }}
+        onDeleted={(id) => {
+          setEditor(null)
+          if (agentView?.agentId === id) leaveAgent()
+          void refreshAgents()
+        }}
+      />
+      <AgentInviteSheet
+        visible={inviteVisible}
+        colors={colors}
+        call={call}
+        onClose={() => setInviteVisible(false)}
+        onAdded={(agent) => {
+          setInviteVisible(false)
+          void refreshAgents().then(() => { if (agent.id) openAgent(agent.id, null) })
+        }}
+      />
+    </>
+  )
+
+  // A chat with an agent takes the screen, with the same list of chats.
+  if (agentShown && agentView && shownAgent) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <AgentChat
+          // Drawn again for another agent, chat or a new chat.
+          key={`${agentView.agentId}:${agentView.nonce}`}
+          colors={colors}
+          call={call}
+          agent={shownAgent}
+          chatId={agentView.chatId}
+          revision={revision}
+          onOpenList={() => void openHistory()}
+          onEditAgent={() => openEditor({ mode: 'edit', id: agentView.agentId })}
+          onChatChanged={(chatId) => {
+            setAgentChat(chatId)
+            void refreshAgents()
+          }}
+          onNewChat={() => openAgent(agentView.agentId, null)}
+          onNotesMade={() => { void refreshAgents() }}
+          onOpenSettings={onOpenSettings}
+          onOpenUrl={onOpenUrl}
+        />
+        {chatList}
+        {agentSheets}
+      </View>
+    )
+  }
+
   // With AI off, only the note and the way to the setting, even over a chat
   // from before.
   if (notReady && (messages.length === 0 || availability === 'off')) {
@@ -1709,101 +2057,8 @@ export function AIChatScreen ({
         </View>
       </Modal>
 
-      {/* Past chats, newest first: open one to read on, or delete it. */}
-      <Modal
-        supportedOrientations={MODAL_ORIENTATIONS}
-        animationType='fade'
-        onRequestClose={() => setHistoryVisible(false)}
-        statusBarTranslucent
-        transparent
-        visible={historyVisible}
-      >
-        {/* The sheet rides above the keyboard, so the search box and what it finds stay in view. */}
-        <KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style={styles.sheetRoot}>
-          <Pressable
-            accessibilityLabel={t('Close')}
-            accessibilityRole='button'
-            style={styles.sheetBackdrop}
-            onPress={() => setHistoryVisible(false)}
-          />
-          <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.sheet, styles.historySheet, { backgroundColor: colors.surface }]}>
-            <View style={styles.sheetHeader}>
-              <Text style={[styles.sheetTitle, { color: colors.text }]}>{t('Past chats')}</Text>
-              <Pressable accessibilityRole='button' hitSlop={10} onPress={() => setHistoryVisible(false)}>
-                <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
-              </Pressable>
-            </View>
-            {/* Found by a word of its title or of anything said in it. */}
-            {isAIMemoryOn() && history !== null && (history.length > 0 || historyQuery !== '') && (
-              <TextInput
-                accessibilityLabel={t('Search chats')}
-                autoCapitalize='none'
-                autoCorrect={false}
-                clearButtonMode='while-editing'
-                maxLength={200}
-                placeholder={t('Search chats')}
-                placeholderTextColor={colors.muted}
-                returnKeyType='search'
-                style={[styles.historySearch, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
-                value={historyQuery}
-                onChangeText={(text) => void searchHistory(text)}
-              />
-            )}
-            {!isAIMemoryOn()
-              ? (
-                <View style={styles.historyEmpty}>
-                  <Text style={[styles.emptyBody, { color: colors.muted }]}>
-                    {t('Turn on Remember prompts and answers in Settings > Local AI to keep your chats here.')}
-                  </Text>
-                  <Pressable
-                    accessibilityRole='button'
-                    hitSlop={8}
-                    onPress={() => {
-                      setHistoryVisible(false)
-                      onOpenSettings()
-                    }}
-                  >
-                    <Text style={[styles.retry, { color: colors.accent }]}>{t('Local AI settings')}</Text>
-                  </Pressable>
-                </View>
-                )
-              : history === null
-                ? <ActivityIndicator style={styles.historySpinner} color={colors.muted} />
-                : history.length === 0
-                  ? <Text style={[styles.emptyBody, styles.historyEmpty, { color: colors.muted }]}>{historyQuery.trim() ? t('No matching chats or messages') : t('No chats yet.')}</Text>
-                  : (
-                    <ScrollView keyboardShouldPersistTaps='handled' style={styles.sheetList}>
-                      {history.map((chat) => {
-                        const current = chat.id === chatIdRef.current
-                        return (
-                          <View key={chat.id} style={[styles.historyRow, { borderColor: current ? colors.accent : colors.border }, current ? { backgroundColor: colors.accentSoft } : null]}>
-                            <Pressable
-                              accessibilityRole='button'
-                              style={({ pressed }) => [styles.historyOpen, pressed ? styles.pressed : null]}
-                              onPress={() => void openChat(chat.id)}
-                            >
-                              <Text numberOfLines={2} style={[styles.modelRowName, { color: colors.text }]}>{chat.title || t('Untitled')}</Text>
-                              <Text numberOfLines={1} style={[styles.modelRowDetail, { color: colors.muted }]}>
-                                {formatChatTime(chat.updatedAt)}
-                              </Text>
-                            </Pressable>
-                            <Pressable
-                              accessibilityLabel={t('Delete {title}', { title: chat.title || t('Untitled') })}
-                              accessibilityRole='button'
-                              hitSlop={8}
-                              style={({ pressed }) => [styles.historyDelete, pressed ? styles.pressed : null]}
-                              onPress={() => confirmDelete(chat)}
-                            >
-                              <TrashIcon width={18} height={18} color={colors.danger} />
-                            </Pressable>
-                          </View>
-                        )
-                      })}
-                    </ScrollView>
-                    )}
-          </SafeAreaView>
-        </KeyboardAvoidingView>
-      </Modal>
+      {chatList}
+      {agentSheets}
     </View>
   )
 }
@@ -2195,7 +2450,7 @@ const styles = StyleSheet.create({
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   sheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 12, maxHeight: '75%', paddingBottom: 18, paddingHorizontal: 12, paddingTop: 16 },
-  historySheet: { minHeight: '40%' },
+  historySheet: { maxHeight: '86%', minHeight: '40%' },
   historySearch: { borderRadius: 10, borderWidth: 1, fontSize: 16, marginHorizontal: 2, paddingHorizontal: 12, paddingVertical: 10 },
   sheetHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
   sheetTitle: { fontSize: 18, fontWeight: '800' },
@@ -2210,6 +2465,9 @@ const styles = StyleSheet.create({
   historyOpen: { flex: 1, gap: 2, paddingVertical: 8 },
   historyDelete: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
   historyEmpty: { alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 24 },
+  chatListContent: { gap: 10, paddingBottom: 6 },
+  newChatRow: { minHeight: 46, paddingHorizontal: 6 },
+  listHeading: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, paddingHorizontal: 6, paddingTop: 8, textTransform: 'uppercase' },
   historySpinner: { marginVertical: 24 },
   emptyLink: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
   toLatest: { alignItems: 'center', alignSelf: 'center', borderRadius: 18, borderWidth: 1, bottom: 10, elevation: 3, height: 36, justifyContent: 'center', position: 'absolute', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 6, width: 36 },

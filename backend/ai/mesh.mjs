@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import b4a from 'b4a'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
 import { refreshHyperRuntimeNetwork } from '../hyper/network-refresh.mjs'
-import { RPC_APP_AI_CHANGED, RPC_APP_AI_ENGINE, RPC_APP_AI_MEMORY } from '../rpc/commands.mjs'
+import { RPC_APP_AI_AGENT, RPC_APP_AI_CHANGED, RPC_APP_AI_ENGINE, RPC_APP_AI_MEMORY } from '../rpc/commands.mjs'
 import { callApp, notifyApp } from '../rpc/notify.mjs'
+import { phoneAgentDeps } from './agent-phone.mjs'
+import { createAgents } from './agents.mjs'
 import {
   aiError,
   ChatStream,
@@ -149,6 +151,10 @@ export function createAIMeshClient (options = {}) {
     // What this phone remembers for another device's question, from the app,
     // which keeps the memory: ({ query, limit, from }, { signal }) -> items.
     memorySearch = null,
+    // What AI Chat's agents work with on this phone (agents.mjs): { dir,
+    // notes, drives, openTab }. dir: where their files are kept. Without
+    // it, there are no agents.
+    agents: agentDeps = null,
     now = Date.now,
     logger = console
   } = options
@@ -213,6 +219,28 @@ export function createAIMeshClient (options = {}) {
   // Network changes one after another, each to what is wanted when it runs.
   let networkTask = Promise.resolve()
   const networkOn = new WeakMap()
+  // AI Chat's agents: their runs live here, beside the Mesh they ask.
+  const agents = agentDeps
+    ? createAgents({
+      enabled: () => enabled,
+      ensureMesh: () => ensureMesh(),
+      offline: () => offline,
+      loadSDK,
+      dir: agentDeps.dir,
+      notes: agentDeps.notes || null,
+      drives: agentDeps.drives || null,
+      openTab: agentDeps.openTab || null,
+      // The pages an agent reads, with the fetch a web search uses.
+      webFetch: async ({ locale }) => searchFetch
+        ? searchFetch({ locale })
+        : (await import('./search.mjs')).makeSearchFetch({ locale, userAgent: version ? `PeerSky/${version}` : 'PeerSky' }),
+      ownDevice,
+      contextLength: PHONE_CONTEXT,
+      ...(Number.isSafeInteger(options.agentIdleMs) && { idleMs: options.agentIdleMs }),
+      now,
+      logger
+    })
+    : null
 
   function ensureMesh () {
     if (!enabled) return Promise.reject(aiError('ERR_AI_DISABLED', 'AI is off on this phone'))
@@ -326,6 +354,9 @@ export function createAIMeshClient (options = {}) {
     for (const stream of streams.values()) stream.stop(code, message)
     streams.clear()
     images.stopAll(code, message)
+    // Every agent stops now, each pending ask answered no. What they save
+    // of where they stopped is on disk before the close is done.
+    const agentsClosing = agents ? agents.close(code, message).catch(() => {}) : null
     stopCollecting()
     stopLooking()
     seen.clear()
@@ -342,6 +373,7 @@ export function createAIMeshClient (options = {}) {
     const task = (async () => {
       // A start this close overtook closes what it made itself.
       await starting?.catch(() => {})
+      await agentsClosing
       await closing?.close().catch((error) => logger.warn('[AI mesh] Did not close cleanly:', error?.message || error))
       await closingLan?.destroy().catch(() => {})
       // The model leaves memory; a download stops, and goes on from where it
@@ -412,6 +444,8 @@ export function createAIMeshClient (options = {}) {
       if (stream.live) stream.stop('ERR_CLOSED', 'PeerSky went to the background')
     }
     images.stopAll('ERR_CLOSED', 'PeerSky went to the background')
+    // An agent waiting on an ask hears no: nobody is there to answer.
+    agents?.stopAll('ERR_CLOSED', 'PeerSky went to the background').catch(() => {})
     syncNetwork()
   }
 
@@ -1314,6 +1348,11 @@ export function createAIMeshClient (options = {}) {
     webExtras: reply(webExtras),
     media: reply(media),
     meshMemory: reply(askMeshMemory),
+    // AI Chat's agents (agents.mjs). Off with AI, like everything here.
+    agent: reply((payload) => {
+      if (!agents) throw aiError(enabled ? 'ERR_BAD_REQUEST' : 'ERR_AI_DISABLED', enabled ? 'This phone has no agents' : 'AI is off on this phone')
+      return agents.handle(payload)
+    }),
     configure: reply(configure),
     followNetwork: () => followNetwork().catch((error) => logger.warn('[AI mesh] Could not follow the network:', error?.message || error)),
     setBackground,
@@ -1328,7 +1367,8 @@ export function createAIMeshClient (options = {}) {
     get models () { return models },
     get settings () { return { ...settings } },
     get lan () { return meshLan },
-    get streams () { return streams }
+    get streams () { return streams },
+    get agents () { return agents }
   }
 }
 
@@ -1531,7 +1571,12 @@ function aiMesh () {
         return reply?.ok === true && Array.isArray(reply.items) ? reply.items : []
       },
       voice: async () => new VoiceStore({ dir: join(getDefaultIdentityStoragePath(), AI_VOICE_FOLDER), fetch: await loadFetch() }),
-      linksDir: join(getDefaultIdentityStoragePath(), AI_LINKS_FOLDER)
+      linksDir: join(getDefaultIdentityStoragePath(), AI_LINKS_FOLDER),
+      // Agents work with this phone's notes and drives, and ask the app to
+      // open a tab the person allowed (app/ai/agent-host.ts).
+      agents: phoneAgentDeps({
+        openTab: async (url) => (await callApp(RPC_APP_AI_AGENT, { op: 'open-tab', url }, { timeoutMs: 15000 }))?.ok === true
+      })
     })
   }
   return defaultClient
@@ -1552,6 +1597,7 @@ export const findAIModels = (payload) => aiMesh().modelFind(payload)
 export const getAIWebExtras = (payload) => aiMesh().webExtras(payload)
 export const getAIMedia = (payload) => aiMesh().media(payload)
 export const askAIMemory = (payload) => aiMesh().meshMemory(payload)
+export const runAIAgent = (payload) => aiMesh().agent(payload)
 
 /** RPC_HYPER_REFRESH: never fails, and does nothing while AI is not running. */
 export function followAIMeshNetwork () {

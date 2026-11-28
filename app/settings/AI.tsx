@@ -26,6 +26,7 @@ import {
   RPC_AI_MODEL_DOWNLOAD,
   RPC_AI_MODEL_REMOVE
 } from '../../backend/rpc/commands.mjs'
+import { agentCall } from '../ai/agents-client'
 import { getAIChatHistory, getAIMemory } from '../ai/ai-memory-store'
 import { aiEnablePayload, readAISettings, readAIStatus, saveAISetting, saveAISettings, sendAIConfig } from '../ai/ai-setting'
 import type { AICallRpc, AIDevice, AILeftMesh, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus } from '../ai/ai-types'
@@ -383,6 +384,9 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
           onPress: () => {
             void getAIMemory().clear()
             void getAIChatHistory().clear()
+            // What each agent remembers, and its chats, with them. The
+            // agents themselves stay (backend/ai/agents.mjs).
+            void agentCall(call, 'clear')
           }
         }
       ]

@@ -188,3 +188,13 @@ export const RPC_AI_MEMORY = 106
 // answered only while AI, memory and Share memory with my meshes are on
 // (app/ai/ai-memory-host.ts).
 export const RPC_APP_AI_MEMORY = 107
+// AI Chat's agents (backend/ai/agents.mjs): { op, ... } -> { ok, ... }. The
+// ops: list, get, save, delete, forget, clear, model, notes, invite,
+// read-invite, add-invite, draft, chat, chat-delete, send, resume, read,
+// answer, stop, notes-taken. Refused while AI is off. Only the app's own
+// agent screens send it (app/ai/agents-client.ts): no page, link or share.
+export const RPC_AI_AGENT = 108
+// Backend to app, a call that waits like RPC_APP_AI_ENGINE: an agent the
+// person allowed to open a tab. { op: 'open-tab', url } -> { ok }
+// (app/ai/agent-host.ts).
+export const RPC_APP_AI_AGENT = 109

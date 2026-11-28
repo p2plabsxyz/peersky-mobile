@@ -42,6 +42,7 @@ import {
   describeAIWait,
   shapeAIWaiting
 } from '../../app/settings/ai-state.mjs'
+import { describeAgentError, describeAgentInviteError, describeAgentSaveError } from '../../app/ai/agent-words.mjs'
 
 // A code the way @p2plabs/peer-llm writes one: 'aimesh1', then the 32-byte
 // secret and a 2-byte checksum in z32. The checksum is the backend's to check.
@@ -480,8 +481,19 @@ describe('errors', () => {
   // Chat's memory and shows no failure of.
   const SAID_PLAINLY = new Set(['ERR_BAD_REQUEST', 'ERR_FAILED', 'ERR_MESH', 'ERR_NOT_SHARING'])
   const codesIn = (text) => [...text.matchAll(/'(ERR_[A-Z0-9_]+)'/g)].map((match) => match[1])
+  // An agent's codes have their words with the agent screens (app/ai/
+  // agent-words.mjs). What a tool answers a model with is never shown as a
+  // code: the person reads the step's own words ("Could not read
+  // example.com"). ERR_BAD_STATE, a saved run that cannot be read, has
+  // nothing more to say, and Go on then asks the question again.
+  const TOLD_TO_THE_MODEL = new Set([
+    'ERR_BAD_ARGUMENTS', 'ERR_BAD_STATE', 'ERR_BLOCKED', 'ERR_DRIVE', 'ERR_NOTE', 'ERR_NOTE_AWAY', 'ERR_NOTE_CLOSED', 'ERR_NOTE_NAME',
+    'ERR_NOT_TEXT', 'ERR_NO_FILE', 'ERR_NO_NOTE', 'ERR_NO_PREVIEW', 'ERR_NO_TOOL', 'ERR_OFFLINE', 'ERR_PAGE', 'ERR_STEP_LIMIT', 'ERR_TAB', 'ERR_TOOL'
+  ])
+  const saidOfAgents = (code) => [describeAgentError(code), describeAgentSaveError({ code, field: 'name', reason: 'missing' }), describeAgentInviteError({ code })]
+    .some((words) => words !== 'Something went wrong')
   const unsaid = (codes) => [...new Set(codes)]
-    .filter((code) => !SAID_PLAINLY.has(code) && describeAIError(code) === 'Something went wrong')
+    .filter((code) => !SAID_PLAINLY.has(code) && !TOLD_TO_THE_MODEL.has(code) && describeAIError(code) === 'Something went wrong' && !saidOfAgents(code))
     .sort()
 
   test('every code the backend answers with is put into words', () => {

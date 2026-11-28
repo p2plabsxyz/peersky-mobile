@@ -56,6 +56,14 @@ export const P2P_IDENTITY_ENTRIES = Object.freeze([
   'ai-memory.json',
   'ai-chats.json',
   'p2pmd-ai-notes.json',
+  // AI Chat's agents, their chats, where their runs got to, what they
+  // remember and the files dropped on them (ai/agent-files.mjs). The two
+  // agents PeerSky comes with are made again the next time AI Chat opens.
+  'ai-agents.json',
+  'ai-agent-chats.json',
+  'ai-agent-runs.json',
+  'ai-agent-memory.json',
+  'ai-agent-files.json',
   // The checks that say a seal key and a chat key were made here. Nothing
   // they locked is left, so a phone whose key was lost may make a new one
   // (app/privacy/local-seal-key-state.mjs).

@@ -298,6 +298,7 @@ import { isMeteredNetwork } from './linked-devices.mjs'
 import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen'
 import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
 import { AIHomeSearch } from './ai/AIHomeSearch'
+import { installAgentHost, isAgentTabUrl, setAgentTabOpener } from './ai/agent-host'
 import { installAIEngineHost } from './ai/ai-engine-host'
 import { installAIMemoryHost } from './ai/ai-memory-host'
 import { createLlmPageHost } from './ai/llm-page-host'
@@ -1053,6 +1054,7 @@ export default function App () {
   useEffect(() => {
     installAIEngineHost()
     installAIMemoryHost()
+    installAgentHost()
   }, [])
 
   useEffect(() => {
@@ -3190,6 +3192,57 @@ export default function App () {
     ) as BrowserTabsState)
     setBrowserMediaTarget(null)
     setStatus('Opened in background tab')
+  }
+
+  // A tab an agent opens, once the person pressed Allow on its address
+  // (ai/agent-host.ts): behind AI Chat, so the agent goes on working.
+  function openAgentTab (targetUrl: string) {
+    if (!isAgentTabUrl(targetUrl)) return false
+    if (browserTabsStateRef.current.tabs.length >= MAX_BROWSER_TABS) {
+      setStatus('Maximum number of tabs reached')
+      return false
+    }
+    const host = /^[a-z]+:\/\/([^/?#]+)/i.exec(targetUrl)?.[1] || targetUrl
+    updateBrowserTabsState((state) => addBackgroundBrowserTabState(
+      state,
+      targetUrl,
+      host.slice(0, 80),
+      { incognito: isIncognitoTab(state.activeTabId) }
+    ) as BrowserTabsState)
+    setStatus('Opened in background tab')
+    return true
+  }
+  const openAgentTabRef = useRef(openAgentTab)
+  openAgentTabRef.current = openAgentTab
+  useEffect(() => {
+    setAgentTabOpener((targetUrl) => openAgentTabRef.current(targetUrl))
+    return () => setAgentTabOpener(null)
+  }, [])
+
+  // Notes an agent made (backend/ai/agent-notes.mjs), into Recent notes as
+  // notes this phone hosts from its copy. The keys kept go back, so the
+  // backend stops offering them.
+  async function takeAgentNotes (notes: Array<{ key: string, name: string }>) {
+    await readP2pmdRoomHistoryOnce()
+    if (!p2pmdRoomHistoryRead) return []
+    let rooms = p2pmdRoomHistoryRef.current
+    const taken: string[] = []
+    for (const note of notes) {
+      const next = recordP2pmdRoom(rooms, { key: note.key, role: 'host', label: describeP2pmdNote(`# ${note.name}`).label }) as P2pmdRoomHistoryEntry[]
+      if (next === rooms) continue
+      rooms = next
+      taken.push(note.key)
+    }
+    if (taken.length === 0) return []
+    try {
+      const response = await callBackend(RPC_PRIVATE_APP_FILE_WRITE, { name: P2PMD_ROOM_HISTORY_FILE, text: serializeP2pmdRoomHistory(rooms) })
+      if (!response.ok) return []
+    } catch {
+      return []
+    }
+    p2pmdRoomHistoryRef.current = rooms
+    setP2pmdRoomHistory(rooms)
+    return taken
   }
 
   // A page can start a download without a tap, so nothing is saved until the
@@ -6449,6 +6502,7 @@ export default function App () {
                   focusRequest={aiFocusRequest}
                   pendingQuestion={aiPendingQuestion}
                   onPendingQuestionHandled={(id) => setAiPendingQuestion((current) => current?.id === id ? null : current)}
+                  onAgentNotes={takeAgentNotes}
                   tabId={browserTabsState.activeTabId}
                 />
                 )

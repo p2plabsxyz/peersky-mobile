@@ -131,6 +131,32 @@ A model on your computer works here too: join its AI mesh (see below).
 - The paperclip ("Attach") adds photos or files: text, code, PDFs and pictures.
 - The clock at the top left ("Past chats") shows earlier chats.
 
+## AI Chat: make an agent
+
+An agent is a helper you make for a job you come back to. It keeps its instructions, reads what you give it, and can search the web, read pages, read and write your P2PMD notes and open tabs.
+
+1. In AI Chat, tap the clock at the top left ("Past chats"). The list has "Agents".
+2. Tap "New agent".
+3. Type a "Name" and its "Instructions": what it is for, how it should answer, what it should never do.
+4. Under "What it may do", turn on what it needs: "Search the web", "Read web pages", "Read your notes", "Write your notes", "Open tabs".
+5. Tap "Save". A chat with it opens.
+
+"What it knows" adds notes, files, links or a drive it can read. "Model" picks "Auto", a model by name, or "Only this device". "Starters" are example first messages. PeerSky comes with two agents, "Researcher" and "Notes helper", which you can change or delete. "Make an agent from this chat" in the same list fills the editor from the chat that is open.
+
+## AI Chat: an agent asks before it changes anything
+
+Before an agent writes a note or opens a tab, AI Chat shows the exact change: the note's name, whether it is new, added to or replaced, and all of the text, or the whole address. Tap "Allow" or "Don't allow". Nothing is written until you tap "Allow". With "Don't ask for notes it made" on, it adds to a note it made itself without asking. Anything else always asks. Agents run on your own devices and never use the public mesh.
+
+## AI Chat: edit, share or delete an agent
+
+1. In AI Chat, tap the clock ("Past chats") and find the agent under "Agents".
+2. Tap the sliders button beside it, or tap its name at the top of a chat with it. The editor opens.
+3. Change what you like and tap "Save".
+4. "Share" gives an invite to copy or send. It carries the name, picture, instructions, what it may do, starters and answer style, never memory, notes, files or chats.
+5. "Forget" under "Memory" clears what it remembers. "Delete agent" deletes it with its chats and what it remembers.
+
+To add an agent someone sent you: "Add from an invite" in the same list, paste the invite, read what it will be able to do, then "Add agent". Every change it makes will ask you first.
+
 ## AI mesh: connect your devices
 
 The AI mesh lets this phone use the models on your computers, connected directly and encrypted. A phone joins a mesh a computer made.

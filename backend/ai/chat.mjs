@@ -23,6 +23,7 @@ const CODE = /^[A-Z][A-Z0-9_]{1,63}$/
 // Why there is no route, from the SDK's scheduler: reason, and cause for
 // the finer one ('latency', 'memory', ...).
 const WHY = /^[a-z][a-z0-9-]{0,31}$/
+const FIELD = /^[A-Za-z]{1,32}$/
 // A device's id in the mesh, and the most a device's name may be.
 const NODE_ID = /^[0-9a-f]{64}$/
 const MAX_NAME = 64
@@ -84,7 +85,9 @@ export function errorReply (error) {
     ...(typeof error?.cause === 'string' && WHY.test(error.cause) && { cause: error.cause }),
     // The device that has a model but lends nothing now, and why.
     ...(typeof error?.device === 'string' && error.device.trim() && { device: shortName(error.device) }),
-    ...(typeof error?.why === 'string' && WHY.test(error.why) && { why: error.why })
+    ...(typeof error?.why === 'string' && WHY.test(error.why) && { why: error.why }),
+    // Which field of an agent was wrong, for the editor to say.
+    ...(typeof error?.field === 'string' && FIELD.test(error.field) && { field: error.field })
   }
 }
 

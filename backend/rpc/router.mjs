@@ -95,7 +95,8 @@ import {
   RPC_AI_MODEL_FIND,
   RPC_AI_WEB,
   RPC_AI_MEDIA,
-  RPC_AI_MEMORY
+  RPC_AI_MEMORY,
+  RPC_AI_AGENT
 } from './commands.mjs'
 import {
   cancelAIChat,
@@ -113,6 +114,7 @@ import {
   leaveAIMesh,
   readAIChat,
   removeAIModel,
+  runAIAgent,
   setAIMeshInBackground,
   startAIChat
 } from '../ai/mesh.mjs'
@@ -880,6 +882,13 @@ export async function routeRpcRequest (req) {
     // What the person's other devices remember, for AI Chat's memory.
     if (req.command === RPC_AI_MEMORY) {
       replyJson(req, await askAIMemory(parseJsonMessage(req.data)))
+      return
+    }
+
+    // AI Chat's agents: making and keeping them, their chats, and their runs
+    // with the asks (ai/agents.mjs). Refused while AI is off.
+    if (req.command === RPC_AI_AGENT) {
+      replyJson(req, await runAIAgent(parseJsonMessage(req.data)))
       return
     }
 

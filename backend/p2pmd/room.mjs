@@ -274,6 +274,16 @@ export function getP2pmdRoomStatus () {
   }
 }
 
+/**
+ * Runs task(room) while no note is opening or closing, with the note open
+ * now ({ key, role, port, token }) or null: an agent's write goes to the
+ * open note or to this phone's copy of it (ai/agent-notes.mjs), and a note
+ * opening in between would be made from the copy as it was before.
+ */
+export function whileP2pmdRoomSteady (task) {
+  return withRoomTransition(() => task(room ? { ...room } : null))
+}
+
 export async function disconnectP2pmdRoom () {
   return withRoomTransition(disconnectRoomInternal)
 }
