@@ -3,7 +3,7 @@ import { Platform, ScrollView, StyleSheet, Text, type TextStyle, View } from 're
 
 import { t } from '../i18n/i18n.mjs'
 import { aiPrivateMapLink } from './ai-chat.mjs'
-import { citationParts, parseBlocks, parseInline, streamingMarkdown } from './markdown.mjs'
+import { citationParts, parseBlocks, parseInline, streamingMarkdown, tableColumnWidths } from './markdown.mjs'
 
 // An answer's Markdown drawn as React Native text (markdown.mjs reads it):
 // headings, lists, quotes, tables, code, bold, italic, strikethrough and
@@ -98,7 +98,9 @@ function BlockView ({ block, context, depth }: { block: Block, context: Context,
           ))}
         </View>
       )
-    case 'table':
+    case 'table': {
+      // One width a column, so every row's cells line up under the head's.
+      const widths = tableColumnWidths(block.head, block.rows) as number[]
       return (
         <ScrollView horizontal style={styles.tableScroll}>
           <View style={[styles.table, { borderColor: colors.border }]}>
@@ -112,7 +114,7 @@ function BlockView ({ block, context, depth }: { block: Block, context: Context,
                       styles.cell,
                       rowIndex === 0 ? styles.headCell : null,
                       cellIndex > 0 ? { borderLeftColor: colors.border, borderLeftWidth: StyleSheet.hairlineWidth } : null,
-                      { color: colors.text, textAlign: block.align[cellIndex] === 'right' ? 'right' : block.align[cellIndex] === 'center' ? 'center' : 'left' }
+                      { color: colors.text, width: widths[cellIndex], textAlign: block.align[cellIndex] === 'right' ? 'right' : block.align[cellIndex] === 'center' ? 'center' : 'left' }
                     ]}
                   >
                     {renderInline(parseInline(cell), context)}
@@ -123,6 +125,7 @@ function BlockView ({ block, context, depth }: { block: Block, context: Context,
           </View>
         </ScrollView>
       )
+    }
     default:
       return (
         <Text selectable style={[styles.paragraph, context.textStyle, { color: colors.text }]}>
@@ -234,6 +237,6 @@ const styles = StyleSheet.create({
   tableScroll: { flexGrow: 0 },
   table: { borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   tableRow: { flexDirection: 'row' },
-  cell: { fontSize: 14, lineHeight: 19, minWidth: 90, maxWidth: 220, paddingHorizontal: 8, paddingVertical: 6 },
+  cell: { fontSize: 14, lineHeight: 19, paddingHorizontal: 8, paddingVertical: 6 },
   headCell: { fontWeight: '800' }
 })

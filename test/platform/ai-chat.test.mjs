@@ -62,7 +62,7 @@ import {
   aiVoiceActionAnswer
 } from '../../app/ai/ai-chat.mjs'
 import { splitThink } from '../../app/ai/thinking.mjs'
-import { citationParts, parseBlocks, parseInline, streamingMarkdown } from '../../app/ai/markdown.mjs'
+import { citationParts, parseBlocks, parseInline, streamingMarkdown, tableColumnWidths } from '../../app/ai/markdown.mjs'
 import { describeAIError, describeAIRecovery } from '../../app/settings/ai-state.mjs'
 import { aiMemoryAbout } from '../../app/ai/ai-memory.mjs'
 
@@ -687,6 +687,30 @@ describe('an answer\'s Markdown, as it comes', () => {
     const has = (n) => n === 1 || n === 2
     assert.deepEqual(citationParts('Fast [1, 2]. Slow [3].', has), [{ text: 'Fast ' }, { n: 1 }, { n: 2 }, { text: '. Slow [3].' }])
     assert.deepEqual(citationParts('plain', has), [{ text: 'plain' }])
+  })
+
+  // Each row sized its cells by its own words, so "Mercury" in the head
+  // stood over nothing and no column lined up.
+  test('a table\'s columns are one width each, from the longest cell, so its rows line up', async () => {
+    const table = parseBlocks('| Feature | Mercury | Venus |\n| --- | --- | --- |\n| Diameter | ~4,880 km | ~12,104 km |\n| Distance from the Sun | ~0.39 AU (58 million km) | 0.72 AU |')[0]
+    assert.equal(table.type, 'table')
+    const widths = tableColumnWidths(table.head, table.rows)
+    assert.equal(widths.length, 3)
+    // The longest cell decides: the last row's in the first two columns.
+    assert.ok(widths[0] > 150 && widths[1] > 180, String(widths))
+    // Never narrower than a short word reads in, never wider than wraps well.
+    assert.deepEqual(tableColumnWidths(['a', 'b'], [['1', 'x'.repeat(200)]]), [56, 220])
+    // Marks that do not show take no room, and a CJK letter takes two.
+    assert.deepEqual(tableColumnWidths(['**Venus**'], []), tableColumnWidths(['Venus'], []))
+    assert.deepEqual(tableColumnWidths(['[docs](https://example.com/a/long/address)'], []), tableColumnWidths(['docs'], []))
+    assert.deepEqual(tableColumnWidths(['東京都東京都'], []), tableColumnWidths(['abcdefghijkl'], []))
+    assert.deepEqual(tableColumnWidths([], []), [])
+    assert.deepEqual(tableColumnWidths(null, null), [])
+    // The screen gives every cell of a column that width, and no other.
+    const view = await readFile(new URL('../../app/ai/AIMarkdown.tsx', import.meta.url), 'utf8')
+    assert.match(view, /const widths = tableColumnWidths\(block\.head, block\.rows\)/)
+    assert.match(view, /width: widths\[cellIndex\]/)
+    assert.doesNotMatch(view.match(/\n {2}cell: \{[^}]*\}/)[0], /minWidth|maxWidth/)
   })
 })
 

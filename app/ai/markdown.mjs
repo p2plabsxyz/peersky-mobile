@@ -766,3 +766,35 @@ export function citationParts (text, has) {
   if (last < value.length) parts.push({ text: value.slice(last) })
   return parts
 }
+
+// A table's cells are text boxes in rows, and a row knows nothing of the
+// rows around it: sized by its own words, each row's second cell began
+// somewhere else and no column lined up. So each column gets one width,
+// from its longest cell: about how wide its letters are at the cell's 14
+// point text, between a narrow column and one that wraps.
+const CELL_LETTER = 7.7
+const CELL_PADDING = 18
+const CELL_MIN = 56
+const CELL_MAX = 220
+const WIDE_LETTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|\p{Extended_Pictographic}/u
+
+/** How many letters wide a cell's text is drawn: its marks do not show, and a CJK letter or an emoji is two. */
+function cellLetters (cell) {
+  const shown = String(cell ?? '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~\\]/g, '')
+  let count = 0
+  for (const letter of shown) count += WIDE_LETTER.test(letter) ? 2 : 1
+  return count
+}
+
+/**
+ * The width of each column of a table, in points, for its head and rows as
+ * parseBlocks gives them.
+ */
+export function tableColumnWidths (head, rows) {
+  const all = [Array.isArray(head) ? head : [], ...(Array.isArray(rows) ? rows : [])]
+  return all[0].map((_, column) => {
+    let letters = 0
+    for (const row of all) letters = Math.max(letters, cellLetters(row?.[column]))
+    return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(letters * CELL_LETTER) + CELL_PADDING))
+  })
+}
