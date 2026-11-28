@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
-import { sameAIAnswerRow } from '../../app/ai/ai-chat.mjs'
+import { AI_READ_IDLE_MS, AI_READ_PACE_MS, aiReadPause, sameAIAnswerRow } from '../../app/ai/ai-chat.mjs'
 import { parseBlocks, sameMarkdownBlock, streamingMarkdown } from '../../app/ai/markdown.mjs'
 
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
@@ -679,5 +679,29 @@ describe('a word arriving draws only what it changed', () => {
     assert.equal(sameMarkdownBlock(list, parseBlocks('- one\n- two')[0]), true)
     assert.equal(sameMarkdownBlock(list, parseBlocks('- one\n- two!')[0]), false)
     assert.equal(sameMarkdownBlock(list, parseBlocks('1. one\n2. two')[0]), false)
+  })
+})
+
+// An answer was read again the moment a read came back: more than a hundred
+// reads, redraws and layouts a second, a processor core busy for as long as
+// the answer came (17 to 22 CPU seconds for a 14 second answer on the
+// iPhone simulator).
+describe('an answer on its way is read about 30 times a second', () => {
+  test('a read that brought words is followed by a short pause, the last one by none', () => {
+    assert.equal(aiReadPause({ progressed: true, done: false }), AI_READ_PACE_MS)
+    assert.equal(aiReadPause({ progressed: false, done: false }), AI_READ_IDLE_MS)
+    assert.equal(aiReadPause({ progressed: true, done: true }), 0)
+    assert.equal(aiReadPause({ progressed: false, done: true }), 0)
+    // Never slower than 20 draws a second, never faster than a screen shows.
+    assert.ok(AI_READ_PACE_MS >= 16 && AI_READ_PACE_MS <= 50)
+    assert.equal(AI_READ_IDLE_MS, 250)
+  })
+
+  test('the screen waits that long between reads', () => {
+    const loop = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
+    assert.match(loop, /if \(result\.done\) return\n\s+\/\/[^\n]+\n\s+\/\/[^\n]+\n\s+await delay\(aiReadPause\(result\)\)\n/)
+    assert.doesNotMatch(loop, /if \(!result\.progressed\) await delay/)
+    // The first words are not waited for: the read itself waits in the backend.
+    assert.match(loop, /call\(RPC_AI_CHAT_READ, \{ streamId: run\.streamId, from, waitMs: AI_READ_WAIT_MS, searchVersion \}\)/)
   })
 })

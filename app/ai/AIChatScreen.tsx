@@ -57,6 +57,7 @@ import {
   aiLinksIn,
   aiNeedsDetails,
   aiPrivacyAnswer,
+  aiReadPause,
   aiRetryWithoutMemory,
   aiStartTitle,
   aiStatusFileName,
@@ -612,7 +613,9 @@ export function AIChatScreen ({
       from = result.next
       searchVersion = result.message.search?.version ?? searchVersion
       if (result.done) return
-      if (!result.progressed) await delay(250)
+      // Paced, so the screen is drawn about 30 times a second while words
+      // come, not as often as the phone can read (aiReadPause).
+      await delay(aiReadPause(result))
     }
   }
 

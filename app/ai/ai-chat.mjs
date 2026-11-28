@@ -7,6 +7,21 @@ import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanT
 
 // The longest a read waits for more of an answer. The backend caps it here.
 export const AI_READ_WAIT_MS = 10000
+// An answer on its way is read again this long after a read that brought
+// words: about 30 times a second. Read as fast as the phone can, every few
+// words were a read, a redraw of the screen and a layout of the answer,
+// more than a hundred a second, which kept a processor core busy for as
+// long as the answer came. The words wait in the backend meanwhile.
+export const AI_READ_PACE_MS = 33
+// After a read that brought nothing though it returned (a step of the web
+// search, a wait told of): not again at once.
+export const AI_READ_IDLE_MS = 250
+
+/** How long the screen waits before it reads an answer again, after a read. */
+export function aiReadPause ({ progressed = false, done = false } = {}) {
+  if (done) return 0
+  return progressed ? AI_READ_PACE_MS : AI_READ_IDLE_MS
+}
 // A long question or a pasted page fits; a whole book does not.
 export const AI_MAX_PROMPT_CHARS = 32000
 // What one chat request carries of the conversation: the newest messages
