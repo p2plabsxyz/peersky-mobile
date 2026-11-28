@@ -36,7 +36,7 @@ import { getRuntimeAppUrl } from '../internal-apps-registry.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { AIModels, type ModelDownload } from './AIModels'
 import { AIVoice } from './AIVoice'
-import { SettingCopy, SettingsSection, useSettingsDarkMode } from './SettingsUI'
+import { SettingCopy, SettingsSection, useSettingsDarkMode, useSettingsReveal } from './SettingsUI'
 import {
   AI_MESH_NAME_MAX,
   aiDeviceLabel,
@@ -104,6 +104,14 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const [modelBusy, setModelBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // What went wrong, or what was done, shows at the top of a long page: it
+  // is brought into view, or a wrong code under Join, far down the page,
+  // seemed to do nothing at all.
+  const reveal = useSettingsReveal()
+  const bannerRef = useRef<View>(null)
+  useEffect(() => {
+    if (error || notice) reveal(bannerRef.current)
+  }, [error, notice, reveal])
   const [scanning, setScanning] = useState(false)
   // The public mesh, folded away as on the desktop until it is opened.
   const [publicOpen, setPublicOpen] = useState(false)
@@ -247,6 +255,9 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     }
     if (busy) return
     setBusy('join')
+    // The last try's line goes first, so the same words said again show again.
+    setError(null)
+    setNotice(null)
     try {
       const reply: AIRpcReply = await call(RPC_AI_JOIN, { code: parsed.code })
       if (!reply?.ok) {
@@ -480,10 +491,12 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
 
   return (
     <View style={[styles.page, isDark ? darkStyles.page : null]}>
-      {(error || statusError) && (
-        <Banner kind='error' text={error || statusError || ''} onDismiss={error ? () => setError(null) : undefined} />
-      )}
-      {notice && <Banner kind='success' text={notice} onDismiss={() => setNotice(null)} />}
+      <View ref={bannerRef} collapsable={false}>
+        {(error || statusError) && (
+          <Banner kind='error' text={error || statusError || ''} onDismiss={error ? () => setError(null) : undefined} />
+        )}
+        {notice && <Banner kind='success' text={notice} onDismiss={() => setNotice(null)} />}
+      </View>
 
       <SettingsSection title={t('This phone')}>
         <View style={styles.switchRow}>
