@@ -390,6 +390,27 @@ describe('the agent\'s chat screen', () => {
     for (const style of ['stepText', 'askText', 'askAddress']) assert.match(parts, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
   })
 
+  test('a starter fills the message box and keeps what was typed', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    const starters = chat.slice(chat.indexOf('agent.starters.map('), chat.indexOf('styles.privacyLine'))
+    // Never a bare setComposer(starter): typed words would be gone.
+    assert.doesNotMatch(starters, /setComposer\(starter\)/)
+    assert.match(starters, /setComposer\(\(typed\) => \{\s+const kept = typed\.trim\(\)\s+if \(!kept\) return starter\s+return kept\.startsWith\(starter\) \? typed : `\$\{starter\} \$\{kept\}`/)
+    // And it does not send.
+    assert.doesNotMatch(starters, /start\('send'|send\(\)/)
+  })
+
+  test('a send that is refused leaves what was typed in the message box', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    const send = chat.slice(chat.indexOf('async function send ()'), chat.indexOf('function stop ()'))
+    // Emptied only after the send was taken, never before it.
+    assert.match(send, /if \(!\(await start\('send', text\)\) \|\| !mountedRef\.current\) return\n\s+setComposer\(''\)\n\s+composerRef\.current\?\.clear\(\)/)
+    assert.equal((send.match(/setComposer\(/g) || []).length, 1)
+    assert.ok(send.indexOf("await start('send', text)") < send.indexOf("setComposer('')"))
+    // One send at a time while the first is on its way.
+    assert.match(send, /if \(!text \|\| running \|\| sendingRef\.current\) return/)
+  })
+
   test('leaving the chat stops the run, so an open ask is a no', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const leave = chat.slice(chat.indexOf('return () => {\n      mountedRef.current = false'), chat.indexOf('// The model it would run on now'))

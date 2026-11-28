@@ -97,6 +97,7 @@ export function AgentChat ({
   const runRef = useRef<{ runId: string, stopped: boolean } | null>(null)
   const mountedRef = useRef(true)
   const composerRef = useRef<TextInput>(null)
+  const sendingRef = useRef(false)
   const listRef = useRef<FlatList<Row>>(null)
   const followRef = useRef(true)
   const touchingRef = useRef(false)
@@ -145,6 +146,8 @@ export function AgentChat ({
   // note when only a small one, or none, can use tools.
   useEffect(() => {
     let current = true
+    // What a refused send said of the model it had then is not said of this one.
+    setNote('')
     void agentCall(call, 'model', { id: agent.id }).then((reply) => {
       if (current && reply.ok && reply.pick) setPick(reply.pick as AgentModelPick)
     })
@@ -275,12 +278,21 @@ export function AgentChat ({
     return true
   }
 
+  // The message box is emptied only once the send was taken. Emptied first
+  // and filled again after a refusal that came at once ("This device has no
+  // model that can use tools."), an iPhone sometimes kept the box empty, and
+  // what the person typed was gone.
   async function send () {
     const text = composer.trim()
-    if (!text || running) return
-    setComposer('')
-    composerRef.current?.clear()
-    if (!(await start('send', text)) && mountedRef.current) setComposer(text)
+    if (!text || running || sendingRef.current) return
+    sendingRef.current = true
+    try {
+      if (!(await start('send', text)) || !mountedRef.current) return
+      setComposer('')
+      composerRef.current?.clear()
+    } finally {
+      sendingRef.current = false
+    }
   }
 
   function stop () {
@@ -383,7 +395,13 @@ export function AgentChat ({
                       // Into the box, to finish and send: a starter is often
                       // the start of a sentence.
                       onPress={() => {
-                        setComposer(starter)
+                        // What the person has typed is never lost to a tap
+                        // on a starter: it goes after the starter's words.
+                        setComposer((typed) => {
+                          const kept = typed.trim()
+                          if (!kept) return starter
+                          return kept.startsWith(starter) ? typed : `${starter} ${kept}`
+                        })
                         composerRef.current?.focus()
                       }}
                     >
