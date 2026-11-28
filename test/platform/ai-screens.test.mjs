@@ -256,7 +256,7 @@ describe('the chat screen', () => {
   })
 
   test('shows the privacy line before the first prompt', () => {
-    assert.match(chat, /t\('Prompts run on this phone or on the devices in your mesh\.'\)/)
+    assert.match(chat, /\{aiPromptsLine\(\{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\}<\/Text>/)
   })
 
   test('says under an answer when another device carried it on', () => {
@@ -332,7 +332,7 @@ describe('Settings > Local AI', () => {
   })
 
   test('says where prompts go, and reads the status every few seconds while open', () => {
-    assert.match(settings, /t\('Prompts run on this phone or on the devices in your mesh\.'\)/)
+    assert.match(settings, /\{aiPromptsLine\(\{ publicMesh: phoneSettings\.publicUse === true \}\)\}/)
     assert.match(settings, /const STATUS_REFRESH_MS = 5000/)
     assert.match(settings, /\}, \[aiRevision, refresh\]\)/)
   })

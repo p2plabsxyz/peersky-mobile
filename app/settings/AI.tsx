@@ -47,6 +47,7 @@ import {
   describeAILeft,
   describeAIDeviceConnection,
   describeAIDeviceModels,
+  aiPromptsLine,
   describeAIError,
   describeAILending,
   describeAIMeshCodeProblem,
@@ -862,7 +863,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       )}
 
       <Text style={[styles.footer, isDark ? darkStyles.muted : null]}>
-        {t('Prompts run on this phone or on the devices in your mesh.')}
+        {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true })}
       </Text>
 
       <Modal

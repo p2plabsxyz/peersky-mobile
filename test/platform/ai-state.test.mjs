@@ -8,6 +8,7 @@ import { registerCatalogs, setLanguage } from '../../app/i18n/i18n.mjs'
 import {
   AI_DEFAULT_DEVICE_NAME,
   aiMeshMemoryText,
+  aiPromptsLine,
   aiChatAvailability,
   aiDeviceLabel,
   aiDeviceName,
@@ -520,6 +521,37 @@ describe('a split answer', () => {
     assert.deepEqual(shapeAISplit({ mode: 'pipeline', devices: [{ name: 'X', layers: -1 }, { name: 'Y', layers: 'a' }] }), [])
     assert.equal(describeAISplit(null), '')
     assert.ok(!JSON.stringify(shapeAISplit(planned)).includes(STUDIO))
+  })
+})
+
+describe('where prompts run, in a line', () => {
+  const OWN = 'Prompts run on this phone or on the devices in your mesh.'
+  const PUBLIC = 'The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.'
+
+  test('says the person\'s own devices, and where else a question may go once the public mesh is on', () => {
+    assert.equal(aiPromptsLine(), OWN)
+    assert.equal(aiPromptsLine({ publicMesh: false }), OWN)
+    // Only the switch itself: nothing else reads as on.
+    for (const not of [undefined, null, 1, 'true', {}]) assert.equal(aiPromptsLine({ publicMesh: not }), OWN)
+    assert.equal(aiPromptsLine({ publicMesh: true }), `${OWN} ${PUBLIC}`)
+  })
+
+  test('in every language the app has, both sentences', () => {
+    const codes = readdirSync(new URL('../../app/i18n/locales/', import.meta.url)).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5))
+    assert.equal(codes.length, 24)
+    const catalog = (code) => JSON.parse(readFileSync(new URL(`../../app/i18n/locales/${code}.json`, import.meta.url), 'utf8'))
+    registerCatalogs(Object.fromEntries(codes.map((code) => [code, () => catalog(code)])))
+    try {
+      for (const code of codes) {
+        setLanguage(code)
+        const words = catalog(code)
+        assert.ok(words[OWN] && words[PUBLIC], code)
+        assert.equal(aiPromptsLine({ publicMesh: true }), `${words[OWN]} ${words[PUBLIC]}`, code)
+        assert.equal(aiPromptsLine(), words[OWN], code)
+      }
+    } finally {
+      setLanguage('en')
+    }
   })
 })
 

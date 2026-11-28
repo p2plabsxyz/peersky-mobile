@@ -31,6 +31,7 @@ import {
   aiChatAvailability,
   aiModelLabel,
   aiNoRouteReason,
+  aiPromptsLine,
   describeAIError,
   describeAIModelDevices,
   describeAIRecovery,
@@ -1169,7 +1170,7 @@ export function AIChatScreen ({
             <Text style={firstModels.length > 0 ? [styles.retry, { color: colors.accent }] : styles.emptyButtonText}>{availability === 'error' ? t('Try again') : t('Local AI settings')}</Text>
           </Pressable>
           {availability !== 'off' && (
-            <Text style={[styles.privacyLine, { color: colors.muted }]}>{t('Prompts run on this phone or on the devices in your mesh.')}</Text>
+            <Text style={[styles.privacyLine, { color: colors.muted }]}>{aiPromptsLine({ publicMesh: status?.local?.settings?.publicUse === true })}</Text>
           )}
         </ScrollView>
       </View>

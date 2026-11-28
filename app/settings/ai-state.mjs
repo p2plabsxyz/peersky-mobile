@@ -117,6 +117,18 @@ export function parseAIMeshCode (text) {
 }
 
 /** Why a code was turned down, before it went anywhere. */
+/**
+ * Where prompts run, in a line under Settings > Local AI and before the
+ * first prompt in AI Chat: on the person's own devices, and with "Use public
+ * devices when mine can't" on, where else a question may go. Without the
+ * second sentence the line was not true once that switch was on.
+ * @param {{ publicMesh?: boolean }} setup
+ */
+export function aiPromptsLine ({ publicMesh = false } = {}) {
+  const own = t('Prompts run on this phone or on the devices in your mesh.')
+  return publicMesh === true ? `${own} ${t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.')}` : own
+}
+
 export function describeAIMeshCodeProblem (kind) {
   if (kind === 'empty') return t('There is no code on the clipboard.')
   if (kind === 'incomplete') return describeAIError('BAD_CODE')
