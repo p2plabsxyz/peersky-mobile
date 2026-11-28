@@ -2462,5 +2462,6 @@
   "the PDF could not be read": "PDF नहीं पढ़ी जा सकी",
   "the site could not be reached": "साइट तक नहीं पहुँचा जा सका",
   "{device} is not answering. Still trying.": "{device} जवाब नहीं दे रहा है। कोशिश जारी है।",
-  "A device is not answering. Still trying.": "एक डिवाइस जवाब नहीं दे रहा है। कोशिश जारी है।"
+  "A device is not answering. Still trying.": "एक डिवाइस जवाब नहीं दे रहा है। कोशिश जारी है।",
+  "Here is what you told me about yourself in earlier chats:": "पिछली चैट में आपने मुझे अपने बारे में यह बताया था:"
 }

@@ -1012,6 +1012,35 @@ export function aiPrivacyAnswer (question, { publicMesh = false } = {}) {
   return publicMesh === true ? `${answer} ${t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.')}` : answer
 }
 
+// A model up to this size is not asked "what do you know about me?": given
+// the one line a person had said of themselves, Qwen3.5 0.8B answered that
+// it is a model with no dog, four times in six. The size the backend goes
+// by for a model too small to say what needs the web (backend/ai/search.mjs
+// UNSURE_MODEL_BYTES).
+export const AI_SMALL_MODEL_BYTES = 1.75 * 1024 ** 3
+
+/**
+ * Whether the model a question goes to is that small. model: the one
+ * picked, or null for Automatic, which gives a simple question to the
+ * smallest model there is. One of unknown size is not.
+ */
+export function aiAnswerModelIsSmall (model, models = []) {
+  const sizes = (model ? [model] : Array.isArray(models) ? models : []).map((entry) => Number(entry?.bytes)).filter((bytes) => Number.isFinite(bytes) && bytes > 0)
+  return sizes.length > 0 && Math.min(...sizes) <= AI_SMALL_MODEL_BYTES
+}
+
+/**
+ * PeerSky's own answer to "what do you know about me?": what the person
+ * said of themselves, in their own words (ai-memory.mjs aiSaidOfSelf), as
+ * a list. '' with nothing said. Marks in their words show as they typed
+ * them, never as bold or code.
+ */
+export function aiAboutMeAnswer (lines) {
+  const said = (Array.isArray(lines) ? lines : []).filter((line) => typeof line === 'string' && line.trim())
+  if (said.length === 0) return ''
+  return t('Here is what you told me about yourself in earlier chats:') + '\n\n' + said.map((line) => '- ' + line.replace(/\s+/g, ' ').trim().replace(/[\\*_`~]/g, '\\$&')).join('\n')
+}
+
 // The apps voice mode can point to, by what speech to text writes for
 // them, with their addresses (internal-apps-registry.mjs).
 const SPOKEN_APPS = [

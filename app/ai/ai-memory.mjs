@@ -200,6 +200,34 @@ function selfFacts (entries, question) {
 }
 
 /**
+ * What the person said of themselves on this phone, for a question that
+ * asks for all of it ("what do you know about me?", "who am I?"): their own
+ * words, newest first, at most eight, each one line. None for a question
+ * that names a thing they spoke of ("what's my dog's name?"), which a model
+ * answers from that line, nor for any other question. What other devices
+ * sent is left out: AI Chat shows these words as its own answer.
+ */
+export function aiSaidOfSelf (entries, question) {
+  const text = String(question || '').slice(0, 4000)
+  if (!Array.isArray(entries) || !aiAsksAboutMe(text)) return []
+  const said = entries.filter((entry) => entry && !entry.device && saysOfSelf(entry))
+  if (said.length === 0) return []
+  const asked = plainWords(text)
+  for (const entry of said) for (const word of plainWords(entry.content)) if (asked.has(word)) return []
+  const seen = new Set()
+  const out = []
+  for (const entry of said.slice().reverse()) {
+    const line = entry.content.replace(/\s+/g, ' ').trim()
+    const key = line.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(line.length > CONTEXT_CHARS ? line.slice(0, CONTEXT_CHARS - 1).trimEnd() + '…' : line)
+    if (out.length === SELF_FACTS) break
+  }
+  return out
+}
+
+/**
  * Whether a question asks about the person's own past in PeerSky: what
  * came last ("what did I write last in P2PMD?"), what was said before, or
  * the person themselves ("what's my dog's name?"). Memory answers it; the
@@ -641,6 +669,15 @@ export function createAIMemory (call) {
         return aiMemoryContextFor(await load(), question)
       } catch {
         return ''
+      }
+    },
+    // What the person said of themselves here, for a question that asks
+    // for all of it (aiSaidOfSelf).
+    async said (question) {
+      try {
+        return aiSaidOfSelf(await load(), question)
+      } catch {
+        return []
       }
     },
     // The same, picked from what the person's other devices sent too:

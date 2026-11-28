@@ -12,6 +12,7 @@ import {
   addAIMemory,
   aiMemoryContext,
   aiAsksAboutMe,
+  aiSaidOfSelf,
   aiAsksMemory,
   aiMemoryContextFor,
   aiMemoryContextWith,
@@ -46,7 +47,7 @@ import {
   savedAIMessage,
   serializeAIChats
 } from '../../app/ai/ai-chats.mjs'
-import { createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
+import { AI_SMALL_MODEL_BYTES, aiAboutMeAnswer, aiAnswerModelIsSmall, createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
 import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
 import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions } from '../../app/ai/page-ai.mjs'
@@ -367,6 +368,71 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     // The line while memory is read names nothing: "Remembering what you said".
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
     assert.match(chat, /about: aiAsksAboutMe\(question\) \? \[\] : aiMemoryAbout\(question\)/)
+  })
+
+  // With one line said before, Qwen3.5 0.8B answered "What do you know
+  // about me?" with "I am an AI model, so I don't have a dog named Biscuit",
+  // four times in six. On a model that small PeerSky gives the answer
+  // itself: what the person said, in their own words.
+  test('on a small model, "what do you know about me?" is PeerSky\'s own list of what you said', async () => {
+    let entries = []
+    const say = (prompt, minute, appId = 'ai-chat') => { entries = addAIMemory(entries, { appId, sessionId: 's1', prompt, answer: 'ok' }, new Date(Date.UTC(2026, 10, 27, 10, minute))) }
+    say('My dog is called Biscuit\nand she is a *beagle*.', 0)
+    say('I am allergic to peanuts.', 1)
+    say('Write a haiku about snow', 2)
+    say('I am allergic to peanuts.', 3)
+    // Everything said, newest first, each once and on one line; never an ask.
+    for (const ask of ['What do you know about me?', 'Who am I?', 'Do you remember me?', 'Tell me about myself']) {
+      assert.deepEqual(aiSaidOfSelf(entries, ask), ['I am allergic to peanuts.', 'My dog is called Biscuit and she is a *beagle*.'], ask)
+    }
+    // A question that names a thing they spoke of is the model's, from that line.
+    assert.deepEqual(aiSaidOfSelf(entries, "What's my dog's name?"), [])
+    assert.deepEqual(aiSaidOfSelf(entries, 'What am I allergic to?'), [])
+    // Nor any other question, nor with nothing said, nor what another device sent.
+    assert.deepEqual(aiSaidOfSelf(entries, 'What is the capital of France?'), [])
+    assert.deepEqual(aiSaidOfSelf([], 'Who am I?'), [])
+    assert.deepEqual(aiSaidOfSelf(null, 'Who am I?'), [])
+    const sent = aiMemoryWithDevices([], [{ text: 'My cat is called Mango.', role: 'user', app: 'ai-chat', at: 1, device: { id: 'a'.repeat(64), name: 'Studio' } }])
+    assert.deepEqual(aiSaidOfSelf(sent, 'Who am I?'), [])
+    // At most eight.
+    let many = []
+    for (let n = 0; n < 12; n++) many = addAIMemory(many, { appId: 'ai-chat', sessionId: 's', prompt: `I like the number ${n}.`, answer: 'ok' }, new Date(Date.UTC(2026, 10, 27, 11, n)))
+    assert.equal(aiSaidOfSelf(many, 'Who am I?').length, 8)
+    assert.equal(aiSaidOfSelf(many, 'Who am I?')[0], 'I like the number 11.')
+
+    // The answer: one line of PeerSky's, then theirs as a list, their marks shown as typed.
+    assert.equal(aiAboutMeAnswer(['I am allergic to peanuts.', 'My dog is a *beagle* called `Biscuit`.']), 'Here is what you told me about yourself in earlier chats:\n\n- I am allergic to peanuts.\n- My dog is a \\*beagle\\* called \\`Biscuit\\`.')
+    assert.equal(aiAboutMeAnswer([]), '')
+    assert.equal(aiAboutMeAnswer(null), '')
+    assert.equal(aiAboutMeAnswer(['  ', 5]), '')
+
+    // Only for a model too small for it: the one picked, or with Automatic the smallest there is.
+    const GiB = 1024 ** 3
+    const small = { id: 'a', bytes: 0.5 * GiB }
+    const two = { id: 'c', bytes: 1.2 * GiB }
+    const large = { id: 'b', bytes: 3.3 * GiB }
+    assert.equal(AI_SMALL_MODEL_BYTES, 1.75 * GiB)
+    assert.equal(aiAnswerModelIsSmall(small, [small, large]), true)
+    assert.equal(aiAnswerModelIsSmall(two, [two, large]), true)
+    assert.equal(aiAnswerModelIsSmall(large, [small, large]), false)
+    assert.equal(aiAnswerModelIsSmall(null, [small, large]), true)
+    assert.equal(aiAnswerModelIsSmall(null, [large]), false)
+    // A model nothing is known of, or none at all, is asked as before.
+    assert.equal(aiAnswerModelIsSmall({ id: 'x' }, []), false)
+    assert.equal(aiAnswerModelIsSmall(null, []), false)
+    assert.equal(aiAnswerModelIsSmall(null, null), false)
+
+    // The screen: with memory on, no files and no link, before anything goes
+    // to a model, and nothing of it is written to memory again.
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /if \(keep && files\.length === 0 && !linked && aiAnswerModelIsSmall\(models\.find\(\(entry\) => entry\.id === model\) \|\| null, models\)\) \{\n\s+const mine = aiAboutMeAnswer\(await getAIMemory\(\)\.said\(question\)\)\n\s+if \(run\.stopped\) return\n\s+if \(mine\) \{\n[^\n]+status: 'done', content: mine[^\n]+\n\s+return/)
+    assert.ok(chat.indexOf('aiAboutMeAnswer(await getAIMemory().said(question))') < chat.indexOf('call(RPC_AI_CHAT_START'))
+    // Through the store, it reads this phone's own memory file.
+    const { call } = privateFiles()
+    const memory = createAIMemory(call)
+    await memory.add({ appId: 'ai-chat', sessionId: 's', prompt: 'My dog is called Biscuit.', answer: 'ok' })
+    assert.deepEqual(await memory.said('What do you know about me?'), ['My dog is called Biscuit.'])
+    assert.deepEqual(await memory.said('hello'), [])
   })
 
   test('reads back only what it wrote, and stays under its size', () => {

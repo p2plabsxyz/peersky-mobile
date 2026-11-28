@@ -2614,5 +2614,6 @@
   "the PDF could not be read": "не вдалося прочитати PDF",
   "the site could not be reached": "сайт недоступний",
   "{device} is not answering. Still trying.": "{device} не відповідає. Спроби тривають.",
-  "A device is not answering. Still trying.": "Пристрій не відповідає. Спроби тривають."
+  "A device is not answering. Still trying.": "Пристрій не відповідає. Спроби тривають.",
+  "Here is what you told me about yourself in earlier chats:": "Ось що ви розповіли мені про себе в попередніх чатах:"
 }

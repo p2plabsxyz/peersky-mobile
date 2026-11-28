@@ -2386,5 +2386,6 @@
   "the PDF could not be read": "không đọc được tệp PDF",
   "the site could not be reached": "không kết nối được với trang web",
   "{device} is not answering. Still trying.": "{device} không trả lời. Vẫn đang thử.",
-  "A device is not answering. Still trying.": "Một thiết bị không trả lời. Vẫn đang thử."
+  "A device is not answering. Still trying.": "Một thiết bị không trả lời. Vẫn đang thử.",
+  "Here is what you told me about yourself in earlier chats:": "Đây là những điều bạn đã kể về mình trong các cuộc trò chuyện trước:"
 }

@@ -47,6 +47,8 @@ import {
   AI_MAX_PROMPT_CHARS,
   AI_READ_WAIT_MS,
   AI_VOICE_MAX_TOKENS,
+  aiAboutMeAnswer,
+  aiAnswerModelIsSmall,
   aiAnswerNote,
   aiChatStaysOwn,
   aiIconHosts,
@@ -714,6 +716,18 @@ export function AIChatScreen ({
       if (own) {
         updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content: own } : message))
         return
+      }
+      // "What do you know about me?" on a small model: PeerSky lists what
+      // the person said of themselves, in their own words. Such a model
+      // took "my dog" for its own and said it had none. A larger one
+      // answers it, from the same lines (ai-memory.mjs).
+      if (keep && files.length === 0 && !linked && aiAnswerModelIsSmall(models.find((entry) => entry.id === model) || null, models)) {
+        const mine = aiAboutMeAnswer(await getAIMemory().said(question))
+        if (run.stopped) return
+        if (mine) {
+          updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content: mine } : message))
+          return
+        }
       }
       // A question about PeerSky and its apps is answered from PeerSky's own
       // help, with this phone's steps (peersky-help.mjs), and never searched:
