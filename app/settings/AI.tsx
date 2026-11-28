@@ -104,14 +104,15 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const [modelBusy, setModelBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  // What went wrong, or what was done, shows at the top of a long page: it
-  // is brought into view, or a wrong code under Join, far down the page,
-  // seemed to do nothing at all.
+  // What went wrong shows at the top of a long page: it is brought into
+  // view, or a wrong code under Join, far down the page, seemed to do nothing
+  // at all. What went well shows where it was done (the mesh lists its
+  // devices), so the page stays where it is.
   const reveal = useSettingsReveal()
   const bannerRef = useRef<View>(null)
   useEffect(() => {
-    if (error || notice) reveal(bannerRef.current)
-  }, [error, notice, reveal])
+    if (error) reveal(bannerRef.current)
+  }, [error, reveal])
   const [scanning, setScanning] = useState(false)
   // The public mesh, folded away as on the desktop until it is opened.
   const [publicOpen, setPublicOpen] = useState(false)

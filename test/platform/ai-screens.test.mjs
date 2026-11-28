@@ -401,11 +401,11 @@ describe('Settings > Local AI, as on the desktop', () => {
 })
 
 // A wrong code pasted under Join, far down the page, seemed to do nothing:
-// the line that said why was at the top, out of sight. So was "You joined
-// the mesh.", and why a download or a switch failed.
+// the line that said why was at the top, out of sight. So was why a
+// download or a switch failed.
 describe('Settings > Local AI says what happened where it can be seen', () => {
   test('the line at the top is brought into view each time it says something new', () => {
-    assert.match(settings, /const reveal = useSettingsReveal\(\)\n\s+const bannerRef = useRef<View>\(null\)\n\s+useEffect\(\(\) => \{\n\s+if \(error \|\| notice\) reveal\(bannerRef\.current\)\n\s+\}, \[error, notice, reveal\]\)/)
+    assert.match(settings, /const reveal = useSettingsReveal\(\)\n\s+const bannerRef = useRef<View>\(null\)\n\s+useEffect\(\(\) => \{\n\s+if \(error\) reveal\(bannerRef\.current\)\n\s+\}, \[error, reveal\]\)/)
     assert.match(settings, /<View ref=\{bannerRef\} collapsable=\{false\}>\n\s+\{\(error \|\| statusError\) && \(\n\s+<Banner kind='error'/)
     // Each try clears the last line first, so the same words said again are new.
     assert.match(settings, /async function join \(text: string\) \{[\s\S]{0,400}setBusy\('join'\)\n[^\n]*\n\s+setError\(null\)\n\s+setNotice\(null\)/)
