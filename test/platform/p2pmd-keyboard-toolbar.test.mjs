@@ -132,3 +132,25 @@ test('view as slides stays reachable from the preview', () => {
   assert.match(server, /formattingToolbar\.hidden = viewMode === 'slides'/)
   assert.match(server, /templateTrigger\.disabled = viewMode !== 'edit'/)
 })
+
+// On an iPhone the system's own bar over the keyboard (arrows and a check
+// mark) lay on top of this bar and of Generate in Local AI: the page is told
+// where the keyboard starts, never how tall that bar is. PeerSky does not
+// show it for the note, and the note's bar has the check mark instead.
+test('nothing of the note is under the system bar over the keyboard', async () => {
+  const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+  const editor = app.slice(app.indexOf('ref={p2pmdWebViewRef}'), app.indexOf('onContentProcessDidTerminate'))
+  assert.match(editor, /\n\s+hideKeyboardAccessoryView\n/)
+  // The check mark that puts the keyboard away: last in the bar, and it is
+  // one of the bar's buttons, so pressing it is handled as theirs are.
+  assert.match(keyboardBar, /<button type="button" id="keyboard-done" data-keyboard="done" title="Hide keyboard" aria-label="Hide keyboard">[\s\S]*?<\/button>\s+<\/div>\s*$/)
+  assert.match(server, /closest\?\.\('button\[data-format\], button\[data-template\], button\[data-menu\], button\[data-keyboard\]'\)/)
+  assert.match(server, /if \(button && button\.dataset\.keyboard === 'done'\) \{\n\s+input\.blur\(\)\n\s+return true\n\s+\}\n\s+if \(!button \|\| viewMode !== 'edit' \|\| !canEdit\(\)\) return false/)
+  // Only where the system's was taken away: an iPhone or an iPad, also one
+  // that calls itself a Mac. Android puts its keyboard away itself.
+  assert.match(server, /#keyboard-toolbar #keyboard-done \{ display: none; \}/)
+  assert.match(server, /html\[data-peersky-ios\] #keyboard-toolbar #keyboard-done \{\n\s+display: flex;\n\s+position: sticky;\n\s+right: -6px;/)
+  assert.match(server, /if \(\/iP\(\?:hone\|ad\|od\)\/\.test\(navigator\.userAgent\) \|\| \(navigator\.platform === 'MacIntel' && navigator\.maxTouchPoints > 1\)\) \{\n\s+document\.documentElement\.dataset\.peerskyIos = '1'/)
+  // It formats nothing: the list of formatting buttons is as it was.
+  assert.doesNotMatch(keyboardBar, /data-format="done"/)
+})

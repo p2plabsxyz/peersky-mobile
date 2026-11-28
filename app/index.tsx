@@ -5838,6 +5838,11 @@ export default function App () {
             decelerationRate={WEBVIEW_DECELERATION_RATE}
             cacheEnabled={false}
             textZoom={100}
+            // iOS puts a bar of its own over the keyboard for a web page
+            // (arrows and a check mark). It lay on top of the note's own
+            // Markdown bar and of Generate in Local AI, so it is not shown:
+            // the note's bar has the check mark that puts the keyboard away.
+            hideKeyboardAccessoryView
             style={[styles.p2pmdWorkspaceWebView, p2pmdTheme?.p2pmdWorkspaceWebView]}
             onMessage={(event) => {
               if (!isP2pmdEditorMessage(event.nativeEvent.url, p2pmdEditorBaseUrl)) return

@@ -1787,6 +1787,22 @@ export function getP2pmdEditorPage () {
         -webkit-user-select: none;
         user-select: none;
       }
+      /* On an iPhone or iPad PeerSky hides the system's own bar over the
+         keyboard (arrows and a check mark): it lay on top of this bar and of
+         Generate in Local AI. Its check mark, which puts the keyboard away,
+         is here instead, at the bar's end, in sight however far the bar is
+         scrolled. Android puts its keyboard away itself. */
+      #keyboard-toolbar #keyboard-done { display: none; }
+      html[data-peersky-ios] #keyboard-toolbar #keyboard-done {
+        display: flex;
+        position: sticky;
+        right: -6px;
+        margin-left: auto;
+        border-radius: 0 12px 12px 0;
+        background: var(--sheet);
+        box-shadow: -8px 0 8px -6px var(--shadow-soft);
+        color: var(--ink);
+      }
       /* Scrollable, but a scrollbar over the keyboard looks like damage. */
       #keyboard-toolbar::-webkit-scrollbar { display: none; }
       #latex-toolbar-group { display: contents; }
@@ -1921,6 +1937,9 @@ export function getP2pmdEditorPage () {
             <button type="button" data-format="inline-math" title="Inline math" aria-label="Inline math">$x$</button>
             <button type="button" data-format="block-math" title="Block math" aria-label="Block math">$$</button>
           </span>
+          <button type="button" id="keyboard-done" data-keyboard="done" title="Hide keyboard" aria-label="Hide keyboard">
+            <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/></svg>
+          </button>
         </div>
         <input id="image-upload-input" type="file" accept="image/*" hidden />
         <div class="editor-frame">
@@ -2039,6 +2058,12 @@ export function getP2pmdEditorPage () {
       const latexModeButton = formattingToolbar.querySelector('[data-format="latex"]')
       const latexToolbarGroup = document.getElementById('latex-toolbar-group')
       const keyboardToolbar = document.getElementById('keyboard-toolbar')
+      // An iPhone or iPad (an iPad may call itself a Mac): there PeerSky
+      // hides the system's bar over the keyboard, and this page's bar has
+      // the check mark that puts the keyboard away.
+      if (/iP(?:hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        document.documentElement.dataset.peerskyIos = '1'
+      }
       const templateMenu = document.getElementById('template-menu')
       const imageUploadInput = document.getElementById('image-upload-input')
       const lineGutter = document.getElementById('line-gutter')
@@ -3434,10 +3459,15 @@ export function getP2pmdEditorPage () {
       }
 
       function getToolbarButton(event) {
-        return event.target?.closest?.('button[data-format], button[data-template], button[data-menu]') || null
+        return event.target?.closest?.('button[data-format], button[data-template], button[data-menu], button[data-keyboard]') || null
       }
 
       function runToolbarButton(button) {
+        // The check mark puts the keyboard away, as the system's did.
+        if (button && button.dataset.keyboard === 'done') {
+          input.blur()
+          return true
+        }
         if (!button || viewMode !== 'edit' || !canEdit()) return false
         if (button.dataset.menu === 'template') {
           toggleTemplateMenu()

@@ -16,6 +16,7 @@ This mirrors the desktop direction at the protocol level: local HTTP endpoints e
 - Track peer presence and non-host peer count.
 - Track line attribution metadata used by gutter marks.
 - Open the tab list from the note's header, as the browser toolbar does. The host or client tag sits beside the note's local address.
+- A Markdown bar over the keyboard while writing. On an iPhone or iPad the system's own bar over the keyboard (arrows and a check mark) is not shown for the note (`hideKeyboardAccessoryView` in `app/index.tsx`): the page is told where the keyboard starts, not always how tall that bar is, so it lay on top of the Markdown bar and of Generate in Local AI. The check mark that puts the keyboard away is the last button of the Markdown bar there, in sight however far the bar is scrolled.
 - Render Markdown preview with raw HTML disabled.
 - Rewrite Hyper image URLs in preview through the local Hyper file proxy.
 - **Local AI**, as on the desktop: write a new note, rewrite the note, or answer a question about it, with Undo, and History when AI memory is on. The note changes only when a change to it is asked for ("rewrite", "shorten", "add a table", or an ask that says where the result goes: "summarize this and put it at the top"); an ask that only reads it ("summarize this note", "list the people it names") is answered in the panel, by PeerSky Desktop's rule and word lists (`isEditRequest` in `backend/p2pmd/ai-text.mjs`). A question about a note longer than the phone's model reads at once goes with the note's opening lines and the parts that share words with the question (`noteForQuestion`), and the panel says so when it is done. The gear in its header opens Settings > Local AI. A run that is stopped, or cut off by a reload, keeps what it had written: it shows under a quiet **Stopped**, with **Try again** (kept in the tab's session storage while it runs). The prompt and the note go to the AI on the phone or on the person's devices like a chat in the AI app (`backend/p2pmd/ai-text.mjs`, `app/ai/p2pmd-ai.ts`; see [AI mesh](ai-mesh.md#pages-and-p2pmd)).
@@ -159,6 +160,6 @@ P2PMD coverage lives under `test/protocol/`:
 - `p2pmd-peers.test.mjs` covers peer counting, disconnect pruning, gutter line ownership, and line authors going out again only when they change.
 - `p2pmd-preview.test.mjs` covers Markdown rendering and Hyper image URL rewriting.
 
-`test/platform/p2pmd-workspace-header.test.mjs` covers the tabs button in the note's header.
+`test/platform/p2pmd-workspace-header.test.mjs` covers the tabs button in the note's header. `test/platform/p2pmd-keyboard-toolbar.test.mjs` covers the Markdown bar over the keyboard.
 
 The endpoint tests include desktop-inspired collaboration flows where peers disconnect, continue editing, and reconnect while document state is preserved.
