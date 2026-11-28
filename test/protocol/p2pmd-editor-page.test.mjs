@@ -488,7 +488,7 @@ describe('p2pmd mobile editor page routing', () => {
     assert.match(sync, /if \(!shared\) \{\s*if \(roomRole !== 'host'\) \{\s*seededFromHost = false\s*updateEditable\(\)\s*void seedFromHost\(\)/)
   })
 
-  // He found the last line of a note hard to edit on the phone: the Markdown
+  // The last line of a note was hard to edit on the phone: the Markdown
   // bar over the keyboard sat on the line being typed. The page now ends
   // where the bar starts, measured from the bar and the page, and the line
   // with the caret is scrolled into the room left.

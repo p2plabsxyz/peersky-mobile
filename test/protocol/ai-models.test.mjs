@@ -76,7 +76,7 @@ describe('which models a phone is offered', () => {
     assert.deepEqual(modelsForBudget(NaN).map((model) => model.fits), [false, false, false, false, false, false])
   })
 
-  // His iPhone 13 mini said none of them fit: the plan counted a model as a
+  // An iPhone 13 mini said none of them fit: the plan counted a model as a
   // computer runs it (logits for a batch of 512, 4 chats, the SDK's
   // reserve), 1661 MiB for Qwen3.5 0.8B. Here about what a 4 GB and a 6 GB
   // iPhone say: memory in all, and how much more iOS lets the app take.

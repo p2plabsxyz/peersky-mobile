@@ -673,9 +673,9 @@ describe('Local AI in P2PMD', () => {
     assert.equal(ai.countWords('one two  three'), 3)
   })
 
-  // He asked for the input to close once the answer is done. The note took
-  // the answer by focusing the editor, which brought the keyboard up over
-  // the panel, and the panel stayed over the note it had just written.
+  // The input closes once the answer is done. Before, the note took the answer
+  // by focusing the editor, which brought the keyboard up over the panel, and
+  // the panel stayed over the note it had just written.
   describe('once an answer is in the note', () => {
     const page = getP2pmdEditorPage()
     const slice = (from, to) => {
@@ -763,7 +763,7 @@ describe('Local AI in P2PMD', () => {
     })
   })
 
-  // He asked Local AI for slides and the deck came out wrong. The prompt's
+  // Slides asked of Local AI came out as a wrong deck. The prompt's
   // own example had no empty lines around its ---, so a deck written like
   // it stayed one slide in the slides view and in Export slides, here and on
   // the desktop. A small model also numbers its slides, writes front matter,
@@ -988,9 +988,9 @@ describe('Local AI in P2PMD', () => {
     assert.match(server, /aiRetry\.addEventListener\('click', \(\) => \{\n\s+if \(!aiJob && !aiStarting\) runAi\(\)/)
   })
 
-  // He opened an old prompt in History while a run wrote a note, and the
-  // run and what the note had were gone. On the phone History could not be
-  // opened at all during a run, and an item went over the prompt box.
+  // An old prompt opened in History while a run wrote a note lost the run and
+  // what the note had. On the phone History could not be opened at all during
+  // a run, and an item went over the prompt box.
   test('History lists the run going first, marked as in progress', () => {
     const rows = ai.historyRows({ prompt: 'Write about rivers', status: 'Writing... 40 words' }, [
       { prompt: 'Write about the moon', answer: '# The Moon', ts: '2026-11-25T10:00:00.000Z', index: 2 },

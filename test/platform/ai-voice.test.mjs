@@ -523,9 +523,8 @@ describe('the voice engine in builds', () => {
   })
 })
 
-// The owner, 2026-11-21: "while i say something in voice mode, it should
-// also show those words as i say", and "i should be able to interrupt
-// while it's thinking.., it will just add those words".
+// Voice mode shows the words while they are said, and talk over an answer
+// that is being made joins the question instead of waiting.
 describe('voice mode as it hears', () => {
   test('shows the words as they are said, the newest only, then all of it once it is written down', async () => {
     const native = fakeNative()
@@ -658,7 +657,7 @@ describe('voice mode as it hears', () => {
   })
 })
 
-describe('voice mode on the phone, round 13', () => {
+describe('voice mode on the phone', () => {
   test('the phone writes down what is said so far and voice mode shows it', async () => {
     const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
     assert.match(swift, /emit\?\("onPartial", \["path": url\.path, "ms": /)
@@ -704,7 +703,7 @@ describe('voice mode on the phone, round 13', () => {
   })
 })
 
-// The owner: "The voice blue circle on phone should be exactly as desktop".
+// Voice mode's blue circle on the phone is drawn exactly as the desktop's.
 describe('voice mode\'s circle is desktop\'s', () => {
   test('the same blue, gradients, glow and movement as desktop\'s CSS', () => {
     assert.equal(ORB_ACCENT, '#3b82f6')
@@ -772,13 +771,12 @@ function fakeWhisper () {
 }
 const ticks = async (n = 6) => { for (let i = 0; i < n; i++) await tick() }
 
-// The owner, 2026-11-25: "on phone, it is not able to show my words in
-// real time as it does on desktop". On his 4 GB iPhone speech to text is
-// let go after each question; a pass over the words so far found the model
-// loading and gave up (null whenever anything was in line), the next one
-// loaded it itself, and Whisper's language check ran its encoder twice per
-// pass. By the time words came back the person had stopped, and they were
-// dropped.
+// The phone did not show the words as they were said, as the desktop does. On
+// a 4 GB iPhone speech to text is let go after each question; a pass over the
+// words so far found the model loading and gave up (null whenever anything was
+// in line), the next one loaded it itself, and Whisper's language check ran
+// its encoder twice per pass. By the time words came back the person had
+// stopped, and they were dropped.
 describe('voice mode shows the words as they are said on a phone', () => {
   test('a pass over what is said so far waits for the model to load instead of giving up', async () => {
     const whisper = fakeWhisper()
@@ -904,17 +902,15 @@ describe('voice mode shows the words as they are said on a phone', () => {
   })
 })
 
-// The owner, 2026-11-25: "the moment i start saying something, it should
-// show listening, and instantly after i stopped speaking, it should start
-// thinking.. it keeps listening for a while and environment sounds like if
-// i clap", and whispering "is not working well". Voice detection was tuned
-// on clips of speech said normally, quietly and whispered, and of claps,
-// knocks, dishes, typing and room noise, through the phone's own Silero
-// model with sherpa-onnx 2.0.1 (as the phone runs it, 100 ms at a time).
-// Before: talk counted after 0.4 s, it thought 0.8 s after talk ended, 1.5 s
-// with dishes just after, and a quiet "What is the weather like in Paris
-// today?" in a room was written down as "is the weather like in Paris
-// today". After: 0.3 s, 0.6 s, 1.0 s, and the first word is there.
+// Listening shows the moment talk starts and thinking starts right after it
+// stops, a clap or another sound of the room is not talk, and a whisper is
+// heard. Voice detection was tuned on clips of speech said normally, quietly
+// and whispered, and of claps, knocks, dishes, typing and room noise, through
+// the phone's own Silero model with sherpa-onnx 2.0.1 (as the phone runs it,
+// 100 ms at a time). Before: talk counted after 0.4 s, it thought 0.8 s after
+// talk ended, 1.5 s with dishes just after, and a quiet "What is the weather
+// like in Paris today?" in a room was written down as "is the weather like in
+// Paris today". After: 0.3 s, 0.6 s, 1.0 s, and the first word is there.
 describe('voice mode takes turns quickly', () => {
   test('voice detection counts talk after 0.2 s and ends it 0.5 s after, at 0.55', () => {
     assert.deepEqual(LISTEN, { threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS })
@@ -1096,13 +1092,12 @@ function timedWhisper (clock, table, { loadMs, passMs }) {
   }
 }
 
-// The owner, 2026-11-26: "So again, the words should show up as i speak in
-// voice mode like on desktop.. when it's listening". On a phone with less
-// than 6 GB (his is 4 GB), speech to text was let go after every stretch of
-// speech, so each new stretch had to load Whisper again (on an iPhone that
-// also builds its Metal kernels, whisper.rn 0.7.4 ships them as source)
-// before a pass over what is said so far could run, and the stretch's full
-// words then stopped that pass. Every pause of half a second ended a
+// The words show as they are said while voice mode listens, as on the desktop.
+// On a phone with less than 6 GB, speech to text was let go after every
+// stretch of speech, so each new stretch had to load Whisper again (on an
+// iPhone that also builds its Metal kernels, whisper.rn 0.7.4 ships them as
+// source) before a pass over what is said so far could run, and the stretch's
+// full words then stopped that pass. Every pause of half a second ended a
 // stretch. The simulator and the emulator never showed it: they report the
 // Mac's memory, so Whisper stayed loaded there.
 describe('voice mode shows your words as you speak, on a phone with little memory', () => {
@@ -1218,12 +1213,10 @@ describe('voice mode shows your words as you speak, on a phone with little memor
   })
 })
 
-// The owner, 2026-11-26: "when i interrupt, it gives answer two times..
-// for my interrupted one.. it should give ans as whole at end for my
-// interrupted stuff. It's weird.. even after short pause it now assumes as
-// separate questions and answers all one after the another". Each stretch
-// between pauses of 0.5 s was its own question, asked at once, and talk
-// over an answer being spoken asked the new words alone, beside it.
+// A turn that was interrupted got two answers, and a short pause made two
+// questions, answered one after the other. Each stretch between pauses of
+// 0.5 s was its own question, asked at once, and talk over an answer being
+// spoken asked the new words alone, beside it.
 describe('voice mode gives one answer for a turn', () => {
   const words = { '/tmp/a.wav': 'What should I pack', '/tmp/b.wav': 'for a week in Goa', '/tmp/c.wav': 'in the monsoon?' }
 
@@ -1353,11 +1346,10 @@ describe('voice mode gives one answer for a turn', () => {
   })
 })
 
-// The owner, 2026-11-25, with a screenshot: he said "please end this call",
-// the answer said "This conversation is now closed. Have a good day!", and
-// voice mode stayed on Listening. Asking to end the call ends voice mode,
-// with no answer. Whisper base wrote "Please and this call" for it when
-// PeerSky Desktop heard the same words in a test.
+// Someone said "please end this call", the answer said "This conversation is
+// now closed. Have a good day!", and voice mode stayed on Listening. Asking to
+// end the call ends voice mode, with no answer. Whisper base wrote "Please and
+// this call" for it when PeerSky Desktop heard the same words in a test.
 describe('voice mode ends when you ask it to', () => {
   test('ends on plain ways of saying so, in the languages PeerSky has word lists for', () => {
     const ends = [
@@ -1485,7 +1477,7 @@ describe('voice mode ends when you ask it to', () => {
   })
 })
 
-// Found 2026-11-25 on an Android emulator with the release build: R8 took
+// Found on an Android emulator with the release build: R8 took
 // out the constructor sherpa-onnx's native code calls to hand back a
 // stretch of speech, and PeerSky closed the moment voice detection heard
 // talk. The voice module ships keep rules with it.
@@ -1496,7 +1488,7 @@ test('the Android release keeps sherpa-onnx as its native code finds it', async 
   assert.match(rules, /^-keep class com\.k2fsa\.sherpa\.onnx\.\*\* \{ \*; \}$/m)
 })
 
-// Found 2026-11-26 on an Android emulator: PeerSky closed the moment voice
+// Found on an Android emulator: PeerSky closed the moment voice
 // mode began to speak an answer. sherpa-onnx's native code calls the
 // progress callback's invoke([F)Ljava/lang/Integer; by name, and a Kotlin
 // lambda, once built, only has invoke(Object): "no non-static method

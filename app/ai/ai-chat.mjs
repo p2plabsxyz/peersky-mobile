@@ -866,7 +866,7 @@ export const AI_ANSWER_NOW = 'The person has answered your question. Give the an
 export const AI_VOICE = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in one to three short sentences of plain speech. No lists, headings, tables, code or links.'
 export const AI_VOICE_MAX_TOKENS = 256
 
-// The services an answer points to (the owner's rule, in PeerSky Desktop's
+// The services an answer points to (PeerSky's rule, in PeerSky Desktop's
 // words too): private, open ones and PeerSky's own apps, never big tech's.
 // Said after the question, as a note on the answer (aiAnswerNote): in the
 // system text Qwen3.5 0.8B named what the web results named, and a long

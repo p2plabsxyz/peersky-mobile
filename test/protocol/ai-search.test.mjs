@@ -349,7 +349,7 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     assert.equal(await cache.map('Tell me a joke'), null)
   })
 
-  // On his phone no map showed and nothing said why. A place that could not
+  // On a phone no map showed and nothing said why. A place that could not
   // be looked up, or whose tiles did not come, still comes back, so the app
   // shows the place and the way to DuckDuckGo Maps.
   it('keeps the place when the map cannot be fetched, and asks again next time', async () => {

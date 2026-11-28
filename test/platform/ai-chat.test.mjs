@@ -749,8 +749,8 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     assert.equal(aiThinkingLabel(undefined), 'Thinking')
   })
 
-  // He asked for statuses like Claude's: what it does right now, not
-  // Thinking for everything.
+  // A status says what the answer does right now, in a few of the
+  // question's own words, not Thinking for everything.
   test('a status is a few of the person\'s words, cut at a word, never a whole prompt', () => {
     assert.equal(aiStatusWords('Explain how public-key encryption works, in simple words.'), 'Explain how public-key…')
     assert.equal(aiStatusWords('What is peer-to-peer networking? And how is it different?'), 'What is peer-to-peer…')
@@ -891,9 +891,9 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
   })
 })
 
-// The owner, 2026-11-21: "it suggested google maps.. it should suggest
-// duckduckgo maps". With the rule in the system text Qwen3.5 0.8B still
-// named the maps service its web results named, and a searched answer
+// An answer about a place named the maps service its web results named,
+// where it should point to DuckDuckGo Maps. With the rule in the system
+// text Qwen3.5 0.8B still named that service, and a searched answer
 // came back as "[1]" alone. The rule goes after the question, for the
 // answer only, and only where an answer names a service.
 describe('where answers point people', () => {

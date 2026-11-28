@@ -357,7 +357,7 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(models, /<RobotIcon width=\{20\} height=\{20\} color=\{muted\} \/>/)
   })
 
-  // Lines he asked to go, so the page is clearer, and room under headings.
+  // Lines the page is clearer without, and room under headings.
   test('leaves out the lines about checking files and where new chats start', () => {
     assert.doesNotMatch(models, /PeerSky checks each file before it uses it|New chats in AI Chat start with the one checked/)
     assert.match(models, /subhead: \{ fontSize: 12, fontWeight: '800', letterSpacing: 0\.3, paddingBottom: 8,/)
@@ -395,7 +395,7 @@ describe('Settings > Local AI, as on the desktop', () => {
 })
 
 describe('Settings > Local AI\'s models', () => {
-  // He could not see where to type: the box was a grey fill on a white page.
+  // Nothing showed where to type: the box was a grey fill on a white page.
   test('draws the search box with a border you can see, in light and dark', () => {
     assert.match(models, /search: \{ backgroundColor: '#f7f9fc', borderColor: '#c3cddb', borderRadius: 10, borderWidth: 1,/)
     assert.match(models, /search: \{ backgroundColor: BROWSER_PALETTES\.dark\.button, borderColor: '#52525b',/)
@@ -408,7 +408,7 @@ describe('Settings > Local AI\'s models', () => {
   })
 })
 
-describe('round 11: what his iPhone showed', () => {
+describe('AI Chat on a phone in the hand', () => {
   test('a settings button in AI Chat opens Settings > Local AI', () => {
     const header = chat.slice(chat.indexOf("accessibilityLabel={t('New chat')}"), chat.indexOf('{empty\n'))
     assert.match(header, /accessibilityLabel=\{t\('Local AI settings'\)\}\n\s+accessibilityRole='button'\n\s+hitSlop=\{6\}\n[^\n]+\n\s+onPress=\{onOpenSettings\}\n\s+>\n\s+<GearIcon/)
@@ -514,8 +514,8 @@ describe('round 11: what his iPhone showed', () => {
 })
 
 describe('the home screen\'s search bar', () => {
-  // He did not want the colored logo or the blue line: the plain robot of
-  // Settings, a light bar and a soft shadow, in light and dark.
+  // No colored logo and no blue line: the plain robot of Settings, a light
+  // bar and a soft shadow, in light and dark.
   test('a light bar with the plain robot, a soft shadow and no line around it', () => {
     assert.match(homeSearch, /import RobotIcon from '\.\.\/\.\.\/assets\/icons\/bootstrap\/robot\.svg'/)
     assert.match(homeSearch, /<RobotIcon width=\{22\} height=\{22\} color=\{palette\.mutedText\} \/>/)
