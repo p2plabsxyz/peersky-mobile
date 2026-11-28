@@ -11,6 +11,7 @@ import { getP2pmdEditorPage } from '../../backend/p2pmd/server.mjs'
 import {
   addAIMemory,
   aiMemoryContext,
+  aiAsksAboutMe,
   aiAsksMemory,
   aiMemoryContextFor,
   aiMemoryContextWith,
@@ -307,6 +308,53 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
     assert.match(chat, /const fromMemory = keep && files\.length === 0 && aiAsksMemory\(question\)\n\s+if \(fromMemory\) \{\n\s+search = false\n\s+run\.auto = false/)
     assert.match(chat, /files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :/)
+  })
+
+  // Told "My dog is called Biscuit", "I am allergic to peanuts" and where
+  // they work, AI Chat was asked "What do you know about me?" in a new
+  // chat: memory found nothing (the question shares no word with them),
+  // the web was searched for who "me" is, and the answer knew nothing.
+  test('a question about you is answered from what you said of yourself, not the web', async () => {
+    let entries = []
+    const say = (prompt, answer, minute) => { entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: 's1', prompt, answer }, new Date(Date.UTC(2026, 10, 27, 10, minute))) }
+    say('My dog is called Biscuit and she is a beagle.', 'Based on the search results, Biscuit is a beagle-hound mix.', 0)
+    say('I am allergic to peanuts.', 'Peanut allergy is a common food allergy.', 1)
+    say('I work as a nurse and my shift starts at 7 in the morning.', 'Noted.', 2)
+    say('Write a haiku about snow', 'Snow falls softly now', 3)
+    say('What is my IP address?', 'I cannot see it.', 4)
+    for (const ask of ['What do you know about me?', "What's my dog's name?", 'What’s my dog’s name?', 'What am I allergic to?', 'Where do I work?', 'Who am I?', 'Do you remember my name?', 'How old am I?']) {
+      assert.equal(aiAsksAboutMe(ask), true, ask)
+      // Memory answers it, so it is never searched, and the person's other devices are asked too.
+      assert.equal(aiAsksMemory(ask), true, ask)
+      assert.equal(aiWantsMemory(ask), true, ask)
+    }
+    for (const ask of ['What is my IP address?', 'Tell me about beagles', 'What is the capital of France?', 'Write a haiku about snow', 'How do P2PMD rooms sync?']) {
+      assert.equal(aiAsksAboutMe(ask), false, ask)
+    }
+    // Everything they said of themselves, newest first, and nothing else: no
+    // answer of a model, no haiku, no question.
+    const all = aiMemoryContextFor(entries, 'What do you know about me?')
+    assert.match(all, /What the person said about themselves in earlier chats in PeerSky, newest first\. The question is about them: answer it from these lines:/)
+    assert.ok(all.indexOf('I work as a nurse') < all.indexOf('I am allergic to peanuts') && all.indexOf('I am allergic to peanuts') < all.indexOf('My dog is called Biscuit'))
+    assert.doesNotMatch(all, /assistant:|haiku|IP address|beagle-hound/)
+    // One that names a thing gets what was said of that thing.
+    const dog = aiMemoryContextFor(entries, "What's my dog's name?")
+    assert.match(dog, /user: My dog is called Biscuit and she is a beagle\./)
+    assert.doesNotMatch(dog, /peanuts|nurse/)
+    assert.match(aiMemoryContextFor(entries, 'What am I allergic to?'), /user: I am allergic to peanuts\./)
+    assert.doesNotMatch(aiMemoryContextFor(entries, 'What am I allergic to?'), /Biscuit|nurse/)
+    // Said twice, it goes once; a question or an ask is not something said of oneself.
+    say('I am allergic to peanuts.', 'Yes.', 5)
+    say('Can you fix my code? I am stuck.', 'Sure.', 6)
+    assert.equal(aiMemoryContextFor(entries, 'Who am I?').match(/allergic to peanuts/g).length, 1)
+    assert.doesNotMatch(aiMemoryContextFor(entries, 'Who am I?'), /fix my code/)
+    // With nothing said of oneself, the usual rules apply.
+    assert.equal(aiMemoryContextFor([], 'What do you know about me?'), '')
+    // Another of the person's devices that asks gets the same lines.
+    assert.deepEqual(aiMemoryPick(entries, "What's my dog's name?").map((item) => [item.role, item.text]), [['user', 'My dog is called Biscuit and she is a beagle.']])
+    // The line while memory is read names nothing: "Remembering what you said".
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /about: aiAsksAboutMe\(question\) \? \[\] : aiMemoryAbout\(question\)/)
   })
 
   test('reads back only what it wrote, and stays under its size', () => {

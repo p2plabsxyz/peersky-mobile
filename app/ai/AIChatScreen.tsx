@@ -78,7 +78,7 @@ import {
   stopAIAnswer
 } from './ai-chat.mjs'
 import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
-import { aiAsksMemory, aiMemoryAbout, aiWantsMemory } from './ai-memory.mjs'
+import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout, aiWantsMemory } from './ai-memory.mjs'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
@@ -728,7 +728,9 @@ export function AIChatScreen ({
       const asking = [about, question].filter(Boolean).join('\n')
       // A question about the past is answered from memory: that is its
       // step until the words come.
-      const remember: AIStep = { kind: 'remember', topic, about: aiMemoryAbout(question) }
+      // A question about the person ("what's my dog's name?") names nothing
+      // they said: its line is "Remembering what you said".
+      const remember: AIStep = { kind: 'remember', topic, about: aiAsksAboutMe(question) ? [] : aiMemoryAbout(question) }
       step(fromMemory ? remember : doing)
       // Not for the help's questions, nor for links: an old answer led a
       // small model away from the help's steps, and from the page asked about.

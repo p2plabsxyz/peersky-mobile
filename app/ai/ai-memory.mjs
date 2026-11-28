@@ -128,16 +128,88 @@ const APP_NAMES = [
 const RECENT = /\b(?:last|latest|newest|recent(?:ly)?|lately)\b/i
 const PERSON = /\b(?:i|we|my|our|me|us)\b/i
 
+// A question about the person who asks: "what do you know about me?",
+// "what's my dog's name?", "where do I live?". Its words say little of what
+// it is about ("know", "name"), so the words-in-common rule found nothing:
+// told three things, AI Chat knew none of them a chat later, and searched
+// the web for who the person was. PeerSky Desktop's rule (asksAboutMe in
+// its AI Chat's memory.js), so both answer alike. "What is my IP address?"
+// is not one.
+const SELF_THINGS = 'name|nickname|age|birthday|job|work|profession|address|home ?town|city|country|favou?rite [\\p{L}-]+(?: [\\p{L}-]+)?|allerg(?:y|ies)|hobb(?:y|ies)|pets?|dogs?|cats?|wife|husband|partner|girlfriend|boyfriend|kids?|children|son|daughter|mother|father|mom|mum|dad|brother|sister|friend'
+const ABOUT_ME = new RegExp('(?<![\\p{L}\\p{N}])(?:about (?:me|myself)|who am i|(?:do|did|can|could|would) you (?:still |even |really )?(?:know|remember|recall) (?:me(?![\\p{L}\\p{N}])|who i am|my (?:' + SELF_THINGS + ")|where i (?:live|work|study|am from)|what i (?:like|love|do for|am allergic to|told you|said about myself))|what(?:'s| is| are| was| were)? my (?:own |full |first |last |middle |real |best )?(?:" + SELF_THINGS + ")(?:'s? (?:" + SELF_THINGS + "))?|who(?:'s| is| are) my (?:" + SELF_THINGS + ")|when(?:'s| is| was) my (?:birthday|anniversary)|where (?:do|did) i (?:live|work|study|come from|grow up)|where am i from|what am i (?:allergic to|called|named)|what do i (?:do for (?:a living|work)|like|love|prefer|hate|dislike)|how old am i)(?![\\p{L}\\p{N}])", 'iu')
+
+/** Whether a question is about the person who asks it ("what do you know about me?"). */
+export function aiAsksAboutMe (question) {
+  return ABOUT_ME.test(String(question || '').slice(0, 4000).replace(/[‘’]/g, "'"))
+}
+
+// What a person says of themselves, in their own words: "My dog is called
+// Biscuit", "I'm allergic to peanuts", "call me Sam". A short statement,
+// never a question or an ask ("write my CV", "can you fix my code").
+const SAYS_OF_SELF = /(?<![\p{L}\p{N}])(?:my [\p{L}\p{N}' -]{1,40}? (?:is|are|was|were|has|have|lives?|works?)|my name's|i(?:'m| am| was| live| lived| work| worked| study| have| had| own| like| love| prefer| hate| dislike| speak| moved| grew up| come from| was born| can't| cannot| don't| do not| never| always| usually)|call me|i go by)(?![\p{L}\p{N}])/iu
+const AN_ASK = /^\s*(?:please|pls|can you|could you|would you|will you|help|write|draft|make|create|build|fix|translate|summari[sz]e|explain|tell|show|give|find|search|look|plan|list|suggest|rewrite|what|who|whom|whose|where|when|which|why|how|is|are|do|does|did)\b/i
+const SELF_CHARS = 400
+// At most this many of the things a person said of themselves go with a
+// question about them.
+const SELF_FACTS = 8
+
+function saysOfSelf (entry) {
+  if (entry?.role !== 'user' || typeof entry.content !== 'string') return false
+  const text = entry.content.trim().replace(/[‘’]/g, "'")
+  if (!text || text.length > SELF_CHARS || /[?？]\s*$/.test(text) || AN_ASK.test(text)) return false
+  return SAYS_OF_SELF.test(text)
+}
+
+// Words of three letters or more, each once, for matching a question about
+// the person with what they said: "dog" of "what's my dog's name?".
+const SELF_COMMON = new Set('the and you your what whats who where when which how are was were does did know about tell name called have has for with that this from'.split(' '))
+function plainWords (text) {
+  const out = new Set()
+  for (const match of String(text || '').slice(0, 4000).toLowerCase().matchAll(WORD)) {
+    const word = match[0].replace(/['’](?:s|m|re|ve|d|ll)?$/, '').replace(/['’-]+$/, '')
+    if (word.length >= 3 && !SELF_COMMON.has(word)) out.add(word.length > 4 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word)
+  }
+  return out
+}
+
+// What the person said of themselves that bears on a question about them,
+// as groups (pickGroups): the statements that share a word with it ("dog",
+// "live", "allergic"), or with none that do ("what do you know about
+// me?"), the newest ones. Each is the person's own message alone: what a
+// model answered to it says nothing more of them.
+function selfFacts (entries, question) {
+  const said = []
+  entries.forEach((entry, index) => {
+    if (!saysOfSelf(entry)) return
+    said.push({ entries: [entry], index, text: entry.content, appId: entry.appId, device: entry.device || '' })
+  })
+  if (said.length === 0) return []
+  const asked = plainWords(question)
+  const close = said.filter((group) => { for (const word of plainWords(group.text)) if (asked.has(word)) return true; return false })
+  // Said twice, the newest stays.
+  const seen = new Set()
+  const out = []
+  for (const group of (close.length > 0 ? close : said).slice().reverse()) {
+    const key = group.text.trim().toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(group)
+    if (out.length === SELF_FACTS) break
+  }
+  return out
+}
+
 /**
  * Whether a question asks about the person's own past in PeerSky: what
- * came last ("what did I write last in P2PMD?") or what was said before.
- * Memory answers it; the web knows nothing of it, and with the globe on
- * the pages found buried what memory had.
+ * came last ("what did I write last in P2PMD?"), what was said before, or
+ * the person themselves ("what's my dog's name?"). Memory answers it; the
+ * web knows nothing of it, and with the globe on the pages found buried
+ * what memory had.
  */
 export function aiAsksMemory (question) {
   const text = String(question || '').slice(0, 4000)
   const apps = APP_NAMES.some((app) => app.name.test(text))
-  return (RECENT.test(text) && (apps || PERSON.test(text))) || aiPointsBack(text)
+  return (RECENT.test(text) && (apps || PERSON.test(text))) || aiPointsBack(text) || aiAsksAboutMe(text)
 }
 
 /**
@@ -165,6 +237,8 @@ export function aiMemoryContextWith (entries, question) {
   const none = { text: '', devices: [] }
   const ranked = pickGroups(entries, question)
   if (!ranked) return none
+  // Asked about themselves: what they said, to answer from.
+  const me = ranked.some((pick) => pick.me === true)
   const shown = new Map()
   let used = 0
   for (const { group } of ranked) {
@@ -181,8 +255,11 @@ export function aiMemoryContextWith (entries, question) {
   const lines = [...shown.entries()].sort((a, b) => b[0].index - a[0].index).flatMap(([, list]) => list)
   const kinds = APP_NAMES.filter((app) => [...shown.keys()].some((group) => group.appId === app.appId)).map((app) => app.label)
   const devices = [...new Set([...shown.keys()].map((group) => group.device).filter(Boolean))]
+  const head = me
+    ? '\n\nWhat the person said about themselves in earlier chats in PeerSky, newest first. The question is about them: answer it from these lines'
+    : "\n\nFrom the person's earlier chats in PeerSky, picked for this question, newest first (" + kinds.join('; ') + '). Use them only if the question needs them'
   return {
-    text: "\n\nFrom the person's earlier chats in PeerSky, picked for this question, newest first (" + kinds.join('; ') + '). Use them only if the question needs them' + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n'),
+    text: head + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n'),
     devices
   }
 }
@@ -209,6 +286,12 @@ function pickGroups (entries, question, { least = 2 } = {}) {
   const back = aiPointsBack(text)
   const apps = APP_NAMES.filter((app) => app.name.test(text)).map((app) => app.appId)
   const recent = RECENT.test(text) && (apps.length > 0 || PERSON.test(text))
+  // About the person: what they said of themselves answers it, and nothing
+  // else is mixed in.
+  if (aiAsksAboutMe(text) && apps.length === 0 && !recent) {
+    const said = selfFacts(entries, text)
+    if (said.length > 0) return said.map((group) => ({ group, shared: 0, me: true }))
+  }
   if (asked.size === 0 && !back && apps.length === 0 && !recent) return null
   // A prompt and its answer, as one: they share their time.
   const groups = new Map()
@@ -255,7 +338,7 @@ function pickGroups (entries, question, { least = 2 } = {}) {
 /** Whether a question is one memory may answer at all: "hi" is not. Only these go to the person's other devices. */
 export function aiWantsMemory (question) {
   const text = String(question || '').slice(0, 4000)
-  return topicWords(text).size > 0 || aiPointsBack(text) || APP_NAMES.some((app) => app.name.test(text)) || RECENT.test(text)
+  return topicWords(text).size > 0 || aiPointsBack(text) || APP_NAMES.some((app) => app.name.test(text)) || RECENT.test(text) || aiAsksAboutMe(text)
 }
 
 // Words that say a question asks about the past, not what it is about.

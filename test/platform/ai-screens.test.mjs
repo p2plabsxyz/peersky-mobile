@@ -133,7 +133,7 @@ describe('the chat screen', () => {
     assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
-    assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){6}\s+const memory = keep && !help && !linked\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)\)\n\s+: \{ text: '', devices: \[\] \}/)
+    assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){8}\s+const memory = keep && !help && !linked\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)\)\n\s+: \{ text: '', devices: \[\] \}/)
     assert.match(chat, /const context = aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,\n\s+question,\n\s+publicMesh: status\?\.local\?\.settings\?\.publicUse === true,\n\s+memory: memory\.text,\n\s+help\n\s+\}\)/)
     // Other devices are asked only with this phone's own Share memory with
     // my meshes on (it is a pool), only for a question memory may answer,
