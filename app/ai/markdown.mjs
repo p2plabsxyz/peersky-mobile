@@ -658,6 +658,16 @@ function lastBlockStart (text) {
 }
 
 /**
+ * Whether two blocks parseBlocks read are the same block. An answer read
+ * again as it streams gives new objects for blocks whose text did not
+ * change: the screen draws a block again only when this says no, so a word
+ * arriving draws the paragraph it is in, not the whole answer.
+ */
+export function sameMarkdownBlock (before, after) {
+  return before === after || JSON.stringify(before) === JSON.stringify(after)
+}
+
+/**
  * An answer that is still coming, made safe to draw: what the model opened
  * at the end and has not closed yet is closed for now ("**bold so far"
  * shows bold), and what is half a mark ("[label](https://exa", a lone "**"

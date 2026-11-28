@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
+import { sameAIAnswerRow } from '../../app/ai/ai-chat.mjs'
+import { parseBlocks, sameMarkdownBlock, streamingMarkdown } from '../../app/ai/markdown.mjs'
+
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
 
 const index = await read('app/index.tsx')
@@ -611,5 +614,70 @@ describe('pictures AI Chat shows', () => {
     assert.match(index, /useEffect\(\(\) => forgetPictureFiles\(\), \[\]\)/)
     assert.match(pictures, /export const OLD_PICTURES_FOLDER = 'ai-chat-pictures'/)
     assert.match(save, /OPEN_COPIES_FOLDER, 'ai-chat-pictures', 'ai-picture-save'\]/)
+  })
+})
+
+// Every read of an answer on its way drew every answer in the chat again,
+// and every paragraph of each: a long chat cost more with every word.
+describe('a word arriving draws only what it changed', () => {
+  const row = (over = {}) => ({ colors: COLORS, icons: ICONS, isLast: false, message: MESSAGE, moved: '', slow: false, split: '', thinkingOpen: false, where: 'Qwen · This phone', onOpenSettings: () => {}, onOpenUrl: () => {}, onRetry: () => {}, onToggleThinking: () => {}, ...over })
+  const COLORS = { text: '#000' }
+  const ICONS = new Map()
+  const MESSAGE = { id: 'a1', role: 'assistant', content: 'Done.', status: 'done' }
+
+  test('an answer above is not drawn again, whatever new functions the screen made', () => {
+    assert.equal(sameAIAnswerRow(row(), row()), true)
+    // What it shows changed: drawn again.
+    assert.equal(sameAIAnswerRow(row(), row({ message: { ...MESSAGE, content: 'Done. More' } })), false)
+    for (const change of [{ isLast: true }, { slow: true }, { thinkingOpen: true }, { where: 'Qwen · Studio' }, { moved: 'Went on on Studio' }, { split: 'layers' }, { icons: new Map() }, { colors: { text: '#fff' } }]) {
+      assert.equal(sameAIAnswerRow(row(), row(change)), false, JSON.stringify(Object.keys(change)))
+    }
+    // A prop added later is not ignored by accident.
+    assert.equal(sameAIAnswerRow(row(), row({ note: 'new' })), false)
+    assert.equal(sameAIAnswerRow(row({ note: 'old' }), row()), false)
+    // Only a function in place of a function is passed over.
+    assert.equal(sameAIAnswerRow(row({ onRetry: null }), row()), false)
+  })
+
+  test('the screen draws answers that way, and their buttons act on the screen as it is now', () => {
+    assert.match(chat, /const AnswerBubble = memo\(function AnswerBubble \(\{/)
+    assert.match(chat, /\n\}, sameAIAnswerRow\)\n/)
+    // A change of language still draws every answer again.
+    assert.match(chat, /onToggleThinking: \(\) => void\n\}\) \{\n\s+\/\/ A new language draws it again, though nothing it shows changed\.\n\s+useT\(\)\n/)
+    assert.match(chat, /rowActionsRef\.current = \{ retry, toggleThinking, onOpenSettings, onOpenUrl \}/)
+    assert.match(chat, /onRetry=\{\(\) => rowActionsRef\.current\.retry\(item\.id\)\}/)
+    assert.match(chat, /onToggleThinking=\{\(\) => rowActionsRef\.current\.toggleThinking\(item\.id\)\}/)
+    assert.match(chat, /onOpenSettings=\{\(\) => rowActionsRef\.current\.onOpenSettings\(\)\}/)
+    assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)
+    assert.doesNotMatch(chat, /onRetry=\{\(\) => retry\(item\.id\)\}/)
+    // What its Markdown is given is the same from one draw to the next.
+    assert.match(chat, /const markdownColors = useMemo\(\(\) => \(\{ text: colors\.text,/)
+    assert.match(chat, /\? search\.sources : NO_SOURCES\n/)
+    assert.match(markdown, /const context = useMemo\(\(\) => \(\{ colors, bySource, onOpenUrl, textStyle \}\), \[colors, bySource, onOpenUrl, textStyle\]\)/)
+  })
+
+  test('of an answer as it grows, only the block the words are in is drawn again', () => {
+    assert.match(markdown, /const BlockView = memo\(function BlockView \(/)
+    assert.match(markdown, /before\.context === after\.context && before\.depth === after\.depth && sameMarkdownBlock\(before\.block, after\.block\)/)
+    const answer = '# Title\n\nFirst paragraph, **bold**.\n\n- one\n- two\n\n```js\nconst a = 1\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n'
+    let before = parseBlocks(streamingMarkdown(answer))
+    let drawn = 0
+    let blocks = 0
+    let text = answer
+    for (const word of 'The last paragraph grows one word at a time until it ends here.'.split(' ')) {
+      text += word + ' '
+      const after = parseBlocks(streamingMarkdown(text))
+      blocks += after.length
+      drawn += after.filter((block, index) => !before[index] || !sameMarkdownBlock(before[index], block)).length
+      before = after
+    }
+    // Thirteen words: thirteen draws of one paragraph, not of all six blocks.
+    assert.equal(drawn, 13)
+    assert.equal(blocks, 13 * 6)
+    // A block that did change is never taken for the same.
+    const [list] = parseBlocks('- one\n- two')
+    assert.equal(sameMarkdownBlock(list, parseBlocks('- one\n- two')[0]), true)
+    assert.equal(sameMarkdownBlock(list, parseBlocks('- one\n- two!')[0]), false)
+    assert.equal(sameMarkdownBlock(list, parseBlocks('1. one\n2. two')[0]), false)
   })
 })

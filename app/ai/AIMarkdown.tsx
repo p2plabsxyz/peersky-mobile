@@ -3,7 +3,7 @@ import { Platform, ScrollView, StyleSheet, Text, type TextStyle, View } from 're
 
 import { t } from '../i18n/i18n.mjs'
 import { aiPrivateMapLink } from './ai-chat.mjs'
-import { citationParts, parseBlocks, parseInline, streamingMarkdown, tableColumnWidths } from './markdown.mjs'
+import { citationParts, parseBlocks, parseInline, sameMarkdownBlock, streamingMarkdown, tableColumnWidths } from './markdown.mjs'
 
 // An answer's Markdown drawn as React Native text (markdown.mjs reads it):
 // headings, lists, quotes, tables, code, bold, italic, strikethrough and
@@ -45,7 +45,7 @@ export const AIMarkdown = memo(function AIMarkdown ({
 }) {
   const blocks = useMemo(() => parseBlocks(streaming ? streamingMarkdown(text) : text) as Block[], [text, streaming])
   const bySource = useMemo(() => new Map(sources.map((source) => [source.n, source])), [sources])
-  const context = { colors, bySource, onOpenUrl, textStyle }
+  const context = useMemo(() => ({ colors, bySource, onOpenUrl, textStyle }), [colors, bySource, onOpenUrl, textStyle])
   return <View style={styles.root}>{renderBlocks(blocks, context, 0)}</View>
 })
 
@@ -60,7 +60,9 @@ function renderBlocks (blocks: Block[], context: Context, depth: number) {
   return blocks.map((block, index) => <BlockView key={index} block={block} context={context} depth={depth} />)
 }
 
-function BlockView ({ block, context, depth }: { block: Block, context: Context, depth: number }) {
+// Drawn again only when its block changed (sameMarkdownBlock): while an
+// answer streams, that is the block the new words are in.
+const BlockView = memo(function BlockView ({ block, context, depth }: { block: Block, context: Context, depth: number }) {
   const { colors } = context
   switch (block.type) {
     case 'heading':
@@ -133,7 +135,7 @@ function BlockView ({ block, context, depth }: { block: Block, context: Context,
         </Text>
       )
   }
-}
+}, (before, after) => before.context === after.context && before.depth === after.depth && sameMarkdownBlock(before.block, after.block))
 
 // A link's words, as plain text.
 function inlineText (nodes: Inline[]): string {

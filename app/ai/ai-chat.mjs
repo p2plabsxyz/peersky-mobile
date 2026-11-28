@@ -1193,3 +1193,17 @@ export function aiTrustLine ({ incognito = false, web = false, publicMesh = fals
   if (web) lines.push(t('Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.'))
   return lines.join(' ')
 }
+
+/**
+ * Whether an answer's row shows the same as when it was last drawn: every
+ * prop it is drawn from is the very same, its buttons' functions aside
+ * (the screen makes new ones at every render, and they go through a ref to
+ * what the screen does now). The chat screen draws a row again only when
+ * this says no: a word arriving in the answer at the end draws that answer,
+ * not every answer in the chat.
+ */
+export function sameAIAnswerRow (before, after) {
+  const keys = Object.keys(after)
+  if (keys.length !== Object.keys(before).length) return false
+  return keys.every((key) => (typeof before[key] === 'function' && typeof after[key] === 'function') || Object.is(before[key], after[key]))
+}

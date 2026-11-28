@@ -1,5 +1,5 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +26,7 @@ import {
   RPC_AI_WEB
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
+import { useT } from '../i18n/useT'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
 import {
@@ -77,6 +78,7 @@ import {
   failAIAnswer,
   pickAIModel,
   pickAISuggestions,
+  sameAIAnswerRow,
   setAIAnswerModel,
   shapeAIMap,
   stopAIAnswer
@@ -296,6 +298,13 @@ export function AIChatScreen ({
   // When each answer was asked for, and a clock while one comes, for the
   // note that local models take longer.
   const askedAtRef = useRef(new Map<string, number>())
+  // What an answer's buttons do, as the screen is when one is pressed. An
+  // answer is drawn again only when what it shows changed (AnswerBubble),
+  // so the functions it was drawn with can be an earlier render's: they
+  // call through here.
+  const rowActionsRef = useRef({ retry, toggleThinking, onOpenSettings, onOpenUrl })
+  rowActionsRef.current = { retry, toggleThinking, onOpenSettings, onOpenUrl }
+  const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
   // What the first-run arrows point at (onboarding/onboarding-state.mjs).
@@ -1405,10 +1414,10 @@ export function AIChatScreen ({
                   split={describeAISplit((item as ChatMessage).split)}
                   thinkingOpen={openThinking.has(item.id)}
                   where={[item.model, describeAIRoute(item.route, devices)].filter(Boolean).join(' · ')}
-                  onOpenSettings={onOpenSettings}
-                  onOpenUrl={onOpenUrl}
-                  onRetry={() => retry(item.id)}
-                  onToggleThinking={() => toggleThinking(item.id)}
+                  onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
+                  onOpenUrl={openUrlFromRow}
+                  onRetry={() => rowActionsRef.current.retry(item.id)}
+                  onToggleThinking={() => rowActionsRef.current.toggleThinking(item.id)}
                 />
                 )}
           />
@@ -1807,7 +1816,13 @@ function formatChatTime (ms: number) {
 
 type ChatColors = typeof lightColors
 
-function AnswerBubble ({
+// An answer with no web search has no sources: the same empty list every
+// time, so its Markdown is not drawn again for a new one.
+const NO_SOURCES: NonNullable<ChatMessage['search']>['sources'] = []
+
+// Drawn again only when what it shows changed (sameAIAnswerRow): a word
+// arriving in the last answer does not draw the answers above it again.
+const AnswerBubble = memo(function AnswerBubble ({
   colors,
   icons,
   isLast,
@@ -1840,12 +1855,14 @@ function AnswerBubble ({
   onRetry: () => void
   onToggleThinking: () => void
 }) {
+  // A new language draws it again, though nothing it shows changed.
+  useT()
   // Still thinking: nothing to read yet but the reasoning, which stays
   // folded away unless asked for.
   const thinking = message.reasoning !== '' && message.content === '' && message.status === 'streaming'
   const search = message.search
   const searchNote = describeAISearchNote(search)
-  const sources = search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : []
+  const sources = search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : NO_SOURCES
   // Still coming, or cut off before its end (stopped, the device went
   // away, or it hit the length limit): what the model opened and never
   // closed is closed for it, so a cut answer shows no "**" either.
@@ -1853,7 +1870,7 @@ function AnswerBubble ({
   const pictureStep = message.pictureStep && message.status === 'waiting' ? message.pictureStep : null
   const picture = message.picture || null
   const [saveNote, setSaveNote] = useState('')
-  const markdownColors = { text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }
+  const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
 
   return (
     <View style={styles.messageRow}>
@@ -2008,7 +2025,7 @@ function AnswerBubble ({
       </View>
     </View>
   )
-}
+}, sameAIAnswerRow)
 
 // How far a picture is: "Generating… step 3 of 8 · Studio".
 function describePictureStep (step: PictureStep) {
