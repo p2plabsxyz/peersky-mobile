@@ -3,6 +3,7 @@ import { Platform, ScrollView, StyleSheet, Text, type TextStyle, View } from 're
 
 import { t } from '../i18n/i18n.mjs'
 import { aiPrivateMapLink } from './ai-chat.mjs'
+import { AI_TEXT_ROOM } from './text-room.mjs'
 import { citationParts, parseBlocks, parseInline, sameMarkdownBlock, streamingMarkdown, tableColumnWidths } from './markdown.mjs'
 
 // An answer's Markdown drawn as React Native text (markdown.mjs reads it):
@@ -67,18 +68,18 @@ const BlockView = memo(function BlockView ({ block, context, depth }: { block: B
   switch (block.type) {
     case 'heading':
       return (
-        <Text selectable style={[styles.paragraph, styles.heading, block.level <= 2 ? styles.headingLarge : null, { color: colors.text }]}>
+        <Text selectable style={[styles.paragraph, styles.room, styles.heading, block.level <= 2 ? styles.headingLarge : null, { color: colors.text }]}>
           {renderInline(parseInline(block.text), context)}
         </Text>
       )
     case 'code':
       return (
         <ScrollView horizontal style={[styles.codeBlock, { backgroundColor: colors.code, borderColor: colors.border }]}>
-          <Text selectable style={[styles.codeText, { color: colors.text }]}>{block.text}</Text>
+          <Text selectable style={[styles.codeText, styles.room, { color: colors.text }]}>{block.text}</Text>
         </ScrollView>
       )
     case 'math':
-      return <Text selectable style={[styles.paragraph, styles.math, { color: colors.text }]}>{block.text}</Text>
+      return <Text selectable style={[styles.paragraph, styles.room, styles.math, { color: colors.text }]}>{block.text}</Text>
     case 'rule':
       return <View style={[styles.rule, { backgroundColor: colors.border }]} />
     case 'quote':
@@ -92,7 +93,7 @@ const BlockView = memo(function BlockView ({ block, context, depth }: { block: B
         <View style={styles.list}>
           {block.items.map((item: { task: boolean | null, children: Block[] }, index: number) => (
             <View key={index} style={styles.item}>
-              <Text style={[styles.marker, { color: colors.muted }]}>
+              <Text style={[styles.marker, styles.room, { color: colors.muted }]}>
                 {item.task !== null ? (item.task ? '☑' : '☐') : block.ordered ? `${block.start + index}.` : depth % 2 === 0 ? '•' : '◦'}
               </Text>
               <View style={styles.itemBody}>{renderBlocks(item.children, context, depth + 1)}</View>
@@ -130,7 +131,7 @@ const BlockView = memo(function BlockView ({ block, context, depth }: { block: B
     }
     default:
       return (
-        <Text selectable style={[styles.paragraph, context.textStyle, { color: colors.text }]}>
+        <Text selectable style={[styles.paragraph, styles.room, context.textStyle, { color: colors.text }]}>
           {renderInline(parseInline(block.text), context)}
         </Text>
       )
@@ -217,6 +218,9 @@ function renderInline (nodes: Inline[], context: Context): any[] {
 const styles = StyleSheet.create({
   root: { gap: 8 },
   paragraph: { fontSize: 15, lineHeight: 21 },
+  // Every text that is a box of its own has it, so no last line is lost
+  // (text-room.mjs). The runs inside a text are not boxes.
+  room: { paddingBottom: AI_TEXT_ROOM },
   heading: { fontSize: 16, fontWeight: '800', lineHeight: 22, marginTop: 2 },
   headingLarge: { fontSize: 18, lineHeight: 24 },
   strong: { fontWeight: '800' },
@@ -239,6 +243,6 @@ const styles = StyleSheet.create({
   tableScroll: { flexGrow: 0 },
   table: { borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   tableRow: { flexDirection: 'row' },
-  cell: { fontSize: 14, lineHeight: 19, paddingHorizontal: 8, paddingVertical: 6 },
+  cell: { fontSize: 14, lineHeight: 19, paddingBottom: 6 + AI_TEXT_ROOM, paddingHorizontal: 8, paddingTop: 6 },
   headCell: { fontWeight: '800' }
 })

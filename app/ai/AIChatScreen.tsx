@@ -89,6 +89,7 @@ import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout, aiWantsMemory } from './ai-
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
+import { AI_TEXT_ROOM } from './text-room.mjs'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
@@ -2168,14 +2169,17 @@ const styles = StyleSheet.create({
   answerBubble: { gap: 8, minWidth: 120 },
   answerBubbleWide: { width: '92%', maxWidth: '92%' },
   answerBubbleWaiting: { maxWidth: '92%' },
-  messageText: { fontSize: 15, lineHeight: 21 },
+  // The room under a text of a chat row, so its last line is never lost
+  // (text-room.mjs): the question, the thinking and the notes, as the
+  // answer's own blocks have it.
+  messageText: { fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM },
   where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4 },
   thinkingToggle: { alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 24 },
   thinkingLabel: { flexShrink: 1, fontSize: 13, fontWeight: '700' },
-  reasoningText: { borderLeftWidth: 2, fontSize: 13, lineHeight: 19, paddingLeft: 10 },
+  reasoningText: { borderLeftWidth: 2, fontSize: 13, lineHeight: 19, paddingBottom: AI_TEXT_ROOM, paddingLeft: 10 },
   waitingRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   waitingText: { flexShrink: 1 },
-  note: { fontSize: 13, lineHeight: 18 },
+  note: { fontSize: 13, lineHeight: 18, paddingBottom: AI_TEXT_ROOM },
   errorBlock: { gap: 6 },
   retry: { fontSize: 14, fontWeight: '800' },
   stoppedRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
