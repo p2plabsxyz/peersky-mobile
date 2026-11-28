@@ -1320,6 +1320,63 @@ describe('the phone in an AI mesh', () => {
     assert.equal((await readAll(client, (await client.chatStart({ messages: HI })).streamId)).text, 'Hello, phone')
   })
 
+  // A computer that slept and woke looks for nobody, and the phone had
+  // given up dialling it by then: it stayed offline on the phone for minutes,
+  // until PeerSky left the screen and came back. While a device that was
+  // here is gone, the phone looks for its devices again, in front only.
+  it('looks again for a device that went away, while PeerSky is in front, until it is back', async (t) => {
+    const { client } = await joined({ lookAgainMs: [60, 60] })
+    const storage = new MemoryStorage()
+    const laptopOptions = { storage, name: 'Laptop', app: 'peersky-desktop', engine: new DesktopEngine([model]), bootstrap: testnet.bootstrap }
+    let laptop = new Mesh(laptopOptions)
+    t.after(() => laptop.close().catch(() => {}))
+    await laptop.ready()
+    await laptop.join(code)
+    await until(async () => (await client.status({})).peers.some((peer) => peer.name === 'Laptop'), { what: 'the laptop on the phone' })
+    // Each look asks the swarm for its topics, to look each one up again.
+    let looks = 0
+    const swarm = client.mesh.private.swarm
+    const topics = swarm.topics.bind(swarm)
+    swarm.topics = () => {
+      looks++
+      return topics()
+    }
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    // Every device seen is here: nothing is looked for.
+    await pause(250)
+    assert.equal(looks, 0)
+
+    await laptop.close()
+    await until(async () => !(await client.status({})).peers.some((peer) => peer.name === 'Laptop'), { what: 'the laptop gone' })
+    await until(() => looks >= 2, { what: 'the phone looking again' })
+    // Behind another app nothing looks, and back in front it goes on.
+    client.setBackground(true)
+    await pause(100)
+    const away = looks
+    await pause(300)
+    assert.equal(looks, away)
+    client.setBackground(false)
+    await until(() => looks > away, { what: 'the phone looking again in front' })
+
+    // The same laptop is back: found, and the looking stops.
+    laptop = new Mesh(laptopOptions)
+    await laptop.ready()
+    await until(async () => (await client.status({})).peers.some((peer) => peer.name === 'Laptop'), { what: 'the laptop back' })
+    await pause(150)
+    const back = looks
+    await pause(300)
+    assert.equal(looks, back)
+
+    // A mesh the phone left is not looked for at all.
+    await laptop.close()
+    await until(async () => !(await client.status({})).peers.some((peer) => peer.name === 'Laptop'), { what: 'the laptop gone again' })
+    assert.equal((await client.leave({ id: meshId })).ok, true)
+    await pause(150)
+    const left = looks
+    await pause(300)
+    assert.equal(looks, left)
+  })
+
   it('carries on through a quick look at another app', async (t) => {
     const { client } = await joined({ backgroundGraceMs: 300 })
     engine.hold()

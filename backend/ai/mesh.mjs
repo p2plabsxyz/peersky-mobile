@@ -53,6 +53,12 @@ export const STREAM_IDLE_MS = 2 * 60 * 1000
 // seconds after which iOS stops the backend (app/bare-background.mjs), so
 // the other devices see the phone go instead of going quiet.
 export const BACKGROUND_GRACE_MS = 10 * 1000
+// While a device of the person's that was here is gone, the phone looks for
+// its devices again this often, a little longer each time. A computer that
+// slept and woke finds nobody by itself, and neither does the phone: until
+// PeerSky left the screen and came back, the computer stayed offline here
+// for minutes after it was awake.
+export const LOOK_AGAIN_MS = Object.freeze([15 * 1000, 30 * 1000, 60 * 1000, 120 * 1000])
 const GC_EVERY_MS = 15 * 1000
 // Finished replies kept for a read sent again, the newest first.
 const KEEP_DONE_STREAMS = 16
@@ -152,6 +158,7 @@ export function createAIMeshClient (options = {}) {
   const changeDelayMs = options.changeDelayMs ?? CHANGE_DELAY_MS
   const maxMeshes = options.maxMeshes ?? MAX_MESHES
   const backgroundGraceMs = options.backgroundGraceMs ?? BACKGROUND_GRACE_MS
+  const lookAgainMs = Array.isArray(options.lookAgainMs) && options.lookAgainMs.length > 0 ? options.lookAgainMs : LOOK_AGAIN_MS
   // For tests: how long a reply waits while every device that can run it is
   // short of memory (the SDK's limits.memoryWait), else the SDK's minute.
   const memoryWaitMs = Number.isSafeInteger(options.memoryWaitMs) && options.memoryWaitMs > 0 ? options.memoryWaitMs : null
@@ -196,6 +203,11 @@ export function createAIMeshClient (options = {}) {
   // The app behind another one, as it last said, and whether it has been
   // long enough for the mesh to be off the network.
   let background = false
+  // The devices seen since the mesh started, by id, and the look for the ones
+  // that have gone since (lookAgain).
+  const seen = new Set()
+  let lookTimer = null
+  let looks = 0
   let offline = false
   let backgroundTimer = null
   // Network changes one after another, each to what is wanted when it runs.
@@ -282,6 +294,7 @@ export function createAIMeshClient (options = {}) {
       lent.set(next, lendKey(lend))
       networkOn.set(next, !offline)
       next.on('update', changed)
+      next.on('update', lookAgain)
       next.on('warning', (error) => logger.warn('[AI mesh]', error?.message || error))
       await next.ready()
       if (!current()) throw overtaken()
@@ -314,6 +327,8 @@ export function createAIMeshClient (options = {}) {
     streams.clear()
     images.stopAll(code, message)
     stopCollecting()
+    stopLooking()
+    seen.clear()
     const closing = mesh
     const closingLan = meshLan
     const closingEngine = engine
@@ -384,6 +399,8 @@ export function createAIMeshClient (options = {}) {
       offline = false
       syncNetwork()
     }
+    if (away) stopLooking()
+    else lookAgain()
   }
 
   function goOffline () {
@@ -858,6 +875,9 @@ export function createAIMeshClient (options = {}) {
     }
     if (!running.meshes().some((joined) => joined.id === id)) throw aiError('ERR_NOT_FOUND', 'This phone is not in that mesh')
     await running.leave(id)
+    // Its devices are no longer looked for.
+    stopLooking()
+    seen.clear()
     changed()
     return {}
   }
@@ -1210,6 +1230,43 @@ export function createAIMeshClient (options = {}) {
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     const left = typeof mesh.leftMeshes === 'function' ? mesh.leftMeshes().map((gone) => [gone.id, gone.name]) : []
     return JSON.stringify([enabled, true, mesh.name, mesh.meshes().map((joined) => [joined.id, joined.name]), peers, local, left])
+  }
+
+  // A device that was here and is gone is looked for again, while PeerSky is
+  // in front and on the network: after 15 seconds, then less and less often,
+  // until it is back. Nothing is looked for while every device seen is here,
+  // or before any was seen: joining does its own looking.
+  function lookAgain () {
+    const running = mesh
+    if (!running) return
+    let here
+    try {
+      here = new Set(running.peers().map((peer) => peer.id))
+    } catch {
+      return
+    }
+    for (const id of here) seen.add(id)
+    let missing = false
+    for (const id of seen) if (!here.has(id)) missing = true
+    if (!missing) {
+      stopLooking()
+      return
+    }
+    if (lookTimer || background || offline) return
+    const wait = lookAgainMs[Math.min(looks, lookAgainMs.length - 1)]
+    lookTimer = setTimeout(() => {
+      lookTimer = null
+      if (mesh !== running || background || offline) return
+      looks++
+      followNetwork().catch(() => {}).then(lookAgain)
+    }, wait)
+    lookTimer.unref?.()
+  }
+
+  function stopLooking () {
+    clearTimeout(lookTimer)
+    lookTimer = null
+    looks = 0
   }
 
   // After a network change, or back in front: the LAN discovery moves to the
