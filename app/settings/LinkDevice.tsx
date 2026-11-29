@@ -614,9 +614,19 @@ function SyncSheet ({
     close()
   }
 
+  // Going to scan or paste the other device's link means this phone's code
+  // was taken. iOS asks first, before the camera or a paste, and the screen
+  // under its question does not change while it asks: the list showed step 1
+  // as the step to do now behind it. So it moves on, and draws, first.
+  async function toReceiveStepTwo () {
+    if (direction !== 'receive' || receiveScan) return
+    setReceiveScan(true)
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  }
+
   async function openScanner () {
     setError(null)
-    if (direction === 'receive') setReceiveScan(true)
+    await toReceiveStepTwo()
     if (!permission?.granted) {
       const response = await requestPermission()
       if (!response.granted) {
@@ -630,7 +640,7 @@ function SyncSheet ({
 
   async function pasteCode () {
     setError(null)
-    if (direction === 'receive') setReceiveScan(true)
+    await toReceiveStepTwo()
     try {
       await handleCode(await Clipboard.getString())
     } catch (pasteError) {

@@ -307,10 +307,15 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   // The other device has all of it: the code check is left; before that, the
   // QR; packing or asked to send, Send.
   assert.match(screen, /const sendStep = sending \? \(sendDone \? 4 : 3\) : busy !== null \|\| sendAsked \? 2 : 1/)
-  for (const name of ['openScanner', 'pasteCode']) {
-    const body = screen.slice(screen.indexOf(`async function ${name} ()`), screen.indexOf('}', screen.indexOf(`async function ${name} ()`) + 60))
-    assert.match(body, /if \(direction === 'receive'\) setReceiveScan\(true\)/, name)
-  }
+  // iOS asks before the camera or a paste, and the screen under its question
+  // does not change while it asks: step 1 still showed as the one to do now
+  // behind it. The list moves on, and gets a frame to draw, before asking.
+  const toStepTwo = screen.slice(screen.indexOf('async function toReceiveStepTwo ()'), screen.indexOf('async function openScanner ()'))
+  assert.match(toStepTwo, /if \(direction !== 'receive' \|\| receiveScan\) return\s+setReceiveScan\(true\)\s+await new Promise<void>\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\)\)/)
+  const scanner = screen.slice(screen.indexOf('async function openScanner ()'), screen.indexOf('async function pasteCode ()'))
+  assert.ok(scanner.indexOf('await toReceiveStepTwo()') > -1 && scanner.indexOf('await toReceiveStepTwo()') < scanner.indexOf('requestPermission()'))
+  const paste = screen.slice(screen.indexOf('async function pasteCode ()'), screen.indexOf('async function handleCode'))
+  assert.ok(paste.indexOf('await toReceiveStepTwo()') > -1 && paste.indexOf('await toReceiveStepTwo()') < paste.indexOf('Clipboard.getString()'))
   const confirm = screen.slice(screen.indexOf('function confirmRestore'), screen.indexOf('function confirmSend'))
   assert.match(confirm, /setChecking\(String\(code \|\| ''\)\)/)
 
