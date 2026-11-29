@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "モデレーションの警告を閉じる",
   "Do I have to give a phone number or email?": "電話番号やメールアドレスは必要ですか？",
   "Does the other device show this code?": "相手のデバイスにこのコードが表示されていますか？",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}。非公開ファイルなしでリンクしたため、2台の間で非公開ファイルは共有されません。",
   "Don't allow": "許可しない",
   "Done": "完了",
   "Download": "ダウンロード",

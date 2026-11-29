@@ -100,6 +100,8 @@ type LinkedDevice = {
   online: boolean
   firstSeen: number
   lastSeen: number
+  // False for a device linked without private files: none go either way.
+  files?: boolean
 }
 
 type PickedBackup = {
@@ -161,7 +163,9 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
     const label = deviceLabels.get(device.id) || t('Device')
     Alert.alert(
       label,
-      t('{device}. Its private files show in Hyperdrive here, and this phone\'s show there.', { device: describeLinkedDevice(device) }),
+      device.files === false
+        ? t('{device}. Linked without private files, so none are shared between the two.', { device: describeLinkedDevice(device) })
+        : t('{device}. Its private files show in Hyperdrive here, and this phone\'s show there.', { device: describeLinkedDevice(device) }),
       [
         { text: t('OK'), style: 'cancel' },
         {

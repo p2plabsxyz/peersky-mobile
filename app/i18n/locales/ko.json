@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "차단 경고 닫기",
   "Do I have to give a phone number or email?": "전화번호나 이메일을 알려 줘야 하나요?",
   "Does the other device show this code?": "다른 기기에 이 코드가 표시되나요?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. 비공개 파일 없이 연결되어 두 기기 사이에 공유되는 비공개 파일이 없어요.",
   "Don't allow": "허용 안 함",
   "Done": "완료",
   "Download": "다운로드",

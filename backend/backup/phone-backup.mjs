@@ -66,8 +66,10 @@ export const PHONE_BACKUP_FILES = Object.freeze([
   'peerchat-ui-state.json',
   'peersky-identity.json',
   // The private drive key a desktop sent, kept so a phone restored from this
-  // one encrypts its private files for the same desktop.
+  // one encrypts its private files for the same desktop, or the device link
+  // it sent in its place, so a phone restored from this one still meets it.
   'private-drive-key.json',
+  'device-link.json',
   'hyper-sdk-offline.json',
   'hyper-sdk-private-offline.json',
   'hyper-sdk-synced-private-offline.json'

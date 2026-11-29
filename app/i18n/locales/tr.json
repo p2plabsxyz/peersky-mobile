@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "Moderasyon uyarısını kapat",
   "Do I have to give a phone number or email?": "Telefon numarası veya e-posta vermem gerekiyor mu?",
   "Does the other device show this code?": "Diğer cihaz bu kodu gösteriyor mu?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. Özel dosyalar olmadan bağlandı, bu yüzden ikisi arasında hiçbiri paylaşılmaz.",
   "Don't allow": "İzin verme",
   "Done": "Bitti",
   "Download": "İndir",

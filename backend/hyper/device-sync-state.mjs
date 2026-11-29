@@ -37,7 +37,9 @@ function normalizeDevice (entry) {
     type: entry.type,
     firstSeen: isTime(entry.firstSeen) ? entry.firstSeen : lastSeen,
     lastSeen,
-    drives
+    drives,
+    // Linked without private files: no drive goes to it or comes from it.
+    ...(entry.files === false ? { files: false } : {})
   }
 }
 
@@ -120,7 +122,7 @@ function writeState (directory, state) {
  * A device that proved itself and said what it is. Returns the drives it
  * listed that this phone had not heard of from it before.
  */
-export function recordDeviceHello (directory, { id, type, drives = [], now = Date.now() }) {
+export function recordDeviceHello (directory, { id, type, drives = [], files = true, now = Date.now() }) {
   const deviceId = typeof id === 'string' ? id.toLowerCase() : ''
   if (!directory || !HEX_32.test(deviceId) || !DEVICE_TYPES.includes(type)) return { added: [] }
   const state = readDeviceSyncState(directory)
@@ -132,7 +134,8 @@ export function recordDeviceHello (directory, { id, type, drives = [], now = Dat
     type,
     firstSeen: previous?.firstSeen || now,
     lastSeen: now,
-    drives: driveIds
+    drives: driveIds,
+    ...(files === false ? { files: false } : {})
   }
   const added = driveIds.filter((drive) => !known.has(drive))
   // A drive a known device starts listing was made since, so all of it is

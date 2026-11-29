@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "Сховати попередження модерації",
   "Do I have to give a phone number or email?": "Чи потрібно вказувати номер телефону або електронну пошту?",
   "Does the other device show this code?": "Інший пристрій показує цей код?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. Зв’язано без приватних файлів, тому між ними нічого приватного не передається.",
   "Don't allow": "Не дозволяти",
   "Done": "Готово",
   "Download": "Завантажити",

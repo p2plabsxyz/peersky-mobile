@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "关闭审核警告",
   "Do I have to give a phone number or email?": "需要提供手机号或电子邮件吗？",
   "Does the other device show this code?": "另一台设备上显示的是这个代码吗？",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}。链接时未包含私密文件，因此两台设备之间不共享任何私密文件。",
   "Don't allow": "不允许",
   "Done": "完成",
   "Download": "下载",

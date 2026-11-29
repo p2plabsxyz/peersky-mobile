@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "ปิดคำเตือนการกลั่นกรองเนื้อหา",
   "Do I have to give a phone number or email?": "ต้องให้เบอร์โทรศัพท์หรืออีเมลไหม",
   "Does the other device show this code?": "อุปกรณ์อีกเครื่องแสดงรหัสนี้หรือไม่",
+  "{device}. Linked without private files, so none are shared between the two.": "{device} เชื่อมโยงโดยไม่มีไฟล์ส่วนตัว จึงไม่มีการแชร์ไฟล์ส่วนตัวระหว่างสองเครื่อง",
   "Don't allow": "ไม่อนุญาต",
   "Done": "เสร็จสิ้น",
   "Download": "ดาวน์โหลด",

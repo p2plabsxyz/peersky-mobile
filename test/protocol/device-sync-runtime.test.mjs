@@ -3,7 +3,7 @@
 // the app does, with the worklet's files in a folder of their own.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -17,6 +17,7 @@ import {
   setDeviceSyncMetered
 } from '../../backend/hyper/runtime.mjs'
 import { recordDeviceHello, recordDriveListing } from '../../backend/hyper/device-sync-state.mjs'
+import { deviceSyncLink } from '../../backend/hyper/device-sync-protocol.mjs'
 
 const dir = await mkdtemp(path.join(tmpdir(), 'peersky-device-sync-runtime-'))
 // Set only once everything is loaded: some packages take a Bare global to
@@ -75,7 +76,7 @@ test('a linked phone meets its devices on the private store, and stops with it',
   recordDeviceHello(dir, { id: desktop, type: 'desktop', drives: [drive], now: 1000 })
   recordDriveListing(dir, drive, { items: [{ type: 'file', name: 'notes.pdf', path: '/notes.pdf', byteLength: 2048 }] })
   snapshot = getDeviceSyncSnapshot()
-  assert.deepEqual(snapshot.devices, [{ id: desktop, type: 'desktop', online: false, firstSeen: 1000, lastSeen: 1000 }])
+  assert.deepEqual(snapshot.devices, [{ id: desktop, type: 'desktop', online: false, firstSeen: 1000, lastSeen: 1000, files: true }])
   assert.deepEqual(snapshot.files, [{
     type: 'file',
     name: 'notes.pdf',
@@ -119,4 +120,25 @@ test('a linked phone meets its devices on the private store, and stops with it',
 
   await within(closeHyperRuntime(), CLOSE_WAIT_MS, 'closing the stores')
   assert.equal(getDeviceSyncSnapshot().running, false)
+})
+
+// A desktop that sends no private files sends a device link in place of the
+// key. The phone meets its devices with it, and says it is linked, so My
+// devices does not stay on Not connected for good.
+test('a phone sent a device link and no key meets its devices too', async () => {
+  await unlink(path.join(dir, 'private-drive-key.json'))
+  const made = deviceSyncLink('5a'.repeat(32))
+  await writeFile(path.join(dir, 'device-link.json'), JSON.stringify({
+    version: 1,
+    topic: made.topic.toString('hex'),
+    proofKey: made.proofKey.toString('hex'),
+    source: 'desktop'
+  }))
+  assert.equal(await within(ensureDeviceSync(), 20_000, 'starting the sync'), true)
+  const snapshot = getDeviceSyncSnapshot()
+  assert.equal(snapshot.linked, true)
+  assert.equal(snapshot.running, true)
+  recordDeviceHello(dir, { id: '7d'.repeat(32), type: 'desktop', drives: [], files: false, now: 2000 })
+  assert.deepEqual(getDeviceSyncSnapshot().devices, [{ id: '7d'.repeat(32), type: 'desktop', online: false, firstSeen: 2000, lastSeen: 2000, files: false }])
+  await within(closeHyperRuntime(), CLOSE_WAIT_MS, 'closing the stores')
 })

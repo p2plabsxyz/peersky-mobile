@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "關閉審核警告",
   "Do I have to give a phone number or email?": "需要提供電話號碼或電子郵件嗎？",
   "Does the other device show this code?": "另一台裝置上顯示的是這個代碼嗎？",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}。連結時未包含私人檔案，因此兩台裝置之間不會分享任何私人檔案。",
   "Don't allow": "不允許",
   "Done": "完成",
   "Download": "下載",

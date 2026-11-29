@@ -277,3 +277,9 @@ test('the worklet\'s progress reaches the settings screen', async () => {
   assert.match(app, /request\.command === RPC_APP_BACKUP_PROGRESS && request\.data/)
   assert.match(app, /emitLinkDeviceProgress\(/)
 })
+
+// A desktop that sent no private files is listed as linked, and says so.
+test('a device linked without private files says none are shared', async () => {
+  const screen = await read('app/settings/LinkDevice.tsx')
+  assert.match(screen, /device\.files === false\s*\? t\('\{device\}\. Linked without private files, so none are shared between the two\.'/)
+})

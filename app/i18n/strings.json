@@ -1784,6 +1784,7 @@
     "{count} of {total}",
     "{count} of {total} on this device",
     "{device}. Its private files show in Hyperdrive here, and this phone's show there.",
+    "{device}. Linked without private files, so none are shared between the two.",
     "{error}\n\nNothing on this phone was changed. Close PeerSky and open it again.",
     "{files} - {size} file content",
     "{index} of {count}",

@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "मॉडरेशन चेतावनी हटाएँ",
   "Do I have to give a phone number or email?": "क्या फ़ोन नंबर या ईमेल देना ज़रूरी है?",
   "Does the other device show this code?": "क्या दूसरे डिवाइस पर यही कोड दिख रहा है?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}। प्राइवेट फ़ाइलों के बिना लिंक किया गया है, इसलिए दोनों के बीच कोई प्राइवेट फ़ाइल शेयर नहीं होती।",
   "Don't allow": "अनुमति न दें",
   "Done": "हो गया",
   "Download": "डाउनलोड करें",

@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "Bỏ qua cảnh báo kiểm duyệt",
   "Do I have to give a phone number or email?": "Tôi có phải cung cấp số điện thoại hay email không?",
   "Does the other device show this code?": "Thiết bị kia có hiển thị mã này không?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. Đã liên kết mà không có tệp riêng tư, nên hai thiết bị không chia sẻ tệp riêng tư nào.",
   "Don't allow": "Không cho phép",
   "Done": "Xong",
   "Download": "Tải xuống",

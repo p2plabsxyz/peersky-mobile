@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "Tutup peringatan moderasi",
   "Do I have to give a phone number or email?": "Apakah saya harus memberikan nomor telepon atau email?",
   "Does the other device show this code?": "Apakah perangkat lain menampilkan kode ini?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. Ditautkan tanpa file pribadi, jadi tidak ada yang dibagikan di antara keduanya.",
   "Don't allow": "Jangan izinkan",
   "Done": "Selesai",
   "Download": "Unduh",

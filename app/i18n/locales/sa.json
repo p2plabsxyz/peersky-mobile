@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "नियमनस्य सावधानसूचनाम् अपाकरोतु",
   "Do I have to give a phone number or email?": "किं दूरवाणीसङ्ख्या ई-पत्रसङ्केतः वा दातव्यः?",
   "Does the other device show this code?": "अन्यस्मिन् उपकरणे अयमेव सङ्केतः दृश्यते किम्?",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}। निजसञ्चिकाः विना संयोजितम्, अतः उभयोः मध्ये काचित् निजसञ्चिका न विभज्यते।",
   "Don't allow": "अनुमतिं मा ददातु",
   "Done": "सम्पन्नम्",
   "Download": "अवारोपयतु",

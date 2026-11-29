@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "بستن هشدار مدیریت محتوا",
   "Do I have to give a phone number or email?": "آیا باید شماره تلفن یا ایمیل بدهم؟",
   "Does the other device show this code?": "آیا دستگاه دیگر همین کد را نشان می‌دهد؟",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. بدون فایل‌های خصوصی پیوند داده شده، پس هیچ فایل خصوصی‌ای بین این دو به اشتراک گذاشته نمی‌شود.",
   "Don't allow": "اجازه ندادن",
   "Done": "تمام",
   "Download": "بارگیری",

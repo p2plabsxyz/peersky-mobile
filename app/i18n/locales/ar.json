@@ -297,6 +297,7 @@
   "Dismiss moderation warning": "إخفاء تحذير الإشراف",
   "Do I have to give a phone number or email?": "هل يجب أن أقدّم رقم هاتف أو بريدًا إلكترونيًا؟",
   "Does the other device show this code?": "هل يظهر هذا الرمز على الجهاز الآخر؟",
+  "{device}. Linked without private files, so none are shared between the two.": "{device}. تم الربط دون الملفات الخاصة، لذا لا تُشارَك أي ملفات خاصة بين الجهازين.",
   "Don't allow": "عدم السماح",
   "Done": "تم",
   "Download": "تنزيل",
