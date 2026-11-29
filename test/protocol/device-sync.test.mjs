@@ -8,7 +8,7 @@ import { create as createSDK } from 'hyper-sdk'
 import createTestnet from 'hyperdht/testnet.js'
 import Hyperdrive from 'hyperdrive'
 import { attachDeviceSync, listDriveTop } from '../../backend/hyper/device-sync.mjs'
-import { deviceSyncLink, deviceSyncTopic } from '../../backend/hyper/device-sync-protocol.mjs'
+import { deviceSyncLink, deviceSyncTopic, tookMark } from '../../backend/hyper/device-sync-protocol.mjs'
 import { newDeviceFileCount, readDeviceSyncState, resetDeviceSyncStateCache } from '../../backend/hyper/device-sync-state.mjs'
 
 const hex = (buffer) => Buffer.from(buffer).toString('hex')
@@ -411,7 +411,7 @@ test('it looks for the other devices only while none is connected', { timeout: 6
 // He left private files out of a desktop's send, and the phone never met the
 // desktop: it had no key to meet under, so My devices said not connected for
 // good. With a device link the two meet, and no drive goes either way.
-test('a phone with a device link meets the desktop, and nothing private goes either way', { timeout: 60000 }, async (t) => {
+test('a phone with a device link meets the desktop, says which send it took, and nothing private goes either way', { timeout: 60000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-link-'))
   const testnet = await createTestnet(3)
   const key = randomBytes(32)
@@ -429,6 +429,7 @@ test('a phone with a device link meets the desktop, and nothing private goes eit
   await desktop.drive.put('/report.pdf', Buffer.from('from the desktop'))
 
   const made = deviceSyncLink(key)
+  const mark = tookMark('0c'.repeat(32))
   const phoneSync = attachDeviceSync(phone.sdk, {
     link: { topic: made.topic.toString('hex'), proofKey: made.proofKey.toString('hex') },
     stateDirectory: phone.stateDirectory,
@@ -436,11 +437,13 @@ test('a phone with a device link meets the desktop, and nothing private goes eit
     // Never listed with a link.
     ownDrives: () => [{ id: phone.id, key: 'cd'.repeat(32) }],
     openDrive: (id, driveKey) => phone.openDrive(id, driveKey),
+    took: () => mark,
     logger: { warn () {} }
   })
   assert.notEqual(phoneSync, null)
   closers.push(() => phoneSync.close())
   await phoneSync.flushed()
+  const heard = []
   const desktopSync = attachDeviceSync(desktop.sdk, {
     identityKey: key,
     stateDirectory: desktop.stateDirectory,
@@ -448,6 +451,7 @@ test('a phone with a device link meets the desktop, and nothing private goes eit
     ownDrives: () => [{ id: desktop.id }],
     openDrive: (id, driveKey) => desktop.openDrive(id, driveKey),
     mirror: true,
+    onTook: (took, from) => heard.push({ took, type: from.type }),
     logger: { warn () {} }
   })
   closers.push(() => desktopSync.close())
@@ -461,6 +465,8 @@ test('a phone with a device link meets the desktop, and nothing private goes eit
   assert.equal(seenByDesktop.files, false)
   assert.deepEqual(seenByDesktop.drives, [])
   await until(() => phoneSync.online.size === 1 && desktopSync.online.size === 1, { what: 'both to be online' })
+  await until(() => heard.length > 0, { what: 'the desktop to hear the phone took its send' })
+  assert.deepEqual(heard[0], { took: mark, type: 'phone' })
   await new Promise((resolve) => setTimeout(resolve, 800))
   assert.equal(phone.opened.size, 0)
   assert.equal(desktop.opened.size, 0)

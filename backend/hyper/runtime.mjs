@@ -55,7 +55,7 @@ import {
 } from './linked-private-drives.mjs'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
 import { attachDeviceSync } from './device-sync.mjs'
-import { DEVICE_LINK_FILE, readDeviceLink } from './device-link.mjs'
+import { DEVICE_LINK_FILE, readDeviceLink, recentTook } from './device-link.mjs'
 import { createHyperUrl } from './url.mjs'
 import {
   DEVICE_SYNC_FILE,
@@ -721,6 +721,8 @@ function startDeviceSync (runtime) {
     stateDirectory: identityStoragePath,
     device: 'phone',
     ownDrives: () => identityKey ? ownDevicesSyncDrives(identityKey) : [],
+    // The desktop that sent this phone its data hears it is in place.
+    took: () => recentTook(identityStoragePath),
     // Only on the store this sync came up with: a drive opened after it closed
     // would open the store again in the middle of a backup.
     openDrive: (id, key) => syncedPrivateSdk === runtime ? getLinkedPrivateHyperdrive(id, key) : null,

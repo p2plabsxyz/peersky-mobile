@@ -132,7 +132,12 @@ export async function stageDesktopTransferFile ({
     const restoredFiles = await unpackDesktopPayload(innerPath, stagingPath)
     if (restoredFiles === 0) throw new Error('Decrypted backup did not contain any restorable files')
 
-    return { sas, restoredFiles, names: listStagedNames(stagingPath) }
+    // The send's own channel, which the phone's hello names once it is in
+    // place, so the desktop that sent it knows (device-link.mjs).
+    const channel = typeof transfer.channel === 'string' && HEX(64).test(transfer.channel.toLowerCase())
+      ? transfer.channel.toLowerCase()
+      : null
+    return { sas, restoredFiles, names: listStagedNames(stagingPath), channel }
   } catch (error) {
     rmSync(stagingPath, { recursive: true, force: true })
     throw error

@@ -255,11 +255,12 @@ describe('Link Device Identity Transfer', () => {
   })
 
   // A desktop that sends no private files sends a device link in place of
-  // the key, so the phone still meets it. The phone keeps it.
-  it('keeps a device link from a desktop transfer', async (t) => {
+  // the key, so the phone still meets it. The phone keeps it, and says which
+  // send it took by the send's channel.
+  it('keeps a device link from a desktop transfer and hands back the send\'s channel', async (t) => {
     const phone = createPhoneReceiver(t)
     const link = JSON.stringify({ version: 1, topic: 'ab'.repeat(32), proofKey: 'cd'.repeat(32), source: 'desktop' })
-    const { bytes } = createDesktopTransfer({
+    const { bytes, manifest } = createDesktopTransfer({
       files: [
         { name: 'peersky-identity.json', data: '{}' },
         { name: 'device-link.json', data: link }
@@ -270,6 +271,7 @@ describe('Link Device Identity Transfer', () => {
     const staged = await phone.stage(bytes)
     assert.deepEqual(staged.names, ['device-link.json', 'peersky-identity.json'])
     assert.equal(readFileSync(join(phone.stagingPath, 'device-link.json'), 'utf8'), link)
+    assert.equal(staged.channel, manifest.identityTransfer.channel)
   })
 
   it('Restores peersky-identity.json from a desktop transfer', async (t) => {

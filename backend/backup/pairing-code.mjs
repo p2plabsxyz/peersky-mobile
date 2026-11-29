@@ -5,8 +5,9 @@
 // The desktop writes the same thing with the parameters the other way round,
 // so the query is parsed rather than matched. chat=1 says the device takes
 // PeerChat in a transfer, notes=1 that it takes P2PMD notes, and link=1 that
-// it takes a device link in place of the private drive key (device-link.mjs).
-// One that does not say so refuses files it does not know, so it is sent none.
+// it takes a device link in place of the private drive key and says in its
+// hello when it took a send (device-link.mjs). One that does not say so
+// refuses files it does not know, so it is sent none.
 export const PAIRING_CODE_PREFIX = 'peersky-identity:'
 
 const HEX_KEY = /^[0-9a-f]{64}$/

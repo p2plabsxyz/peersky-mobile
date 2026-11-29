@@ -23,7 +23,7 @@ import { DEVICE_KEY_FILE } from '../../backend/backup/device-keys.mjs'
 import { PAIRING_NONCE_FILE } from '../../backend/backup/pairing-nonce.mjs'
 import { PHONE_BACKUP_FILES, PHONE_BACKUP_STORES } from '../../backend/backup/phone-backup.mjs'
 import { DEVICE_SYNC_FILE } from '../../backend/hyper/device-sync-state.mjs'
-import { DEVICE_LINK_FILE } from '../../backend/hyper/device-link.mjs'
+import { DEVICE_LINK_FILE, TOOK_FILE } from '../../backend/hyper/device-link.mjs'
 import { LINKED_PRIVATE_DRIVES_FILE } from '../../backend/hyper/linked-private-drives.mjs'
 import { PRIVATE_DRIVE_KEY_FILE } from '../../backend/hyper/private-keys.mjs'
 import { adoptedStoragePathFor, ADOPTED_STORAGE_DIR } from '../../backend/hyper/runtime-routing.mjs'
@@ -205,6 +205,7 @@ describe('Clear all P2P data and this device\'s identity', () => {
       LINKED_PRIVATE_DRIVES_FILE,
       DEVICE_SYNC_FILE,
       DEVICE_LINK_FILE,
+      TOOK_FILE,
       PEERCHAT_INCOMING_FILE,
       P2PMD_INCOMING_FILE,
       'peersky-identity.json',

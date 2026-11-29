@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { DEVICE_LINK_FILE, readDeviceLink } from '../../backend/hyper/device-link.mjs'
-import { deviceSyncLink } from '../../backend/hyper/device-sync-protocol.mjs'
+import { DEVICE_LINK_FILE, readDeviceLink, recentTook, rememberTook, TOOK_FILE, TOOK_SAY_MS } from '../../backend/hyper/device-link.mjs'
+import { deviceSyncLink, tookMark } from '../../backend/hyper/device-sync-protocol.mjs'
 import { classifyDesktopEntry } from '../../backend/backup/restore.mjs'
 import { PHONE_BACKUP_FILES } from '../../backend/backup/phone-backup.mjs'
 import { parsePairingCode } from '../../backend/backup/pairing-code.mjs'
@@ -28,6 +28,20 @@ test('a device link the desktop sent is read, and anything off in it is no link'
   assert.equal(readDeviceLink(dir), null)
   await writeFile(join(dir, DEVICE_LINK_FILE), 'not json')
   assert.equal(readDeviceLink(dir), null)
+})
+
+test('a send taken is said for half an hour, then not', async (t) => {
+  const dir = await folder(t)
+  assert.equal(recentTook(dir), '')
+  const channel = '0c'.repeat(32)
+  assert.equal(rememberTook(dir, channel, 1000), tookMark(channel))
+  assert.equal(recentTook(dir, 1000 + 60 * 1000), tookMark(channel))
+  assert.equal(recentTook(dir, 1000 + TOOK_SAY_MS), '')
+  // A clock set back says nothing either.
+  assert.equal(recentTook(dir, 500), '')
+  assert.equal(rememberTook(dir, 'nope'), '')
+  await writeFile(join(dir, TOOK_FILE), JSON.stringify({ mark: 'zz', at: 1000 }))
+  assert.equal(recentTook(dir, 2000), '')
 })
 
 test('the link travels: kept from a desktop send, in a backup, and asked for in the code', () => {

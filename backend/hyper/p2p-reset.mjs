@@ -27,8 +27,10 @@ export const P2P_IDENTITY_ENTRIES = Object.freeze([
   'private-drive-key.json',
   'privateHyperdrives.json',
   'hyper-private',
-  // The link a desktop sent in place of that key, with no private files.
+  // The link a desktop sent in place of that key, with no private files, and
+  // the mark of the last send this phone took, said to that desktop.
   'device-link.json',
+  'link-device-took.json',
   // The other devices met under that key, and their drives this phone opens.
   'device-sync.json',
   'device-sync.json.tmp',
