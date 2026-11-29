@@ -225,7 +225,7 @@ test('sending to a desktop says what it gets and shows a link to paste there', a
   // The key to the phone's private drive goes too, so the person is told.
   assert.match(confirm, /can open your private files/)
 
-  const sheet = screen.slice(screen.indexOf(': sending'), screen.indexOf('{direction === \'receive\''))
+  const sheet = screen.slice(screen.indexOf("t('Let the other device scan this')"), screen.indexOf("t('On the other device, tap It matches.')"))
   assert.match(sheet, /sending\.toDesktop \? t\('Open this on the desktop'\)/)
   assert.match(sheet, /under Receive here, paste this link or scan it/)
   assert.match(sheet, /onPress=\{copyLink\}/)
@@ -240,13 +240,13 @@ test('a restore waits for the code to be compared, and a cancel frees the space'
     ['async function restoreBackup', 'const passphraseProblem']
   ]) {
     const flow = screen.slice(screen.indexOf(start), screen.indexOf(end))
-    assert.match(flow, /style: 'cancel',\s*onPress: \(\) => void call\(RPC_IDENTITY_DISCARD_RESTORE, \{ restoreId: response\.restoreId \}\)/)
+    assert.match(flow, /style: 'cancel',\s*onPress: \(\) => (?:\{\s*setChecking\(null\)\s*)?void call\(RPC_IDENTITY_DISCARD_RESTORE, \{ restoreId: response\.restoreId \}\)/)
     assert.match(flow, /onPress: \(\) => onConfirmRestore\(response\.restoreId\)/)
   }
   // The code the other device shows is the first thing in the question,
   // whichever way the data goes.
   const confirm = screen.slice(screen.indexOf('function confirmRestore'), screen.indexOf('function confirmSend'))
-  assert.match(confirm, /const code = response\.sas\s+Alert\.alert\(\s+t\('Does the other device show this code\?'\),/)
+  assert.match(confirm, /const code = response\.sas\s+setChecking\(String\(code \|\| ''\)\)\s+Alert\.alert\(\s+t\('Does the other device show this code\?'\),/)
   assert.equal((confirm.match(/t\('\{code\}\\n\\n/g) || []).length, 4)
 })
 
@@ -276,6 +276,55 @@ test('the worklet\'s progress reaches the settings screen', async () => {
   const app = await read('app/index.tsx')
   assert.match(app, /request\.command === RPC_APP_BACKUP_PROGRESS && request\.data/)
   assert.match(app, /emitLinkDeviceProgress\(/)
+})
+
+// He asked for the steps to show what is done and what is next. Each way has
+// four, with the same words as on PeerSky Desktop (test/backup/link-steps.test.js
+// there pins the same list): a step that is done turns green with a check, the
+// one to do now is marked and shows what to do, and the rest wait.
+test('both ways are four steps, the same as on the desktop, done ones green with a check', async () => {
+  const screen = await read('app/settings/LinkDevice.tsx')
+  const titles = (start) => {
+    const list = screen.slice(screen.indexOf(start), screen.indexOf(']', screen.indexOf(start)))
+    return [...list.matchAll(/t\('((?:[^'\\]|\\.)*)'\)/g)].map((match) => match[1].replace(/\\'/g, "'"))
+  }
+  assert.deepEqual(titles('current={receiveStep}'), [
+    'Scan this code with the other device',
+    'Scan the code it shows back',
+    'Get your data',
+    'Check that both show the same code'
+  ])
+  assert.deepEqual(titles('current={sendStep}'), [
+    "Scan the other device's code",
+    'Send',
+    'Let the other device scan this',
+    'Check that both show the same code'
+  ])
+
+  // Where each way is: the code check once something came in, getting it
+  // while it comes, scanning back once the person goes to.
+  assert.match(screen, /const receiveStep = checking !== null \? 4 : busy !== null && direction === 'receive' \? 3 : receiveScan \? 2 : 1/)
+  // The other device has all of it: the code check is left; before that, the
+  // QR; packing or asked to send, Send.
+  assert.match(screen, /const sendStep = sending \? \(sendDone \? 4 : 3\) : busy !== null \|\| sendAsked \? 2 : 1/)
+  for (const name of ['openScanner', 'pasteCode']) {
+    const body = screen.slice(screen.indexOf(`async function ${name} ()`), screen.indexOf('}', screen.indexOf(`async function ${name} ()`) + 60))
+    assert.match(body, /if \(direction === 'receive'\) setReceiveScan\(true\)/, name)
+  }
+  const confirm = screen.slice(screen.indexOf('function confirmRestore'), screen.indexOf('function confirmSend'))
+  assert.match(confirm, /setChecking\(String\(code \|\| ''\)\)/)
+
+  const steps = screen.slice(screen.indexOf('function Steps ('), screen.indexOf('function Working ('))
+  assert.match(steps, /const state = step < current \? 'done' : step === current \? 'current' : 'waiting'/)
+  assert.match(steps, /state === 'done'\s*\? <CheckIcon width=\{14\} height=\{14\} color='#ffffff' \/>/)
+  assert.match(steps, /state === 'done' \? styles\.stepMarkDone : null/)
+  // Only the step to do now says what to do.
+  assert.match(steps, /\{state === 'current' && <View style=\{styles\.stepBody\}>\{renderStep\(step\)\}<\/View>\}/)
+  // Read out with where it is.
+  assert.match(steps, /t\('Done: \{title\}', \{ title \}\)/)
+  assert.match(steps, /t\('Now: \{title\}', \{ title \}\)/)
+  assert.match(steps, /t\('Next: \{title\}', \{ title \}\)/)
+  assert.match(screen, /stepMarkDone: \{\s*backgroundColor: DONE,/)
 })
 
 // A desktop that sent no private files is listed as linked, and says so.

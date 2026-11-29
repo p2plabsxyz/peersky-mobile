@@ -66,6 +66,7 @@ import { type LinkDeviceProgress, subscribeLinkDeviceProgress } from './link-dev
 import { emitP2pmdNotesShared } from './p2pmd-shared-notes'
 import { clearChatFileCopies } from '../peerchat/media-save'
 import { bumpSavedHyperdriveViewerEpoch } from './useBrowserPreferences'
+import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import DisplayIcon from '../../assets/icons/bootstrap/display.svg'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
@@ -118,6 +119,7 @@ const PEERSKY_WEBSITE_URL = 'https://peersky.p2plabs.xyz'
 const PEERSKY_VERSION = Constants.expoConfig?.version || ''
 const ACCENT = '#1f6fd1'
 const DANGER = '#c62f45'
+const DONE = '#1f9d55'
 
 // Link Device, laid out the way a sync screen in any browser is: this device,
 // one way to sync with another, a backup for when this phone is gone, and the
@@ -456,6 +458,14 @@ function SyncSheet ({
   const [copied, setCopied] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const [scanning, setScanning] = useState(false)
+  // Receive here moves to its second step once the person goes to scan or
+  // paste what the other device shows: this phone cannot see the other
+  // device take its code.
+  const [receiveScan, setReceiveScan] = useState(false)
+  // The code check on screen for something that came in, and a send waiting
+  // for its yes.
+  const [checking, setChecking] = useState<string | null>(null)
+  const [sendAsked, setSendAsked] = useState(false)
   const scanHandledRef = useRef(false)
   const visibleRef = useRef(visible)
   visibleRef.current = visible
@@ -471,6 +481,9 @@ function SyncSheet ({
     setSendEnded(false)
     setError(null)
     setCopied(false)
+    setReceiveScan(false)
+    setChecking(null)
+    setSendAsked(false)
     setPairingCode('')
     setPairingExpiresAt(0)
     setPairingRenewed(false)
@@ -603,6 +616,7 @@ function SyncSheet ({
 
   async function openScanner () {
     setError(null)
+    if (direction === 'receive') setReceiveScan(true)
     if (!permission?.granted) {
       const response = await requestPermission()
       if (!response.granted) {
@@ -616,6 +630,7 @@ function SyncSheet ({
 
   async function pasteCode () {
     setError(null)
+    if (direction === 'receive') setReceiveScan(true)
     try {
       await handleCode(await Clipboard.getString())
     } catch (pasteError) {
@@ -682,6 +697,7 @@ function SyncSheet ({
     const fromDesktop = response.source === 'desktop'
     // The code the other device shows comes first, above what happens next.
     const code = response.sas
+    setChecking(String(code || ''))
     Alert.alert(
       t('Does the other device show this code?'),
       fromDesktop
@@ -695,7 +711,10 @@ function SyncSheet ({
         {
           text: t('Cancel'),
           style: 'cancel',
-          onPress: () => void call(RPC_IDENTITY_DISCARD_RESTORE, { restoreId: response.restoreId }).catch(() => {})
+          onPress: () => {
+            setChecking(null)
+            void call(RPC_IDENTITY_DISCARD_RESTORE, { restoreId: response.restoreId }).catch(() => {})
+          }
         },
         {
           text: t('It matches'),
@@ -714,13 +733,14 @@ function SyncSheet ({
       /[?&]notes=1(&|$)/.test(code) ? t('P2PMD there gets your recent notes.') : '',
       t('Nothing passes through a server.')
     ].filter(Boolean).join(' ')
+    setSendAsked(true)
     Alert.alert(
       toDesktop ? t('Send to PeerSky Desktop?') : t('Send this phone to the other one?'),
       toDesktop
         ? toDesktopMessage
         : t('It gets everything on this phone: tabs, bookmarks, history, settings, chats, notes and files. Nothing passes through a server.'),
       [
-        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel', onPress: () => setSendAsked(false) },
         { text: t('Send'), onPress: () => void send(code, toDesktop) }
       ]
     )
@@ -754,6 +774,7 @@ function SyncSheet ({
       setError(errorMessage(sendError))
     } finally {
       setBusy(null)
+      setSendAsked(false)
       // Offline downloads stop while the stores are packed. Only the app knows
       // whether it is on Wi-Fi, so it is the one that starts them again.
       void call(RPC_HYPER_OFFLINE_RESUME_ALL).catch(() => {})
@@ -776,161 +797,222 @@ function SyncSheet ({
     setLinkCopied(true)
   }
 
+  // Each way is four steps, the same as on PeerSky Desktop: a step that is
+  // done turns green with a check, the one to do now is marked and shows what
+  // to do, and the rest wait.
+  const midway = busy !== null || sending !== null || checking !== null || sendAsked
+  const receiveStep = checking !== null ? 4 : busy !== null && direction === 'receive' ? 3 : receiveScan ? 2 : 1
+  const sendStep = sending ? (sendDone ? 4 : 3) : busy !== null || sendAsked ? 2 : 1
+  const wantsCode = direction === 'receive' ? receiveStep <= 2 : sendStep === 1
+  const codeBox = sending
+    ? (
+      <View style={[styles.codeBox, isDark ? darkStyles.codeBox : null]}>
+        <Text style={[styles.codeLabel, isDark ? darkStyles.muted : null]}>
+          {sending.toDesktop ? t('Both screens show') : t('Both phones show')}
+        </Text>
+        <Text style={[styles.codeValue, isDark ? darkStyles.text : null]}>{sending.code}</Text>
+      </View>
+      )
+    : null
+  const movingNote = sending && !sending.toDesktop
+    ? (
+      <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
+        {t('Moving for good? Once the new phone has everything, remove your data from this one, so the two are not using the same chats.')}
+      </Text>
+      )
+    : null
+
   return (
     <SheetFrame title={t('Sync with another device')} visible={visible} onClose={close} closeLabel={t('Close')}>
       {error && <Banner kind='error' text={error} onDismiss={() => setError(null)} />}
 
-      {busy
-        ? <Working title={busy} progress={progress} />
-        : sending && sendDone
+      <View style={styles.sheetBlock}>
+        {!midway && (
+          <Segmented
+            options={[
+              { id: 'receive', title: t('Receive here') },
+              { id: 'send', title: t('Send from here') }
+            ]}
+            selected={direction}
+            onSelect={(value) => {
+              setDirection(value as 'receive' | 'send')
+              setError(null)
+            }}
+          />
+        )}
+
+        {sendEnded && direction === 'send' && (
+          <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
+            {t('The last link ran out, so it no longer works. Scan the other device\'s code again to send a new one.')}
+          </Text>
+        )}
+
+        {direction === 'receive'
           ? (
-            // The other device has every part of it: the code is all that is
-            // left to check, on that device. The QR stayed up before, and a
-            // send that had worked looked as if it had not.
-            <View style={styles.sheetBlock}>
-              <Text style={[styles.sheetHeading, isDark ? darkStyles.text : null]}>
-                {describeSendProgress(sending.sent, sending.toDesktop)}
-              </Text>
-              <View style={[styles.codeBox, isDark ? darkStyles.codeBox : null]}>
-                <Text style={[styles.codeLabel, isDark ? darkStyles.muted : null]}>
-                  {sending.toDesktop ? t('Both screens show') : t('Both phones show')}
-                </Text>
-                <Text style={[styles.codeValue, isDark ? darkStyles.text : null]}>{sending.code}</Text>
-              </View>
-              <Pressable
-                accessibilityRole='button'
-                style={({ pressed }) => [styles.primaryButton, pressed ? styles.pressed : null]}
-                onPress={finishSending}
-              >
-                <Text style={styles.primaryButtonText}>{t('Done')}</Text>
-              </Pressable>
-              {!sending.toDesktop && (
-                <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
-                  {t('Moving for good? Once the new phone has everything, remove your data from this one, so the two are not using the same chats.')}
-                </Text>
-              )}
-            </View>
-            )
-          : sending
-          ? (
-            <View style={styles.sheetBlock}>
-              <Text style={[styles.sheetHeading, isDark ? darkStyles.text : null]}>
-                {sending.toDesktop ? t('Open this on the desktop') : t('Scan this on the other phone')}
-              </Text>
-              <Text style={[styles.sheetText, isDark ? darkStyles.muted : null]}>
-                {sending.toDesktop
-                  ? t('In PeerSky Desktop, under Receive here, paste this link or scan it.')
-                  : t('In Sync with another device on the other phone, tap Scan code and point it here.')}
-              </Text>
-              <QrCodeView value={sending.url} size={220} />
-              <Pressable accessibilityRole='button' hitSlop={8} onPress={copyLink}>
-                <Text style={styles.linkText}>{linkCopied ? t('Link copied') : t('Copy link')}</Text>
-              </Pressable>
-              <View style={[styles.codeBox, isDark ? darkStyles.codeBox : null]}>
-                <Text style={[styles.codeLabel, isDark ? darkStyles.muted : null]}>
-                  {sending.toDesktop ? t('Both screens show') : t('Both phones show')}
-                </Text>
-                <Text style={[styles.codeValue, isDark ? darkStyles.text : null]}>{sending.code}</Text>
-              </View>
-              {describeSendProgress(sending.sent, sending.toDesktop) !== '' && (
-                <Text style={[styles.sheetText, isDark ? darkStyles.text : null]}>
-                  {describeSendProgress(sending.sent, sending.toDesktop)}
-                </Text>
-              )}
-              <Text style={[styles.sheetText, isDark ? darkStyles.muted : null]}>
-                {sending.toDesktop
-                  ? t('Keep PeerSky open on this phone until the desktop has it. The screen stays on meanwhile. You can close this; the link keeps working until it runs out or you stop it.')
-                  : t('Keep PeerSky open on both phones until it finishes. The screen stays on meanwhile. You can close this; the link keeps working until it runs out or you stop it.')}
-              </Text>
-              {sending.expiresAt > 0 && (
-                <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
-                  {describeSendLinkLife(sending.expiresAt - clock)}
-                </Text>
-              )}
-              <Pressable
-                accessibilityRole='button'
-                style={({ pressed }) => [styles.secondaryButton, isDark ? darkStyles.secondaryButton : null, pressed ? styles.pressed : null]}
-                onPress={stopSending}
-              >
-                <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Stop sending')}</Text>
-              </Pressable>
-              {!sending.toDesktop && (
-                <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
-                  {t('Moving for good? Once the new phone has everything, remove your data from this one, so the two are not using the same chats.')}
-                </Text>
-              )}
-            </View>
+            <Steps
+              current={receiveStep}
+              titles={[
+                t('Scan this code with the other device'),
+                t('Scan the code it shows back'),
+                t('Get your data'),
+                t('Check that both show the same code')
+              ]}
+              renderStep={(step) => {
+                if (step === 1) {
+                  return (
+                    <>
+                      <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>
+                        {t('On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.')}
+                      </Text>
+                      <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>{t('Scan this code with it, or paste it there.')}</Text>
+                      {pairingCode
+                        ? <QrCodeView value={pairingCode} size={200} />
+                        : <ActivityIndicator style={styles.qrLoading} />}
+                      <Pressable accessibilityRole='button' disabled={!pairingCode} hitSlop={8} onPress={copyCode}>
+                        <Text style={styles.linkText}>{copied ? t('Code copied') : t('Copy code instead')}</Text>
+                      </Pressable>
+                      {pairingCode !== '' && pairingExpiresAt > 0 && (
+                        <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
+                          {describePairingCodeLife(pairingExpiresAt - clock)}
+                        </Text>
+                      )}
+                      {pairingRenewed && (
+                        <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
+                          {t('The last code ran out, so this is a new one. If the other device has the old code, scan this one there instead.')}
+                        </Text>
+                      )}
+                    </>
+                  )
+                }
+                if (step === 2) {
+                  return (
+                    <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>
+                      {t('It then shows a code of its own. Scan that one here.')}
+                    </Text>
+                  )
+                }
+                if (step === 3) return <Working compact title={busy || t('Getting your data')} progress={progress} />
+                return (
+                  <>
+                    <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>{t('Does the other device show this code?')}</Text>
+                    <View style={[styles.codeBox, isDark ? darkStyles.codeBox : null]}>
+                      <Text style={[styles.codeValue, isDark ? darkStyles.text : null]}>{checking}</Text>
+                    </View>
+                  </>
+                )
+              }}
+            />
             )
           : (
-            <View style={styles.sheetBlock}>
-              <Segmented
-                options={[
-                  { id: 'receive', title: t('Receive here') },
-                  { id: 'send', title: t('Send from here') }
-                ]}
-                selected={direction}
-                onSelect={(value) => {
-                  setDirection(value as 'receive' | 'send')
-                  setError(null)
-                }}
-              />
-
-              {sendEnded && direction === 'send' && (
-                <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
-                  {t('The last link ran out, so it no longer works. Scan the other device\'s code again to send a new one.')}
-                </Text>
-              )}
-
-              {direction === 'receive'
-                ? (
-                  <>
-                    <Step number={1} text={t('On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.')} />
-                    <Step number={2} text={t('Scan this code with it, or paste it there.')} />
-                    {pairingCode
-                      ? <QrCodeView value={pairingCode} size={200} />
-                      : <ActivityIndicator style={styles.qrLoading} />}
-                    <Pressable accessibilityRole='button' disabled={!pairingCode} hitSlop={8} onPress={copyCode}>
-                      <Text style={styles.linkText}>{copied ? t('Code copied') : t('Copy code instead')}</Text>
-                    </Pressable>
-                    {pairingCode !== '' && pairingExpiresAt > 0 && (
-                      <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
-                        {describePairingCodeLife(pairingExpiresAt - clock)}
+            <Steps
+              current={sendStep}
+              titles={[
+                t('Scan the other device\'s code'),
+                t('Send'),
+                t('Let the other device scan this'),
+                t('Check that both show the same code')
+              ]}
+              renderStep={(step) => {
+                if (step === 1) {
+                  return (
+                    <>
+                      <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>
+                        {t('On the other phone, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings.')}
                       </Text>
-                    )}
-                    {pairingRenewed && (
-                      <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
-                        {t('The last code ran out, so this is a new one. If the other device has the old code, scan this one there instead.')}
+                      <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>
+                        {t('Scan the code it shows. A phone gets everything on this one. The desktop gets your open pages, bookmarks, PeerChat rooms and recent notes.')}
                       </Text>
-                    )}
-                    <Step number={3} text={t('It then shows a code of its own. Scan that one here.')} />
-                  </>
+                    </>
                   )
-                : (
+                }
+                if (step === 2) return busy ? <Working compact title={busy} progress={progress} /> : null
+                if (!sending) return null
+                if (step === 3) {
+                  return (
+                    <>
+                      <Text style={[styles.sheetHeading, isDark ? darkStyles.text : null]}>
+                        {sending.toDesktop ? t('Open this on the desktop') : t('Scan this on the other phone')}
+                      </Text>
+                      <Text style={[styles.sheetText, isDark ? darkStyles.muted : null]}>
+                        {sending.toDesktop
+                          ? t('In PeerSky Desktop, under Receive here, paste this link or scan it.')
+                          : t('In Sync with another device on the other phone, tap Scan code and point it here.')}
+                      </Text>
+                      <QrCodeView value={sending.url} size={220} />
+                      <Pressable accessibilityRole='button' hitSlop={8} onPress={copyLink}>
+                        <Text style={styles.linkText}>{linkCopied ? t('Link copied') : t('Copy link')}</Text>
+                      </Pressable>
+                      {codeBox}
+                      {describeSendProgress(sending.sent, sending.toDesktop) !== '' && (
+                        <Text style={[styles.sheetText, isDark ? darkStyles.text : null]}>
+                          {describeSendProgress(sending.sent, sending.toDesktop)}
+                        </Text>
+                      )}
+                      <Text style={[styles.sheetText, isDark ? darkStyles.muted : null]}>
+                        {sending.toDesktop
+                          ? t('Keep PeerSky open on this phone until the desktop has it. The screen stays on meanwhile. You can close this; the link keeps working until it runs out or you stop it.')
+                          : t('Keep PeerSky open on both phones until it finishes. The screen stays on meanwhile. You can close this; the link keeps working until it runs out or you stop it.')}
+                      </Text>
+                      {sending.expiresAt > 0 && (
+                        <Text style={[styles.sheetNote, isDark ? darkStyles.muted : null]}>
+                          {describeSendLinkLife(sending.expiresAt - clock)}
+                        </Text>
+                      )}
+                      <Pressable
+                        accessibilityRole='button'
+                        style={({ pressed }) => [styles.secondaryButton, isDark ? darkStyles.secondaryButton : null, pressed ? styles.pressed : null]}
+                        onPress={stopSending}
+                      >
+                        <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Stop sending')}</Text>
+                      </Pressable>
+                      {movingNote}
+                    </>
+                  )
+                }
+                // The other device has every part of it: the code is all that
+                // is left to check, on that device. The QR stayed up before,
+                // and a send that had worked looked as if it had not.
+                return (
                   <>
-                    <Step number={1} text={t('On the other phone, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings.')} />
-                    <Step number={2} text={t('Scan the code it shows. A phone gets everything on this one. The desktop gets your open pages, bookmarks, PeerChat rooms and recent notes.')} />
+                    <Text style={[styles.sheetText, isDark ? darkStyles.text : null]}>
+                      {describeSendProgress(sending.sent, sending.toDesktop)}
+                    </Text>
+                    {codeBox}
+                    <Text style={[styles.sheetText, isDark ? darkStyles.muted : null]}>{t('On the other device, tap It matches.')}</Text>
+                    <Pressable
+                      accessibilityRole='button'
+                      style={({ pressed }) => [styles.primaryButton, pressed ? styles.pressed : null]}
+                      onPress={finishSending}
+                    >
+                      <Text style={styles.primaryButtonText}>{t('Done')}</Text>
+                    </Pressable>
+                    {movingNote}
                   </>
-                  )}
-
-              <View style={styles.buttonRow}>
-                <Pressable
-                  accessibilityRole='button'
-                  style={({ pressed }) => [styles.primaryButton, pressed ? styles.pressed : null]}
-                  onPress={() => void openScanner()}
-                >
-                  <QrScanIcon width={18} height={18} color='#ffffff' />
-                  <Text style={styles.primaryButtonText}>{t('Scan code')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole='button'
-                  style={({ pressed }) => [styles.secondaryButton, isDark ? darkStyles.secondaryButton : null, pressed ? styles.pressed : null]}
-                  onPress={() => void pasteCode()}
-                >
-                  <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Paste code')}</Text>
-                </Pressable>
-              </View>
-            </View>
+                )
+              }}
+            />
             )}
+
+        {wantsCode && !midway && (
+          <View style={styles.buttonRow}>
+            <Pressable
+              accessibilityRole='button'
+              style={({ pressed }) => [styles.primaryButton, pressed ? styles.pressed : null]}
+              onPress={() => void openScanner()}
+            >
+              <QrScanIcon width={18} height={18} color='#ffffff' />
+              <Text style={styles.primaryButtonText}>{t('Scan code')}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole='button'
+              style={({ pressed }) => [styles.secondaryButton, isDark ? darkStyles.secondaryButton : null, pressed ? styles.pressed : null]}
+              onPress={() => void pasteCode()}
+            >
+              <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Paste code')}</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
 
       <Modal
         animationType='slide'
@@ -1388,25 +1470,72 @@ function Segmented ({
   )
 }
 
-function Step ({ number, text }: { number: number, text: string }) {
+// A list of steps: a finished one is green with a check, the one to do now
+// is marked and shows what to do under it, and the rest wait in grey.
+function Steps ({
+  titles,
+  current,
+  renderStep
+}: {
+  titles: string[]
+  current: number
+  renderStep: (step: number) => ReactNode
+}) {
   const isDark = useSettingsDarkMode()
 
   return (
-    <View style={styles.step}>
-      <View style={styles.stepNumber}>
-        <Text style={styles.stepNumberText}>{number}</Text>
-      </View>
-      <Text style={[styles.stepText, isDark ? darkStyles.text : null]}>{text}</Text>
+    <View>
+      {titles.map((title, index) => {
+        const step = index + 1
+        const state = step < current ? 'done' : step === current ? 'current' : 'waiting'
+        const last = step === titles.length
+        return (
+          <View key={step} style={styles.stepRow}>
+            <View style={styles.stepRail}>
+              <View
+                style={[
+                  styles.stepMark,
+                  isDark ? darkStyles.stepMark : null,
+                  state === 'current' ? (isDark ? darkStyles.stepMarkCurrent : styles.stepMarkCurrent) : null,
+                  state === 'done' ? styles.stepMarkDone : null
+                ]}
+              >
+                {state === 'done'
+                  ? <CheckIcon width={14} height={14} color='#ffffff' />
+                  : <Text style={[styles.stepMarkText, isDark ? darkStyles.muted : null, state === 'current' ? (isDark ? darkStyles.stepMarkTextCurrent : styles.stepMarkTextCurrent) : null]}>{step}</Text>}
+              </View>
+              {!last && <View style={[styles.stepLine, isDark ? darkStyles.stepLine : null, state === 'done' ? styles.stepLineDone : null]} />}
+            </View>
+            <View style={[styles.stepContent, last ? null : styles.stepContentSpaced]}>
+              <Text
+                accessibilityLabel={state === 'done'
+                  ? t('Done: {title}', { title })
+                  : state === 'current' ? t('Now: {title}', { title }) : t('Next: {title}', { title })}
+                accessibilityRole='header'
+                style={[
+                  styles.stepTitle,
+                  isDark ? darkStyles.muted : null,
+                  state === 'current' ? [styles.stepTitleCurrent, isDark ? darkStyles.text : null] : null,
+                  state === 'done' ? (isDark ? darkStyles.stepTitleDone : styles.stepTitleDone) : null
+                ]}
+              >
+                {title}
+              </Text>
+              {state === 'current' && <View style={styles.stepBody}>{renderStep(step)}</View>}
+            </View>
+          </View>
+        )
+      })}
     </View>
   )
 }
 
-function Working ({ title, progress }: { title: string, progress: LinkDeviceProgress | null }) {
+function Working ({ title, progress, compact = false }: { title: string, progress: LinkDeviceProgress | null, compact?: boolean }) {
   const isDark = useSettingsDarkMode()
   const described = progress ? describeProgress(progress) : null
 
   return (
-    <View style={styles.working}>
+    <View style={[styles.working, compact ? styles.workingCompact : null]}>
       <ActivityIndicator size='large' />
       <Text style={[styles.sheetHeading, isDark ? darkStyles.text : null]}>{described?.label || title}</Text>
       {described?.fraction != null && (
@@ -1631,24 +1760,75 @@ const styles = StyleSheet.create({
   segmentTextSelected: {
     color: '#1f2a44'
   },
-  step: {
-    alignItems: 'flex-start',
+  stepRow: {
     flexDirection: 'row',
     gap: 12
   },
-  stepNumber: {
+  stepRail: {
     alignItems: 'center',
-    backgroundColor: ACCENT,
-    borderRadius: 11,
-    height: 22,
-    justifyContent: 'center',
-    marginTop: 1,
-    width: 22
+    width: 24
   },
-  stepNumberText: {
-    color: '#ffffff',
+  stepMark: {
+    alignItems: 'center',
+    borderColor: '#c3ccda',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    height: 24,
+    justifyContent: 'center',
+    width: 24
+  },
+  stepMarkCurrent: {
+    backgroundColor: '#e3eefc',
+    borderColor: ACCENT,
+    borderWidth: 2
+  },
+  stepMarkDone: {
+    backgroundColor: DONE,
+    borderColor: DONE
+  },
+  stepMarkText: {
+    color: '#8190a7',
     fontSize: 12,
     fontWeight: '800'
+  },
+  stepMarkTextCurrent: {
+    color: ACCENT
+  },
+  stepLine: {
+    backgroundColor: '#dfe6f1',
+    borderRadius: 1,
+    flex: 1,
+    marginVertical: 3,
+    minHeight: 10,
+    width: 2
+  },
+  stepLineDone: {
+    backgroundColor: DONE
+  },
+  stepContent: {
+    flex: 1,
+    minWidth: 0
+  },
+  stepContentSpaced: {
+    paddingBottom: 16
+  },
+  stepTitle: {
+    color: '#8190a7',
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 22
+  },
+  stepTitleCurrent: {
+    color: '#1f2a44',
+    fontWeight: '800'
+  },
+  stepTitleDone: {
+    color: '#187a43',
+    fontWeight: '700'
+  },
+  stepBody: {
+    gap: 12,
+    paddingTop: 10
   },
   stepText: {
     color: '#1f2a44',
@@ -1751,6 +1931,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingTop: 60
   },
+  workingCompact: {
+    paddingHorizontal: 0,
+    paddingTop: 6
+  },
   progressTrack: {
     backgroundColor: '#dfe6f1',
     borderRadius: 4,
@@ -1835,5 +2019,23 @@ const darkStyles = StyleSheet.create({
   },
   progressTrack: {
     backgroundColor: BROWSER_PALETTES.dark.button
+  },
+  stepMark: {
+    borderColor: BROWSER_PALETTES.dark.border
+  },
+  stepMarkCurrent: {
+    backgroundColor: '#23324a',
+    borderColor: '#8fc1ff',
+    borderWidth: 2
+  },
+  stepMarkTextCurrent: {
+    color: '#8fc1ff'
+  },
+  stepLine: {
+    backgroundColor: BROWSER_PALETTES.dark.border
+  },
+  stepTitleDone: {
+    color: '#4cc983',
+    fontWeight: '700'
   }
 })
