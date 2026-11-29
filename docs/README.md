@@ -66,6 +66,8 @@
   - [x] Reader View: a page's article on its own, in one column, at a text size you pick, with nothing from the page running
   - [x] Page zoom per tab, website text size, and pinch zoom on sites that block it
   - [x] Desktop view, printing and sharing a page
+  - [x] Full screen, from the menu with the phone on its side: the address bar, the bottom bar and the status bar go, and on Android its own bars too. A tap on the page shows the way out, and going back (the edge swipe, or Back on Android) leaves full screen first
+    - A site's own full screen button works as it does in the phone's own browser, on an iPad too
   - [x] Send to Your Devices: puts the page in your PeerChat chat with yourself, for your desktop or another phone
   - [x] Press and hold a link, a picture or a video: open it in a new or background tab, preview it, download it, copy or share it
   - [x] Burn Tabs and Data: closes every tab and clears history and cached data in one press
@@ -76,6 +78,7 @@
     - PeerSky in the share sheet: a link shared from another app opens in it
     - Add to Home Screen, which puts a page on the home screen with its own icon
   - [x] iPhone
+    - An App Store link opens the App Store, a site sending you there included, after asking unless you tapped it
     - Home screen widgets: PeerSky, with web search, the P2P apps and your bookmarks; Local AI, the bar that opens AI Chat ready for a question; and PeerTunes, with what is playing
     - Quick actions on the app icon: Paste and Go, New Tab, New Incognito Tab and App Icon
 

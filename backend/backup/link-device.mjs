@@ -26,6 +26,7 @@ import { fetchHyperToFile, resetHyperFetch } from '../hyper/fetch.mjs'
 import { closeHyperOfflineDownloads } from '../hyper/offline-manager.mjs'
 import {
   closeHyperRuntime,
+  ensureDeviceSync,
   getHyperRuntime,
   getHyperStoragePath,
   getSyncedPrivateHyperStoragePath,
@@ -35,6 +36,7 @@ import {
   withSyncedPrivateHyperRuntimeOperation
 } from '../hyper/runtime.mjs'
 import { hasPrivateDriveKey, resetPrivateDriveKeyCache } from '../hyper/private-keys.mjs'
+import { rememberTook } from '../hyper/device-link.mjs'
 import { closePeerChatService, exportPeerChatTransfer } from '../peerchat/runtime.mjs'
 import { collectP2pmdNotes } from '../p2pmd/notes-transfer.mjs'
 import { notifyApp } from '../rpc/notify.mjs'
@@ -194,7 +196,7 @@ export function receiveTransfer ({ hyperUrl } = {}) {
         return { ok: false, error: 'That code does not lead to a PeerSky transfer.' }
       }
 
-      const restoreId = holdRestore({ kind: source, stagingPath, names: staged.names, replace: staged.replace || [] })
+      const restoreId = holdRestore({ kind: source, stagingPath, names: staged.names, replace: staged.replace || [], channel: staged.channel || null })
       return { ok: true, restoreId, source, sas: staged.sas, restoredFiles: staged.restoredFiles, contents: staged.names }
     } finally {
       rmSync(filePath, { force: true })
@@ -228,7 +230,7 @@ export function confirmRestore ({ restoreId } = {}) {
     // down needs them open.
     await stopOutgoingTransfer()
 
-    return withStoresClosed(async () => {
+    const result = await withStoresClosed(async () => {
       const storagePath = getDefaultIdentityStoragePath()
       try {
         commitStagedRestore({
@@ -254,6 +256,9 @@ export function confirmRestore ({ restoreId } = {}) {
       resetPrivateDriveKeyCache()
       // Used once and done. A restore answers the code that was shown.
       clearPairingNonce(storagePath)
+      // Said to the desktop that sent it, so its Link Device knows this
+      // phone has it in place and is linked.
+      if (pending.kind === 'desktop' && pending.channel) rememberTook(storagePath, pending.channel)
 
       return {
         ok: true,
@@ -264,6 +269,15 @@ export function confirmRestore ({ restoreId } = {}) {
         adoptedDriveIds: adoption.driveIds
       }
     })
+    // Meets the person's other devices now, under the key or link that just
+    // came, rather than once PeerSky is opened again: the desktop hears at
+    // once that this phone took its send. The next start meets them again.
+    if (result.ok && pending.kind === 'desktop') {
+      ensureDeviceSync().catch((error) => {
+        console.warn('[link-device] The sync with linked devices did not start:', error?.message || error)
+      })
+    }
+    return result
   })
 }
 
@@ -539,10 +553,10 @@ async function runExclusive (task) {
   }
 }
 
-function holdRestore ({ kind, stagingPath, names, replace }) {
+function holdRestore ({ kind, stagingPath, names, replace, channel = null }) {
   const id = b4a.alloc(8)
   sodium.randombytes_buf(id)
-  pendingRestore = { id: b4a.toString(id, 'hex'), kind, stagingPath, names, replace }
+  pendingRestore = { id: b4a.toString(id, 'hex'), kind, stagingPath, names, replace, channel }
   return pendingRestore.id
 }
 

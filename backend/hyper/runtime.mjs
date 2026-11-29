@@ -55,6 +55,7 @@ import {
 } from './linked-private-drives.mjs'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
 import { attachDeviceSync } from './device-sync.mjs'
+import { DEVICE_LINK_FILE, readDeviceLink, recentTook } from './device-link.mjs'
 import { createHyperUrl } from './url.mjs'
 import {
   DEVICE_SYNC_FILE,
@@ -708,18 +709,24 @@ export async function closeHyperRuntime () {
 }
 
 // This person's other devices, met under a topic made from the private drive
-// key a desktop sent when it linked. A phone that was never linked has no
-// other device to meet, and no sync starts.
+// key a desktop sent when it linked, or with the device link a desktop sent
+// in its place with no private files (device-link.mjs): then the devices
+// meet and are listed, and no drive goes either way. A phone that was never
+// linked has no other device to meet, and no sync starts.
 function startDeviceSync (runtime) {
   if (deviceSync) return
   const identityStoragePath = getDefaultIdentityStoragePath()
   const identityKey = linkedPrivateDriveKey(identityStoragePath)
-  if (!identityKey) return
+  const link = identityKey ? null : readDeviceLink(identityStoragePath)
+  if (!identityKey && !link) return
   deviceSync = attachDeviceSync(runtime, {
     identityKey,
+    link,
     stateDirectory: identityStoragePath,
     device: 'phone',
-    ownDrives: () => ownDevicesSyncDrives(identityKey),
+    ownDrives: () => identityKey ? ownDevicesSyncDrives(identityKey) : [],
+    // The desktop that sent this phone its data hears it is in place.
+    took: () => recentTook(identityStoragePath),
     // Only on the store this sync came up with: a drive opened after it closed
     // would open the store again in the middle of a backup.
     openDrive: (id, key) => syncedPrivateSdk === runtime ? getLinkedPrivateHyperdrive(id, key) : null,
@@ -747,10 +754,14 @@ function ownDevicesSyncDrives (identityKey) {
   return [b4a.equals(record.key, identityKey) ? { id } : { id, key: b4a.toString(record.key, 'hex') }]
 }
 
+function isLinkedToDevices (identityStoragePath) {
+  return linkedPrivateDriveKey(identityStoragePath) !== null || readDeviceLink(identityStoragePath) !== null
+}
+
 /** Starts the sync if this phone is linked and it is not running yet. */
 export async function ensureDeviceSync () {
   if (deviceSync) return true
-  if (!linkedPrivateDriveKey(getDefaultIdentityStoragePath())) return false
+  if (!isLinkedToDevices(getDefaultIdentityStoragePath())) return false
   await withSyncedPrivateHyperRuntimeOperation(() => {})
   return deviceSync !== null
 }
@@ -771,14 +782,15 @@ export function getDeviceSyncSnapshot () {
   const state = readDeviceSyncState(identityStoragePath)
   const online = deviceSync ? deviceSync.online : new Set()
   return {
-    linked: linkedPrivateDriveKey(identityStoragePath) !== null,
+    linked: isLinkedToDevices(identityStoragePath),
     running: deviceSync !== null,
     devices: state.devices.map((device) => ({
       id: device.id,
       type: device.type,
       online: online.has(device.id),
       firstSeen: device.firstSeen,
-      lastSeen: device.lastSeen
+      lastSeen: device.lastSeen,
+      files: device.files !== false
     })),
     files: state.devices.flatMap((device) => device.drives.flatMap((driveId) => {
       const listing = state.listings[driveId]
@@ -931,6 +943,7 @@ export function sealPrivateFilesAtRest () {
     identity && identity !== '.' && join(identity, PRIVATE_DRIVE_KEY_FILE),
     identity && identity !== '.' && join(identity, PRIVATE_DRIVE_REGISTRY_FILE),
     identity && identity !== '.' && join(identity, DEVICE_SYNC_FILE),
+    identity && identity !== '.' && join(identity, DEVICE_LINK_FILE),
     synced && join(synced, PRIVATE_DRIVE_KEY_FILE)
   ].filter(Boolean))
 }

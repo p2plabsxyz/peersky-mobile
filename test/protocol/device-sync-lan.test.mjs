@@ -9,6 +9,7 @@ import NoiseSecretStream from '@hyperswarm/secret-stream'
 import HyperDHT from 'hyperdht'
 import HyperDHTmDNS from '@p2plabs/hyperdht-mdns'
 import { attachDeviceSync } from '../../backend/hyper/device-sync.mjs'
+import { deviceSyncLink } from '../../backend/hyper/device-sync-protocol.mjs'
 
 // On the local network, hyperdht-mdns 2 connects with a key made up for that
 // network. A device's own key, which the list of devices goes by, is proven
@@ -35,14 +36,15 @@ async function lanDevices (t) {
     for (const sync of syncs) await sync.close().catch(() => {})
     await rm(root, { recursive: true, force: true })
   })
-  return (name, identityKey, identityGate = HyperDHTmDNS.identityGate) => {
+  return (name, identityKey, identityGate = HyperDHTmDNS.identityGate, { link = null } = {}) => {
     const swarm = new EventEmitter()
     // The store's network key: who this device is.
     swarm.keyPair = HyperDHT.keyPair()
     swarm.connections = new Set()
     const runtime = { swarm, join: () => ({ refresh: async () => {}, flushed: async () => true, destroy: async () => {} }) }
     const sync = attachDeviceSync(runtime, {
-      identityKey,
+      identityKey: link ? null : identityKey,
+      link,
       stateDirectory: join(root, name),
       device: name === 'phone' ? 'phone' : 'desktop',
       openDrive: async () => null,
@@ -103,4 +105,16 @@ test('someone else\'s device on the Wi-Fi learns nothing and is not listed', { s
   await new Promise((resolve) => setTimeout(resolve, 300))
   assert.equal(phone.sync.online.size, 0)
   assert.equal(stranger.sync.online.size, 0)
+})
+
+// A phone a desktop sent no private files has a device link, not the key. It
+// proves itself on the Wi-Fi with the link's proof key, which the desktop can
+// make too.
+test('a phone with a device link is met on the Wi-Fi too', { skip }, async (t) => {
+  const device = await lanDevices(t)
+  const key = randomBytes(32)
+  const desktop = device('desktop', key)
+  const phone = device('phone', null, HyperDHTmDNS.identityGate, { link: deviceSyncLink(key) })
+  await connect(desktop, phone)
+  await until(() => desktop.sync.online.has(phone.id) && phone.sync.online.has(desktop.id), 'the two to know each other')
 })

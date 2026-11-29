@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path'
 import { PEERCHAT_INCOMING_FILE } from '../peerchat/device-link.mjs'
 import { P2PMD_INCOMING_FILE } from '../p2pmd/constants.mjs'
+import { DEVICE_LINK_FILE } from '../hyper/device-link.mjs'
 import {
   convertDesktopBookmarks,
   convertDesktopTabs,
@@ -15,13 +16,15 @@ export const RESTORE_TRASH_DIR = '.peersky-restore-trash'
 const RESTORE_JOURNAL = 'journal.json'
 
 // What the phone keeps from a desktop identity transfer: the identity record,
-// the private drives, which private-drive-import adopts after the swap, the
-// person's PeerChat, which PeerChat takes on its next start, and their recent
-// P2PMD notes, which the app takes once the backend is up.
+// the private drives, which private-drive-import adopts after the swap, or
+// the device link sent in place of their key (device-link.mjs), the person's
+// PeerChat, which PeerChat takes on its next start, and their recent P2PMD
+// notes, which the app takes once the backend is up.
 const KEPT_FILES = new Set([
   'peersky-identity.json',
   'privateHyperdrives.json',
   'private-drive-key.json',
+  DEVICE_LINK_FILE,
   PEERCHAT_INCOMING_FILE,
   P2PMD_INCOMING_FILE
 ])

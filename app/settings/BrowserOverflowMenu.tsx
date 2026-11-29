@@ -7,6 +7,7 @@ import DisplayIcon from '../../assets/icons/bootstrap/display.svg'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
 import FireIcon from '../../assets/icons/bootstrap/fire.svg'
+import FullScreenIcon from '../../assets/icons/bootstrap/fullscreen.svg'
 import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
 import HouseIcon from '../../assets/icons/bootstrap/house.svg'
 import IncognitoIcon from '../../assets/icons/bootstrap/incognito.svg'
@@ -53,6 +54,8 @@ type BrowserOverflowMenuProps = {
   onBurnTabs?: () => void
   onClose: () => void
   onDismissed?: () => void
+  // Only with the phone on its side and a page open.
+  onEnterFullScreen?: () => void
   onNewTab: () => void
   onNewIncognitoTab?: () => void
   onOpenBookmarks: () => void
@@ -87,6 +90,7 @@ export function BrowserOverflowMenu ({
   onBurnTabs,
   onClose,
   onDismissed,
+  onEnterFullScreen,
   onNewTab,
   onNewIncognitoTab,
   onOpenBookmarks,
@@ -140,6 +144,20 @@ export function BrowserOverflowMenu ({
   const cardColor = isDark ? '#2c2c2e' : '#f1f3f7'
 
   const pageActions: ReactNode[] = []
+  // First, as it is only here on a phone turned on its side, where the sheet
+  // has room for a few rows before it scrolls.
+  if (onEnterFullScreen) {
+    pageActions.push(
+      <MenuItem
+        key='full-screen'
+        cardColor={cardColor}
+        icon={<FullScreenIcon {...iconProps} />}
+        isDark={isDark}
+        label={t('Full Screen')}
+        onPress={onEnterFullScreen}
+      />
+    )
+  }
   if (bookmarkActionAvailable && onToggleBookmark) {
     pageActions.push(
       <MenuItem

@@ -54,6 +54,33 @@ export function parseAppLink (url) {
   return { scheme, url }
 }
 
+const APP_STORE_HOSTS = new Set(['apps.apple.com', 'itunes.apple.com'])
+const APP_STORE_SCHEMES = new Set(['http:', 'https:', 'itms-apps:', 'itms-appss:'])
+// An app's own page, with a country first or not: /us/app/peersky/id6819919591
+// or /app/id6819919591. Not the store's other pages, as a story or a chart.
+const APP_STORE_APP_PATH = /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id\d{1,15}\/?$/i
+
+/**
+ * An App Store app page as the App Store app's own link (itms-apps:), or null.
+ * Safari sends these to the App Store, a page's own redirect to one included,
+ * as the install page does for an iPhone. A WebView shows the store's web page
+ * instead, which is no way to install anything.
+ */
+export function getAppStoreAppLink (url) {
+  if (typeof url !== 'string' || url.length < 1 || url.length > MAX_EXTERNAL_LINK_LENGTH) return null
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  if (!APP_STORE_SCHEMES.has(parsed.protocol.toLowerCase())) return null
+  if (parsed.username || parsed.password || parsed.port) return null
+  const host = parsed.hostname.toLowerCase()
+  if (!APP_STORE_HOSTS.has(host) || !APP_STORE_APP_PATH.test(parsed.pathname)) return null
+  return `itms-apps://${host}${parsed.pathname}${parsed.search}`
+}
+
 /**
  * The web page an Android intent:// link says to open when no app is there to
  * take it (S.browser_fallback_url), if it names an http:// or https:// one.
@@ -79,6 +106,7 @@ export function getExternalAppName (scheme) {
   if (scheme === 'tel') return t('your phone app')
   if (scheme === 'sms') return t('your messaging app')
   if (scheme === 'geo') return t('your maps app')
+  if (scheme === 'itms-apps' || scheme === 'itms-appss') return t('the App Store')
   return t('another app')
 }
 

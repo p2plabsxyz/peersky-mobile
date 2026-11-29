@@ -124,7 +124,8 @@ describe('popups attached to the toolbar', () => {
     // Siblings in a stack with no padding, so the offset is the bar's height
     // and nothing else. Inside the bar it also had to clear the bar's padding,
     // which is where the gap kept coming back.
-    assert.match(toolbar, /<View style=\{styles\.browserToolbarStack\}>/)
+    // Out of sight in full screen, the same stack all the same.
+    assert.match(toolbar, /<View style=\{\[styles\.browserToolbarStack, hidden \? styles\.browserFullScreenHidden : null\]\}>/)
     assert.match(source, /position === 'bottom' \? \{ bottom: offset \} : \{ top: offset \}/)
     assert.match(source, /styles\.attachedBelow : styles\.attachedAbove/)
 

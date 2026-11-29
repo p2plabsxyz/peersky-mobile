@@ -5,6 +5,7 @@ import {
   MAX_EXTERNAL_LINK_LENGTH,
   canPromptExternalLink,
   formatExternalLinkForPrompt,
+  getAppStoreAppLink,
   getExternalAppName,
   getExternalLinkBehaviorAction,
   getExternalLinkTarget,
@@ -122,5 +123,43 @@ describe('links to other apps', () => {
     assert.equal(getIntentFallbackUrl(`intent://x/#Intent;S.browser_fallback_url=${encodeURIComponent('javascript:alert(1)')};end`), null)
     assert.equal(getIntentFallbackUrl(`intent://x/#Intent;S.browser_fallback_url=${encodeURIComponent('market://details?id=x')};end`), null)
     assert.equal(getIntentFallbackUrl(`spotify:x#Intent;S.browser_fallback_url=${encodeURIComponent(fallback)};end`), null)
+  })
+})
+
+// The install page sends an iPhone to the App Store with a script. Inside
+// PeerSky that only loaded the store's web page, where nothing installs.
+describe('an App Store app page', () => {
+  test('becomes the App Store app\'s own link, query and all', () => {
+    assert.equal(getAppStoreAppLink('https://apps.apple.com/app/peersky/id6819919591'), 'itms-apps://apps.apple.com/app/peersky/id6819919591')
+    assert.equal(getAppStoreAppLink('https://apps.apple.com/us/app/peersky/id6819919591?pt=1&ct=site#top'), 'itms-apps://apps.apple.com/us/app/peersky/id6819919591?pt=1&ct=site')
+    assert.equal(getAppStoreAppLink('https://APPS.apple.com/app/id6819919591/'), 'itms-apps://apps.apple.com/app/id6819919591/')
+    assert.equal(getAppStoreAppLink('http://itunes.apple.com/gb/app/id6819919591?mt=8'), 'itms-apps://itunes.apple.com/gb/app/id6819919591?mt=8')
+    assert.equal(getAppStoreAppLink('itms-apps://apps.apple.com/app/id6819919591'), 'itms-apps://apps.apple.com/app/id6819919591')
+    assert.equal(getAppStoreAppLink('itms-appss://apps.apple.com/us/app/peersky/id6819919591'), 'itms-apps://apps.apple.com/us/app/peersky/id6819919591')
+  })
+
+  test('is only an app\'s page on Apple\'s own store hosts', () => {
+    for (const url of [
+      'https://apps.apple.com/us/story/id1234567890',
+      'https://apps.apple.com/us/developer/example/id123',
+      'https://apps.apple.com/',
+      'https://apps.apple.com/app/peersky',
+      'https://apps.apple.com.example.com/app/id1',
+      'https://example.com/apps.apple.com/app/id1',
+      'https://evil@apps.apple.com/app/id1',
+      'https://apps.apple.com:8443/app/id1',
+      'https://www.apple.com/app/id1',
+      'ftp://apps.apple.com/app/id1',
+      'javascript:alert(1)//apps.apple.com/app/id1',
+      `https://apps.apple.com/app/id1?${'a'.repeat(MAX_EXTERNAL_LINK_LENGTH)}`,
+      '',
+      null
+    ]) {
+      assert.equal(getAppStoreAppLink(url), null, String(url))
+    }
+  })
+
+  test('names the App Store in the prompt', () => {
+    assert.equal(getExternalAppName('itms-apps'), 'the App Store')
   })
 })

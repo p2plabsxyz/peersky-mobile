@@ -57,7 +57,7 @@ describe('Link Device Identity Transfer', () => {
 
     assert.equal(
       createMobilePairingCode(publicKey, nonce),
-      `peersky-identity:${'aa'.repeat(32)}?nonce=${'bb'.repeat(16)}&deviceType=mobile&chat=1&notes=1`
+      `peersky-identity:${'aa'.repeat(32)}?nonce=${'bb'.repeat(16)}&deviceType=mobile&chat=1&notes=1&link=1`
     )
     assert.equal(createMobilePairingCode('invalid', nonce), '')
     assert.equal(createMobilePairingCode(publicKey, 'invalid'), '')
@@ -252,6 +252,26 @@ describe('Link Device Identity Transfer', () => {
     })
 
     await assert.rejects(phone.stage(bytes), /illegal path traversal/)
+  })
+
+  // A desktop that sends no private files sends a device link in place of
+  // the key, so the phone still meets it. The phone keeps it, and says which
+  // send it took by the send's channel.
+  it('keeps a device link from a desktop transfer and hands back the send\'s channel', async (t) => {
+    const phone = createPhoneReceiver(t)
+    const link = JSON.stringify({ version: 1, topic: 'ab'.repeat(32), proofKey: 'cd'.repeat(32), source: 'desktop' })
+    const { bytes, manifest } = createDesktopTransfer({
+      files: [
+        { name: 'peersky-identity.json', data: '{}' },
+        { name: 'device-link.json', data: link }
+      ],
+      targetEncryptionPublicKey: phone.publicKey,
+      nonce: phone.nonce
+    })
+    const staged = await phone.stage(bytes)
+    assert.deepEqual(staged.names, ['device-link.json', 'peersky-identity.json'])
+    assert.equal(readFileSync(join(phone.stagingPath, 'device-link.json'), 'utf8'), link)
+    assert.equal(staged.channel, manifest.identityTransfer.channel)
   })
 
   it('Restores peersky-identity.json from a desktop transfer', async (t) => {

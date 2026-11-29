@@ -105,7 +105,7 @@ describe('home wallpaper', () => {
     assert.match(background, /const typing = keyboardRef\.current \|\| TextInput\.State\.currentlyFocusedInput\(\) != null\s+setFrame\(\(current\) => nextWallpaperFrame\(current, layout, typing\)\)/)
     assert.match(index, /<BrowserHomeBackground isDark=\{browserIsDark\} keyboardVisible=\{isKeyboardVisible\}>/)
     // The bar at the bottom goes with the keyboard: that is what moved the space.
-    assert.match(index, /\{!isKeyboardVisible && browserNavBar\}/)
+    assert.match(index, /\{!isKeyboardVisible && !browserFullScreenActive && browserNavBar\}/)
     assert.match(background, /style=\{\[styles\.wallpaper, frame \? \{ height: frame\.height \} : styles\.wallpaperFill\]\}/)
     assert.match(background, /<View style=\{styles\.background\} onLayout=\{onLayout\}>/)
     // Pinned to the top, so the bottom is what gets cut off.

@@ -1,11 +1,13 @@
 // The code a receiving device shows so another device can send to it:
 //
-//   peersky-identity:<encryption public key>?nonce=<16 bytes>&deviceType=mobile&chat=1&notes=1
+//   peersky-identity:<encryption public key>?nonce=<16 bytes>&deviceType=mobile&chat=1&notes=1&link=1
 //
 // The desktop writes the same thing with the parameters the other way round,
 // so the query is parsed rather than matched. chat=1 says the device takes
-// PeerChat in a transfer, and notes=1 that it takes P2PMD notes. One that
-// does not say so refuses files it does not know, so it is sent none.
+// PeerChat in a transfer, notes=1 that it takes P2PMD notes, and link=1 that
+// it takes a device link in place of the private drive key and says in its
+// hello when it took a send (device-link.mjs). One that does not say so
+// refuses files it does not know, so it is sent none.
 export const PAIRING_CODE_PREFIX = 'peersky-identity:'
 
 const HEX_KEY = /^[0-9a-f]{64}$/
@@ -16,11 +18,11 @@ export function createPairingCode (encryptionPublicKey, nonce, deviceType = 'mob
   const key = String(encryptionPublicKey || '').toLowerCase()
   const value = String(nonce || '').toLowerCase()
   if (!HEX_KEY.test(key) || !HEX_NONCE.test(value) || !DEVICE_TYPES.has(deviceType)) return ''
-  return `${PAIRING_CODE_PREFIX}${key}?nonce=${value}&deviceType=${deviceType}&chat=1&notes=1`
+  return `${PAIRING_CODE_PREFIX}${key}?nonce=${value}&deviceType=${deviceType}&chat=1&notes=1&link=1`
 }
 
 /**
- * Returns { encryptionPublicKey, nonce, deviceType, chat, notes }, or null when the text is
+ * Returns { encryptionPublicKey, nonce, deviceType, chat, notes, link }, or null when the text is
  * not a pairing code at all. Throws when it is one but something in it is off,
  * so the person hears what is wrong rather than "not a PeerSky code".
  */
@@ -45,6 +47,7 @@ export function parsePairingCode (text) {
     nonce,
     deviceType,
     chat: params.get('chat') === '1',
-    notes: params.get('notes') === '1'
+    notes: params.get('notes') === '1',
+    link: params.get('link') === '1'
   }
 }

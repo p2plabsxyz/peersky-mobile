@@ -45,6 +45,7 @@ import {
   commitBrowserEntryState,
   getBrowserBackState,
   getBrowserForwardState,
+  createBlankPageCheckScript,
   getFileHandoffAction,
   formatBridgeSite,
   getBrowserMessagePageUrl,
@@ -62,6 +63,7 @@ import {
   MAX_BROWSER_URL_LENGTH,
   needsNewBrowserWebView,
   normalizeBrowserAddress,
+  parseBlankPageMessage,
   recordBrowserErrorState,
   recordBrowserWebNavigationState,
   replaceBrowserEntryState,
@@ -130,6 +132,7 @@ import { clearWebsiteData } from './browser-data.mjs'
 import {
   canPromptExternalLink,
   formatExternalLinkForPrompt,
+  getAppStoreAppLink,
   getExternalAppName,
   getExternalLinkTarget,
   parseAppLink,
@@ -151,6 +154,12 @@ import {
   shouldCompleteBackSwipe,
   shouldCompleteForwardSwipe
 } from './browser-back-gesture.mjs'
+import {
+  canUseBrowserFullScreen,
+  FULL_SCREEN_CONTROL_MS,
+  isFullScreenTap,
+  keepsBrowserFullScreen
+} from './browser-full-screen.mjs'
 import {
   BROWSER_HOME_ICON,
   P2P_APPS,
@@ -176,6 +185,7 @@ import { getSiteDataHosts } from './privacy/site-data.mjs'
 import { BrowserToolbar, type AddressBarAction } from './BrowserToolbar'
 import { BrowserNavBar } from './BrowserNavBar'
 import { BrowserBackSwipe } from './BrowserBackSwipe'
+import { BrowserFullScreenControl } from './BrowserFullScreenControl'
 import { BrowserPullRefresh } from './BrowserPullRefresh'
 import {
   createPullRefreshScript,
@@ -604,6 +614,9 @@ type BrowserWebHistory = {
 // How long an http:// address tried over https:// is remembered, so one sent
 // straight back to http:// is not tried again and again.
 const HTTPS_UPGRADE_LOOP_MS = 10000
+// Long enough for a load a page's redirect stopped to settle before the page
+// is asked whether anything of it is on screen.
+const BLANK_PAGE_CHECK_DELAY_MS = 300
 // The words each system uses for a page refused for being plain http://,
 // which the error page knows (browser-error-copy.mjs).
 const INSECURE_PAGE_MESSAGE = Platform.OS === 'ios'
@@ -629,6 +642,9 @@ export default function App () {
   const browserTabOpenersRef = useRef(new Map<string, string>())
   // What a WebView reports as a page starts to load.
   const browserLoadStartsRef = useRef(new WeakSet<object>())
+  // The step a tab was on when a page sent it to the App Store, while the
+  // app asks that page whether anything of it is on screen.
+  const browserBlankPageChecksRef = useRef(new Map<string, string>())
   // The tab each WebView is, by native view tag, for what native code reports.
   const browserWebViewTabsRef = useRef(new Map<number, string>())
   // On Android, the addresses each tab committed since its last finished page.
@@ -887,6 +903,11 @@ export default function App () {
   const [browserSettingsVisible, setBrowserSettingsVisible] = useState(false)
   const [browserBookmarksVisible, setBrowserBookmarksVisible] = useState(false)
   const [browserHistoryVisible, setBrowserHistoryVisible] = useState(false)
+  // The tab whose page has the whole screen, or null (browser-full-screen.mjs),
+  // and when the way out last showed, or 0 while it is out of sight.
+  const [browserFullScreenTabId, setBrowserFullScreenTabId] = useState<string | null>(null)
+  const [browserFullScreenControlAt, setBrowserFullScreenControlAt] = useState(0)
+  const browserFullScreenTouchRef = useRef<{ x: number, y: number, at: number } | null>(null)
   const [pendingRestoredUrl, setPendingRestoredUrl] = useState<string | null>(null)
   const [pendingHomeShortcutUrl, setPendingHomeShortcutUrl] = useState<string | null>(null)
   // Counts up each time the search widget asks for the cursor in the box.
@@ -2022,6 +2043,13 @@ export default function App () {
       return
     }
 
+    // Typed in, or opened from Settings, a chat or another app.
+    const appStoreLink = getBrowserAppStoreLink(nextUrl)
+    if (appStoreLink) {
+      openExternalAppLink(appStoreLink)
+      return
+    }
+
     // hs:// is a P2PMD note key, not a page to fetch. It used to come back as
     // "Unsupported URL scheme", so a note shared in a chat had to be copied out
     // of the message by hand. Opening one fills the join field in, leaving the
@@ -3034,6 +3062,12 @@ export default function App () {
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
   function openBrowserUrlInNewTab (targetUrl: string) {
+    // Not a tab left blank behind the App Store.
+    const appStoreLink = getBrowserAppStoreLink(targetUrl)
+    if (appStoreLink) {
+      openExternalAppLink(appStoreLink)
+      return
+    }
     const openerTabId = browserTabsStateRef.current.activeTabId
     if (createBrowserTab(targetUrl)) {
       // Back from it, with nowhere further back in it, returns to this tab:
@@ -3841,7 +3875,7 @@ export default function App () {
     tabId: string,
     expectedEntry: BrowserHistoryEntry,
     webViewGeneration: number,
-    request: { url?: string, isTopFrame?: boolean, navigationType?: string, hasGesture?: boolean }
+    request: { url?: string, isTopFrame?: boolean, navigationType?: string, hasGesture?: boolean, target?: number }
   ) {
     // Only the tab's own WebView, the one built for this step. A page that
     // moves on as soon as it has loaded asks before the tab is drawn again
@@ -3875,9 +3909,33 @@ export default function App () {
       isTopFrame: request.isTopFrame !== false,
       // A link the person tapped: iOS calls it a click, and Android says a
       // gesture came with it (PeerSkyWebViewClient).
-      tapped: request.navigationType === 'click' || request.hasGesture === true
+      tapped: request.navigationType === 'click' || request.hasGesture === true,
+      // Not the tab's own step loading, as a tab brought back on start: it
+      // shows the store's page rather than ask about the App Store unasked.
+      appStoreLinks: canOpenAppStoreLinks() && request.url !== expectedEntry.url
     })
     const isActive = browserTabsStateRef.current.activeTabId === tabId
+
+    if (action.action === 'open-app-store' && action.url) {
+      if (isActive) {
+        openAppStoreLink(action.url, action.tapped === true)
+        // Nothing is left blank behind it. A tab only ever on its way there
+        // goes as it would for a file. A page that sent the tab on by itself
+        // is asked whether any of it is on screen, since one that did it
+        // while loading is blank now, and that page goes too.
+        const handoffUrl = request.url || ''
+        const webViewTag = getNativeViewTag({ nativeEvent: request })
+        const tab = browserTabsStateRef.current.tabs.find((item) => item.id === tabId)
+        const stepUrl = tab?.history[tab.historyIndex]?.url
+        setTimeout(() => {
+          leaveFileHandoff(tabId, handoffUrl, webViewTag)
+          if (action.tapped || !stepUrl || !isCurrentBrowserTabEntry(browserTabsStateRef.current, tabId, expectedEntry)) return
+          browserBlankPageChecksRef.current.set(tabId, stepUrl)
+          browserWebViewRefs.current.get(tabId)?.injectJavaScript(createBlankPageCheckScript(getBrowserTabToken(tabId)))
+        }, BLANK_PAGE_CHECK_DELAY_MS)
+      }
+      return false
+    }
 
     if (action.action === 'allow') {
       const requestUrl = request.url || ''
@@ -3999,8 +4057,15 @@ export default function App () {
 
     const action = getBrowserRequestAction({
       requestUrl: targetUrl,
-      currentSourceKind: expectedEntry.source.kind
+      currentSourceKind: expectedEntry.source.kind,
+      // A tapped one went to the App Store before this, on iOS's own say.
+      appStoreLinks: canOpenAppStoreLinks()
     })
+
+    if (action.action === 'open-app-store' && action.url) {
+      openAppStoreLink(action.url, false)
+      return
+    }
 
     if (action.action === 'open-external' && action.url) {
       openExternalAppLink(action.url)
@@ -4025,6 +4090,25 @@ export default function App () {
     if (!createBrowserTab(targetUrl, { incognito: isIncognitoTab(openerTabId) })) return
     browserTabOpenersRef.current.set(browserTabsStateRef.current.activeTabId, openerTabId)
     setStatus('Popup opened in new tab')
+  }
+
+  // An App Store app page goes to the App Store app on iOS, as in Safari
+  // (getAppStoreAppLink), unless links to other apps are off in Settings,
+  // which leaves it a web page.
+  function canOpenAppStoreLinks () {
+    return Platform.OS === 'ios' &&
+      getExternalLinkBehaviorAction(browserPreferences.externalLinkBehavior) !== 'block'
+  }
+
+  function getBrowserAppStoreLink (url: string) {
+    return canOpenAppStoreLinks() ? getAppStoreAppLink(url) : null
+  }
+
+  // A link the person tapped opens the App Store, as a tapped App Store link
+  // always has. A page sending the tab there by itself asks first.
+  function openAppStoreLink (appStoreUrl: string, tapped: boolean) {
+    if (tapped) launchExternalAppLink(appStoreUrl)
+    else openExternalAppLink(appStoreUrl)
   }
 
   // Mail, phone, messages and maps, which Settings can let open without
@@ -5376,12 +5460,96 @@ export default function App () {
     onBrowserForward()
   }
 
+  // Full screen, offered from the menu with the phone on its side and a page
+  // open. It ends once the phone is upright again, the tab leaves the page for
+  // the home screen or an app, another screen comes up or another tab is
+  // picked, and does not come back by itself.
+  const browserFullScreenAvailable = canUseBrowserFullScreen({
+    width: browserWindowWidth,
+    height: browserWindowHeight,
+    sourceKind: browserSource.kind
+  })
+  const browserFullScreenActive = browserFullScreenTabId !== null && keepsBrowserFullScreen({
+    width: browserWindowWidth,
+    height: browserWindowHeight,
+    sourceKind: browserSource.kind,
+    covered: browserTabsVisible || browserSettingsVisible || browserBookmarksVisible ||
+      browserHistoryVisible || browserDownloadsVisible,
+    tabChanged: browserFullScreenTabId !== browserTabsState.activeTabId
+  })
+
+  function enterBrowserFullScreen () {
+    if (!browserFullScreenAvailable) return
+    Keyboard.dismiss()
+    setBrowserFullScreenTabId(browserTabsStateRef.current.activeTabId)
+    // The way out shows first, so it is plain where it is.
+    setBrowserFullScreenControlAt(Date.now())
+  }
+
+  function exitBrowserFullScreen () {
+    setBrowserFullScreenTabId(null)
+    setBrowserFullScreenControlAt(0)
+  }
+
+  useEffect(() => {
+    if (browserFullScreenTabId !== null && !browserFullScreenActive) exitBrowserFullScreen()
+  }, [browserFullScreenActive, browserFullScreenTabId])
+
+  useEffect(() => {
+    if (!browserFullScreenActive || browserFullScreenControlAt === 0) return
+    const timer = setTimeout(() => setBrowserFullScreenControlAt(0), FULL_SCREEN_CONTROL_MS)
+    return () => clearTimeout(timer)
+  }, [browserFullScreenActive, browserFullScreenControlAt])
+
+  // Android's own bars go too, and a swipe in from an edge brings them back
+  // for a moment. iOS hides its status bar through StatusBar below.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const browserData = NativeModules.PeerSkyBrowserData as { setSystemBarsHidden?: (hidden: boolean) => void } | undefined
+    const setSystemBarsHidden = browserData?.setSystemBarsHidden
+    if (typeof setSystemBarsHidden !== 'function') return
+    setSystemBarsHidden(browserFullScreenActive)
+    if (!browserFullScreenActive) return
+    // Back from another app, Android draws them again.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setSystemBarsHidden(true)
+    })
+    return () => subscription.remove()
+  }, [browserFullScreenActive])
+
+  function onBrowserContentTouchStart (event: { nativeEvent: { pageX: number, pageY: number } }) {
+    browserFullScreenTouchRef.current = browserFullScreenActive
+      ? { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY, at: Date.now() }
+      : null
+    // PeerChat and AI Chat keep their message box up, and so does Home while
+    // its search box has the focus.
+    if (!(
+      (browserSource.kind === 'app' && (activeTab === 'peerchat' || activeTab === 'ai')) ||
+      (browserSource.kind === 'home' && homeSearchFocused)
+    )) Keyboard.dismiss()
+  }
+
+  // A tap on the page in full screen brings the way out back for a while.
+  function onBrowserContentTouchEnd (event: { nativeEvent: { pageX: number, pageY: number, touches?: unknown[] } }) {
+    const start = browserFullScreenTouchRef.current
+    browserFullScreenTouchRef.current = null
+    if (!browserFullScreenActive || !isFullScreenTap(start, {
+      x: event.nativeEvent.pageX,
+      y: event.nativeEvent.pageY,
+      at: Date.now(),
+      touches: event.nativeEvent.touches?.length ?? 0
+    })) return
+    setBrowserFullScreenControlAt(Date.now())
+  }
+
   // One definition of "back", so the Android button, the toolbar arrow and the
   // edge swipe cannot disagree about what the step before this one was.
   function goBrowserBack () {
     if (browserMediaTarget) setBrowserMediaTarget(null)
     else if (browserZoomVisible) setBrowserZoomVisible(false)
     else if (browserMenuVisible) setBrowserMenuVisible(false)
+    // Android's Back leaves full screen before it leaves the page.
+    else if (browserFullScreenActive) exitBrowserFullScreen()
     else if (browserTabsVisible) setBrowserTabsVisible(false)
     else if (browserBookmarksVisible) setBrowserBookmarksVisible(false)
     else if (browserHistoryVisible) setBrowserHistoryVisible(false)
@@ -5411,6 +5579,7 @@ export default function App () {
   }, [
     browserBookmarksVisible,
     browserDownloadsVisible,
+    browserFullScreenActive,
     browserHistory,
     browserHistoryIndex,
     browserHistoryVisible,
@@ -6033,6 +6202,7 @@ export default function App () {
       addressBarAction={browserAddressBarAction}
       currentUrl={browserCurrentUrl}
       focusRequest={browserAddressFocusRequest}
+      hidden={browserFullScreenActive}
       isDark={browserIsDark}
       isIncognito={browserTabsState.tabs.some((tab) => tab.id === browserTabsState.activeTabId && tab.incognito === true)}
       isLoading={browserIsLoading}
@@ -6080,6 +6250,7 @@ export default function App () {
       canGoBack={browserBackAvailable}
       canGoForward={canBrowserGoForward}
       desktopView={activeBrowserDesktopView}
+      fullScreenAvailable={browserFullScreenAvailable}
       isBookmarked={browserPageIsBookmarked}
       isDark={browserIsDark}
       isHome={browserSource.kind === 'home'}
@@ -6104,6 +6275,7 @@ export default function App () {
       onBack={goBrowserBack}
       onBurnTabs={onBrowserBurnTabs}
       onCloseMenu={() => setBrowserMenuVisible(false)}
+      onEnterFullScreen={enterBrowserFullScreen}
       onForward={goBrowserForward}
       onGoHome={() => {
         browserUserInteractedRef.current = true
@@ -6211,11 +6383,14 @@ export default function App () {
         <StatusBar
           backgroundColor={browserTopInsetColor}
           barStyle={browserStatusBarStyle}
+          hidden={browserFullScreenActive}
         />
-        <SafeAreaView
-          edges={['top']}
-          style={[styles.browserSystemInset, { backgroundColor: browserTopInsetColor }]}
-        />
+        {!browserFullScreenActive && (
+          <SafeAreaView
+            edges={['top']}
+            style={[styles.browserSystemInset, { backgroundColor: browserTopInsetColor }]}
+          />
+        )}
         <KeyboardAvoidingView
           behavior='padding'
           enabled={
@@ -6269,12 +6444,8 @@ export default function App () {
               paddingRight: browserInsets.right
             }
           ]}
-          onTouchStart={
-            (browserSource.kind === 'app' && (activeTab === 'peerchat' || activeTab === 'ai')) ||
-            (browserSource.kind === 'home' && homeSearchFocused)
-              ? undefined
-              : Keyboard.dismiss
-          }
+          onTouchStart={onBrowserContentTouchStart}
+          onTouchEnd={onBrowserContentTouchEnd}
         >
         {browserHomeMounted && (
           // Kept once drawn and hidden while anything else is open. Built
@@ -7131,7 +7302,11 @@ export default function App () {
               style={[
                 styles.browserWebViewLayer,
                 isActive
-                  ? null
+                  // Placed from the edges of the glass, which the padding
+                  // around it does not move, so it steps in itself: in
+                  // landscape the page sat under the notch, and on Android
+                  // under the buttons on that side.
+                  ? { left: browserInsets.left, right: browserInsets.right }
                   : Platform.OS === 'ios' ? styles.browserWebViewLayerOffscreen : styles.browserWebViewLayerHidden
               ]}
             >
@@ -7454,6 +7629,17 @@ export default function App () {
                   return
                 }
 
+                const blankPage = parseBlankPageMessage(event.nativeEvent.data, browserMediaToken)
+                if (blankPage !== null) {
+                  const checkedStep = browserBlankPageChecksRef.current.get(tab.id)
+                  browserBlankPageChecksRef.current.delete(tab.id)
+                  const current = browserTabsStateRef.current.tabs.find((item) => item.id === tab.id)
+                  if (blankPage && checkedStep && current?.history[current.historyIndex]?.url === checkedStep) {
+                    leaveFileHandoff(tab.id, checkedStep, null)
+                  }
+                  return
+                }
+
                 const favicon = parseBrowserFaviconMessage(event.nativeEvent.data, pageUrl)
                 if (favicon === undefined) return
 
@@ -7605,7 +7791,7 @@ export default function App () {
             you are reading and worth nothing when you are filling in a
             field, which on a short screen is the difference between seeing
             that field and not. */}
-        {!isKeyboardVisible && browserNavBar}
+        {!isKeyboardVisible && !browserFullScreenActive && browserNavBar}
 
         <BrowserSiteInfoSheet
           blockingEnabled={browserPreferences.contentBlockingEnabled}
@@ -7641,11 +7827,21 @@ export default function App () {
 
         </KeyboardAvoidingView>
         {/* Painted in the navigation bar's colour so the two read as one bar
-            that happens to be taller where the home indicator is. */}
-        <SafeAreaView
-          edges={['bottom']}
-          style={[styles.browserSystemInset, { backgroundColor: browserBottomInsetColor }]}
-        />
+            that happens to be taller where the home indicator is. In full
+            screen the page goes down to the edge, as a video does. */}
+        {!browserFullScreenActive && (
+          <SafeAreaView
+            edges={['bottom']}
+            style={[styles.browserSystemInset, { backgroundColor: browserBottomInsetColor }]}
+          />
+        )}
+        {browserFullScreenActive && (
+          <BrowserFullScreenControl
+            insets={browserInsets}
+            visible={browserFullScreenControlAt !== 0}
+            onExit={exitBrowserFullScreen}
+          />
+        )}
     </View>
   )
 

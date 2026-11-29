@@ -38,7 +38,8 @@ describe('the AI app in the browser', () => {
 
   test('lifts its composer over the keyboard, as PeerChat does', () => {
     assert.match(index, /\(browserSource\.kind === 'app' && \(activeTab === 'peerchat' \|\| activeTab === 'ai'\)\)\n/)
-    assert.match(index, /onTouchStart=\{\n\s+\(browserSource\.kind === 'app' && \(activeTab === 'peerchat' \|\| activeTab === 'ai'\)\) \|\|\n\s+\(browserSource\.kind === 'home' && homeSearchFocused\)\n\s+\? undefined\n\s+: Keyboard\.dismiss\n\s+\}/)
+    assert.match(index, /onTouchStart=\{onBrowserContentTouchStart\}/)
+    assert.match(index, /if \(!\(\n\s+\(browserSource\.kind === 'app' && \(activeTab === 'peerchat' \|\| activeTab === 'ai'\)\) \|\|\n\s+\(browserSource\.kind === 'home' && homeSearchFocused\)\n\s+\)\) Keyboard\.dismiss\(\)/)
   })
 
   // The search bar in the middle of the home screen takes the AI app's
