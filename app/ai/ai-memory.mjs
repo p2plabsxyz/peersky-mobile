@@ -9,7 +9,11 @@
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 
 export const AI_MEMORY_FILE = 'ai-memory.json'
-export const AI_MEMORY_APPS = Object.freeze(['ai-chat', 'p2pmd'])
+// AI Chat, P2PMD, and AI Chat's agents with "Use what PeerSky remembers
+// about me" on: their entries carry the agent's id (agent-host.ts).
+export const AI_MEMORY_APPS = Object.freeze(['ai-chat', 'p2pmd', 'ai-agent'])
+export const AI_AGENT_APP = 'ai-agent'
+const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/
 export const MAX_MEMORY_ENTRIES = 500
 export const MAX_MEMORY_CHARS = 8000
 // The backend takes a private file of up to 2 MiB; the JSON stays well under.
@@ -36,22 +40,26 @@ function cleanEntry (entry) {
   if (typeof entry.content !== 'string' || !entry.content.trim()) return null
   const ts = typeof entry.ts === 'string' && !Number.isNaN(Date.parse(entry.ts)) ? entry.ts : ''
   if (!ts) return null
+  // An agent's entry is marked with it, so Forget and Delete agent find it.
+  const agent = entry.appId === AI_AGENT_APP && typeof entry.agent === 'string' && AGENT_ID.test(entry.agent) ? entry.agent : ''
+  if (entry.appId === AI_AGENT_APP && !agent) return null
   return {
     appId: entry.appId,
     sessionId: typeof entry.sessionId === 'string' && SESSION.test(entry.sessionId) ? entry.sessionId : '',
     role: entry.role,
     content: entry.content.slice(0, MAX_MEMORY_CHARS),
     model: typeof entry.model === 'string' ? entry.model.slice(0, 128) : '',
-    ts
+    ts,
+    ...(agent ? { agent } : {})
   }
 }
 
 /** The entries with a prompt and its answer added, the oldest let go. */
-export function addAIMemory (entries, { appId, sessionId = '', prompt, answer, model = '' }, now = new Date()) {
+export function addAIMemory (entries, { appId, sessionId = '', prompt, answer, model = '', agent = '' }, now = new Date()) {
   const ts = now.toISOString()
   const added = [
-    cleanEntry({ appId, sessionId, role: 'user', content: prompt, model: '', ts }),
-    cleanEntry({ appId, sessionId, role: 'assistant', content: answer, model, ts })
+    cleanEntry({ appId, sessionId, role: 'user', content: prompt, model: '', ts, agent }),
+    cleanEntry({ appId, sessionId, role: 'assistant', content: answer, model, ts, agent })
   ]
   if (added.some((entry) => !entry)) return entries
   return [...entries, ...added].slice(-MAX_MEMORY_ENTRIES)
@@ -120,7 +128,8 @@ function topicWords (text) {
 // app's entries are, for the model.
 const APP_NAMES = [
   { appId: 'p2pmd', name: /\bp2p\s?md\b/i, label: 'p2pmd lines are P2PMD notes: user is what the person asked Local AI to write, assistant is what it wrote' },
-  { appId: 'ai-chat', name: /\bai\s?chat\b/i, label: 'ai-chat lines are chats in AI Chat' }
+  { appId: 'ai-chat', name: /\bai\s?chat\b/i, label: 'ai-chat lines are chats in AI Chat' },
+  { appId: 'ai-agent', name: /\bmy agents?\b/i, label: 'ai-agent lines are chats with the person\'s agents in AI Chat' }
 ]
 // A question about what came last: "what was the last thing we worked on",
 // "my latest note". Only with the person in it (I, we, my), so "how long
@@ -377,6 +386,38 @@ function pickGroups (entries, question, { least = 2 } = {}) {
   return [...picked.values()]
     .sort((a, b) => b.shared - a.shared || b.group.index - a.group.index)
     .slice(0, RELEVANT_EXCHANGES)
+}
+
+/**
+ * What an agent is given of memory for a message (the SDK's agentSystem
+ * `remembered`, agent-host.ts): what bears on it, as AI Chat's question
+ * would get, each entry one line, another device's quoted and marked with
+ * its name, newest first. The agent's own chat is left out: its messages
+ * are in the run already. { lines, devices }.
+ */
+export function aiMemoryLines (entries, question, { chatId = '' } = {}) {
+  const list = Array.isArray(entries) ? entries.filter((entry) => !(chatId && entry?.appId === AI_AGENT_APP && entry.sessionId === chatId)) : []
+  const ranked = pickGroups(list, question)
+  if (!ranked) return { lines: [], devices: [] }
+  const lines = []
+  const devices = new Set()
+  let used = 0
+  for (const { group } of [...ranked].sort((a, b) => b.group.index - a.group.index)) {
+    for (const entry of group.entries) {
+      const line = memoryLine({ ...entry, content: entry.content.replace(/\s+/g, ' ').trim() })
+      if (used + line.length > RELEVANT_CHARS) break
+      lines.push(line)
+      if (entry.device) devices.add(entry.device)
+      used += line.length + 1
+    }
+  }
+  return { lines, devices: [...devices] }
+}
+
+/** The entries without what an agent added: all of it, or one chat's. */
+export function removeAIMemoryAgent (entries, agentId, chatId = '') {
+  if (typeof agentId !== 'string' || !AGENT_ID.test(agentId)) return entries
+  return entries.filter((entry) => !(entry.appId === AI_AGENT_APP && entry.agent === agentId && (!chatId || entry.sessionId === chatId)))
 }
 
 /** Whether a question is one memory may answer at all: "hi" is not. Only these go to the person's other devices. */
@@ -688,6 +729,33 @@ export function createAIMemory (call) {
       } catch {
         return { text: '', devices: [] }
       }
+    },
+    // What an agent's message gets, from this phone and from what the
+    // other devices sent (aiMemoryLines).
+    async agentLines (question, items, chatId) {
+      try {
+        return aiMemoryLines(aiMemoryWithDevices(await load(), items), question, { chatId })
+      } catch {
+        return { lines: [], devices: [] }
+      }
+    },
+    // How many entries an agent added, for its Forget.
+    async agentCount (agentId) {
+      try {
+        return (await load()).filter((entry) => entry.appId === AI_AGENT_APP && entry.agent === agentId).length
+      } catch {
+        return 0
+      }
+    },
+    // What an agent added, taken out: Forget, Delete agent, one chat.
+    async removeAgent (agentId, chatId = '') {
+      try {
+        const all = await load()
+        const next = removeAIMemoryAgent(all, agentId, chatId)
+        if (next.length === all.length) return
+        entries = next
+        await save(next)
+      } catch {}
     },
     // What another of the person's devices gets of this phone's memory for
     // its question (app/ai/ai-memory-host.ts).

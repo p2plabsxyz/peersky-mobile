@@ -25,6 +25,8 @@ export type Agent = {
   ask: { writeNotes: 'ask' | 'own' }
   model: { kind: 'auto' } | { kind: 'name', name: string } | { kind: 'device' }
   memory: boolean
+  // "Use what PeerSky remembers about me": off for one added from an invite.
+  aboutMe: boolean
   starters: string[]
   style: { kind: 'none' | 'short' | 'detailed' | 'table' | 'custom', text: string }
   ownNotes?: string[]
@@ -85,6 +87,8 @@ export type AgentMessage =
     device?: string
     finish?: string
     limit?: number
+    // The other devices whose memory it was given.
+    memoryFrom?: string[]
     error?: string
     // Cut off, as when PeerSky was closed, not stopped by the person.
     cut?: boolean
@@ -102,6 +106,7 @@ export type AgentRunView = {
   model: { name: string, weak: boolean, local: boolean }
   device: string
   local: boolean
+  memoryFrom?: string[]
   retry: { attempt: number, of: number } | null
   limit: number
   waiting: { reason: string, why?: string, devices?: Array<{ name: string }> } | null

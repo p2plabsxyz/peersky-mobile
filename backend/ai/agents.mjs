@@ -143,6 +143,10 @@ export function fitHistory (system, prior, question, { maxBytes = MAX_HISTORY_BY
  * readPdf(bytes, { signal }): the text of a PDF a page turned out to be.
  * openTab(url): asks the app to open a tab; resolves true when it did.
  * ownDevice(mesh): which devices are the person's own, by id.
+ * memory: the person's own memory, which the app keeps, for an agent with
+ * "Use what PeerSky remembers about me" on (the SDK's aboutMe):
+ * recall({ question, chatId }) -> { lines, devices }, keep({ agentId,
+ * chatId, question, answer, model }) and drop({ agentId, chatId }).
  */
 export function createAgents ({
   enabled,
@@ -156,6 +160,7 @@ export function createAgents ({
   readPdf = null,
   openTab = null,
   ownDevice = () => () => false,
+  memory = null,
   contextLength = 8192,
   idleMs = RUN_IDLE_MS,
   maxRuns = MAX_LIVE_RUNS,
@@ -362,7 +367,28 @@ export function createAgents ({
     run.stepsVersion++
   }
 
-  function startRun ({ mesh, sdk, agent, chat, picked, options, locale }) {
+  // What the person's own memory gave a message, as the screen says it:
+  // the other devices' names, plain and short.
+  function devicesOf (told) {
+    return (Array.isArray(told?.devices) ? told.devices : []).filter((name) => typeof name === 'string' && name.trim()).slice(0, 4).map((name) => oneLine(name, 40))
+  }
+
+  // What the person's own memory has for an agent's message, from this
+  // phone and the devices in the pool with it (memory.recall), within its
+  // limits. Nothing for an agent without aboutMe, or when it fails.
+  async function recall (agent, question, chatId) {
+    const none = { lines: [], devices: [] }
+    if (!memory || agent.aboutMe !== true || !question) return none
+    try {
+      const told = await memory.recall({ question: question.slice(0, 4000), chatId })
+      const lines = (Array.isArray(told?.lines) ? told.lines : []).filter((line) => typeof line === 'string').slice(0, 16).map((line) => line.slice(0, 400))
+      return { lines, devices: devicesOf(told) }
+    } catch {
+      return none
+    }
+  }
+
+  function startRun ({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom = [] }) {
     const run = {
       id: hex(16),
       agentId: agent.id,
@@ -380,6 +406,8 @@ export function createAgents ({
       retry: null,
       limit: 0,
       waiting: null,
+      // The other devices whose memory this message was given.
+      memoryFrom,
       done: false,
       status: '',
       finish: '',
@@ -508,7 +536,8 @@ export function createAgents ({
       steps,
       ...(run.model.name ? { model: run.model.name } : {}),
       ...(run.device ? { device: run.device } : {}),
-      ...(run.limit ? { limit: run.limit } : {})
+      ...(run.limit ? { limit: run.limit } : {}),
+      ...(run.memoryFrom.length ? { memoryFrom: run.memoryFrom } : {})
     }
     try {
       if (final) {
@@ -521,6 +550,11 @@ export function createAgents ({
         // from memory without trying again.
         if (agent.memory && question && answer.content.trim() && !steps.some((step) => step.status === 'failed' || step.status === 'refused')) {
           await store.remember(agent.id, memoryLine({ at: now(), question, steps, answer: answer.content }))
+        }
+        // And in the person's own memory, as a chat in AI Chat is, marked
+        // with the agent, for AI Chat, P2PMD, other agents and devices.
+        if (memory && agent.aboutMe === true && question && answer.content.trim()) {
+          await Promise.resolve().then(() => memory.keep({ agentId: agent.id, chatId: chat.id, question, answer: answer.content, model: run.model.name || '' })).catch(() => {})
         }
         run.status = 'done'
         run.finish = String(final.finish_reason || 'stop')
@@ -611,9 +645,14 @@ export function createAgents ({
     let chat = id ? await store.chat(agent.id, id) : null
     if (id && !chat) throw aiError('ERR_NOT_FOUND', 'That chat is gone')
     const saved = chat ? await store.run(chat.id) : null
+    // Going on from a saved state keeps what that message was given, and
+    // says whose memory it was, as the answer it stopped on did.
+    const fresh = !(resume && saved && !saved.done)
+    const stoppedOn = chat?.messages?.[chat.messages.length - 1]
+    const told = fresh ? await recall(agent, resume ? lastQuestion(chat.messages) : text, id) : { lines: [], devices: devicesOf({ devices: stoppedOn?.role === 'assistant' ? stoppedOn.memoryFrom : [] }) }
     const system = {
       role: 'system',
-      content: sdk.agentSystem(agent, { knowledge: await knowledgeOf(agent), memory: agent.memory ? await store.memory(agent.id) : [], date: new Date(now()) })
+      content: sdk.agentSystem(agent, { knowledge: await knowledgeOf(agent), memory: agent.memory ? await store.memory(agent.id) : [], remembered: told.lines, date: new Date(now()) })
     }
     const options = { model: picked.model, local: picked.local }
     if (resume && saved && !saved.done) {
@@ -641,7 +680,7 @@ export function createAgents ({
       options.messages = fitHistory(system, prior, { role: 'user', content: question })
       await store.dropRun(chat.id)
     }
-    const run = startRun({ mesh, sdk, agent, chat, picked, options, locale })
+    const run = startRun({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom: told.devices })
     return { runId: run.id, chatId: chat.id, model: run.model }
   }
 
@@ -681,12 +720,17 @@ export function createAgents ({
       const id = agentId(payload.id)
       for (const run of runs.values()) if (run.agentId === id) stopRun(run, 'ERR_ABORTED', 'The agent was deleted')
       await Promise.all([...runs.values()].filter((run) => run.agentId === id).map((run) => run.settled))
-      return { removed: await store.remove(id) }
+      const removed = await store.remove(id)
+      await dropMemory(id)
+      return { removed }
     },
 
     async forget (payload) {
       await ready()
-      return { forgotten: await store.forget(agentId(payload.id)) }
+      const id = agentId(payload.id)
+      const forgotten = await store.forget(id)
+      await dropMemory(id)
+      return { forgotten }
     },
 
     // Clear AI memory, from Settings > Local AI.
@@ -786,7 +830,9 @@ export function createAgents ({
       const live = [...runs.values()].filter((run) => run.chatId === id)
       for (const run of live) stopRun(run, 'ERR_ABORTED', 'The chat was deleted')
       await Promise.all(live.map((run) => run.settled))
-      return { removed: await store.removeChat(agent, id) }
+      const removed = await store.removeChat(agent, id)
+      await dropMemory(agent, id)
+      return { removed }
     },
 
     send: (payload) => begin(payload),
@@ -827,6 +873,7 @@ export function createAgents ({
         model: run.model,
         device: run.device,
         local: run.local,
+        memoryFrom: run.memoryFrom,
         retry: run.retry,
         limit: run.limit,
         waiting: run.waiting,
@@ -863,6 +910,14 @@ export function createAgents ({
       await store.notesTaken(keys)
       return {}
     }
+  }
+
+  // What an agent added to the person's memory goes with it: all of it
+  // (Forget, Delete agent), or one chat's. A memory that cannot be reached
+  // does not stop the agent's own delete.
+  async function dropMemory (id, chat = null) {
+    if (!memory) return
+    await Promise.resolve().then(() => memory.drop({ agentId: id, chatId: chat })).catch((error) => logger.warn('[AI agents] Could not take an agent\'s chats out of memory:', error?.message || error))
   }
 
   /** Every run stops, each pending ask answered no, and what they save is on disk before this resolves. */

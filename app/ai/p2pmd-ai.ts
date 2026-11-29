@@ -2,6 +2,8 @@ import * as Crypto from 'expo-crypto'
 import { callBackend } from '../backend'
 import { aiChatAvailability, aiNoRouteReason, describeAIError, isAIStopCode } from '../settings/ai-state.mjs'
 import { cancelPageChat, readPageChat, startPageChat } from './ai-page-chats'
+import { aiMemoryContextWith, aiMemoryFromDevices } from './ai-memory.mjs'
+import { askDevicesMemory } from './ai-memory-devices'
 import { getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { createP2pmdAIJobs } from './p2pmd-ai-jobs.mjs'
 import { createP2pmdAINotes } from './p2pmd-memory.mjs'
@@ -97,11 +99,13 @@ export async function handleP2pmdAIRequest (
       // the words in the note, and a small model wrote the memory into it.
       let memoryAt = ''
       if (memoryOn() && payload.memory !== false) {
-        const context = await getAIMemory().contextWithTime()
-        if (context.text) {
-          messages[0] = { ...messages[0], content: messages[0].content + context.text }
-          memoryAt = context.at
-        }
+        const prompt = typeof payload.prompt === 'string' ? payload.prompt : ''
+        const [context, items] = await Promise.all([getAIMemory().contextWithTime(), askDevicesMemory(call, prompt)])
+        // And what the person's other devices remember about what it was
+        // asked, quoted and marked with each device, as AI Chat gives it.
+        const devices = aiMemoryContextWith(aiMemoryFromDevices(items), prompt).text
+        if (context.text || devices) messages[0] = { ...messages[0], content: messages[0].content + context.text + devices }
+        if (context.text) memoryAt = context.at
       }
       const started = await jobs.begin(noteKey, {
         prompt: typeof payload.prompt === 'string' ? payload.prompt : '',

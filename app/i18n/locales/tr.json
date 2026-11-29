@@ -2440,9 +2440,9 @@
   "Talk instead of typing": "Yazmak yerine konuşun",
   "Tips: {tips}": "İpuçları: {tips}",
   "Closes the tips": "İpuçlarını kapatır",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Önce bir mesh ağına katılın. Ardından oradaki cihazlarınızdan bunu da açmış olanlar bu telefonun yapay zekâ ile sohbetlerinizden hatırladıklarını okuyabilir, buradaki AI Chat de onlarınkini okur.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Kapalı. Açıkken {meshes} içindeki cihazlarınızdan bunu da açmış olanlar bu telefonun yapay zekâ ile sohbetlerinizden hatırladıklarını okuyabilir, buradaki AI Chat de onlarınkini okur.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "PeerSky açıkken {meshes} içindeki cihazlarınızdan bunu da açmış olanlar bu telefonun yapay zekâ ile sohbetlerinizden hatırladıklarını okuyabilir, buradaki AI Chat de onlarınkini okur. Bu kodlardan biri verilen her cihaz da okuyabilir.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Önce bir mesh ağına katılın. Ardından oradaki cihazlarınızdan bunu da açmış olanlar bu telefonun yapay zekâ ile sohbetlerinizden hatırladıklarını okuyabilir, buradaki AI Chat, ajanları ve P2PMD de onlarınkini okur.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Kapalı. Açıkken {meshes} içindeki cihazlarınızdan bunu da açmış olanlar bu telefonun yapay zekâ ile sohbetlerinizden hatırladıklarını okuyabilir, buradaki AI Chat, ajanları ve P2PMD de onlarınkini okur.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "PeerSky açıkken {meshes} içindeki cihazlarınızdan bunu da açmış olanlar bu telefonun yapay zekâ ile sohbetlerinizden hatırladıklarını okuyabilir, buradaki AI Chat, ajanları ve P2PMD de onlarınkini okur. Bu kodlardan biri verilen her cihaz da okuyabilir.",
   "{name} has it on now.": "{name} cihazında şu an açık.",
   "{names} have it on now.": "{names} cihazlarında şu an açık.",
   "{text} {more}": "{text} {more}",
@@ -2613,5 +2613,12 @@
   "What you did not allow was not done.": "İzin vermedikleriniz yapılmadı.",
   "Not asked": "Sorulmadı",
   "Waiting for you": "Sizi bekliyor",
-  "New chat with {name}": "{name} ile yeni sohbet"
+  "New chat with {name}": "{name} ile yeni sohbet",
+  "Use what PeerSky remembers about me": "PeerSky'nin benim hakkımda hatırladıklarını kullan",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Başka sohbetlerde ve diğer cihazlarınızda söyledikleriniz. Bu ajana söyledikleriniz de orada hatırlanır.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "Siz açana kadar PeerSky'nin sizin hakkınızda hatırladıklarını kullanmaz.",
+  "Wants to search for {query}": "{query} aramak istiyor",
+  "Search the web for this?": "Bu web'de aransın mı?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Bu kelimeler PeerSky'nin sizin hakkınızda hatırladıklarından geliyor: {words}.",
+  "Some words come from what PeerSky remembers about you.": "Bazı kelimeler PeerSky'nin sizin hakkınızda hatırladıklarından geliyor."
 }

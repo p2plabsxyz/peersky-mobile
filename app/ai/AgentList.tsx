@@ -313,6 +313,7 @@ export function AgentInviteSheet ({
                   {(tools.length > 0 ? tools : [t('Answer in words only')]).map((line) => <Text key={line} style={[styles.note, { color: colors.text }]}>{`•  ${line}`}</Text>)}
                 </View>
                 <Text style={[styles.note, { color: colors.muted }]}>{t('Every change will ask you first.')}</Text>
+                <Text style={[styles.note, { color: colors.muted }]}>{t('It does not use what PeerSky remembers about you until you turn that on.')}</Text>
               </View>
             )}
           </ScrollView>

@@ -18,6 +18,10 @@ const PDF_FOLDER = 'ai-links'
 const PDF_READ_MS = 30000
 const MAX_PDF_BYTES = 10 * 1024 * 1024
 const ROOM_TIMEOUT_MS = 10000
+// How long the app may take with the person's memory for a message: the
+// other devices get 3 seconds of it (app/ai/ai-memory-devices.ts).
+const MEMORY_READ_MS = 6000
+const MEMORY_WRITE_MS = 10000
 // A note's Yjs state from its host, at most.
 const MAX_ROOM_REPLY_BYTES = 48 * 1024 * 1024
 
@@ -104,6 +108,18 @@ export function phoneAgentDeps ({ askApp } = {}) {
       } finally {
         rmSync(join(dir, file), { force: true })
       }
+    },
+    // The person's own memory is the app's (app/ai/agent-host.ts): what it
+    // has for a message, from this phone and the devices in the pool with
+    // it, and an exchange to keep or take out again. The app checks AI and
+    // memory are on, and every field.
+    memory: {
+      async recall ({ question, chatId }) {
+        const reply = await askApp({ op: 'memory', question, chatId }, MEMORY_READ_MS)
+        return reply?.ok === true ? { lines: reply.lines, devices: reply.devices } : { lines: [], devices: [] }
+      },
+      keep: (exchange) => askApp({ op: 'remember', ...exchange }, MEMORY_WRITE_MS),
+      drop: ({ agentId, chatId }) => askApp({ op: 'memory-drop', agentId, chatId }, MEMORY_WRITE_MS)
     },
     dir: () => getDefaultIdentityStoragePath(),
     async notes ({ AgentError, names }) {

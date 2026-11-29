@@ -2440,9 +2440,9 @@
   "Talk instead of typing": "Parlez au lieu d’écrire",
   "Tips: {tips}": "Astuces : {tips}",
   "Closes the tips": "Ferme les astuces",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Rejoignez d’abord un réseau maillé. Vos appareils qui en font partie et qui l’ont aussi activé pourront alors lire ce dont ce téléphone se souvient de vos discussions avec l’IA, et AI Chat ici lira ce dont ils se souviennent.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Désactivé. Une fois activé, vos appareils de {meshes} qui l’ont aussi activé pourront lire ce dont ce téléphone se souvient de vos discussions avec l’IA, et AI Chat ici lira ce dont ils se souviennent.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "Tant que PeerSky est ouvert, vos appareils de {meshes} qui l’ont aussi activé peuvent lire ce dont ce téléphone se souvient de vos discussions avec l’IA, et AI Chat ici lit ce dont ils se souviennent. Tout appareil à qui l’on donne l’un de ces codes le peut aussi.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Rejoignez d’abord un réseau maillé. Vos appareils qui en font partie et qui l’ont aussi activé pourront alors lire ce dont ce téléphone se souvient de vos discussions avec l’IA, et AI Chat, ses agents et P2PMD ici liront ce dont ils se souviennent.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Désactivé. Une fois activé, vos appareils de {meshes} qui l’ont aussi activé pourront lire ce dont ce téléphone se souvient de vos discussions avec l’IA, et AI Chat, ses agents et P2PMD ici liront ce dont ils se souviennent.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "Tant que PeerSky est ouvert, vos appareils de {meshes} qui l’ont aussi activé peuvent lire ce dont ce téléphone se souvient de vos discussions avec l’IA, et AI Chat, ses agents et P2PMD ici lisent ce dont ils se souviennent. Tout appareil à qui l’on donne l’un de ces codes le peut aussi.",
   "{name} has it on now.": "C’est activé sur {name} en ce moment.",
   "{names} have it on now.": "C’est activé sur {names} en ce moment.",
   "{text} {more}": "{text} {more}",
@@ -2613,5 +2613,12 @@
   "What you did not allow was not done.": "Ce que vous n’avez pas autorisé n’a pas été fait.",
   "Not asked": "Sans demander",
   "Waiting for you": "Vous attend",
-  "New chat with {name}": "Nouvelle discussion avec {name}"
+  "New chat with {name}": "Nouvelle discussion avec {name}",
+  "Use what PeerSky remembers about me": "Utiliser ce dont PeerSky se souvient de moi",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Ce que vous avez dit dans d’autres discussions et sur vos autres appareils. Ce que vous dites à cet agent y est aussi retenu.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "Il n’utilise pas ce dont PeerSky se souvient de vous tant que vous ne l’activez pas.",
+  "Wants to search for {query}": "Veut rechercher {query}",
+  "Search the web for this?": "Rechercher ceci sur le Web ?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Ces mots viennent de ce dont PeerSky se souvient de vous : {words}.",
+  "Some words come from what PeerSky remembers about you.": "Certains mots viennent de ce dont PeerSky se souvient de vous."
 }

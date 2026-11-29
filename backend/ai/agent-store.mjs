@@ -99,6 +99,9 @@ function cleanMessage (message) {
   if (model) out.model = model
   const device = line(message.device, 64)
   if (device) out.device = device
+  // The other devices whose memory the answer was given.
+  const from = (Array.isArray(message.memoryFrom) ? message.memoryFrom : []).slice(0, 4).map((name) => line(name, 40)).filter(Boolean)
+  if (from.length) out.memoryFrom = from
   if (FINISH.has(message.finish)) out.finish = message.finish
   if (Number.isSafeInteger(message.limit) && message.limit > 0 && message.limit <= 64) out.limit = message.limit
   if (out.status === 'error' && typeof message.error === 'string' && CODE.test(message.error)) out.error = message.error
@@ -331,8 +334,12 @@ export function createAgentStore ({ dir, sdk, now = Date.now, logger = console }
         nextFiles.push({ id: fileId, name, text })
         knows.push({ kind: 'file', id: fileId, name })
       }
-      // The notes it made are the store's to keep, not the editor's.
-      const agent = normalizeAgent({ ...given, id, knows, ownNotes: existing ? existing.agent.ownNotes : [] })
+      // The notes it made are the store's to keep, not the editor's. A
+      // screen that leaves out "Use what PeerSky remembers about me" keeps
+      // what the agent had, so one from an invite is never given the
+      // person's memory by an omission.
+      const aboutMe = typeof given.aboutMe === 'boolean' ? given.aboutMe : existing ? existing.agent.aboutMe : undefined
+      const agent = normalizeAgent({ ...given, id, knows, aboutMe, ownNotes: existing ? existing.agent.ownNotes : [] })
       const record = { agent, at: existing ? existing.at : now() }
       const records = existing
         ? current.records.map((old) => (old.agent.id === id ? record : old))

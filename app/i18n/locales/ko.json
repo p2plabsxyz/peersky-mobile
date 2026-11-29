@@ -2364,9 +2364,9 @@
   "Talk instead of typing": "입력 대신 말로 하기",
   "Tips: {tips}": "도움말: {tips}",
   "Closes the tips": "도움말을 닫습니다",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "먼저 메시에 참여하세요. 그러면 그 메시에서 똑같이 이 설정을 켠 내 기기에서 이 휴대폰이 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat도 그 기기들이 기억하는 것을 읽습니다.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "꺼짐. 켜면 {meshes}에서 똑같이 이 설정을 켠 내 기기에서 이 휴대폰이 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat도 그 기기들이 기억하는 것을 읽습니다.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "PeerSky가 열려 있는 동안 {meshes}에서 똑같이 이 설정을 켠 내 기기에서 이 휴대폰이 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat도 그 기기들이 기억하는 것을 읽습니다. 이 코드 중 하나를 받은 기기도 이 휴대폰의 기억을 읽을 수 있습니다.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "먼저 메시에 참여하세요. 그러면 그 메시에서 똑같이 이 설정을 켠 내 기기에서 이 휴대폰이 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat과 그 에이전트, P2PMD도 그 기기들이 기억하는 것을 읽습니다.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "꺼짐. 켜면 {meshes}에서 똑같이 이 설정을 켠 내 기기에서 이 휴대폰이 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat과 그 에이전트, P2PMD도 그 기기들이 기억하는 것을 읽습니다.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "PeerSky가 열려 있는 동안 {meshes}에서 똑같이 이 설정을 켠 내 기기에서 이 휴대폰이 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat과 그 에이전트, P2PMD도 그 기기들이 기억하는 것을 읽습니다. 이 코드 중 하나를 받은 기기도 이 휴대폰의 기억을 읽을 수 있습니다.",
   "{name} has it on now.": "지금 {name}에서 켜져 있습니다.",
   "{names} have it on now.": "지금 {names}에서 켜져 있습니다.",
   "{text} {more}": "{text} {more}",
@@ -2532,5 +2532,12 @@
   "What you did not allow was not done.": "허용하지 않은 일은 하지 않았어요.",
   "Not asked": "묻지 않음",
   "Waiting for you": "내 답을 기다리는 중",
-  "New chat with {name}": "{name}와(과) 새 채팅"
+  "New chat with {name}": "{name}와(과) 새 채팅",
+  "Use what PeerSky remembers about me": "PeerSky가 기억하는 나에 대한 내용 사용",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "다른 채팅과 다른 기기에서 말한 내용이에요. 이 에이전트에게 말한 내용도 그곳에 기억돼요.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "켜기 전까지는 PeerSky가 기억하는 내용을 사용하지 않아요.",
+  "Wants to search for {query}": "{query} 검색하려고 해요",
+  "Search the web for this?": "이것을 웹에서 검색할까요?",
+  "It has these words from what PeerSky remembers about you: {words}.": "PeerSky가 기억하는 내용에서 온 단어가 있어요: {words}.",
+  "Some words come from what PeerSky remembers about you.": "일부 단어는 PeerSky가 기억하는 내용에서 왔어요."
 }

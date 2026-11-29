@@ -2592,9 +2592,9 @@
   "Talk instead of typing": "Говоріть замість того, щоб друкувати",
   "Tips: {tips}": "Підказки: {tips}",
   "Closes the tips": "Закриває підказки",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Спершу приєднайтеся до mesh-мережі. Тоді ваші пристрої в ній, де це теж увімкнено, зможуть читати, що цей телефон пам’ятає з ваших чатів зі ШІ, а AI Chat тут читатиме, що пам’ятають вони.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Вимкнено. Якщо ввімкнути, ваші пристрої в {meshes}, де це теж увімкнено, зможуть читати, що цей телефон пам’ятає з ваших чатів зі ШІ, а AI Chat тут читатиме, що пам’ятають вони.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "Поки PeerSky відкрито, ваші пристрої в {meshes}, де це теж увімкнено, можуть читати, що цей телефон пам’ятає з ваших чатів зі ШІ, а AI Chat тут читає, що пам’ятають вони. Це може й будь-який пристрій, якому дали один із цих кодів.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Спершу приєднайтеся до mesh-мережі. Тоді ваші пристрої в ній, де це теж увімкнено, зможуть читати, що цей телефон пам’ятає з ваших чатів зі ШІ, а AI Chat, його агенти й P2PMD тут читатимуть, що пам’ятають вони.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Вимкнено. Якщо ввімкнути, ваші пристрої в {meshes}, де це теж увімкнено, зможуть читати, що цей телефон пам’ятає з ваших чатів зі ШІ, а AI Chat, його агенти й P2PMD тут читатимуть, що пам’ятають вони.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "Поки PeerSky відкрито, ваші пристрої в {meshes}, де це теж увімкнено, можуть читати, що цей телефон пам’ятає з ваших чатів зі ШІ, а AI Chat, його агенти й P2PMD тут читають, що пам’ятають вони. Це може й будь-який пристрій, якому дали один із цих кодів.",
   "{name} has it on now.": "Зараз увімкнено на {name}.",
   "{names} have it on now.": "Зараз увімкнено на {names}.",
   "{text} {more}": "{text} {more}",
@@ -2775,5 +2775,12 @@
   "What you did not allow was not done.": "Те, що ви не дозволили, не було зроблено.",
   "Not asked": "Без запиту",
   "Waiting for you": "Чекає на вас",
-  "New chat with {name}": "Новий чат з агентом {name}"
+  "New chat with {name}": "Новий чат з агентом {name}",
+  "Use what PeerSky remembers about me": "Використовувати те, що PeerSky пам’ятає про мене",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Те, що ви казали в інших чатах і на інших своїх пристроях. Те, що ви скажете цьому агенту, теж запам’ятається там.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "Він не використовує те, що PeerSky пам’ятає про вас, доки ви це не ввімкнете.",
+  "Wants to search for {query}": "Хоче знайти: {query}",
+  "Search the web for this?": "Шукати це в інтернеті?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Ці слова взято з того, що PeerSky пам’ятає про вас: {words}.",
+  "Some words come from what PeerSky remembers about you.": "Деякі слова взято з того, що PeerSky пам’ятає про вас."
 }

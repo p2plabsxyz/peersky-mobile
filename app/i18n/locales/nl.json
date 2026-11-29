@@ -2440,9 +2440,9 @@
   "Talk instead of typing": "Praat in plaats van te typen",
   "Tips: {tips}": "Tips: {tips}",
   "Closes the tips": "Sluit de tips",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Word eerst lid van een mesh. Daarna kunnen je apparaten daarin die het ook aan hebben lezen wat deze telefoon nog weet van je chats met AI, en leest AI Chat hier wat zij nog weten.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Uit. Staat het aan, dan kunnen je apparaten in {meshes} die het ook aan hebben lezen wat deze telefoon nog weet van je chats met AI, en leest AI Chat hier wat zij nog weten.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "Zolang PeerSky open is, kunnen je apparaten in {meshes} die het ook aan hebben lezen wat deze telefoon nog weet van je chats met AI, en leest AI Chat hier wat zij nog weten. Dat kan ook elk apparaat dat een van die codes krijgt.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Word eerst lid van een mesh. Daarna kunnen je apparaten daarin die het ook aan hebben lezen wat deze telefoon nog weet van je chats met AI, en lezen AI Chat, zijn agents en P2PMD hier wat zij nog weten.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Uit. Staat het aan, dan kunnen je apparaten in {meshes} die het ook aan hebben lezen wat deze telefoon nog weet van je chats met AI, en lezen AI Chat, zijn agents en P2PMD hier wat zij nog weten.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "Zolang PeerSky open is, kunnen je apparaten in {meshes} die het ook aan hebben lezen wat deze telefoon nog weet van je chats met AI, en lezen AI Chat, zijn agents en P2PMD hier wat zij nog weten. Dat kan ook elk apparaat dat een van die codes krijgt.",
   "{name} has it on now.": "{name} heeft het nu aan.",
   "{names} have it on now.": "{names} hebben het nu aan.",
   "{text} {more}": "{text} {more}",
@@ -2613,5 +2613,12 @@
   "What you did not allow was not done.": "Wat je niet hebt toegestaan, is niet gedaan.",
   "Not asked": "Niet gevraagd",
   "Waiting for you": "Wacht op jou",
-  "New chat with {name}": "Nieuwe chat met {name}"
+  "New chat with {name}": "Nieuwe chat met {name}",
+  "Use what PeerSky remembers about me": "Gebruik wat PeerSky over mij onthoudt",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Wat je in andere chats en op je andere apparaten hebt gezegd. Wat je deze agent vertelt, wordt daar ook onthouden.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "Hij gebruikt niet wat PeerSky over je onthoudt tot je dat aanzet.",
+  "Wants to search for {query}": "Wil zoeken naar {query}",
+  "Search the web for this?": "Dit op het web zoeken?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Deze woorden komen uit wat PeerSky over je onthoudt: {words}.",
+  "Some words come from what PeerSky remembers about you.": "Sommige woorden komen uit wat PeerSky over je onthoudt."
 }

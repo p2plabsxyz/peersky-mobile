@@ -2364,9 +2364,9 @@
   "Talk instead of typing": "用說的，不用打字",
   "Tips: {tips}": "提示：{tips}",
   "Closes the tips": "關閉提示",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "請先加入一個 Mesh 網路。之後，其中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat 也會讀取它們記得的內容。",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "已關閉。開啟後，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat 也會讀取它們記得的內容。",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "PeerSky 開啟期間，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat 也會讀取它們記得的內容。拿到其中任一代碼的裝置也可以讀取這支手機記得的內容。",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "請先加入一個 Mesh 網路。之後，其中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "已關閉。開啟後，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "PeerSky 開啟期間，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。拿到其中任一代碼的裝置也可以讀取這支手機記得的內容。",
   "{name} has it on now.": "現在已在 {name} 上開啟。",
   "{names} have it on now.": "現在已在 {names} 上開啟。",
   "{text} {more}": "{text}{more}",
@@ -2532,5 +2532,12 @@
   "What you did not allow was not done.": "你不允許的操作沒有執行。",
   "Not asked": "未詢問",
   "Waiting for you": "等你確認",
-  "New chat with {name}": "與 {name} 的新聊天"
+  "New chat with {name}": "與 {name} 的新聊天",
+  "Use what PeerSky remembers about me": "使用 PeerSky 記得的關於我的內容",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "你在其他聊天和其他裝置上說過的話。你告訴這個 AI 代理的內容也會記在那裡。",
+  "It does not use what PeerSky remembers about you until you turn that on.": "在你開啟之前，它不會使用 PeerSky 記得的關於你的內容。",
+  "Wants to search for {query}": "想搜尋 {query}",
+  "Search the web for this?": "要在網路上搜尋這個嗎？",
+  "It has these words from what PeerSky remembers about you: {words}.": "其中有來自 PeerSky 記得的關於你的內容的詞：{words}。",
+  "Some words come from what PeerSky remembers about you.": "有些詞來自 PeerSky 記得的關於你的內容。"
 }

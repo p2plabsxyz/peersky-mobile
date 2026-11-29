@@ -2364,9 +2364,9 @@
   "Talk instead of typing": "Bicara, tidak perlu mengetik",
   "Tips: {tips}": "Tips: {tips}",
   "Closes the tips": "Menutup tips",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Bergabunglah dengan mesh terlebih dahulu. Lalu perangkat Anda di dalamnya yang juga menyalakan ini dapat membaca apa yang diingat ponsel ini dari obrolan Anda dengan AI, dan AI Chat di sini membaca apa yang mereka ingat.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Mati. Jika aktif, perangkat Anda di {meshes} yang juga menyalakan ini dapat membaca apa yang diingat ponsel ini dari obrolan Anda dengan AI, dan AI Chat di sini membaca apa yang mereka ingat.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "Selama PeerSky terbuka, perangkat Anda di {meshes} yang juga menyalakan ini dapat membaca apa yang diingat ponsel ini dari obrolan Anda dengan AI, dan AI Chat di sini membaca apa yang mereka ingat. Begitu juga perangkat apa pun yang diberi salah satu kode itu.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Bergabunglah dengan mesh terlebih dahulu. Lalu perangkat Anda di dalamnya yang juga menyalakan ini dapat membaca apa yang diingat ponsel ini dari obrolan Anda dengan AI, dan AI Chat, agennya, serta P2PMD di sini membaca apa yang mereka ingat.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Mati. Jika aktif, perangkat Anda di {meshes} yang juga menyalakan ini dapat membaca apa yang diingat ponsel ini dari obrolan Anda dengan AI, dan AI Chat, agennya, serta P2PMD di sini membaca apa yang mereka ingat.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "Selama PeerSky terbuka, perangkat Anda di {meshes} yang juga menyalakan ini dapat membaca apa yang diingat ponsel ini dari obrolan Anda dengan AI, dan AI Chat, agennya, serta P2PMD di sini membaca apa yang mereka ingat. Begitu juga perangkat apa pun yang diberi salah satu kode itu.",
   "{name} has it on now.": "Sekarang aktif di {name}.",
   "{names} have it on now.": "Sekarang aktif di {names}.",
   "{text} {more}": "{text} {more}",
@@ -2532,5 +2532,12 @@
   "What you did not allow was not done.": "Yang tidak Anda izinkan tidak dilakukan.",
   "Not asked": "Tanpa bertanya",
   "Waiting for you": "Menunggu Anda",
-  "New chat with {name}": "Obrolan baru dengan {name}"
+  "New chat with {name}": "Obrolan baru dengan {name}",
+  "Use what PeerSky remembers about me": "Gunakan yang diingat PeerSky tentang saya",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Yang Anda katakan di obrolan lain dan di perangkat Anda yang lain. Yang Anda katakan kepada agen ini juga diingat di sana.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "Agen ini tidak memakai yang diingat PeerSky tentang Anda sampai Anda menyalakannya.",
+  "Wants to search for {query}": "Ingin mencari {query}",
+  "Search the web for this?": "Cari ini di web?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Ada kata-kata ini dari yang diingat PeerSky tentang Anda: {words}.",
+  "Some words come from what PeerSky remembers about you.": "Beberapa kata berasal dari yang diingat PeerSky tentang Anda."
 }

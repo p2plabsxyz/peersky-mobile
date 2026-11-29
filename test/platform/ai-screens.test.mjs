@@ -9,6 +9,8 @@ const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8
 
 const index = await read('app/index.tsx')
 const chat = await read('app/ai/AIChatScreen.tsx')
+// How AI Chat, its agents and P2PMD's Local AI ask the other devices.
+const devicesAsk = await read('app/ai/ai-memory-devices.ts')
 const settings = await read('app/settings/AI.tsx')
 const settingsScreen = await read('app/settings/SettingsScreen.tsx')
 const setting = await read('app/ai/ai-setting.ts')
@@ -141,7 +143,8 @@ describe('the chat screen', () => {
     // Other devices are asked only with this phone's own Share memory with
     // my meshes on (it is a pool), only for a question memory may answer,
     // and the answer says whose memory it used.
-    const ask = chat.slice(chat.indexOf('async function askDevicesMemory'), chat.indexOf('// Every tab\'s conversation'))
+    const ask = devicesAsk.slice(devicesAsk.indexOf('export async function askDevicesMemory'))
+    assert.match(chat, /import \{ askDevicesMemory \} from '\.\/ai-memory-devices'/)
     assert.match(ask, /const settings = readAISettings\(\)\n\s+if \(settings\.memory !== true \|\| settings\.shareMemory !== true\) return \[\]\n\s+if \(!aiWantsMemory\(question\)\) return \[\]/)
     assert.match(chat, /t\('From what \{device\} remembers', \{ device: message\.memoryFrom\.join\(t\(', '\)\) \}\)/)
     assert.match(chat, /getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: chatId,/)
@@ -235,7 +238,7 @@ describe('the chat screen', () => {
     assert.match(ask, /askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\)/)
     assert.match(ask, /step\(fromMemory && memory\.text \? remember : doing\)/)
     assert.match(ask, /\{ kind: 'pictures', topic, count: pictures \}/)
-    assert.match(chat, /onAsking\(\)\n\s+let timer/)
+    assert.match(devicesAsk, /onAsking\(\)\n\s+let timer/)
     // Voice mode is fed the same line.
     assert.match(chat, /const voiceTask = voiceAnswer \? describeAIVoiceStatus\(voiceAnswer\) : ''/)
     assert.match(chat, /task=\{voiceTask\}/)

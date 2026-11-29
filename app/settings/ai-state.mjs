@@ -288,15 +288,15 @@ function shapeMemoryReaders (raw) {
 export function aiMeshMemoryText (status, { on = false } = {}) {
   const readers = status?.memoryReaders
   const meshes = Array.isArray(readers?.meshes) && readers.meshes.length > 0 ? readers.meshes : Array.isArray(status?.meshes) ? status.meshes : []
-  if (meshes.length === 0) return t('Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.')
+  if (meshes.length === 0) return t('Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.')
   const names = meshes.map((mesh, index) => aiMeshName(mesh, index, meshes.length)).join(t(', '))
   const pooled = (Array.isArray(readers?.devices) ? readers.devices : [])
     .filter((device) => device?.pool === true)
     .slice(0, 12)
     .map((device) => device.name || t('Device'))
   const text = on
-    ? t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.', { meshes: names })
-    : t('Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.', { meshes: names })
+    ? t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.', { meshes: names })
+    : t('Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.', { meshes: names })
   if (pooled.length === 0) return text
   const more = pooled.length === 1 ? t('{name} has it on now.', { name: pooled[0] }) : t('{names} have it on now.', { names: pooled.join(t(', ')) })
   // Two sentences, as each language puts them side by side.

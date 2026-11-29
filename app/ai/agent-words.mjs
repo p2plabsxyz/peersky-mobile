@@ -52,6 +52,7 @@ export function newAgentDraft () {
     ask: { writeNotes: 'ask' },
     model: { kind: 'auto' },
     memory: true,
+    aboutMe: true,
     starters: [],
     style: { kind: 'none', text: '' }
   }
@@ -171,6 +172,9 @@ export function describeAgentStep (step) {
     case 'search':
       if (done) return t('Searched for {query}', { query: step.query || '' })
       if (working) return t('Searching for {query}', { query: step.query || '' })
+      // A search with words from what PeerSky remembers asks first.
+      if (status === 'asking') return t('Wants to search for {query}', { query: step.query || '' })
+      if (status === 'denied') return `${t('Wants to search for {query}', { query: step.query || '' })} · ${t('You said no')}`
       return t('Could not search for {query}', { query: step.query || '' })
     case 'page':
       if (done) return t('Read {host}', { host })
@@ -231,6 +235,13 @@ export function describeAgentAsk (ask) {
   if (preview.kind === 'tab') return said(t('Open this in a new tab?'), url, { address: true })
   if (preview.kind === 'page') {
     return said(t('Read this page?'), url, { detail: t('The address did not come from you or from a page it read.'), address: true })
+  }
+  if (preview.kind === 'search') {
+    // Words it has only from memory would go to the search site.
+    const words = (Array.isArray(preview.remembered) ? preview.remembered : []).filter((word) => typeof word === 'string' && word.trim()).slice(0, 8).map((word) => word.trim().slice(0, 40))
+    return said(t('Search the web for this?'), typeof preview.query === 'string' ? preview.query : '', {
+      detail: words.length > 0 ? t('It has these words from what PeerSky remembers about you: {words}.', { words: words.join(t(', ')) }) : t('Some words come from what PeerSky remembers about you.')
+    })
   }
   // A tool this build does not know: it is shown as it came, and can only
   // be refused or allowed as a whole.
@@ -326,6 +337,8 @@ export function agentFromDraft (draft) {
       ? { kind: 'device' }
       : draft?.model?.kind === 'name' && typeof draft.model.name === 'string' && draft.model.name ? { kind: 'name', name: draft.model.name } : { kind: 'auto' },
     memory: draft?.memory !== false,
+    // Memory off turns this off too.
+    aboutMe: draft?.memory !== false && draft?.aboutMe !== false,
     starters,
     style: style === 'custom'
       ? (typeof draft.style.text === 'string' && draft.style.text.trim() ? { kind: 'custom', text: draft.style.text.trim() } : { kind: 'none', text: '' })

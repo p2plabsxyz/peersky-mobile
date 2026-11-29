@@ -22,7 +22,6 @@ import {
   RPC_AI_CHAT_READ,
   RPC_AI_CHAT_START,
   RPC_AI_MEDIA,
-  RPC_AI_MEMORY,
   RPC_AI_WEB
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
@@ -86,7 +85,8 @@ import {
   stopAIAnswer
 } from './ai-chat.mjs'
 import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
-import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout, aiWantsMemory } from './ai-memory.mjs'
+import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout } from './ai-memory.mjs'
+import { askDevicesMemory } from './ai-memory-devices'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
@@ -193,28 +193,6 @@ type AIStep = {
 }
 
 type ChatSummary = { id: string, title: string, updatedAt: number, count: number }
-
-// The longest AI Chat waits for what the person's other devices remember.
-const DEVICES_WAIT_MS = 3000
-
-// What the person's other devices remember about a question, from those in
-// the pool with this phone (RPC_AI_MEMORY): asked only with its own Share
-// memory with my meshes on, only for a question memory may answer, and never
-// waited on for long. onAsking hears when they are asked, for the status.
-async function askDevicesMemory (call: AICallRpc, question: string, onAsking: () => void = () => {}): Promise<unknown[]> {
-  const settings = readAISettings()
-  if (settings.memory !== true || settings.shareMemory !== true) return []
-  if (!aiWantsMemory(question)) return []
-  onAsking()
-  let timer: ReturnType<typeof setTimeout> | null = null
-  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEVICES_WAIT_MS) })
-  try {
-    const reply = await Promise.race([call(RPC_AI_MEMORY, { question: question.slice(0, 500) }).catch(() => null), late])
-    return reply?.ok === true && Array.isArray(reply.items) ? reply.items : []
-  } finally {
-    if (timer) clearTimeout(timer)
-  }
-}
 
 // Every tab's conversation, in memory for as long as the app runs, so
 // switching tabs and back finds it again. Past chats are kept apart, on

@@ -2364,9 +2364,9 @@
   "Talk instead of typing": "พูดแทนการพิมพ์",
   "Tips: {tips}": "เคล็ดลับ: {tips}",
   "Closes the tips": "ปิดเคล็ดลับ",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "เข้าร่วมเครือข่ายเมชก่อน จากนั้นอุปกรณ์ของคุณในเครือข่ายที่เปิดตัวเลือกนี้ไว้ด้วยจะอ่านได้ว่าโทรศัพท์เครื่องนี้จำอะไรจากแชตกับ AI ของคุณได้บ้าง และ AI Chat ที่นี่ก็อ่านสิ่งที่อุปกรณ์เหล่านั้นจำได้",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "ปิดอยู่ เมื่อเปิด อุปกรณ์ของคุณใน {meshes} ที่เปิดตัวเลือกนี้ไว้ด้วยจะอ่านได้ว่าโทรศัพท์เครื่องนี้จำอะไรจากแชตกับ AI ของคุณได้บ้าง และ AI Chat ที่นี่ก็อ่านสิ่งที่อุปกรณ์เหล่านั้นจำได้",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "ขณะที่ PeerSky เปิดอยู่ อุปกรณ์ของคุณใน {meshes} ที่เปิดตัวเลือกนี้ไว้ด้วยอ่านได้ว่าโทรศัพท์เครื่องนี้จำอะไรจากแชตกับ AI ของคุณได้บ้าง และ AI Chat ที่นี่ก็อ่านสิ่งที่อุปกรณ์เหล่านั้นจำได้ อุปกรณ์ใดก็ตามที่ได้รับรหัสเหล่านั้นก็อ่านได้เช่นกัน",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "เข้าร่วมเครือข่ายเมชก่อน จากนั้นอุปกรณ์ของคุณในเครือข่ายที่เปิดตัวเลือกนี้ไว้ด้วยจะอ่านได้ว่าโทรศัพท์เครื่องนี้จำอะไรจากแชตกับ AI ของคุณได้บ้าง และ AI Chat เอเจนต์ของมัน และ P2PMD ที่นี่ก็อ่านสิ่งที่อุปกรณ์เหล่านั้นจำได้",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "ปิดอยู่ เมื่อเปิด อุปกรณ์ของคุณใน {meshes} ที่เปิดตัวเลือกนี้ไว้ด้วยจะอ่านได้ว่าโทรศัพท์เครื่องนี้จำอะไรจากแชตกับ AI ของคุณได้บ้าง และ AI Chat เอเจนต์ของมัน และ P2PMD ที่นี่ก็อ่านสิ่งที่อุปกรณ์เหล่านั้นจำได้",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "ขณะที่ PeerSky เปิดอยู่ อุปกรณ์ของคุณใน {meshes} ที่เปิดตัวเลือกนี้ไว้ด้วยอ่านได้ว่าโทรศัพท์เครื่องนี้จำอะไรจากแชตกับ AI ของคุณได้บ้าง และ AI Chat เอเจนต์ของมัน และ P2PMD ที่นี่ก็อ่านสิ่งที่อุปกรณ์เหล่านั้นจำได้ อุปกรณ์ใดก็ตามที่ได้รับรหัสเหล่านั้นก็อ่านได้เช่นกัน",
   "{name} has it on now.": "ตอนนี้เปิดอยู่บน {name}",
   "{names} have it on now.": "ตอนนี้เปิดอยู่บน {names}",
   "{text} {more}": "{text} {more}",
@@ -2532,5 +2532,12 @@
   "What you did not allow was not done.": "ไม่ได้ทำสิ่งที่คุณไม่อนุญาต",
   "Not asked": "ไม่ได้ถาม",
   "Waiting for you": "รอคุณอยู่",
-  "New chat with {name}": "แชทใหม่กับ {name}"
+  "New chat with {name}": "แชทใหม่กับ {name}",
+  "Use what PeerSky remembers about me": "ใช้สิ่งที่ PeerSky จำเกี่ยวกับฉันได้",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "สิ่งที่คุณพูดในแชทอื่นและบนอุปกรณ์อื่นของคุณ สิ่งที่คุณบอกเอเจนต์นี้จะถูกจำไว้ที่นั่นด้วย",
+  "It does not use what PeerSky remembers about you until you turn that on.": "จะไม่ใช้สิ่งที่ PeerSky จำเกี่ยวกับคุณได้จนกว่าคุณจะเปิด",
+  "Wants to search for {query}": "ต้องการค้นหา {query}",
+  "Search the web for this?": "ค้นหาสิ่งนี้บนเว็บไหม",
+  "It has these words from what PeerSky remembers about you: {words}.": "มีคำเหล่านี้จากสิ่งที่ PeerSky จำเกี่ยวกับคุณได้: {words}",
+  "Some words come from what PeerSky remembers about you.": "บางคำมาจากสิ่งที่ PeerSky จำเกี่ยวกับคุณได้"
 }

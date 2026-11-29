@@ -2516,9 +2516,9 @@
   "Talk instead of typing": "टङ्कनस्य स्थाने वदतु",
   "Tips: {tips}": "सूचनाः: {tips}",
   "Closes the tips": "सूचनाः पिदधाति",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "प्रथमं कस्मिंश्चित् मेश-जाले सम्मिलतु। ततः तत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् अयं दूरभाषः AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat च तेषां स्मृतिं पठति।",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "निष्क्रियम्। सक्रिये सति {meshes} इत्यत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् अयं दूरभाषः AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat च तेषां स्मृतिं पठति।",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "यावत् PeerSky उद्घाटितम् अस्ति, तावत् {meshes} इत्यत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् अयं दूरभाषः AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat च तेषां स्मृतिं पठति। यस्मै उपकरणाय एतेषु कश्चन सङ्केतः दीयते, तदपि शक्नोति।",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "प्रथमं कस्मिंश्चित् मेश-जाले सम्मिलतु। ततः तत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् अयं दूरभाषः AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat, तस्य प्रतिनिधयः P2PMD च तेषां स्मृतिं पठन्ति।",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "निष्क्रियम्। सक्रिये सति {meshes} इत्यत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् अयं दूरभाषः AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat, तस्य प्रतिनिधयः P2PMD च तेषां स्मृतिं पठन्ति।",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "यावत् PeerSky उद्घाटितम् अस्ति, तावत् {meshes} इत्यत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् अयं दूरभाषः AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat, तस्य प्रतिनिधयः P2PMD च तेषां स्मृतिं पठन्ति। यस्मै उपकरणाय एतेषु कश्चन सङ्केतः दीयते, तदपि शक्नोति।",
   "{name} has it on now.": "इदानीं {name} इत्यत्र सक्रियम् अस्ति।",
   "{names} have it on now.": "इदानीं {names} इत्यत्र सक्रियम् अस्ति।",
   "{text} {more}": "{text} {more}",
@@ -2694,5 +2694,12 @@
   "What you did not allow was not done.": "यत् भवता न अनुमतं तत् न कृतम्।",
   "Not asked": "अपृष्ट्वा",
   "Waiting for you": "भवतः प्रतीक्षां करोति",
-  "New chat with {name}": "{name} सह नवः वार्तालापः"
+  "New chat with {name}": "{name} सह नवः वार्तालापः",
+  "Use what PeerSky remembers about me": "PeerSky मम विषये यत् स्मरति तत् उपयुज्यताम्",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "अन्येषु वार्तालापेषु भवतः अन्येषु उपकरणेषु च भवता यत् उक्तम्। अस्मै प्रतिनिधये भवान् यत् वदति तदपि तत्र स्मर्यते।",
+  "It does not use what PeerSky remembers about you until you turn that on.": "यावत् भवान् एतत् न प्रवर्तयति तावत् PeerSky भवतः विषये यत् स्मरति तत् एषः न उपयुङ्क्ते।",
+  "Wants to search for {query}": "{query} अन्वेष्टुम् इच्छति",
+  "Search the web for this?": "एतत् जाले अन्विष्यताम् किम्?",
+  "It has these words from what PeerSky remembers about you: {words}.": "अत्र PeerSky भवतः विषये यत् स्मरति तस्मात् इमे शब्दाः सन्ति: {words}।",
+  "Some words come from what PeerSky remembers about you.": "केचन शब्दाः PeerSky भवतः विषये यत् स्मरति तस्मात् आगताः।"
 }

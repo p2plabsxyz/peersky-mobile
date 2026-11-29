@@ -2364,9 +2364,9 @@
   "Talk instead of typing": "Nói thay vì gõ",
   "Tips: {tips}": "Mẹo: {tips}",
   "Closes the tips": "Đóng các mẹo",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Hãy tham gia một mạng mesh trước. Sau đó các thiết bị của bạn trong đó cũng bật mục này có thể đọc những gì điện thoại này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat ở đây đọc những gì chúng nhớ.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Đang tắt. Khi bật, các thiết bị của bạn trong {meshes} cũng bật mục này có thể đọc những gì điện thoại này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat ở đây đọc những gì chúng nhớ.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "Khi PeerSky đang mở, các thiết bị của bạn trong {meshes} cũng bật mục này có thể đọc những gì điện thoại này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat ở đây đọc những gì chúng nhớ. Bất kỳ thiết bị nào được đưa một trong các mã đó cũng có thể.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Hãy tham gia một mạng mesh trước. Sau đó các thiết bị của bạn trong đó cũng bật mục này có thể đọc những gì điện thoại này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat, các tác nhân của nó cùng P2PMD ở đây đọc những gì chúng nhớ.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Đang tắt. Khi bật, các thiết bị của bạn trong {meshes} cũng bật mục này có thể đọc những gì điện thoại này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat, các tác nhân của nó cùng P2PMD ở đây đọc những gì chúng nhớ.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "Khi PeerSky đang mở, các thiết bị của bạn trong {meshes} cũng bật mục này có thể đọc những gì điện thoại này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat, các tác nhân của nó cùng P2PMD ở đây đọc những gì chúng nhớ. Bất kỳ thiết bị nào được đưa một trong các mã đó cũng có thể.",
   "{name} has it on now.": "Hiện đang bật trên {name}.",
   "{names} have it on now.": "Hiện đang bật trên {names}.",
   "{text} {more}": "{text} {more}",
@@ -2532,5 +2532,12 @@
   "What you did not allow was not done.": "Những gì bạn không cho phép đã không được thực hiện.",
   "Not asked": "Không hỏi",
   "Waiting for you": "Đang chờ bạn",
-  "New chat with {name}": "Cuộc trò chuyện mới với {name}"
+  "New chat with {name}": "Cuộc trò chuyện mới với {name}",
+  "Use what PeerSky remembers about me": "Dùng những gì PeerSky nhớ về tôi",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Những gì bạn đã nói trong các cuộc trò chuyện khác và trên các thiết bị khác của bạn. Những gì bạn nói với tác nhân này cũng được nhớ ở đó.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "Tác nhân này không dùng những gì PeerSky nhớ về bạn cho đến khi bạn bật lên.",
+  "Wants to search for {query}": "Muốn tìm {query}",
+  "Search the web for this?": "Tìm điều này trên web?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Có những từ này từ những gì PeerSky nhớ về bạn: {words}.",
+  "Some words come from what PeerSky remembers about you.": "Một số từ đến từ những gì PeerSky nhớ về bạn."
 }

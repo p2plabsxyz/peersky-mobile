@@ -2440,9 +2440,9 @@
   "Talk instead of typing": "Habla en lugar de escribir",
   "Tips: {tips}": "Consejos: {tips}",
   "Closes the tips": "Cierra los consejos",
-  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Primero únete a una red mesh. Después, tus dispositivos en ella que también lo tengan activado podrán leer lo que este teléfono recuerda de tus chats con la IA, y AI Chat aquí leerá lo que recuerdan ellos.",
-  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.": "Desactivado. Si lo activas, tus dispositivos de {meshes} que también lo tengan activado podrán leer lo que este teléfono recuerda de tus chats con la IA, y AI Chat aquí leerá lo que recuerdan ellos.",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.": "Mientras PeerSky esté abierto, tus dispositivos de {meshes} que también lo tengan activado pueden leer lo que este teléfono recuerda de tus chats con la IA, y AI Chat aquí lee lo que recuerdan ellos. También puede hacerlo cualquier dispositivo que reciba uno de esos códigos.",
+  "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Primero únete a una red mesh. Después, tus dispositivos en ella que también lo tengan activado podrán leer lo que este teléfono recuerda de tus chats con la IA, y AI Chat, sus agentes y P2PMD aquí leerán lo que recuerdan ellos.",
+  "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Desactivado. Si lo activas, tus dispositivos de {meshes} que también lo tengan activado podrán leer lo que este teléfono recuerda de tus chats con la IA, y AI Chat, sus agentes y P2PMD aquí leerán lo que recuerdan ellos.",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "Mientras PeerSky esté abierto, tus dispositivos de {meshes} que también lo tengan activado pueden leer lo que este teléfono recuerda de tus chats con la IA, y AI Chat, sus agentes y P2PMD aquí leen lo que recuerdan ellos. También puede hacerlo cualquier dispositivo que reciba uno de esos códigos.",
   "{name} has it on now.": "{name} lo tiene activado ahora.",
   "{names} have it on now.": "{names} lo tienen activado ahora.",
   "{text} {more}": "{text} {more}",
@@ -2613,5 +2613,12 @@
   "What you did not allow was not done.": "Lo que no permitiste no se hizo.",
   "Not asked": "Sin preguntar",
   "Waiting for you": "Te está esperando",
-  "New chat with {name}": "Nuevo chat con {name}"
+  "New chat with {name}": "Nuevo chat con {name}",
+  "Use what PeerSky remembers about me": "Usar lo que PeerSky recuerda de mí",
+  "What you said in other chats and on your other devices. What you tell this agent is remembered there too.": "Lo que dijiste en otros chats y en tus otros dispositivos. Lo que le digas a este agente también se recordará allí.",
+  "It does not use what PeerSky remembers about you until you turn that on.": "No usa lo que PeerSky recuerda de ti hasta que lo actives.",
+  "Wants to search for {query}": "Quiere buscar {query}",
+  "Search the web for this?": "¿Buscar esto en la web?",
+  "It has these words from what PeerSky remembers about you: {words}.": "Tiene estas palabras de lo que PeerSky recuerda de ti: {words}.",
+  "Some words come from what PeerSky remembers about you.": "Algunas palabras vienen de lo que PeerSky recuerda de ti."
 }

@@ -43,6 +43,7 @@ import { type Agent, agentCall, type AgentKnows, type AgentModelPick } from './a
 import type { AIChatColors } from './ai-colors'
 import type { AICallRpc } from './ai-types'
 import { AgentPicture } from './AgentParts'
+import { getAIMemory } from './ai-memory-store'
 import { pickFiles } from './attachments-read'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
@@ -137,14 +138,16 @@ export function AgentEditor ({
     else if (target.mode === 'draft') show({ ...(newAgentDraft() as Draft), ...target.agent })
     else {
       setDraft(null)
-      void agentCall(call, 'get', { id: target.id }).then((reply) => {
+      void agentCall(call, 'get', { id: target.id }).then(async (reply) => {
         if (opened !== openRef.current) return
         if (!reply.ok || !reply.agent) {
           setError(describeAgentSaveError(reply))
           return
         }
         show(reply.agent as Draft)
-        setRemembers(Number(reply.remembers) || 0)
+        // Its own memory, and what it added to what PeerSky remembers: Forget takes both.
+        const added = await getAIMemory().agentCount(target.id)
+        if (opened === openRef.current) setRemembers((Number(reply.remembers) || 0) + added)
       })
     }
   }, [call, target])
@@ -522,9 +525,22 @@ export function AgentEditor ({
                       thumbColor={draft.memory ? colors.accent : '#ffffff'}
                       trackColor={SWITCH_TRACK}
                       value={draft.memory}
-                      onValueChange={(memory) => change({ memory })}
+                      // Memory off turns what PeerSky remembers off for it too.
+                      onValueChange={(memory) => change(memory ? { memory } : { memory, aboutMe: false })}
                     />
                   </View>
+                  <View style={[styles.switchRow, styles.divider, { borderTopColor: colors.border }, draft.memory ? null : styles.disabled]}>
+                    <Text style={[styles.rowLabel, { color: colors.text }]}>{t('Use what PeerSky remembers about me')}</Text>
+                    <Switch
+                      accessibilityLabel={t('Use what PeerSky remembers about me')}
+                      disabled={!draft.memory}
+                      thumbColor={draft.memory && draft.aboutMe !== false ? colors.accent : '#ffffff'}
+                      trackColor={SWITCH_TRACK}
+                      value={draft.memory && draft.aboutMe !== false}
+                      onValueChange={(aboutMe) => change({ aboutMe })}
+                    />
+                  </View>
+                  <Text style={[styles.hint, styles.sub, styles.subHint, { color: colors.muted }]}>{t('What you said in other chats and on your other devices. What you tell this agent is remembered there too.')}</Text>
                   {!isNew && (
                     <Pressable
                       accessibilityRole='button'

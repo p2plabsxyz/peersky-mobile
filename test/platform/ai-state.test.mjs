@@ -658,19 +658,19 @@ describe('Settings > Local AI keeps', () => {
         { id: 'e'.repeat(64), name: 'Tablet', online: false, pool: false }
       ]
     })
-    assert.equal(aiMeshMemoryText(status, { on: true }), 'While PeerSky is open, your devices in Home that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes. Studio Mac, iPad have it on now.')
-    assert.equal(aiMeshMemoryText(status, { on: false }), 'Off. With it on, your devices in Home that have it on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. Studio Mac, iPad have it on now.')
+    assert.equal(aiMeshMemoryText(status, { on: true }), 'While PeerSky is open, your devices in Home that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes. Studio Mac, iPad have it on now.')
+    assert.equal(aiMeshMemoryText(status, { on: false }), 'Off. With it on, your devices in Home that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Studio Mac, iPad have it on now.')
     const one = { ...status, memoryReaders: { ...status.memoryReaders, devices: status.memoryReaders.devices.slice(1) } }
     assert.match(aiMeshMemoryText(one, { on: true }), / iPad has it on now\.$/)
-    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true, meshes: [home] }), { on: true }), 'While PeerSky is open, your devices in Home that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs. So can any device given one of those codes.')
-    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true }), { on: true }), 'Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat here reads theirs.')
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true, meshes: [home] }), { on: true }), 'While PeerSky is open, your devices in Home that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.')
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true }), { on: true }), 'Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.')
     registerCatalogs({
       de: () => JSON.parse(readFileSync(new URL('../../app/i18n/locales/de.json', import.meta.url), 'utf8')),
       ja: () => JSON.parse(readFileSync(new URL('../../app/i18n/locales/ja.json', import.meta.url), 'utf8'))
     })
     setLanguage('de')
     try {
-      assert.equal(aiMeshMemoryText(status, { on: false }), 'Aus. Ist es an, können deine Geräte in Home, die es auch eingeschaltet haben, lesen, was dieses Telefon von deinen Chats mit KI noch weiß, und AI Chat hier liest, was sie noch wissen. Studio Mac, iPad haben es gerade an.')
+      assert.equal(aiMeshMemoryText(status, { on: false }), 'Aus. Ist es an, können deine Geräte in Home, die es auch eingeschaltet haben, lesen, was dieses Telefon von deinen Chats mit KI noch weiß, und AI Chat, seine Agenten und P2PMD lesen hier, was sie noch wissen. Studio Mac, iPad haben es gerade an.')
       // Sentences side by side as Japanese puts them: no space between.
       setLanguage('ja')
       assert.match(aiMeshMemoryText(one, { on: true }), /読めます。今は iPad でオンになっています。$/)

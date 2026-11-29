@@ -34,6 +34,7 @@ const MAX_QUESTION = 32000
 const MAX_READ_FAILURES = 3
 const NO_STEPS: AgentStep[] = []
 const NO_SOURCES: Array<{ n: number, url: string, title: string }> = []
+const NO_DEVICES: string[] = []
 
 // The run this screen reads, and what it shows of it so far.
 type Live = {
@@ -45,6 +46,7 @@ type Live = {
   retrying: boolean
   limit: number
   waiting: AgentRunView['waiting']
+  memoryFrom?: string[]
 }
 
 type Row =
@@ -239,7 +241,8 @@ export function AgentChat ({
         model: view.model?.name || '',
         retrying: view.retry !== null,
         limit: view.limit || 0,
-        waiting: view.waiting
+        waiting: view.waiting,
+        memoryFrom: Array.isArray(view.memoryFrom) ? view.memoryFrom : undefined
       })
       // The keyboard steps aside for an ask, and does not jump back after it.
       if (view.ask) Keyboard.dismiss()
@@ -588,12 +591,17 @@ const AnswerRow = memo(function AnswerRow ({
   const model = live ? live.model : message?.model || ''
   const device = live ? live.device : message?.device || ''
   const limit = live ? live.limit : message?.limit || 0
+  // As AI Chat says it above an answer that used another device's memory.
+  const memoryFrom = (live ? live.memoryFrom : message?.memoryFrom) || NO_DEVICES
   const thinking = live !== null && content === '' && !steps.some((step) => step.status === 'running' || step.status === 'asking')
   const waiting = live ? describeAIWait(live.waiting, { model }) as string : ''
   return (
     <View style={styles.messageRow}>
       {(model !== '' || device !== '') && (
         <Text style={[styles.where, { color: colors.muted }]}>{[model, device].filter(Boolean).join(' · ')}</Text>
+      )}
+      {memoryFrom.length > 0 && (
+        <Text style={[styles.where, { color: colors.muted }]}>{t('From what {device} remembers', { device: memoryFrom.join(t(', ')) })}</Text>
       )}
       <View style={[styles.bubble, styles.answerBubble, { backgroundColor: colors.peerBubble }]}>
         <AgentSteps steps={steps} colors={colors} live={live !== null} />

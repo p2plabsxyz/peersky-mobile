@@ -147,7 +147,7 @@ In the list, tap an agent to show or hide its chats; nothing else changes. "New 
 
 ## AI Chat: an agent asks before it changes anything
 
-Before an agent writes a note or opens a tab, AI Chat shows the exact change: the note's name, whether it is new, added to or replaced, and all of the text, or the whole address. Tap "Allow" or "Don't allow". Nothing is written until you tap "Allow". Going to another chat does not answer it: the ask waits, and that chat says "Waiting for you" in the list. With "Don't ask for notes it made" on, it adds to a note it made itself without asking. Anything else always asks. Agents run on your own devices and never use the public mesh.
+Before an agent writes a note or opens a tab, or searches the web with words it has only from what PeerSky remembers about you, AI Chat shows the exact change: the note's name, whether it is new, added to or replaced, and all of the text, or the whole address or search. Tap "Allow" or "Don't allow". Nothing is written until you tap "Allow". Going to another chat does not answer it: the ask waits, and that chat says "Waiting for you" in the list. With "Don't ask for notes it made" on, it adds to a note it made itself without asking. Anything else always asks. Agents run on your own devices and never use the public mesh.
 
 ## AI Chat: edit, share or delete an agent
 
@@ -155,7 +155,8 @@ Before an agent writes a note or opens a tab, AI Chat shows the exact change: th
 2. Tap the sliders button beside it, or tap its name at the top of a chat with it. The editor opens.
 3. Change what you like and tap "Save".
 4. "Share" gives an invite to copy or send. It carries the name, picture, instructions, what it may do, starters and answer style, never memory, notes, files or chats.
-5. "Forget" under "Memory" clears what it remembers. "Delete agent" deletes it with its chats and what it remembers.
+5. "Use what PeerSky remembers about me" under "Memory" lets it use what you said in other chats and on your other devices, and keeps what you tell it there too. It is on for agents you make, off for one added from an invite until you turn it on.
+6. "Forget" under "Memory" clears what it remembers. "Delete agent" deletes it with its chats and what it remembers.
 
 To add an agent someone sent you: "Add from an invite" in the same list, paste the invite, read what it will be able to do, then "Add agent". Every change it makes will ask you first.
 

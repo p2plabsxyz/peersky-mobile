@@ -231,6 +231,8 @@ export function createAIMeshClient (options = {}) {
       drives: agentDeps.drives || null,
       readPdf: agentDeps.readPdf || null,
       openTab: agentDeps.openTab || null,
+      // The person's own memory, which the app keeps (agent-phone.mjs).
+      memory: agentDeps.memory || null,
       // The pages an agent reads, with the fetch a web search uses.
       webFetch: async ({ locale }) => searchFetch
         ? searchFetch({ locale })
