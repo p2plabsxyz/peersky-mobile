@@ -1,8 +1,10 @@
 import { requireOptionalNativeModule } from 'expo'
+import { File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 
 import { getIdentityStoragePath } from '../../backend'
-import { createSpeechQueue } from './speech-queue.mjs'
+import { createSpeechQueue, PRIMER_MS } from './speech-queue.mjs'
+import { silentWav } from './speech-text.mjs'
 
 // The phone's own voice engines for AI Chat: the in-repo module
 // modules/peersky-voice (microphone, Silero voice detection, sherpa-onnx
@@ -13,7 +15,7 @@ import { createSpeechQueue } from './speech-queue.mjs'
 export type VoiceEvent = {
   onLevel: { level: number, output: boolean }
   onSpeaking: { speaking: boolean }
-  onSegment: { path: string, samples: number, start: number, ms: number }
+  onSegment: { path: string, samples: number, start: number, ms: number, fileMs?: number }
   onPartial: { path: string, ms: number }
   onPlayback: { playing: boolean }
   onStopped: { reason: string }
@@ -23,7 +25,10 @@ type Subscription = { remove: () => void }
 
 export type VoiceNative = {
   info: () => { speech: boolean, vad?: boolean, simulator: boolean }
-  start: (options: { minSilence?: number, minSpeech?: number, maxSpeech?: number, threshold?: number, partialMs?: number }) => Promise<void>
+  start: (options: {
+    minSilence?: number, minSpeech?: number, maxSpeech?: number, threshold?: number, partialMs?: number,
+    gateDb?: number, playGateDb?: number, minDb?: number, dropDb?: number, personDb?: number, hangMs?: number
+  }) => Promise<void>
   setMuted: (muted: boolean) => void
   stop: () => Promise<void>
   loadVoice: (dir: string) => Promise<{ sampleRate: number }>
@@ -77,6 +82,21 @@ function loadWhisper (): WhisperModule | null {
   return whisper
 }
 
+// A few seconds of silence in the app's cache, for the model's first pass
+// after it loads (speech-queue.mjs primer). '' when it cannot be written.
+function primerFile () {
+  try {
+    const file = new File(Paths.cache, 'peersky-voice-primer.wav')
+    if (!file.exists) {
+      file.create()
+      file.write(silentWav(PRIMER_MS))
+    }
+    return file.uri
+  } catch {
+    return ''
+  }
+}
+
 // Loading, transcribing and letting go, one after another (speech-queue.mjs).
 const speech = createSpeechQueue({
   async load (pack: string) {
@@ -85,17 +105,18 @@ const speech = createSpeechQueue({
     if (!lib || !file) throw Object.assign(new Error('Speech to text is not in this build'), { code: 'ERR_NO_STT' })
     // The simulator has no Metal for whisper.cpp; phones do.
     return lib.initWhisper({ filePath: `${voicePackFolder(pack)}/${file}`, useGpu: !voiceBuildInfo().simulator, useCoreMLIos: false })
-  }
+  },
+  primer: primerFile
 })
 
 /**
  * A WAV file of speech as text, with Whisper on this phone. language is
- * 'auto' or a Whisper code. One at a time; the model stays loaded until
- * releaseSpeechToText. A pass over what is said so far that still runs is
- * stopped, so this is written down at once.
+ * 'auto' or a Whisper code; ms, how long the file is, when known. One at a
+ * time; the model stays loaded until releaseSpeechToText. A pass over what
+ * is said so far that still runs is stopped, so this is written down at once.
  */
-export function transcribeFile (pack: string, path: string, language = 'auto'): Promise<{ text: string, language: string, ms: number }> {
-  return speech.transcribe(pack, path, language)
+export function transcribeFile (pack: string, path: string, language = 'auto', ms = 0): Promise<{ text: string, language: string, ms: number }> {
+  return speech.transcribe(pack, path, language, { ms })
 }
 
 /**
@@ -103,7 +124,7 @@ export function transcribeFile (pack: string, path: string, language = 'auto'): 
  * language heard last: null when what was said in full is in line. It
  * waits for the model to load, never behind what was said in full.
  */
-export function transcribeLive (pack: string, path: string | (() => string), language = 'auto'): Promise<{ text: string, language: string } | null> {
+export function transcribeLive (pack: string, path: string | { path: string, ms?: number } | (() => string | { path: string, ms?: number }), language = 'auto'): Promise<{ text: string, language: string } | null> {
   return speech.transcribeLive(pack, path, language)
 }
 

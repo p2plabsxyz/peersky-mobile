@@ -1,0 +1,16 @@
+diff --git a/node_modules/whisper.rn/cpp/jsi/RNWhisperJSI.cpp b/node_modules/whisper.rn/cpp/jsi/RNWhisperJSI.cpp
+index ac3403e..7f89333 100644
+--- a/node_modules/whisper.rn/cpp/jsi/RNWhisperJSI.cpp
++++ b/node_modules/whisper.rn/cpp/jsi/RNWhisperJSI.cpp
+@@ -922,6 +922,11 @@ TranscribeConfig createTranscribeConfig(
+     config.params.no_context = true;
+     config.params.single_segment = false;
+ 
++    // PeerSky: the encoder's context in 20 ms frames, so a few seconds of
++    // speech are not read as a full 30 s window. 0 keeps the full one.
++    int audioCtx = getIntProperty(runtime, options, "audioCtx", 0);
++    config.params.audio_ctx = audioCtx > 0 ? std::min(audioCtx, 1500) : 0;
++
+     if (options.hasProperty(runtime, "onProgress")) {
+         config.onProgress = makeJsiFunction(
+             runtime,

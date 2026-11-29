@@ -54,6 +54,7 @@ private object SherpaBackend : SpeechBackend {
         }
         return out
       }
+      override fun hasSegments() = !vad.empty()
       override fun reset() = vad.reset()
       override fun release() = vad.release()
     }

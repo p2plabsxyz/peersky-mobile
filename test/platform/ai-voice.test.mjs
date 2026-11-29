@@ -11,14 +11,15 @@ import {
   recommendedStt,
   speechLang,
   sayNames,
+  silentWav,
   spokenSentence,
   sttPackFor,
   voiceSetupPlan,
   voiceSetupProgress
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, END_PAUSE_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer } from '../../app/ai/voice/voice-loop.mjs'
-import { createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS } from '../../app/ai/voice/speech-queue.mjs'
+import { createVoiceLoop, END_PAUSE_MS, GATE, JOIN_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer, soundsUnfinished } from '../../app/ai/voice/voice-loop.mjs'
+import { audioCtxFor, AUDIO_CTX_MARGIN_MS, createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS, PRIMER_MS } from '../../app/ai/voice/speech-queue.mjs'
 import { callEnd, plainSaid } from '../../app/ai/voice/call-end.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
@@ -156,6 +157,7 @@ function makeLoop (native, overrides = {}) {
     onChange: (view) => views.push(view),
     setTimer: clock.setTimer,
     clearTimer: clock.clearTimer,
+    now: () => clock.now,
     ...overrides
   })
   return { loop, views, asked, tap: () => tap, stops: () => stops, clock }
@@ -276,7 +278,7 @@ describe('voice mode on a phone with little memory', () => {
     // Let go after what is in line, never under a transcription or a load.
     const queue = await read('app/ai/voice/speech-queue.mjs')
     assert.match(queue, /function release \(\) \{\n\s+return onQueue\(letGo\)/)
-    assert.match(queue, /return onQueue\(async \(\) => \{\n\s+const started = Date\.now\(\)\n\s+const ctx = await contextFor\(pack\)/)
+    assert.match(queue, /return onQueue\(async \(\) => \{\n\s+const started = Date\.now\(\)\n\s+const ctx = await readyFor\(pack\)/)
     assert.doesNotMatch(native + queue, /let loading/)
   })
 
@@ -533,7 +535,7 @@ describe('voice mode as it hears', () => {
     const { loop, views, asked, clock } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the capital of France?' }),
       transcribeLive: async (newest) => {
-        const path = newest()
+        const { path } = newest()
         live.push(path)
         if (path === '/tmp/partial-1.wav') await new Promise((resolve) => { release = resolve })
         return { text: { '/tmp/partial-1.wav': 'What is', '/tmp/partial-2.wav': 'Ignored', '/tmp/partial-3.wav': 'What is the capital' }[path] || '' }
@@ -667,9 +669,9 @@ describe('voice mode on the phone', () => {
     assert.match(kotlin, /emit\("onPartial", mapOf\("path" to file\.absolutePath, "ms" to /)
     assert.match(await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/PeerSkyVoiceModule.kt'), /Events\("onLevel", "onSpeaking", "onSegment", "onPartial", "onPlayback", "onStopped"\)/)
     const native = await read('app/ai/voice/voice-native.ts')
-    assert.match(native, /export function transcribeLive \(pack: string, path: string \| \(\(\) => string\), language = 'auto'\)[^\n]*\{\n\s+return speech\.transcribeLive\(pack, path, language\)/)
+    assert.match(native, /export function transcribeLive \(pack: string, path: string \| \{ path: string, ms\?: number \} \| \(\(\) => string \| \{ path: string, ms\?: number \}\), language = 'auto'\)[^\n]*\{\n\s+return speech\.transcribeLive\(pack, path, language\)/)
     const view = await read('app/ai/voice/VoiceMode.tsx')
-    assert.match(view, /transcribeLive: \(newest: \(\) => string, language: string\) => transcribeLive\(stt, newest, language \|\| 'auto'\),\n\s+warm: \(\) => warmSpeechToText\(stt\),/)
+    assert.match(view, /transcribeLive: \(newest: \(\) => \{ path: string, ms: number \}, language: string\) => transcribeLive\(stt, newest, language \|\| 'auto'\),\n\s+warm: \(\) => warmSpeechToText\(stt\),/)
   })
 
   test('while it thinks long, voice mode says local models take longer, as typed chat does', async () => {
@@ -893,12 +895,12 @@ describe('voice mode shows the words as they are said on a phone', () => {
     assert.deepEqual(languages, ['', 'de'])
   })
 
-  test('the screen gives voice mode the queue\'s warm and the heard language, and the words so far come every half second', async () => {
-    assert.equal(LIVE_MS, 500)
+  test('the screen gives voice mode the queue\'s warm and the heard language, and the words so far come every 0.3 s', async () => {
+    assert.equal(LIVE_MS, 300)
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /warm: \(\) => warmSpeechToText\(stt\)/)
     const loop = await read('app/ai/voice/voice-loop.mjs')
-    assert.match(loop, /result = await transcribeLive\(newest, heardLang\)/)
+    assert.match(loop, /result = await transcribeLive\(newest, heardLang \|\| liveLang\)/)
   })
 })
 
@@ -913,13 +915,13 @@ describe('voice mode shows the words as they are said on a phone', () => {
 // Paris today". After: 0.3 s, 0.6 s, 1.0 s, and the first word is there.
 describe('voice mode takes turns quickly', () => {
   test('voice detection counts talk after 0.2 s and ends it 0.5 s after, at 0.55', () => {
-    assert.deepEqual(LISTEN, { threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS })
+    assert.deepEqual(LISTEN, { threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS, ...GATE })
     assert.ok(Object.isFrozen(LISTEN))
   })
 
   test('Listening shows the moment talk starts while it thinks, and the question waits for the rest', async () => {
     const native = fakeNative()
-    const { loop, asked, stops, views, clock } = makeLoop(native, {
+    const { loop, asked, stops, views, clock, tap } = makeLoop(native, {
       transcribe: heardFrom({ '/tmp/heard-1.wav': 'What is the weather', '/tmp/heard-2.wav': 'in Paris today?' })
     })
     await loop.start()
@@ -933,11 +935,17 @@ describe('voice mode takes turns quickly', () => {
     native.emit('onSpeaking', { speaking: false })
     native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 900 })
     await ticks()
-    assert.equal(loop.state, 'listening', 'a pause is not the end yet')
-    await clock.advance(END_PAUSE_MS)
-    assert.equal(loop.state, 'thinking', 'thinks once it stayed quiet')
+    // Written down and it reads as finished: it thinks in the pause...
+    assert.equal(loop.state, 'thinking')
     assert.deepEqual(asked, ['What is the weather', ['What is the weather in Paris today?', 'again']])
     assert.equal(views.at(-1).heard, 'What is the weather in Paris today?')
+    // ...and says nothing until the pause is long enough to be the end.
+    tap().update('It is sunny in Paris. ')
+    await ticks()
+    assert.equal(native.calls.filter((call) => call[0] === 'speak').length, 0)
+    await clock.advance(END_PAUSE_MS)
+    assert.deepEqual(native.calls.filter((call) => call[0] === 'speak').map((call) => call[1]), ['It is sunny in Paris.'])
+    assert.equal(loop.state, 'speaking')
   })
 
   test('words written down while the person talks on after a pause wait, and go with the rest as one question', async () => {
@@ -1000,22 +1008,22 @@ describe('voice mode takes turns quickly', () => {
   test('the phone hands speech to text half a second from before talk was noticed, never from the stretch before', async () => {
     const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
     assert.match(swift, /static let leadIn = 8000/)
-    assert.match(swift, /var heard = Array\(heardBefore\(start, first: UnsafeBufferPointer\(start: samples, count: count\)\)\)\n\s+heard\.append\(contentsOf: UnsafeBufferPointer\(start: samples, count: count\)\)/)
+    assert.match(swift, /let heard = heardAround\(start, given: given\) \?\? Array\(given\)/)
     assert.match(swift, /let from = max\(0, at - Self\.leadIn, lastEnd - fedStart\)/)
-    // Only when what was kept lines up with the stretch's own first samples.
-    assert.match(swift, /for i in 0\.\.<check where fed\[at \+ i\] != first\[i\] \{ return \[\] \}/)
+    // Only when what was kept lines up with what voice detection gave back.
+    assert.match(swift, /for i in 0\.\.<check where fedVad\[at \+ i\] != given\[i\] \{ return nil \}/)
     assert.match(swift, /SherpaOnnxVoiceActivityDetectorReset\(vad\)/)
     assert.match(swift, /self\.clearFed\(\)\n\s+self\.live = \[\]/)
     const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
     assert.match(kotlin, /const val LEAD_IN = 8000/)
-    assert.match(kotlin, /writeWav\(file, before \+ pcm, SAMPLE_RATE\)/)
+    assert.match(kotlin, /val heard = around \?: pcm\n\s+try \{\n\s+writeWav\(file, heard, SAMPLE_RATE\)/)
     assert.match(kotlin, /val from = maxOf\(0L, at - LEAD_IN, lastEnd - fedStart\)\.toInt\(\)/)
-    assert.match(kotlin, /for \(i in 0 until check\) if \(fed\[i0 \+ i\] != first\[i\]\) return FloatArray\(0\)/)
+    assert.match(kotlin, /for \(i in 0 until min\(64, given\.size\)\) if \(fedVad\[i0 \+ i\] != given\[i\]\) return null/)
     assert.match(kotlin, /detector\?\.reset\(\)\n\s+clearFed\(\)/)
     // A test may feed a file as speech only in a debuggable build on an
     // emulator, as only the simulator may on iOS: never a phone or a store build.
     assert.match(kotlin, /private val testFeed = \(context\.applicationInfo\.flags and ApplicationInfo\.FLAG_DEBUGGABLE\) != 0 &&\n\s+\(Build\.HARDWARE == "ranchu" \|\| Build\.HARDWARE == "goldfish"\)/)
-    assert.match(kotlin, /val samples = if \(testFeed\) testChunk\(chunk, n\) else FloatArray\(n\) \{ chunk\[it\] \/ 32768f \}/)
+    assert.match(kotlin, /val samples = if \(testFeed\) testChunk\(chunk, n, recorder == null\) else FloatArray\(n\) \{ chunk\[it\] \/ 32768f \}/)
     assert.match(swift, /#if targetEnvironment\(simulator\)\n\s+startTestFeed\(\)/)
     // What it reports is the talk alone, so a click is still a click.
     assert.match(swift, /"ms": Double\(count\) \* 1000 \/ Self\.sampleRate/)
@@ -1170,7 +1178,7 @@ describe('voice mode shows your words as you speak, on a phone with little memor
 
   test('the screen lets speech to text go once the turn is asked, never after each stretch', async () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
-    assert.match(view, /transcribe: \(path: string\) => transcribeFile\(stt, path, 'auto'\),/)
+    assert.match(view, /transcribe: \(path: string, ms: number\) => transcribeFile\(stt, path, 'auto', ms\),/)
     assert.match(view, /letGo: \(\) => \{ if \(!keep\) void releaseSpeechToText\(\) \},/)
     let lets = 0
     const native = fakeNative()
@@ -1472,7 +1480,7 @@ describe('voice mode ends when you ask it to', () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /onEnd: \(\) => hooks\.current\.onClose\(\)/)
     const loop = await read('app/ai/voice/voice-loop.mjs')
-    assert.match(loop, /if \(!open \|\| talking \|\| \(!quiet && !endNow\)\) return/)
+    assert.match(loop, /if \(quiet \|\| endNow\) endTurn\(\{ sure: true \}\)/)
     assert.match(loop, /const ending = words \? callEnd\(words\) : ''/)
   })
 })
@@ -1500,4 +1508,335 @@ test('Android speaks answers through a callback with the method sherpa-onnx call
   assert.doesNotMatch(kotlin, /generateWithConfigAndCallback\([^)]*\)\s*\{/, 'no lambda goes to sherpa-onnx')
   const rules = await read('modules/peersky-voice/android/proguard-rules.pro')
   assert.match(rules, /^-keep class xyz\.p2plabs\.peersky\.voice\.SpeechProgress \{ \*; \}$/m)
+})
+
+// His words after using voice mode on his iPhone: the words did not quickly
+// appear, it kept listening, the thinking was long, and someone whispering
+// nearby set it listening. What was measured, with clips made with macOS
+// say (near the phone at -22 dBFS, whispered or said across a room at -46
+// and -40 dBFS, over room noise at -58), through the phone's own
+// whisper.cpp (whisper.rn 0.7.4) with whisper small on the Mac's CPU:
+//   - every pass read a full 30 s window, however little was said: 7 to
+//     14 s a pass on clips of 2 to 4 s, with the language told first;
+//     reading only the clip and a second more: 0.7 to 1.3 s, the same
+//     words, and better ones across the room ("masala chai" for "masala
+//     shy", "orange cat" for "orange flag"). On a phone the same share.
+//   - so on a phone a pass over what was said so far took longer than the
+//     half second between them, and the words came a pass or two late;
+//   - the answer was asked 1.3 s after the last word, after the pause.
+describe('voice mode is quick on a phone', () => {
+  test('a pass reads only as much as was said, and a second more, never a padded 30 s window', async () => {
+    assert.equal(AUDIO_CTX_MARGIN_MS, 1000)
+    // 20 ms frames, in steps of 64.
+    assert.equal(audioCtxFor(2000), 192)
+    assert.equal(audioCtxFor(2634), 192)
+    assert.equal(audioCtxFor(3846), 256)
+    assert.equal(audioCtxFor(12000), 704)
+    // Near 30 s, or not known: all of it.
+    assert.equal(audioCtxFor(29500), 0)
+    assert.equal(audioCtxFor(0), 0)
+    assert.equal(audioCtxFor(undefined), 0)
+    const whisper = fakeWhisper()
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack) })
+    const live = speech.transcribeLive('whisper-base', () => ({ path: '/tmp/partial-1.wav', ms: 2000 }), 'en')
+    await ticks()
+    whisper.loads.shift()()
+    await ticks()
+    const pass = whisper.passes.shift()
+    assert.equal(pass.options.audioCtx, 192)
+    pass.done('What is the')
+    await live
+    const full = speech.transcribe('whisper-base', '/tmp/heard-1.wav', 'auto', { ms: 3846 })
+    await ticks()
+    const fullPass = whisper.passes.shift()
+    assert.equal(fullPass.options.audioCtx, 256)
+    assert.equal(fullPass.options.language, 'auto')
+    fullPass.done('What is the capital of France?')
+    await full
+    // Without a length, Whisper reads its whole window as before.
+    const old = speech.transcribe('whisper-base', '/tmp/heard-2.wav', 'auto')
+    await ticks()
+    assert.equal('audioCtx' in whisper.passes[0].options, false)
+    whisper.passes.shift().done('Hi.')
+    await old
+  })
+
+  test('whisper.rn reads the length the app gives, through its patch', async () => {
+    const patch = await read('patches/whisper.rn+0.7.4.patch')
+    assert.match(patch, /\+\s+int audioCtx = getIntProperty\(runtime, options, "audioCtx", 0\);\n\+\s+config\.params\.audio_ctx = audioCtx > 0 \? std::min\(audioCtx, 1500\) : 0;/)
+    // As npm installs it (patch-package after install).
+    const jsi = await read('node_modules/whisper.rn/cpp/jsi/RNWhisperJSI.cpp')
+    assert.match(jsi, /config\.params\.audio_ctx = audioCtx > 0 \? std::min\(audioCtx, 1500\) : 0;/)
+    // Both phones build that file from source.
+    assert.match(await read('node_modules/whisper.rn/whisper-rn.podspec'), /"cpp\/jsi\/\*\.\{h,cpp\}"/)
+    assert.match(await read('node_modules/whisper.rn/android/src/main/CMakeLists.txt'), /\$\{RNWHISPER_LIB_DIR\}\/jsi\/RNWhisperJSI\.cpp/)
+  })
+
+  test('after it loads, the model has one quick pass of silence, so the next pass is quick too', async () => {
+    const whisper = fakeWhisper()
+    let made = 0
+    const speech = createSpeechQueue({ load: (pack) => whisper.load(pack), primer: () => { made++; return '/tmp/primer.wav' } })
+    speech.warm('whisper-base')
+    await ticks()
+    whisper.loads.shift()()
+    await ticks()
+    const primer = whisper.passes.shift()
+    assert.equal(primer.path, '/tmp/primer.wav')
+    assert.equal(primer.options.audioCtx, audioCtxFor(PRIMER_MS))
+    assert.equal(primer.options.language, 'en')
+    primer.done('')
+    await ticks()
+    const live = speech.transcribeLive('whisper-base', { path: '/tmp/partial-1.wav', ms: 1200 }, 'en')
+    await ticks()
+    assert.equal(whisper.passes.length, 1)
+    assert.equal(whisper.passes[0].path, '/tmp/partial-1.wav', 'once per load')
+    whisper.passes.shift().done('Hello')
+    await live
+    // Let go and loaded again: a quick pass again.
+    await speech.release()
+    speech.warm('whisper-base')
+    await ticks()
+    whisper.loads.shift()()
+    await ticks()
+    assert.equal(whisper.passes.shift()?.path, '/tmp/primer.wav')
+    assert.equal(made, 2)
+    // A WAV of silence, as whisper.rn reads it.
+    const wav = silentWav(PRIMER_MS)
+    const view = new DataView(wav.buffer)
+    assert.equal(String.fromCharCode(...wav.slice(0, 4)), 'RIFF')
+    assert.equal(view.getUint32(24, true), 16000)
+    assert.equal(view.getUint16(34, true), 16)
+    assert.equal(view.getUint32(40, true), 16000 * 3 * 2)
+    assert.equal(wav.length, 44 + 16000 * 3 * 2)
+    const native = await read('app/ai/voice/voice-native.ts')
+    assert.match(native, /primer: primerFile/)
+  })
+
+  test('the loop gives speech to text how long each file is', async () => {
+    const native = fakeNative()
+    const finals = []
+    const lives = []
+    const { loop } = makeLoop(native, {
+      transcribe: async (path, ms) => { finals.push([path, ms]); return { text: 'Hello there.', language: 'en' } },
+      transcribeLive: async (newest) => { lives.push(newest()); return { text: 'Hello' } }
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 1300 })
+    await ticks()
+    native.emit('onSpeaking', { speaking: false })
+    native.emit('onSegment', { path: '/tmp/heard-1.wav', ms: 1200, fileMs: 1950 })
+    await ticks()
+    // A phone that says nothing of the file: the stretch and the half second before it.
+    native.emit('onSegment', { path: '/tmp/heard-2.wav', ms: 1200 })
+    await ticks()
+    assert.deepEqual(lives, [{ path: '/tmp/partial-1.wav', ms: 1300 }])
+    assert.deepEqual(finals, [['/tmp/heard-1.wav', 1950], ['/tmp/heard-2.wav', 1700]])
+    const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
+    assert.match(swift, /"fileMs": Double\(heard\.count\) \* 1000 \/ Self\.sampleRate/)
+    const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
+    assert.match(kotlin, /"fileMs" to heard\.size \* 1000\.0 \/ SAMPLE_RATE/)
+  })
+
+  test('what is said so far is told its language once, from a second and a half of it', async () => {
+    const native = fakeNative()
+    const languages = []
+    const { loop } = makeLoop(native, {
+      transcribe: async () => ({ text: '', language: '' }),
+      transcribeLive: async (newest, language) => {
+        const { ms } = newest()
+        languages.push(language)
+        return { text: 'Wie spät ist es', language: 'de', ms }
+      }
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
+    await ticks()
+    native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 1600 })
+    await ticks()
+    native.emit('onPartial', { path: '/tmp/partial-3.wav', ms: 1900 })
+    await ticks()
+    // Too short to tell by, then told, then known.
+    assert.deepEqual(languages, ['', '', 'de'])
+  })
+
+  // As talk() says it: talk from 0, noticed at 0.2 s, its last word at ms,
+  // the end heard 0.5 s after.
+  function timedLoop (words, ms = 300) {
+    const native = fakeNative()
+    const clock = fakeClock()
+    const times = []
+    let tap = null
+    const made = makeLoop(native, {
+      clock,
+      transcribe: slowHeard(clock, words, ms),
+      ask: async (words, given, options = {}) => { made.asked.push(options.again ? [words, 'again'] : words); times.push(clock.now); tap = given }
+    })
+    const spoken = () => native.calls.filter((call) => call[0] === 'speak').map((call) => call[1])
+    return { ...made, native, clock, times, spoken, tap: () => tap }
+  }
+
+  test('a turn that reads as finished is asked the moment it is written down, and spoken once the pause is long enough', async () => {
+    const { native, clock, loop, asked, times, spoken, tap, stops } = timedLoop({ '/tmp/a.wav': 'What is the capital of France?' })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 500 }])
+    await clock.advance(300)
+    assert.deepEqual(asked, ['What is the capital of France?'])
+    // 0.5 s for voice detection to hear the end, 0.3 s to write it down.
+    assert.equal(times[0] - 1200, 800, 'asked 0.8 s after the last word, where it was 1.3 s and more')
+    assert.equal(loop.state, 'thinking')
+    // The answer is quick: it waits for the pause, then is said at once.
+    tap().update('Paris is the capital of France. ')
+    await ticks()
+    assert.deepEqual(spoken(), [], 'not while the pause may still be one in the middle')
+    await clock.advance(1300 + 1200 - clock.now)
+    assert.deepEqual(spoken(), ['Paris is the capital of France.'], 'spoken 1.3 s after the last word')
+    assert.equal(loop.state, 'speaking')
+    assert.equal(stops(), 0)
+  })
+
+  test('talk in that pause takes the answer back before any of it is said: one question, one answer', async () => {
+    const words = { '/tmp/a.wav': 'What is the capital of France?', '/tmp/b.wav': 'And of Spain?' }
+    const { native, clock, loop, asked, spoken, tap, stops, views } = timedLoop(words)
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 900 }])
+    assert.deepEqual(asked, ['What is the capital of France?'])
+    tap().update('Paris. ')
+    await ticks()
+    assert.equal(views.at(-1).said, 'Paris. ')
+    await talk(native, clock, [{ path: '/tmp/b.wav', ms: 900, pause: 3000 }])
+    assert.equal(stops(), 1)
+    assert.deepEqual(spoken(), [], 'nothing of the first answer was said')
+    assert.deepEqual(asked, ['What is the capital of France?', ['What is the capital of France? And of Spain?', 'again']])
+    assert.ok(views.some((view) => view.state === 'hearing' && view.said === ''), 'what was written of it went')
+    tap().update('Paris and Madrid.')
+    tap().end({ answer: 'Paris and Madrid.' })
+    await ticks()
+    assert.deepEqual(spoken(), ['Paris and Madrid.'])
+  })
+
+  test('"stop" said in that pause only stops the answer that was coming', async () => {
+    const { native, clock, loop, asked } = timedLoop({ '/tmp/a.wav': 'Tell me a long story.', '/tmp/b.wav': 'Stop.' })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 900 }, { path: '/tmp/b.wav', ms: 500, pause: 3000 }])
+    assert.deepEqual(asked, ['Tell me a long story.'])
+    assert.equal(loop.isOpen, true)
+    assert.equal(loop.state, 'listening')
+  })
+
+  test('a turn that reads as cut off waits for the pause, as before', async () => {
+    for (const words of ['What should I pack', 'Tell me about the', 'I want to go to...', 'What is, um.', 'Explain how,']) assert.equal(soundsUnfinished(words), true, words)
+    for (const words of ['What should I pack?', 'Why is the sky blue?', 'Paris, France.', 'Wie spät ist es?', 'नमस्ते।', 'Bonjour, comment ça va ?']) assert.equal(soundsUnfinished(words), false, words)
+    const { native, clock, loop, asked, times } = timedLoop({ '/tmp/a.wav': 'Tell me about the' })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 3000 }])
+    assert.deepEqual(asked, ['Tell me about the'])
+    assert.equal(times[0] - 1200, 1300)
+  })
+
+  test('muted in that pause, the answer is said at once', async () => {
+    const { native, clock, loop, spoken, tap } = timedLoop({ '/tmp/a.wav': 'What time is it?' })
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1000, pause: 800 }])
+    tap().update('It is ten. ')
+    await ticks()
+    assert.deepEqual(spoken(), [])
+    loop.setMuted(true)
+    await ticks()
+    assert.deepEqual(spoken(), ['It is ten.'])
+  })
+
+  test('the phone hears through VoiceGate: only sound loud enough to be the person near it goes to voice detection', async () => {
+    assert.deepEqual(GATE, { gateDb: 20, playGateDb: 22, minDb: -50, personDb: 14, dropDb: 24, hangMs: 200 })
+    const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
+    const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
+    // The same settings on both phones as voice mode gives.
+    for (const [name, value] of Object.entries(GATE)) {
+      assert.match(swift, new RegExp(`VoiceEngine\\.number\\(options\\["${name}"\\], ${value}, `), `iOS ${name}`)
+      assert.match(kotlin, new RegExp(`number\\(options\\["${name}"\\], ${value}f, `), `Android ${name}`)
+    }
+    // Every window goes through it before voice detection, silence in place
+    // of what is too quiet; what is kept for speech to text is as heard.
+    assert.match(swift, /let through = window\.withUnsafeBufferPointer \{ gate\.letThrough\(\$0, talking: detected, playing: playing\) \}\n\s+let given = through \? window : Self\.silentWindow\[\.\.\.\]\n\s+given\.withUnsafeBufferPointer \{ SherpaOnnxVoiceActivityDetectorAcceptWaveform\(vad, \$0\.baseAddress, Int32\(Self\.window\)\) \}\n\s+remember\(window, given: given\)/)
+    assert.match(kotlin, /val through = gate\.letThrough\(all, at, WINDOW, vad\.detected\(\), playing\)\n\s+if \(!through\) given\.fill\(0f, at, at \+ WINDOW\)\n\s+vad\.accept\(given\.copyOfRange\(at, at \+ WINDOW\)\)\n\s+remember\(all, given, at, WINDOW\)/)
+    assert.match(swift, /gate\.configure\(options, window: Self\.window, rate: Self\.sampleRate\)/)
+    assert.match(kotlin, /gate\.configure\(options, WINDOW, SAMPLE_RATE\)/)
+    // While the answer plays, the bar is higher: what is left of its echo.
+    assert.match(swift, /let playing = queued > 0/)
+    assert.match(kotlin, /val playing = queued > 0/)
+    // Voice detection starts afresh after half a second of the gate's
+    // silence, counting from 0 again, and what was kept moves with it: fed
+    // silence in and out for long, it stopped hearing soft speech (4 of 16
+    // clips said 12 dB softer after a normal turn).
+    assert.match(swift, /SherpaOnnxVoiceActivityDetectorReset\(vad\)\n\s+let shift = fedStart \+ fed\.count\n\s+fedStart -= shift\n\s+lastEnd -= shift/)
+    assert.match(kotlin, /vad\.reset\(\)\n\s+val shift = fedStart \+ fedLen\n\s+fedStart -= shift\n\s+lastEnd -= shift/)
+    assert.match(swift, /static let resetWindows = 16/)
+    assert.match(kotlin, /const val RESET_WINDOWS = 16/)
+    // How loud the person is moves at most 6 dB up or 3 dB down a stretch.
+    assert.match(swift, /personLevel = personLevel\.map \{ max\(min\(peakDb, \$0 \+ 6\), \$0 - 3\) \} \?\? peakDb/)
+    assert.match(kotlin, /personLevel = personLevel\?\.let \{ max\(min\(peakDb, it \+ 6f\), it - 3f\) \} \?: peakDb/)
+  })
+
+  test('a test on the simulator or the emulator never opens the computer\'s microphone', async () => {
+    const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
+    assert.match(swift, /let mic = !Self\.testFeedOnly\(\)\n\s+if mic \{\n\s+try session\.setCategory\(\.playAndRecord, mode: \.voiceChat, options: options\)\n\s+\} else \{\n\s+try session\.setCategory\(\.playback, mode: \.default, options: \[\]\)/)
+    assert.match(swift, /if mic \{\n\s+\/\/ Echo cancellation[^\n]*\n\s+do \{\n\s+try engine\.inputNode\.setVoiceProcessingEnabled\(true\)/)
+    assert.match(swift, /#else\n\s+static func testFeedOnly \(\) -> Bool \{ false \}\n\s+#endif/)
+    const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
+    assert.match(kotlin, /if \(testOnly\) \{\n\s+takeAudio\(\)\n\s+listening = true\n\s+recordThread = Thread\(\{ readLoop\(null\) \}/)
+    assert.match(kotlin, /private val testOnly get\(\) = testFeed && File\(context\.filesDir, "voice-test-mode"\)\.isFile/)
+  })
+
+  test('talk long after a turn is a turn of its own: the answer it stops stays, and the new words go alone', async () => {
+    assert.equal(JOIN_MS, 8000)
+    const words = { '/tmp/a.wav': 'What should I pack for Goa?', '/tmp/b.wav': 'What is the capital of Australia?' }
+    const { native, clock, loop, asked, tap, stops } = timedLoop(words)
+    await loop.start()
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 500 }])
+    await clock.advance(1000)
+    // A long web search: still thinking 20 s later.
+    await clock.advance(20000)
+    assert.deepEqual(asked, ['What should I pack for Goa?'])
+    await talk(native, clock, [{ path: '/tmp/b.wav', ms: 1200, pause: 3000 }])
+    assert.equal(stops(), 1, 'the long answer stops')
+    assert.deepEqual(asked, ['What should I pack for Goa?', 'What is the capital of Australia?'], 'asked alone, not in place of the first')
+    tap().update('Canberra. ')
+    await ticks()
+    // And over an answer being spoken, long after: the same.
+    await clock.advance(10000)
+    await talk(native, clock, [{ path: '/tmp/a.wav', ms: 1200, pause: 3000 }])
+    assert.deepEqual(asked.at(-1), 'What should I pack for Goa?')
+    assert.equal(loop.isOpen, true)
+  })
+
+  test('the first piece of an answer is short, so it is heard sooner', () => {
+    const said = (chunks) => {
+      const feed = new SentenceFeed()
+      const out = []
+      for (const chunk of chunks) out.push(...feed.push(chunk))
+      return [...out, ...feed.flush()]
+    }
+    // At its first comma, as soon as the comma comes, not once 80 characters did.
+    const feed = new SentenceFeed()
+    assert.deepEqual(feed.push('Paris is the capital and the largest city of France,'), [])
+    assert.deepEqual(feed.push(' with'), ['Paris is the capital and the largest city of France,'])
+    // A long first sentence with no comma, before its "and".
+    assert.deepEqual(said(['The quick brown fox jumps over the lazy dog and then it runs into the forest where nobody can find it again.']),
+      ['The quick brown fox jumps over the lazy dog', 'and then it runs into the forest where nobody can find it again.'])
+    // A short one stays whole, and only the first piece is cut early.
+    assert.deepEqual(said(['Sure, here is one. Paris is on the Seine, a long river in France.']), ['Sure, here is one.', 'Paris is on the Seine, a long river in France.'])
+    assert.deepEqual(said(['It costs 1,000 dollars, more or less.']), ['It costs 1,000 dollars,', 'more or less.'])
+  })
+
+  test('the model that answers stays loaded while voice mode is open', async () => {
+    const host = await read('app/ai/ai-engine-host.ts')
+    assert.match(host, /export function holdAIEngine \(\) \{\n\s+holds \+= 1\n\s+clearIdleTimer\(\)/)
+    assert.match(host, /function startIdleTimer \(\) \{\n\s+clearIdleTimer\(\)\n\s+if \(!context \|\| holds > 0\) return/)
+    // Short of memory or behind another app, it still goes.
+    assert.match(host, /AppState\.addEventListener\('memoryWarning', \(\) => \{\n\s+void stopEverything\(/)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /const unhold = holdAIEngine\(\)/)
+    assert.match(view, /return \(\) => \{\n\s+cancelled = true\n\s+unhold\(\)/)
+  })
 })

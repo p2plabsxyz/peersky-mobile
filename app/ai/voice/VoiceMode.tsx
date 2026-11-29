@@ -21,6 +21,7 @@ import { t } from '../../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../../modal-orientations'
 import { describeAIModelError, formatAIModelSize } from '../../settings/ai-state.mjs'
 import { AIMarkdown } from '../AIMarkdown'
+import { holdAIEngine } from '../ai-engine-host'
 import type { AICallRpc } from '../ai-types'
 import { readAIDeviceState } from '../device-state'
 import { keepSpeechToText, missingForVoice, sttPackFor, voiceSetupPlan, voiceSetupProgress } from './speech-text.mjs'
@@ -128,6 +129,9 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
     setDownload(null)
     setDownloadError('')
     void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {})
+    // The model that answers stays loaded while voice mode is open, as
+    // speech to text and the voice do: a pause never makes it load again.
+    const unhold = holdAIEngine()
     void (async () => {
       const build = voiceBuildInfo()
       const packs = await readVoicePacks(call)
@@ -172,9 +176,9 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
         native: voiceNative,
         voiceDir: voicePackFolder('supertonic-3'),
         sid: settings.voice,
-        transcribe: (path: string) => transcribeFile(stt, path, 'auto'),
+        transcribe: (path: string, ms: number) => transcribeFile(stt, path, 'auto', ms),
         // What is said so far, shown as it is said, in the language heard last.
-        transcribeLive: (newest: () => string, language: string) => transcribeLive(stt, newest, language || 'auto'),
+        transcribeLive: (newest: () => { path: string, ms: number }, language: string) => transcribeLive(stt, newest, language || 'auto'),
         warm: () => warmSpeechToText(stt),
         // On a phone with little memory it is let go while the answer is
         // made and spoken (keepSpeechToText), never in the middle of a turn.
@@ -196,6 +200,7 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
     })()
     return () => {
       cancelled = true
+      unhold()
       loopRef.current?.close()
       loopRef.current = null
       // Speech to text goes with voice mode: it stayed loaded beside the

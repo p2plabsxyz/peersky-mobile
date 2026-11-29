@@ -64,6 +64,9 @@ let inUse: Promise<void> | null = null
 let letting: Promise<void> | null = null
 let working = false
 let idleTimer: ReturnType<typeof setTimeout> | null = null
+// Holds on the model (holdAIEngine): while any is on, it is not let go for
+// being idle.
+let holds = 0
 const runs = new Map<string, Run>()
 const queue: Run[] = []
 
@@ -467,9 +470,27 @@ async function unload () {
   }
 }
 
+/**
+ * Keeps the model in memory between answers, however long nobody asks:
+ * voice mode holds it while it is open, so an answer after a long pause
+ * never waits for the model to load again. Short of memory, or behind
+ * another app, it still goes. Returns the function that lets go of the hold.
+ */
+export function holdAIEngine () {
+  holds += 1
+  clearIdleTimer()
+  let on = true
+  return () => {
+    if (!on) return
+    on = false
+    holds = Math.max(0, holds - 1)
+    if (!working && queue.length === 0) startIdleTimer()
+  }
+}
+
 function startIdleTimer () {
   clearIdleTimer()
-  if (!context) return
+  if (!context || holds > 0) return
   idleTimer = setTimeout(() => {
     idleTimer = null
     if (!working && queue.length === 0) void unload()

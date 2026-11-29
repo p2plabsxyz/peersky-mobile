@@ -29,11 +29,106 @@ import kotlin.math.sqrt
 
 class VoiceFailure(val code: String, message: String) : Exception(message)
 
+// What voice detection hears, as on iOS (VoiceEngine.swift VoiceGate). Each
+// 32 ms window goes to it only when it is loud enough to be the person near
+// the phone: gateDb over the room's own sound (its noise floor, learned
+// while nobody talks and nothing plays), playGateDb over it while the
+// answer plays (what is left of its echo), never under minDb, within
+// personDb of how loud the person was in the stretches before, and while
+// someone talks, within dropDb of the loudest they were. Quieter windows go
+// as silence, after hangMs of what follows one that counted, so words keep
+// their soft ends. Speech to text still gets what the microphone heard.
+// Voice detection itself starts afresh after half a second of that silence
+// (readLoop): fed silence in and out for long, it stopped hearing soft speech.
+class VoiceGate {
+  var gateDb = 20f
+  var playGateDb = 22f
+  var minDb = -50f
+  var dropDb = 24f
+  var personDb = 14f
+  var hangWindows = 6
+  var personWindows = 19
+  var floorDb = -60f
+    private set
+  var personLevel: Float? = null
+    private set
+  private var smoothDb = -120f
+  private var peakDb = -120f
+  private var stretch = 0
+  private var hang = 0
+
+  fun configure(options: Map<String, Any?>, window: Int, rate: Int) {
+    gateDb = number(options["gateDb"], 20f, 0f, 40f)
+    playGateDb = number(options["playGateDb"], 22f, 0f, 50f)
+    minDb = number(options["minDb"], -50f, -90f, -20f)
+    dropDb = number(options["dropDb"], 24f, 6f, 60f)
+    personDb = number(options["personDb"], 14f, 6f, 60f)
+    val hangMs = number(options["hangMs"], 200f, 0f, 1000f)
+    hangWindows = Math.round(hangMs / 1000f * rate / window)
+    personWindows = Math.round(0.6f * rate / window)
+    floorDb = -60f
+    personLevel = null
+    smoothDb = -120f
+    peakDb = -120f
+    stretch = 0
+    hang = 0
+  }
+
+  /** Whether this window goes to voice detection as it is. */
+  fun letThrough(window: FloatArray, from: Int, count: Int, talking: Boolean, playing: Boolean): Boolean {
+    var sum = 0f
+    for (i in from until from + count) sum += window[i] * window[i]
+    val db = 10f * log10(sum / max(1, count) + 1e-10f)
+    smoothDb += (db - smoothDb) * 0.5f
+    if (talking) {
+      stretch += 1
+    } else {
+      if (stretch > 0) ended()
+      // The room: down fast, up slowly, never while the answer plays. How
+      // loud the person is eases off a little, 3 dB a minute.
+      if (!playing) {
+        floorDb += (db - floorDb) * (if (db < floorDb) 0.2f else 0.01f)
+        personLevel = personLevel?.let { it - 0.0016f }
+      }
+    }
+    floorDb = floorDb.coerceIn(-90f, -25f)
+    var gate = max(minDb, floorDb + if (playing) playGateDb else gateDb)
+    personLevel?.let { gate = max(gate, it - personDb) }
+    if (talking) gate = max(gate, peakDb - dropDb)
+    if (db >= gate) {
+      hang = hangWindows
+      if (talking) peakDb = max(peakDb, smoothDb)
+      return true
+    }
+    if (hang > 0) {
+      hang -= 1
+      return true
+    }
+    return false
+  }
+
+  // A stretch of talk ended: one long enough says how loud the person is,
+  // at most 6 dB more (a laugh or a cough right at the phone) or 3 dB less
+  // than before.
+  private fun ended() {
+    if (stretch >= personWindows && peakDb > -100f) {
+      personLevel = personLevel?.let { max(min(peakDb, it + 6f), it - 3f) } ?: peakDb
+    }
+    stretch = 0
+    peakDb = -120f
+  }
+
+  private fun number(value: Any?, fallback: Float, low: Float, high: Float): Float {
+    val n = (value as? Number)?.toFloat() ?: return fallback
+    return if (n.isFinite()) n.coerceIn(low, high) else fallback
+  }
+}
+
 // The audio side of voice mode on Android: the microphone through the
-// voice call path with echo cancellation, Silero voice detection that hands
-// each finished stretch of speech to speech to text as a WAV file (from half
-// a second before it noticed the talk, as quiet words and whispers are
-// noticed late), and
+// voice call path with echo cancellation, Silero voice detection (through
+// VoiceGate) that hands each finished stretch of speech to speech to text as
+// a WAV file, as the microphone heard it (from half a second before it
+// noticed the talk, as quiet words are noticed late, to a moment after), and
 // spoken answers played on the voice call stream, so the echo canceller
 // takes them out of what the microphone hears and the person can talk over
 // them. While someone talks, what they said so far goes out every so often
@@ -52,6 +147,11 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
     // What came before a stretch that goes with it to speech to text: Silero
     // notices quiet words and whispers late, and Whisper lost the first word.
     const val LEAD_IN = 8000
+    // And what came after it: a soft last word VoiceGate kept from voice
+    // detection still goes to speech to text.
+    const val TAIL = 4000
+    // Windows of VoiceGate's silence before voice detection starts afresh: 0.5 s.
+    const val RESET_WINDOWS = 16
 
     fun level(samples: FloatArray, from: Int = 0, to: Int = samples.size): Double {
       if (to <= from) return 0.0
@@ -93,10 +193,17 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
   // What is said so far while someone talks, and how often it goes out as
   // a file (in samples, 0 for never). Only the newest few files are kept.
   private var recent = FloatArray(0)
-  // What voice detection was given, the newest of it (fedLen samples, fed[0]
-  // at fedStart as it counts them), how much to keep, and where the last
-  // stretch ended. Under lock.
+  // What the microphone heard and what voice detection was given of it
+  // (VoiceGate's silence in place of what was too quiet), the newest of both
+  // (fedLen samples, fed[0] at fedStart as it counts them), how much to
+  // keep, and where the last stretch ended. Under lock.
+  private val gate = VoiceGate()
+  // Windows in a row VoiceGate kept from voice detection while nobody
+  // talked, and whether voice detection started afresh in them (at 0.5 s).
+  private var quietRun = 0
+  private var quietReset = false
   private var fed = FloatArray(0)
+  private var fedVad = FloatArray(0)
   private var fedLen = 0
   private var fedStart = 0L
   private var keepFed = 0
@@ -124,6 +231,9 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
   // there too, the microphone is left out and silence goes between files.
   private val testFeed = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
     (Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish")
+  // With voice-test-mode there, the microphone is never opened: the test
+  // files and a quiet room's hiss between them are all it hears.
+  private val testOnly get() = testFeed && File(context.filesDir, "voice-test-mode").isFile
   private var testSamples = FloatArray(0)
   private var testAt = 0
 
@@ -172,6 +282,7 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
       muted = false
       recent = FloatArray(0)
       clearFed()
+      gate.configure(options, WINDOW, SAMPLE_RATE)
       // A stretch as long as voice detection lets one be, its silence, and
       // what goes before it.
       keepFed = ((maxSpeech + minSilence) * SAMPLE_RATE).toInt() + LEAD_IN + SAMPLE_RATE
@@ -181,6 +292,12 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
       // partialMs: how often what is said so far goes out, 0 for never.
       val every = (options["partialMs"] as? Number)?.toDouble() ?: 0.0
       partialEvery = if (every > 0) (SAMPLE_RATE * max(0.3, min(5.0, every / 1000))).toInt() else 0
+      if (testOnly) {
+        takeAudio()
+        listening = true
+        recordThread = Thread({ readLoop(null) }, "peersky-voice-mic").apply { start() }
+        return
+      }
       val size = max(AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), SAMPLE_RATE / 5 * 2)
       val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
       if (recorder.state != AudioRecord.STATE_INITIALIZED) {
@@ -242,40 +359,67 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
     focus = null
   }
 
-  private fun readLoop(recorder: AudioRecord) {
+  // recorder null: a test with no microphone, a tenth of a second at a time.
+  private fun readLoop(recorder: AudioRecord?) {
     val chunk = ShortArray(SAMPLE_RATE / 10)
     var pending = FloatArray(0)
     var levelAt = 0L
+    var tick = System.nanoTime()
     while (listening) {
-      val n = recorder.read(chunk, 0, chunk.size)
+      val n = if (recorder != null) {
+        recorder.read(chunk, 0, chunk.size)
+      } else {
+        tick += 100_000_000L
+        val wait = (tick - System.nanoTime()) / 1_000_000L
+        if (wait > 0) try { Thread.sleep(wait) } catch (_: InterruptedException) { break }
+        chunk.size
+      }
       if (n <= 0) {
         if (n < 0) break
         continue
       }
       if (muted) continue
-      val samples = if (testFeed) testChunk(chunk, n) else FloatArray(n) { chunk[it] / 32768f }
+      val samples = if (testFeed) testChunk(chunk, n, recorder == null) else FloatArray(n) { chunk[it] / 32768f }
       val now = System.currentTimeMillis()
       if (now - levelAt >= 60) {
         levelAt = now
         emit("onLevel", mapOf("level" to level(samples), "output" to false))
       }
-      val found: List<Triple<Long, FloatArray, FloatArray>>
+      val found: List<Triple<Long, FloatArray, FloatArray?>>
       val nowTalking: Boolean
       synchronized(lock) {
         val vad = detector ?: return
         val all = FloatArray(pending.size + samples.size)
         pending.copyInto(all)
         samples.copyInto(all, pending.size)
+        val given = all.copyOf()
+        val playing = queued > 0
         var at = 0
         while (at + WINDOW <= all.size) {
-          vad.accept(all.copyOfRange(at, at + WINDOW))
+          val through = gate.letThrough(all, at, WINDOW, vad.detected(), playing)
+          if (!through) given.fill(0f, at, at + WINDOW)
+          vad.accept(given.copyOfRange(at, at + WINDOW))
+          remember(all, given, at, WINDOW)
           at += WINDOW
+          if (through || vad.detected()) {
+            quietRun = 0
+            quietReset = false
+          } else {
+            quietRun += 1
+            if (quietRun >= RESET_WINDOWS && !quietReset && !vad.hasSegments()) {
+              quietReset = true
+              // It counts samples from 0 again: what was kept moves with it.
+              vad.reset()
+              val shift = fedStart + fedLen
+              fedStart -= shift
+              lastEnd -= shift
+            }
+          }
         }
-        remember(all, at)
         pending = all.copyOfRange(at, all.size)
         nowTalking = vad.detected()
         found = vad.segments().map { (start, pcm) ->
-          Triple(start, pcm, heardBefore(start, pcm)).also { lastEnd = start + pcm.size }
+          Triple(start, pcm, heardAround(start, pcm)).also { lastEnd = start + pcm.size }
         }
       }
       keepLive(samples, nowTalking)
@@ -283,21 +427,28 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
         talking = nowTalking
         emit("onSpeaking", mapOf("speaking" to nowTalking))
       }
-      for ((start, pcm, before) in found) {
+      for ((start, pcm, around) in found) {
         val dir = segmentDir ?: continue
         segmentCount += 1
         val file = File(dir, "heard-$segmentCount.wav")
+        val heard = around ?: pcm
         try {
-          writeWav(file, before + pcm, SAMPLE_RATE)
-          emit("onSegment", mapOf("path" to file.absolutePath, "samples" to pcm.size, "start" to start.toDouble(), "ms" to pcm.size * 1000.0 / SAMPLE_RATE))
+          writeWav(file, heard, SAMPLE_RATE)
+          emit("onSegment", mapOf(
+            "path" to file.absolutePath, "samples" to pcm.size, "start" to start.toDouble(), "ms" to pcm.size * 1000.0 / SAMPLE_RATE,
+            // The whole file, with what came before and after the stretch.
+            "fileMs" to heard.size * 1000.0 / SAMPLE_RATE
+          ))
         } catch (_: Exception) {}
       }
     }
   }
 
   // On the microphone's thread, in a test on an emulator: the next piece of
-  // the test file in place of what the microphone heard.
-  private fun testChunk(chunk: ShortArray, n: Int): FloatArray {
+  // the test file in place of what the microphone heard. only: no
+  // microphone, and a quiet room's hiss (about -62 dBFS) between files.
+  private var hiss = 1
+  private fun testChunk(chunk: ShortArray, n: Int, only: Boolean): FloatArray {
     val dir = context.filesDir
     val file = File(dir, "voice-test-input.wav")
     if (testAt >= testSamples.size && file.isFile) {
@@ -308,6 +459,12 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
     if (testAt < testSamples.size) {
       val take = min(n, testSamples.size - testAt)
       return FloatArray(n) { if (it < take) testSamples[testAt + it] else 0f }.also { testAt += take }
+    }
+    if (only) {
+      return FloatArray(n) {
+        hiss = hiss * 1664525 + 1013904223
+        ((hiss ushr 1) / 1073741823.5f - 1f) * 0.0014f
+      }
     }
     return if (File(dir, "voice-test-mode").isFile) FloatArray(n) else FloatArray(n) { chunk[it] / 32768f }
   }
@@ -330,41 +487,51 @@ class VoiceEngine(private val context: Context, private val emit: (String, Map<S
     return FloatArray(0)
   }
 
-  // Under lock: what voice detection was given, count samples of samples,
-  // kept for LEAD_IN.
-  private fun remember(samples: FloatArray, count: Int) {
+  // Under lock: count samples from offset as the microphone heard them and
+  // as voice detection was given them, kept for heardAround.
+  private fun remember(heard: FloatArray, given: FloatArray, offset: Int, count: Int) {
     if (count <= 0) return
     if (fedLen + count > fed.size) {
       val drop = max(0, fedLen - keepFed)
       val keep = fedLen - drop
-      val target = if (fed.size >= keep + count) fed else FloatArray(keep + count + SAMPLE_RATE)
+      val grow = fed.size < keep + count
+      val target = if (grow) FloatArray(keep + count + SAMPLE_RATE) else fed
+      val targetVad = if (grow) FloatArray(keep + count + SAMPLE_RATE) else fedVad
       fed.copyInto(target, 0, drop, fedLen)
+      fedVad.copyInto(targetVad, 0, drop, fedLen)
       fed = target
+      fedVad = targetVad
       fedLen = keep
       fedStart += drop
     }
-    samples.copyInto(fed, fedLen, 0, count)
+    heard.copyInto(fed, fedLen, offset, offset + count)
+    given.copyInto(fedVad, fedLen, offset, offset + count)
     fedLen += count
   }
 
   private fun clearFed() {
     fed = FloatArray(0)
+    fedVad = FloatArray(0)
     fedLen = 0
     fedStart = 0L
     lastEnd = 0L
+    quietRun = 0
+    quietReset = false
   }
 
-  // Under lock: up to LEAD_IN samples from just before a stretch that starts
-  // at start, as voice detection counts, never from the stretch before it.
-  // None unless what was kept lines up with the stretch's own first samples.
-  private fun heardBefore(start: Long, first: FloatArray): FloatArray {
+  // Under lock: a stretch that starts at start, as voice detection counts,
+  // as the microphone heard it, with up to LEAD_IN samples from just before
+  // it (never from the stretch before) and up to TAIL after it. null unless
+  // what was kept lines up with what voice detection gave back.
+  private fun heardAround(start: Long, given: FloatArray): FloatArray? {
     val at = start - fedStart
-    val check = min(64, first.size)
-    if (at <= 0 || at + check > fedLen) return FloatArray(0)
+    val end = at + given.size
+    if (at < 0 || end > fedLen) return null
     val i0 = at.toInt()
-    for (i in 0 until check) if (fed[i0 + i] != first[i]) return FloatArray(0)
+    for (i in 0 until min(64, given.size)) if (fedVad[i0 + i] != given[i]) return null
     val from = maxOf(0L, at - LEAD_IN, lastEnd - fedStart).toInt()
-    return if (from < i0) fed.copyOfRange(from, i0) else FloatArray(0)
+    val to = min(fedLen.toLong(), end + TAIL).toInt()
+    return fed.copyOfRange(from, to)
   }
 
   // On the microphone's thread: what is said so far, from a moment before

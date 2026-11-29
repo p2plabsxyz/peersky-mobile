@@ -11,6 +11,9 @@ interface VoiceDetector {
   fun detected(): Boolean
   // Finished stretches of speech: where each starts, in samples, and its samples.
   fun segments(): List<Pair<Long, FloatArray>>
+  // Whether a finished stretch waits to be taken.
+  fun hasSegments(): Boolean
+  // Starts afresh, counting samples from 0 again.
   fun reset()
   fun release()
 }

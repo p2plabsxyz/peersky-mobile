@@ -10,16 +10,21 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // after voice detection says talk ended), so a short pause in the middle
 // of it never makes two questions. Its words show as they are said: each
 // stretch between pauses is written down in full once it ends, and the one
-// being said shows as it comes. Talk while the answer is on its way,
-// thought about, written or spoken, stops it, and what is said joins that
-// turn: one question, asked again in place of the stopped one, and one
-// answer for all of it. A turn never waits in line behind another. Saying
-// "bye", "hang up" or "end the call" ends it (call-end.mjs). Everything it
-// needs comes in, so tests give fakes (test/platform/ai-voice.test.mjs).
+// being said shows as it comes. The answer starts as soon as a stretch is
+// written down, reads as finished and nobody talks, so it thinks while the
+// pause goes on, and is spoken once the pause is long enough to be the end
+// of the turn. Talk
+// while the answer is on its way, thought about, written or spoken, stops
+// it, and what is said joins that turn: one question, asked again in place
+// of the stopped one, and one answer for all of it. A turn never waits in
+// line behind another. Saying "bye", "hang up" or "end the call" ends it
+// (call-end.mjs). Everything it needs comes in, so tests give fakes
+// (test/platform/ai-voice.test.mjs).
 //
-// native: the voice module (voice-native.ts). transcribe(path) -> { text,
-// language }. transcribeLive(newest, language), optional, writes down what
-// is said so far, newest() giving its newest file as the pass starts, in
+// native: the voice module (voice-native.ts). transcribe(path, ms) -> {
+// text, language }, ms being how long the file is. transcribeLive(newest,
+// language), optional, writes down what is said so far, newest() giving
+// its newest file and how long it is ({ path, ms }) as the pass starts, in
 // the language heard last ('' before any), or gives null when speech to
 // text is busy. warm(), optional, loads speech to text ahead when it
 // listens again and as talk starts; letGo(), optional, lets it go while
@@ -35,32 +40,56 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
 // How often what is said so far is written down while someone talks: the
-// newest of it goes as soon as the last pass is done.
-export const LIVE_MS = 500
+// newest of it goes as soon as the last pass is done. A pass reads only as
+// much as was said (speech-queue.mjs audioCtxFor), so it is quick.
+export const LIVE_MS = 300
 // Voice detection (Silero), set from clips of speech said normally,
 // quietly and whispered, and of claps, knocks, dishes, typing and room
 // noise, run through the phone's own model: talk counts once 0.2 s of it
 // is heard, and a stretch of it is over 0.5 s after it stops. At 0.55
 // rather than Silero's 0.5, a sound just after talk no longer keeps it
-// listening (dishes held it 0.7 s longer), and quiet and whispered speech
-// are heard as soon. The phone keeps half a second from before talk was
-// noticed, so the first word of quiet speech is not lost (VoiceEngine.swift,
-// VoiceEngine.kt).
-export const LISTEN = Object.freeze({ threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS })
+// listening (dishes held it 0.7 s longer). The phone keeps half a second
+// from before talk was noticed, so the first word of quiet speech is not
+// lost (VoiceEngine.swift, VoiceEngine.kt).
+//
+// What voice detection hears goes through the phone's VoiceGate first:
+// only sound 20 dB over the room's own, 22 dB over it while the answer
+// plays, never under -50 dBFS, within 14 dB of how loud the person was
+// before and, while they talk, within 24 dB of their loudest. Quieter
+// sound goes to it as silence, 200 ms after the last that counted. Set
+// from clips made with macOS say over room noise at -58 dBFS, run through
+// the phone's Silero as the phone feeds it (sherpa-onnx 2.0.1), 16 of each:
+// a whisper across the room (-46 dBFS) started listening 8 times before,
+// never after; talk across the room (-40) once the person had spoken, 12
+// times before, 4 after, and cut off an answer 10 times before, twice
+// after; a voice across the room right after the person stopped kept it
+// listening 1.2 s on average (4.2 s at most) before, 0.5 s (1.4 s) after.
+// Speech near the phone, said softly (12 dB lower), in a loud room or
+// after a shout, was heard every time and as soon, its end at most 0.1 s
+// later; talk over the answer, normal or soft, stopped it every time.
+export const GATE = Object.freeze({ gateDb: 20, playGateDb: 22, minDb: -50, personDb: 14, dropDb: 24, hangMs: 200 })
+export const LISTEN = Object.freeze({ threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS, ...GATE })
 // The turn ends once it stays quiet this long after a stretch ended: 1.3 s
 // after the last word in all. Talk is noticed 0.2 s after it starts, so a
-// pause of a second in the middle of a sentence keeps the turn going.
-// The last stretch is written down meanwhile, so on a phone it adds little
-// to the wait. Words said after it still join the turn.
+// pause of a second in the middle of a sentence keeps the turn going. The
+// answer need not wait for it: it starts once the stretch is written down
+// and reads as finished (soundsUnfinished), and only its voice waits for
+// the end of the pause. Words said after it still join the turn.
 export const END_PAUSE_MS = 800
+// Talk over an answer joins its question only this soon after the turn's
+// last word: going on with what was said. Later it is a turn of its own,
+// and the answer it stops stays as it was. Talk 20 s into a long web
+// search, and over the answer after it, made one question of three.
+export const JOIN_MS = 8000
 
 /**
- * @param {{ native: any, voiceDir: string, sid?: number, transcribe: (path: string) => Promise<any>,
- *   transcribeLive?: ((newest: () => string, language: string) => Promise<any>) | null, warm?: () => void, letGo?: () => void,
+ * @param {{ native: any, voiceDir: string, sid?: number, transcribe: (path: string, ms: number) => Promise<any>,
+ *   transcribeLive?: ((newest: () => { path: string, ms: number }, language: string) => Promise<any>) | null, warm?: () => void, letGo?: () => void,
  *   ask: (words: string, tap: any, options?: { again?: boolean }) => Promise<void>, stopAnswer: () => void, whenIdle: () => Promise<void>,
- *   onChange?: (view: any) => void, onEnd?: () => void, setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (timer: any) => void }} options
+ *   onChange?: (view: any) => void, onEnd?: () => void, setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (timer: any) => void,
+ *   now?: () => number }} options
  */
-export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, letGo = () => {}, ask, stopAnswer, whenIdle, onChange = () => {}, onEnd = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transcribeLive = null, warm = () => {}, letGo = () => {}, ask, stopAnswer, whenIdle, onChange = () => {}, onEnd = () => {}, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now }) {
   let open = false
   let state = 'starting'
   let muted = false
@@ -68,7 +97,12 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   let said = ''
   let error = ''
   let heardLang = ''
+  // The language what is said so far was heard in, before any of it was
+  // written down in full: later passes need not tell it again.
+  let liveLang = ''
   let talking = false
+  // When talk last ended: the end of the turn being asked.
+  let talkEnd = 0
   let speech = null
   let subscriptions = []
   let hearing = Promise.resolve()
@@ -95,6 +129,9 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   let endNow = false
   // A turn that ended, before it is asked: talk now takes it back.
   let asking = null
+  // The answer started before the pause was long enough: it waits to be
+  // spoken until then (held), and talk meanwhile takes it back.
+  let held = null
   // What is said so far: the newest file of it with its stretch, whether a
   // pass over it runs, and the words shown for the stretch being said.
   let liveNext = null
@@ -131,6 +168,8 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     said = ''
     error = ''
     stretch = 0
+    liveLang = ''
+    held = null
     resetTurn()
     setState('starting')
     subscriptions = [
@@ -189,10 +228,27 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     quietTimer = setTimer(() => {
       quietTimer = null
       quiet = true
-      // Quiet long enough: it thinks while the last of it is written down.
+      // Quiet long enough: the turn is over. An answer started in the pause
+      // may be spoken now; else it thinks while the last of it is written down.
+      release()
       if (open && !talking && parts.length > 0 && state === 'listening') setState('thinking')
       checkEnd()
     }, END_PAUSE_MS)
+  }
+
+  // The turn is over: the answer started in its pause goes on to be spoken,
+  // and speech to text may be let go meanwhile.
+  function release () {
+    const mine = held
+    held = null
+    if (!mine) return
+    mine.held = false
+    try { letGo() } catch {}
+    const wake = mine.wake
+    mine.wake = null
+    wake?.()
+    // One that came in full with nothing to say.
+    if (speech === mine && mine.ended && !mine.queue.length && !mine.busy && !mine.playing) finishSpeaking(mine)
   }
 
   // Talk starts or ends. Listening shows the moment talk is noticed, also
@@ -213,6 +269,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       takeBack()
       if (state === 'listening' || state === 'thinking' || state === 'speaking') setState('hearing')
     } else {
+      talkEnd = now()
       if (state === 'hearing') setState('listening')
       startQuiet()
     }
@@ -223,20 +280,29 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   // asked again with the rest, in its place. One that ended and was not
   // asked yet goes back the same way.
   function takeBack () {
+    const wasHeld = held !== null
+    held = null
     if (asking) {
       carry = { words: asking.words, again: asking.again, whole: false }
       asking = null
     }
     if (speech) {
-      carry = { words: speech.words, again: true, whole: speech.ended }
+      // Long after that turn ended: a turn of its own.
+      if (now() - speech.talkEnd <= JOIN_MS) carry = { words: speech.words, again: true, whole: speech.ended && !wasHeld }
       interrupt({ listen: false })
-      cut = true
+      // Not when none of it was spoken yet: "stop" then only adds to it,
+      // and what was written of it goes, as it was never said.
+      cut = !wasHeld
+      if (wasHeld) {
+        said = ''
+        tell()
+      }
     }
   }
 
   // A finished stretch of speech, as a WAV file: written down in turn,
   // one at a time, while the turn goes on.
-  function onSegment ({ path, ms } = {}) {
+  function onSegment ({ path, ms, fileMs } = {}) {
     if (!open) return
     const index = stretch++
     if (muted || typeof path !== 'string') return
@@ -255,14 +321,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     if (!talking && quietTimer === null && !quiet) startQuiet()
     const part = { index, words: null }
     parts.push(part)
-    hearing = hearing.then(() => writeDown(part, path)).catch(() => {})
+    // The file holds up to half a second from before the stretch as well.
+    const length = Number(fileMs) > 0 ? Number(fileMs) : ms + 500
+    hearing = hearing.then(() => writeDown(part, path, length)).catch(() => {})
   }
 
-  async function writeDown (part, path) {
+  async function writeDown (part, path, length) {
     if (!open || !parts.includes(part)) return
     let result = null
     try {
-      result = await transcribe(path)
+      result = await transcribe(path, length)
     } catch {
       failed = true
     }
@@ -278,9 +346,9 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   // What is said so far, as a WAV file, while someone talks: written down
   // and shown, the newest only, one at a time, and not while the answer is
   // spoken over.
-  function onPartial ({ path } = {}) {
+  function onPartial ({ path, ms } = {}) {
     if (!open || muted || !transcribeLive || typeof path !== 'string') return
-    liveNext = { path, index: stretch }
+    liveNext = { path, ms: Number(ms) > 0 ? Number(ms) : 0, index: stretch }
     if (!liveBusy) writeLive().catch(() => {})
   }
 
@@ -299,13 +367,15 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
             next = liveNext
             liveNext = null
           }
-          return next.path
+          return { path: next.path, ms: next.ms }
         }
         let result = null
         try {
-          result = await transcribeLive(newest, heardLang)
+          result = await transcribeLive(newest, heardLang || liveLang)
         } catch {}
         const words = heardWords(result?.text)
+        // A second and a half of words is enough to tell the language by.
+        if (words && !heardLang && !liveLang && next.ms >= 1500 && typeof result?.language === 'string' && /^[a-z]{2,3}$/.test(result.language)) liveLang = result.language
         if (!open || !words || state === 'speaking' || muted) continue
         // Only for the stretch being said, or one that ended and is still
         // being written down in full; never after its full words came.
@@ -348,20 +418,28 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   }
 
   // The turn ends once it was quiet long enough and every stretch of it is
-  // written down, or at once when the microphone was turned off.
+  // written down, or at once when the microphone was turned off. Written
+  // down while the pause still goes on, a turn that reads as finished is
+  // asked already, and its answer waits to be spoken until the pause is
+  // long enough (held). One that reads as cut off waits for the pause.
   function checkEnd () {
-    if (!open || talking || (!quiet && !endNow)) return
+    if (!open || talking) return
     if (parts.some((part) => part.words === null)) return
     if (parts.length === 0 && !carry) return
-    endTurn()
+    if (quiet || endNow) endTurn({ sure: true })
+    else if (quietTimer !== null && !soundsUnfinished(turnWords() || carry?.words)) endTurn({ sure: false })
   }
 
-  function endTurn () {
+  function endTurn ({ sure = true } = {}) {
     const words = turnWords()
     const joins = carry
     const shown = before
     const couldNot = failed
+    // The pause goes on: its timer lets the answer be spoken.
+    const timer = sure ? null : quietTimer
+    if (timer !== null) quietTimer = null
     resetTurn()
+    quietTimer = timer
     // "Bye", "end the call", "that's all": voice mode ends, with no answer
     // that only pretends to. "Stop" stops the answer that was coming or
     // being said, and said with none, ends it too.
@@ -372,6 +450,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       return
     }
     if (ending === 'stop') {
+      stopQuiet()
       cut = false
       heard = words
       said = ''
@@ -386,9 +465,10 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       // No words, a cough over an answer still on its way: asked again as
       // it was. One that had come in full stays as it is.
       if (joins && !joins.whole) {
-        askFor(joins.words, { again: joins.again }).catch(() => {})
+        askFor(joins.words, { again: joins.again, hold: !sure }).catch(() => {})
         return
       }
+      stopQuiet()
       if (couldNot) error = 'stt'
       listen()
       return
@@ -397,24 +477,27 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     heard = all
     said = ''
     error = ''
-    askFor(all, { again: joins?.again === true }).catch(() => {})
+    askFor(all, { again: joins?.again === true, hold: !sure }).catch(() => {})
   }
 
   // The turn, asked once the answer before it is gone. Talk meanwhile
   // takes it back (takeBack), so a second answer never starts beside it.
-  async function askFor (words, { again = false } = {}) {
+  // hold: asked in the pause, before it is sure the turn is over: the
+  // answer is not spoken until then (release).
+  async function askFor (words, { again = false, hold = false } = {}) {
     cut = false
     interrupt({ listen: false })
+    const answer = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words, held: hold, wake: null, talkEnd }
+    if (hold) held = answer
     // A phone with little memory lets speech to text go while the answer is
-    // made; talk loads it again.
-    try { letGo() } catch {}
+    // made, once the turn is over; talk loads it again.
+    else try { letGo() } catch {}
     const mine = { words, again }
     asking = mine
     setState('thinking')
     await whenIdle()
     if (!open || asking !== mine) return
     asking = null
-    const answer = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words }
     speech = answer
     const tap = {
       update (content) {
@@ -429,6 +512,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         if (speech !== answer) return
         if (aborted) {
           speech = null
+          if (held === answer) held = null
           listen()
           return
         }
@@ -441,6 +525,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     try {
       await ask(words, tap, again ? { again: true } : {})
     } catch {
+      if (held === answer) held = null
       if (speech === answer) {
         speech = null
         listen()
@@ -467,6 +552,11 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       }
       for (;;) {
         if (speech !== mine || !mine.queue.length) break
+        // Asked in the pause: spoken once the turn is over.
+        if (mine.held) {
+          await new Promise((resolve) => { mine.wake = resolve })
+          continue
+        }
         const sentence = mine.queue.shift()
         const lang = speechLang(sentence, heardLang)
         const text = spokenSentence(sentence, lang)
@@ -490,7 +580,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
 
   function onPlayback ({ playing } = {}) {
     const mine = speech
-    if (!mine) return
+    if (!mine || mine.held) return
     mine.playing = playing === true
     if (mine.playing && state !== 'speaking') setState('speaking')
     if (!mine.playing && mine.ended && !mine.queue.length && !mine.busy) finishSpeaking(mine)
@@ -498,6 +588,9 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
 
   function finishSpeaking (mine) {
     if (speech !== mine) return
+    // An answer with nothing to say, asked in the pause: the turn is still
+    // the person's until the pause is over.
+    if (mine.held) return
     speech = null
     listen()
   }
@@ -508,6 +601,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   async function onStopped ({ reason } = {}) {
     if (!open) return
     interrupt({ listen: false })
+    held = null
     resetTurn()
     talking = false
     if (reason === 'background' || restarts >= 3) {
@@ -529,6 +623,13 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     const was = speech
     speech = null
     asking = null
+    if (was && held === was) held = null
+    if (was) {
+      was.held = false
+      const wake = was.wake
+      was.wake = null
+      wake?.()
+    }
     try { native.stopSpeaking() } catch {}
     if (was && !was.ended) {
       try { stopAnswer() } catch {}
@@ -552,11 +653,17 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       render()
       checkEnd()
     }
+    // Asked in a pause: with the microphone off, the turn is over.
+    if (muted) {
+      stopQuiet()
+      release()
+    }
   }
 
   function close () {
     if (!open) return
     interrupt({ listen: false })
+    held = null
     open = false
     resetTurn()
     cut = false
@@ -579,6 +686,22 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     get muted () { return muted },
     get speaking () { return speech !== null }
   }
+}
+
+// Words that read as cut off in the middle: with no end mark after them,
+// or ending on a comma, a dash, dots, "and", "the", "um" and the like.
+// Whisper ends what was said in full with . ? or !, in any language.
+const UNFINISHED_LAST = new Set(['and', 'or', 'but', 'so', 'because', 'if', 'then', 'than', 'that', 'which', 'who', 'when', 'where',
+  'the', 'a', 'an', 'my', 'your', 'our', 'their', 'his', 'her', 'its', 'this', 'these', 'those', 'some', 'any',
+  'to', 'of', 'for', 'with', 'in', 'on', 'at', 'from', 'about', 'into', 'like', 'by', 'as',
+  'is', 'are', 'was', 'were', 'be', 'um', 'uh', 'er', 'erm', 'hmm', 'mm'])
+export function soundsUnfinished (words) {
+  const text = String(words || '').trim()
+  if (!text) return true
+  if (/(?:,|;|:|-|\u2013|\u2014|\.\.\.|…)$/.test(text)) return true
+  if (!/[.!?。！？؟।]["'”’)\]]*$/.test(text)) return true
+  const last = text.replace(/[.!?。！？؟।"'”’)\]]+$/, '').split(/\s+/).pop().toLowerCase()
+  return UNFINISHED_LAST.has(last)
 }
 
 // The answer as voice mode shows it: all of it, up to a few thousand

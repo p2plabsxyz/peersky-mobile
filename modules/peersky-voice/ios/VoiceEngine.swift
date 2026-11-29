@@ -9,18 +9,113 @@ struct VoiceError: Error {
   let message: String
 }
 
+// What voice detection hears. Each 32 ms window goes to it only when it is
+// loud enough to be the person near the phone: gateDb over the room's own
+// sound (its noise floor, learned while nobody talks and nothing plays),
+// playGateDb over it while the answer plays (what is left of its echo),
+// never under minDb, within personDb of how loud the person was in the
+// stretches before, and while someone talks, within dropDb of the loudest
+// they were. Quieter windows go as silence, after hangMs of what follows
+// one that counted, so words keep their soft ends. So a whisper or quiet
+// talk across the room never starts listening or cuts off an answer, and
+// room noise or a quieter voice behind the person never keeps it listening
+// once they stop. Speech to text still gets what the microphone heard. The
+// same as Android's (VoiceEngine.kt VoiceGate). Voice detection itself
+// starts afresh after half a second of that silence (VoiceEngine.accept):
+// fed silence in and out for long, it stopped hearing soft speech.
+final class VoiceGate {
+  var gateDb: Float = 20
+  var playGateDb: Float = 22
+  var minDb: Float = -50
+  var dropDb: Float = 24
+  var personDb: Float = 14
+  var hangWindows = 6
+  // How long a stretch must be to say how loud the person is: 0.6 s.
+  var personWindows = 19
+  private(set) var floorDb: Float = -60
+  private(set) var personLevel: Float?
+  private var smoothDb: Float = -120
+  private var peakDb: Float = -120
+  private var stretch = 0
+  private var hang = 0
+
+  func configure (_ options: [String: Any], window: Int, rate: Double) {
+    gateDb = VoiceEngine.number(options["gateDb"], 20, 0, 40)
+    playGateDb = VoiceEngine.number(options["playGateDb"], 22, 0, 50)
+    minDb = VoiceEngine.number(options["minDb"], -50, -90, -20)
+    dropDb = VoiceEngine.number(options["dropDb"], 24, 6, 60)
+    personDb = VoiceEngine.number(options["personDb"], 14, 6, 60)
+    let hangMs = Double(VoiceEngine.number(options["hangMs"], 200, 0, 1000))
+    hangWindows = Int((hangMs / 1000 * rate / Double(window)).rounded())
+    personWindows = Int((0.6 * rate / Double(window)).rounded())
+    floorDb = -60
+    personLevel = nil
+    smoothDb = -120
+    peakDb = -120
+    stretch = 0
+    hang = 0
+  }
+
+  /// Whether this window goes to voice detection as it is. talking: voice
+  /// detection hears someone now; playing: the answer is being played.
+  func letThrough (_ window: UnsafeBufferPointer<Float>, talking: Bool, playing: Bool) -> Bool {
+    var sum: Float = 0
+    for s in window { sum += s * s }
+    let db = 10 * log10(sum / Float(max(1, window.count)) + 1e-10)
+    smoothDb += (db - smoothDb) * 0.5
+    if talking {
+      stretch += 1
+    } else {
+      if stretch > 0 { ended() }
+      // The room: down fast, up slowly, never while the answer plays. How
+      // loud the person is eases off a little, 3 dB a minute, in case they
+      // moved away.
+      if !playing {
+        floorDb += (db - floorDb) * (db < floorDb ? 0.2 : 0.01)
+        if let level = personLevel { personLevel = level - 0.0016 }
+      }
+    }
+    floorDb = max(-90, min(-25, floorDb))
+    var gate = max(minDb, floorDb + (playing ? playGateDb : gateDb))
+    if let level = personLevel { gate = max(gate, level - personDb) }
+    if talking { gate = max(gate, peakDb - dropDb) }
+    if db >= gate {
+      hang = hangWindows
+      if talking { peakDb = max(peakDb, smoothDb) }
+      return true
+    }
+    if hang > 0 {
+      hang -= 1
+      return true
+    }
+    return false
+  }
+
+  // A stretch of talk ended: one long enough says how loud the person is,
+  // at most 6 dB more (a laugh or a cough right at the phone) or 3 dB less
+  // than before.
+  private func ended () {
+    if stretch >= personWindows && peakDb > -100 {
+      personLevel = personLevel.map { max(min(peakDb, $0 + 6), $0 - 3) } ?? peakDb
+    }
+    stretch = 0
+    peakDb = -120
+  }
+}
+
 // The audio side of voice mode. One AVAudioEngine both listens and speaks,
 // with Apple's voice processing on, so the answer it plays is taken out of
 // what the microphone hears and the person can talk over it.
 //
 // Listening: the microphone at 16 kHz mono goes to Silero voice detection
-// in windows of 512 samples. How loud it is goes to the page a few times a
-// second (onLevel), whether someone is talking when that changes
-// (onSpeaking), and each finished stretch of speech as a WAV file for speech
-// to text (onSegment), from half a second before voice detection noticed
-// it, as quiet words and whispers are noticed late. While someone talks,
-// what they said so far goes out every so often too (onPartial), so the
-// words show as they are said. Muted, nothing is kept or measured.
+// in windows of 512 samples, through VoiceGate. How loud it is goes to the
+// page a few times a second (onLevel), whether someone is talking when that
+// changes (onSpeaking), and each finished stretch of speech as a WAV file
+// for speech to text (onSegment), as the microphone heard it, from half a
+// second before voice detection noticed it to a moment after, as quiet
+// words are noticed late and soft ends are let through late. While someone
+// talks, what they said so far goes out every so often too (onPartial), so
+// the words show as they are said. Muted, nothing is kept or measured.
 //
 // Speaking: one sentence at a time is made with sherpa-onnx and played in
 // short pieces, so how loud the answer is follows it as it plays (onLevel
@@ -73,6 +168,9 @@ final class VoiceEngine {
   // "is the weather like in Paris today" for "What is the weather like in
   // Paris today", said quietly in a room.
   static let leadIn = 8000
+  // And how much of what came after it: a soft last word VoiceGate kept
+  // from voice detection still goes to speech to text.
+  static let tail = 4000
 
   var emit: ((String, [String: Any]) -> Void)?
 
@@ -91,9 +189,19 @@ final class VoiceEngine {
   // What is said so far while someone talks, and how often it goes out as
   // a file (in samples, 0 for never). Only the newest few files are kept.
   private var recent: [Float] = []
-  // What voice detection was given, the newest of it, where fed[0] is as it
-  // counts samples, how much to keep, and where the last stretch ended.
+  // What the microphone heard and what voice detection was given of it
+  // (VoiceGate's silence in place of what was too quiet), the newest of
+  // both, where fed[0] is as it counts samples, how much to keep, and where
+  // the last stretch ended.
   private var fed: [Float] = []
+  private var fedVad: [Float] = []
+  private let gate = VoiceGate()
+  private static let silentWindow = [Float](repeating: 0, count: window)
+  // Windows in a row VoiceGate kept from voice detection while nobody
+  // talked, and whether voice detection started afresh in them (at 0.5 s).
+  private var quietRun = 0
+  private var quietReset = false
+  private static let resetWindows = 16
   private var fedStart = 0
   private var keepFed = 0
   private var lastEnd = 0
@@ -113,10 +221,11 @@ final class VoiceEngine {
   private var tts: OpaquePointer?
   private var ttsRate: Int32 = 0
   #endif
+  // The microphone is open: its tap and Apple's voice processing are on.
+  private var micOpen = false
   #if targetEnvironment(simulator)
   private var testTimer: DispatchSourceTimer?
   private var testSamples: [Float] = []
-  private var testOnly = false
   #endif
 
   // MARK: Listening
@@ -138,6 +247,7 @@ final class VoiceEngine {
       muted = false
       recent = []
       clearFed()
+      gate.configure(options, window: Self.window, rate: Self.sampleRate)
       // A stretch as long as voice detection lets one be, its silence, and
       // what goes before it.
       let longest = Self.number(options["maxSpeech"], 30, 2, 60) + Self.number(options["minSilence"], 0.7, 0.1, 3)
@@ -170,26 +280,38 @@ final class VoiceEngine {
     #else
     options.insert(.allowBluetooth)
     #endif
-    try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+    // A test on the simulator that feeds speech from files never opens the
+    // Mac's microphone (startTestFeed).
+    let mic = !Self.testFeedOnly()
+    if mic {
+      try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+    } else {
+      try session.setCategory(.playback, mode: .default, options: [])
+    }
     try session.setActive(true)
 
     let engine = AVAudioEngine()
-    let input = engine.inputNode
-    // Echo cancellation: the answer played is taken out of what is heard.
-    do {
-      try input.setVoiceProcessingEnabled(true)
-    } catch {
-      NSLog("[PeerSkyVoice] voice processing is off: \(error.localizedDescription)")
-    }
-    if !tapInput(engine) {
-      #if !targetEnvironment(simulator)
-      throw VoiceError(code: "ERR_NO_MIC", message: "No microphone")
-      #endif
+    if mic {
+      // Echo cancellation: the answer played is taken out of what is heard.
+      do {
+        try engine.inputNode.setVoiceProcessingEnabled(true)
+      } catch {
+        NSLog("[PeerSkyVoice] voice processing is off: \(error.localizedDescription)")
+      }
+      if !tapInput(engine) {
+        #if !targetEnvironment(simulator)
+        throw VoiceError(code: "ERR_NO_MIC", message: "No microphone")
+        #endif
+      }
+      micOpen = true
     }
     let node = AVAudioPlayerNode()
     engine.attach(node)
     let playFormat = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
     engine.connect(node, to: engine.mainMixerNode, format: playFormat)
+    // That test plays answers as a phone does, at the same pace, with no
+    // sound out of the Mac.
+    if !mic { engine.mainMixerNode.outputVolume = 0 }
     engine.prepare()
     try engine.start()
     node.play()
@@ -232,8 +354,10 @@ final class VoiceEngine {
       DispatchQueue.global().async { [weak self] in self?.stop(reason: "route") }
       return
     }
-    audio.inputNode.removeTap(onBus: 0)
-    tapInput(audio)
+    if micOpen {
+      audio.inputNode.removeTap(onBus: 0)
+      tapInput(audio)
+    }
     audio.prepare()
     do {
       try audio.start()
@@ -265,12 +389,7 @@ final class VoiceEngine {
     guard let data = out.floatChannelData?[0] else { return }
     let samples = Array(UnsafeBufferPointer(start: data, count: Int(out.frameLength)))
     queue.async { [weak self] in
-      guard let self else { return }
-      #if targetEnvironment(simulator)
-      // A test is feeding speech from a file: the Mac's microphone is left out.
-      if self.testOnly { return }
-      #endif
-      self.accept(samples)
+      self?.accept(samples)
     }
   }
 
@@ -286,16 +405,31 @@ final class VoiceEngine {
     guard let vad else { return }
     pending.append(contentsOf: samples)
     var at = 0
+    let playing = queued > 0
     while at + Self.window <= pending.count {
-      pending[at..<(at + Self.window)].withUnsafeBufferPointer { window in
-        SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, window.baseAddress, Int32(Self.window))
-      }
+      let window = pending[at..<(at + Self.window)]
+      let detected = SherpaOnnxVoiceActivityDetectorDetected(vad) != 0
+      let through = window.withUnsafeBufferPointer { gate.letThrough($0, talking: detected, playing: playing) }
+      let given = through ? window : Self.silentWindow[...]
+      given.withUnsafeBufferPointer { SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, $0.baseAddress, Int32(Self.window)) }
+      remember(window, given: given)
       at += Self.window
+      if through || SherpaOnnxVoiceActivityDetectorDetected(vad) != 0 {
+        quietRun = 0
+        quietReset = false
+      } else {
+        quietRun += 1
+        if quietRun >= Self.resetWindows && !quietReset && SherpaOnnxVoiceActivityDetectorEmpty(vad) != 0 {
+          quietReset = true
+          // It counts samples from 0 again: what was kept moves with it.
+          SherpaOnnxVoiceActivityDetectorReset(vad)
+          let shift = fedStart + fed.count
+          fedStart -= shift
+          lastEnd -= shift
+        }
+      }
     }
-    if at > 0 {
-      remember(pending[0..<at])
-      pending.removeFirst(at)
-    }
+    if at > 0 { pending.removeFirst(at) }
     let nowTalking = SherpaOnnxVoiceActivityDetectorDetected(vad) != 0
     keepLive(samples, talking: nowTalking)
     if nowTalking != talking {
@@ -373,15 +507,17 @@ final class VoiceEngine {
           segmentCount += 1
           let url = dir.appendingPathComponent("heard-\(segmentCount).wav")
           let start = Int(segment.pointee.start)
-          var heard = Array(heardBefore(start, first: UnsafeBufferPointer(start: samples, count: count)))
-          heard.append(contentsOf: UnsafeBufferPointer(start: samples, count: count))
+          let given = UnsafeBufferPointer(start: samples, count: count)
+          let heard = heardAround(start, given: given) ?? Array(given)
           lastEnd = start + count
           if heard.withUnsafeBufferPointer({ Self.writeWav(url, samples: $0, rate: Int(Self.sampleRate)) }) {
             emit?("onSegment", [
               "path": url.path,
               "samples": count,
               "start": Double(segment.pointee.start),
-              "ms": Double(count) * 1000 / Self.sampleRate
+              "ms": Double(count) * 1000 / Self.sampleRate,
+              // The whole file, with what came before and after the stretch.
+              "fileMs": Double(heard.count) * 1000 / Self.sampleRate
             ])
           }
         }
@@ -392,33 +528,41 @@ final class VoiceEngine {
   }
   #endif
 
-  // On the queue: what voice detection was given, kept for leadIn.
-  private func remember (_ samples: ArraySlice<Float>) {
-    fed.append(contentsOf: samples)
+  // On the queue: a window as the microphone heard it and as voice
+  // detection was given it, kept for heardAround.
+  private func remember (_ heard: ArraySlice<Float>, given: ArraySlice<Float>) {
+    fed.append(contentsOf: heard)
+    fedVad.append(contentsOf: given)
     if fed.count > keepFed + Int(Self.sampleRate) {
       let drop = fed.count - keepFed
       fed.removeFirst(drop)
+      fedVad.removeFirst(drop)
       fedStart += drop
     }
   }
 
   private func clearFed () {
     fed = []
+    fedVad = []
     fedStart = 0
     lastEnd = 0
+    quietRun = 0
+    quietReset = false
   }
 
-  // On the queue: up to leadIn samples from just before a stretch that
-  // starts at start, as voice detection counts, never from the stretch
-  // before it. None unless what was kept lines up with the stretch's own
-  // first samples.
-  private func heardBefore (_ start: Int, first: UnsafeBufferPointer<Float>) -> ArraySlice<Float> {
+  // On the queue: a stretch that starts at start, as voice detection counts,
+  // as the microphone heard it, with up to leadIn samples from just before
+  // it (never from the stretch before) and up to tail after it. nil unless
+  // what was kept lines up with what voice detection gave back.
+  private func heardAround (_ start: Int, given: UnsafeBufferPointer<Float>) -> [Float]? {
     let at = start - fedStart
-    let check = min(64, first.count)
-    guard at > 0, at + check <= fed.count else { return [] }
-    for i in 0..<check where fed[at + i] != first[i] { return [] }
+    let end = at + given.count
+    guard at >= 0, end <= fed.count else { return nil }
+    let check = min(64, given.count)
+    for i in 0..<check where fedVad[at + i] != given[i] { return nil }
     let from = max(0, at - Self.leadIn, lastEnd - fedStart)
-    return from < at ? fed[from..<at] : []
+    let to = min(fed.count, end + Self.tail)
+    return Array(fed[from..<to])
   }
 
   private func closeVad () {
@@ -465,10 +609,11 @@ final class VoiceEngine {
       for observer in observers { NotificationCenter.default.removeObserver(observer) }
       observers = []
       if let audio {
-        audio.inputNode.removeTap(onBus: 0)
+        if micOpen { audio.inputNode.removeTap(onBus: 0) }
         audio.stop()
-        try? audio.inputNode.setVoiceProcessingEnabled(false)
+        if micOpen { try? audio.inputNode.setVoiceProcessingEnabled(false) }
       }
+      micOpen = false
       audio = nil
       player = nil
       converter = nil
@@ -708,10 +853,17 @@ final class VoiceEngine {
   // The simulator's microphone is the Mac's. A test puts a WAV file named
   // voice-test-input.wav in the app's Documents folder, and it is heard as
   // if spoken, in real time, then deleted. With voice-test-mode there too,
-  // the Mac's microphone is left out and silence goes between test files.
+  // the Mac's microphone is never opened, and a quiet room's hiss goes
+  // between test files, as a microphone never gives pure silence.
+  static func testFeedOnly () -> Bool {
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    return FileManager.default.fileExists(atPath: docs.appendingPathComponent("voice-test-mode").path)
+  }
+
   private func startTestFeed () {
     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    testOnly = FileManager.default.fileExists(atPath: docs.appendingPathComponent("voice-test-mode").path)
+    let only = micOpen == false
+    var seed: UInt32 = 1
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now() + 0.1, repeating: 0.1)
     timer.setEventHandler { [weak self] in
@@ -728,8 +880,12 @@ final class VoiceEngine {
         let chunk = Array(self.testSamples[0..<n])
         self.testSamples.removeFirst(n)
         self.accept(chunk)
-      } else if self.testOnly {
-        self.accept([Float](repeating: 0, count: step))
+      } else if only {
+        // About -62 dBFS.
+        self.accept((0..<step).map { _ in
+          seed = seed &* 1664525 &+ 1013904223
+          return (Float(seed) / Float(UInt32.max) * 2 - 1) * 0.0014
+        })
       }
     }
     timer.resume()
@@ -759,6 +915,8 @@ final class VoiceEngine {
     guard error == nil, let data = out.floatChannelData?[0] else { return [] }
     return Array(UnsafeBufferPointer(start: data, count: Int(out.frameLength)))
   }
+  #else
+  static func testFeedOnly () -> Bool { false }
   #endif
 
   // MARK: Helpers

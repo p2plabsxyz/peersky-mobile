@@ -9,6 +9,27 @@ import { splitThink } from '../thinking.mjs'
 
 export const RATE = 16000
 
+/** A 16 kHz mono 16-bit WAV file of ms of silence, as bytes. */
+export function silentWav (ms) {
+  const samples = Math.max(0, Math.min(RATE * 30, Math.round(RATE * (Number(ms) || 0) / 1000)))
+  const bytes = new Uint8Array(44 + samples * 2)
+  const view = new DataView(bytes.buffer)
+  const text = (at, s) => { for (let i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i) }
+  text(0, 'RIFF')
+  view.setUint32(4, 36 + samples * 2, true)
+  text(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, RATE, true)
+  view.setUint32(28, RATE * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  text(36, 'data')
+  view.setUint32(40, samples * 2, true)
+  return bytes
+}
+
 /** How loud a stretch of samples is, 0 to 1, as a person hears it. */
 export function levelOf (samples) {
   if (!samples?.length) return 0
@@ -22,9 +43,18 @@ export function levelOf (samples) {
 
 // Where a sentence ends: after . ! ? and their wide forms, at a line end.
 const END = /([.!?。！？](?:["'”’)\]]*)(?=\s)|[。！？]|\n+)/g
-// The first sentence goes out at a comma once it is this long, so the
-// first sound comes soon.
-const FIRST_AT = 80
+// The phone makes each piece of speech whole before any of it plays: 0.5 s
+// for 57 characters and 1 s for 110 on a Mac's CPU (Supertonic 3, 4
+// threads), two to three times that on a phone, while the piece then lasts
+// 4 and 7 s. So the first piece is short: it goes out at its first comma
+// once it has 20 characters, as soon as the comma comes, and a long first
+// sentence with no comma goes out before an "and", "but" or "which" once it
+// has 40. The rest goes a sentence at a time, each made while the one
+// before it plays.
+const FIRST_COMMA_AT = 20
+const FIRST_SPLIT_FROM = 90
+const FIRST_SPLIT_AT = 40
+const FIRST_SPLIT = /\s(?=(?:and|but|or|so|which|because|while|with|that|when|where)\s)/gi
 const MAX_SENTENCE = 300
 
 /**
@@ -65,9 +95,14 @@ export class SentenceFeed {
       END.lastIndex = 0
       const m = END.exec(before)
       let cut = m ? m.index + m[0].length : -1
-      if (cut === -1 && this.sent === 0 && before.length >= FIRST_AT) {
-        const comma = before.lastIndexOf(', ', before.length - 1)
-        if (comma >= 20) cut = comma + 1
+      if (this.sent === 0) {
+        const comma = before.indexOf(', ', FIRST_COMMA_AT - 1)
+        if (comma !== -1 && (cut === -1 || comma + 1 < cut)) cut = comma + 1
+        if (cut === -1 && before.length >= FIRST_SPLIT_FROM) {
+          FIRST_SPLIT.lastIndex = FIRST_SPLIT_AT
+          const word = FIRST_SPLIT.exec(before)
+          if (word && word.index < FIRST_SPLIT_FROM) cut = word.index
+        }
       }
       if (cut === -1 && before.length >= MAX_SENTENCE) {
         const space = before.lastIndexOf(' ', MAX_SENTENCE)
