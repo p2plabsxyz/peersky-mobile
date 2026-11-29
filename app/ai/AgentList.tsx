@@ -10,6 +10,7 @@ import type { AIChatColors } from './ai-colors'
 import type { AICallRpc } from './ai-types'
 import { AgentPicture } from './AgentParts'
 import ChatIcon from '../../assets/icons/bootstrap/pencil-square.svg'
+import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 import EditIcon from '../../assets/icons/bootstrap/sliders.svg'
 import PlusIcon from '../../assets/icons/bootstrap/plus-lg.svg'
@@ -23,7 +24,13 @@ import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 
 /**
  * agents: null while they are read. current: the agent chat on screen now.
- * canMake: a chat is open that an agent can be made from.
+ * canMake: a chat is open that an agent can be made from. running: the
+ * agent chats at work, by chat id (agent-runs.mjs). formatTime: a chat's
+ * time, as Past chats say it.
+ *
+ * An agent's row shows or hides its chats and changes nothing else. Its
+ * chats are shown to start with for the agent on screen and an agent with a
+ * chat at work, so the others never push Past chats away.
  */
 export function AgentsSection ({
   agents,
@@ -31,6 +38,8 @@ export function AgentsSection ({
   current,
   canMake,
   making,
+  running,
+  formatTime,
   onNew,
   onInvite,
   onMakeFromChat,
@@ -45,6 +54,8 @@ export function AgentsSection ({
   canMake: boolean
   // The draft is being written from the open chat.
   making: boolean
+  running: ReadonlyMap<string, { agentId: string, asking: boolean }>
+  formatTime: (ms: number) => string
   onNew: () => void
   onInvite: () => void
   onMakeFromChat: () => void
@@ -53,6 +64,13 @@ export function AgentsSection ({
   onDeleteChat: (agent: AgentSummary, chat: AgentChatSummary) => void
   onEdit: (agent: AgentSummary) => void
 }) {
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set([...(current ? [current.agentId] : []), ...[...running.values()].map((run) => run.agentId)]))
+  const toggle = (id: string) => setShown((was) => {
+    const next = new Set(was)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   return (
     <View style={styles.section}>
       <Text accessibilityRole='header' style={[styles.heading, { color: colors.muted }]}>{t('Agents')}</Text>
@@ -72,21 +90,28 @@ export function AgentsSection ({
           : agents.map((agent) => {
             const open = current?.agentId === agent.id
             const about = agentAbout(agent) as string
+            const expanded = shown.has(agent.id)
+            // Hidden, its chats still say one of them is at work.
+            const working = !expanded && agent.chats.some((chat) => running.has(chat.id))
             return (
               <View key={agent.id} style={[styles.agent, { borderColor: open ? colors.accent : colors.border }, open ? { backgroundColor: colors.accentSoft } : null]}>
                 <View style={styles.agentRow}>
                   <Pressable
-                    accessibilityHint={t('New chat')}
-                    accessibilityLabel={agent.name}
+                    accessibilityLabel={working ? [agent.name, t('Working')].join(t(', ')) : agent.name}
                     accessibilityRole='button'
+                    accessibilityState={{ expanded }}
                     style={({ pressed }) => [styles.agentOpen, pressed ? styles.pressed : null]}
-                    onPress={() => onOpenAgent(agent)}
+                    onPress={() => toggle(agent.id)}
                   >
                     <AgentPicture picture={agent.picture} size={36} colors={colors} />
                     <View style={styles.agentCopy}>
-                      <Text numberOfLines={1} style={[styles.agentName, { color: colors.text }]}>{agent.name}</Text>
+                      <View style={styles.agentNameRow}>
+                        <Text numberOfLines={1} style={[styles.agentName, { color: colors.text }]}>{agent.name}</Text>
+                        {working && <View style={[styles.workingDot, { backgroundColor: colors.accent }]} />}
+                      </View>
                       {about !== '' && <Text numberOfLines={2} style={[styles.agentAbout, { color: colors.muted }]}>{about}</Text>}
                     </View>
+                    <ChevronRightIcon width={14} height={14} color={colors.muted} style={expanded ? styles.chevronOpen : null} />
                   </Pressable>
                   <Pressable
                     accessibilityLabel={t('Edit {name}', { name: agent.name })}
@@ -98,18 +123,45 @@ export function AgentsSection ({
                     <EditIcon width={18} height={18} color={colors.muted} />
                   </Pressable>
                 </View>
-                {agent.chats.map((chat) => {
-                  const shown = open && current?.chatId === chat.id
+                {expanded && (
+                  // New chat first, as the sheet's own New chat is above it all.
+                  <View style={[styles.chatRow, { borderTopColor: colors.border }]}>
+                    <Pressable
+                      accessibilityLabel={t('New chat with {name}', { name: agent.name })}
+                      accessibilityRole='button'
+                      accessibilityState={{ selected: open && current?.chatId === null }}
+                      style={({ pressed }) => [styles.chatOpen, pressed ? styles.pressed : null]}
+                      onPress={() => onOpenAgent(agent)}
+                    >
+                      <PlusIcon width={14} height={14} color={colors.accent} />
+                      <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.accent }, open && current?.chatId === null ? styles.chatShown : null]}>{t('New chat')}</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {expanded && agent.chats.map((chat) => {
+                  const onScreen = open && current?.chatId === chat.id
+                  const run = running.get(chat.id)
+                  // At work: the dot. An ask waiting in it says so in place of its time.
+                  const said = run?.asking ? t('Waiting for you') : run ? t('Working') : ''
                   return (
                     <View key={chat.id} style={[styles.chatRow, { borderTopColor: colors.border }]}>
                       <Pressable
+                        accessibilityLabel={[chat.title || t('Untitled'), said || formatTime(chat.updatedAt)].filter(Boolean).join(t(', '))}
                         accessibilityRole='button'
-                        accessibilityState={{ selected: shown }}
+                        accessibilityState={{ selected: onScreen }}
                         style={({ pressed }) => [styles.chatOpen, pressed ? styles.pressed : null]}
                         onPress={() => onOpenChat(agent, chat)}
                       >
-                        <ChatIcon width={14} height={14} color={shown ? colors.accent : colors.muted} />
-                        <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }, shown ? styles.chatShown : null]}>{chat.title || t('Untitled')}</Text>
+                        <ChatIcon width={14} height={14} color={onScreen ? colors.accent : colors.muted} />
+                        <View style={styles.chatCopy}>
+                          <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }, onScreen ? styles.chatShown : null]}>{chat.title || t('Untitled')}</Text>
+                          <View style={styles.chatWhenRow}>
+                            {run && <View style={[styles.workingDot, { backgroundColor: colors.accent }]} />}
+                            <Text numberOfLines={1} style={[styles.chatWhen, { color: run?.asking ? colors.accent : colors.muted }, run?.asking ? styles.strong : null]}>
+                              {run?.asking ? t('Waiting for you') : formatTime(chat.updatedAt)}
+                            </Text>
+                          </View>
+                        </View>
                       </Pressable>
                       <Pressable
                         accessibilityLabel={t('Delete {title}', { title: chat.title || t('Untitled') })}
@@ -294,12 +346,18 @@ const styles = StyleSheet.create({
   agentRow: { alignItems: 'center', flexDirection: 'row', gap: 4, minHeight: 60, paddingEnd: 2, paddingStart: 10 },
   agentOpen: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 11, paddingVertical: 9 },
   agentCopy: { flex: 1, gap: 2 },
-  agentName: { fontSize: 15, fontWeight: '700' },
+  agentNameRow: { alignItems: 'center', flexDirection: 'row', gap: 7 },
+  agentName: { flexShrink: 1, fontSize: 15, fontWeight: '700' },
+  chevronOpen: { transform: [{ rotate: '90deg' }] },
+  workingDot: { borderRadius: 3, height: 6, width: 6 },
   agentAbout: { fontSize: 12.5, lineHeight: 17 },
   iconButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
   chatRow: { alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', minHeight: 46, paddingEnd: 2, paddingStart: 14 },
   chatOpen: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, paddingVertical: 10 },
-  chatTitle: { flex: 1, fontSize: 14 },
+  chatTitle: { flexShrink: 1, fontSize: 14 },
+  chatCopy: { flex: 1, gap: 2 },
+  chatWhenRow: { alignItems: 'center', flexDirection: 'row', gap: 6 },
+  chatWhen: { flexShrink: 1, fontSize: 12 },
   chatShown: { fontWeight: '700' },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },

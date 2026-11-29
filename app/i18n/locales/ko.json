@@ -2530,5 +2530,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "이 에이전트가 멈췄어요: 답변이 내 기기 안에 머물지 않았어요.",
   "This replaces everything in the note.": "노트의 모든 내용이 대체돼요.",
   "What you did not allow was not done.": "허용하지 않은 일은 하지 않았어요.",
-  "Not asked": "묻지 않음"
+  "Not asked": "묻지 않음",
+  "Waiting for you": "내 답을 기다리는 중",
+  "New chat with {name}": "{name}와(과) 새 채팅"
 }

@@ -2530,5 +2530,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "這個 AI 代理已停止：回答沒有留在你自己的裝置上。",
   "This replaces everything in the note.": "這會取代筆記中的全部內容。",
   "What you did not allow was not done.": "你不允許的操作沒有執行。",
-  "Not asked": "未詢問"
+  "Not asked": "未詢問",
+  "Waiting for you": "等你確認",
+  "New chat with {name}": "與 {name} 的新聊天"
 }

@@ -2530,5 +2530,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "Tác nhân này đã dừng: câu trả lời không ở lại trên chính thiết bị của bạn.",
   "This replaces everything in the note.": "Việc này thay thế toàn bộ nội dung ghi chú.",
   "What you did not allow was not done.": "Những gì bạn không cho phép đã không được thực hiện.",
-  "Not asked": "Không hỏi"
+  "Not asked": "Không hỏi",
+  "Waiting for you": "Đang chờ bạn",
+  "New chat with {name}": "Cuộc trò chuyện mới với {name}"
 }

@@ -141,11 +141,13 @@ An agent is a helper you make for a job you come back to. It keeps its instructi
 4. Under "What it may do", turn on what it needs: "Search the web", "Read web pages", "Read your notes", "Write your notes", "Open tabs".
 5. Tap "Save". A chat with it opens.
 
+In the list, tap an agent to show or hide its chats; nothing else changes. "New chat", first under it, starts a new chat with it. While it works, a chat goes on when you open another chat, agent or tab, and the list shows a dot by it. What you typed in each chat's message box stays there.
+
 "What it knows" adds notes, files, links or a drive it can read. "Model" picks "Auto", a model by name, or "Only this device". "Starters" are example first messages. PeerSky comes with two agents, "Researcher" and "Notes helper", which you can change or delete. "Make an agent from this chat" in the same list fills the editor from the chat that is open.
 
 ## AI Chat: an agent asks before it changes anything
 
-Before an agent writes a note or opens a tab, AI Chat shows the exact change: the note's name, whether it is new, added to or replaced, and all of the text, or the whole address. Tap "Allow" or "Don't allow". Nothing is written until you tap "Allow". With "Don't ask for notes it made" on, it adds to a note it made itself without asking. Anything else always asks. Agents run on your own devices and never use the public mesh.
+Before an agent writes a note or opens a tab, AI Chat shows the exact change: the note's name, whether it is new, added to or replaced, and all of the text, or the whole address. Tap "Allow" or "Don't allow". Nothing is written until you tap "Allow". Going to another chat does not answer it: the ask waits, and that chat says "Waiting for you" in the list. With "Don't ask for notes it made" on, it adds to a note it made itself without asking. Anything else always asks. Agents run on your own devices and never use the public mesh.
 
 ## AI Chat: edit, share or delete an agent
 

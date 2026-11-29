@@ -2611,5 +2611,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "یہ ایجنٹ رک گیا: جواب آپ کے اپنے آلات تک نہیں رہا۔",
   "This replaces everything in the note.": "اس سے نوٹ کا سارا متن بدل جائے گا۔",
   "What you did not allow was not done.": "جس کی آپ نے اجازت نہیں دی وہ نہیں کیا گیا۔",
-  "Not asked": "پوچھے بغیر"
+  "Not asked": "پوچھے بغیر",
+  "Waiting for you": "آپ کا انتظار ہے",
+  "New chat with {name}": "{name} کے ساتھ نئی چیٹ"
 }

@@ -25,6 +25,7 @@ import {
   newAgentDraft
 } from '../../app/ai/agent-words.mjs'
 import { MAX_DROPPED_FILES } from '../../backend/ai/agent-store.mjs'
+import { AGENT_RUN_PACE_MS, agentDraftKey, createAgentDrafts, createAgentRuns } from '../../app/ai/agent-runs.mjs'
 
 // The app's side of AI Chat's agents: the words for a step and an ask, what
 // the editor saves, and who may reach the agents at all.
@@ -411,16 +412,124 @@ describe('the agent\'s chat screen', () => {
     assert.match(send, /if \(!text \|\| running \|\| sendingRef\.current\) return/)
   })
 
-  test('leaving the chat stops the run, so an open ask is a no', async () => {
+  test('leaving the chat neither stops the run nor answers its ask: back in it, the run is read again', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const leave = chat.slice(chat.indexOf('return () => {\n      mountedRef.current = false'), chat.indexOf('// The model it would run on now'))
-    assert.match(leave, /run\.stopped = true\s+void agentCall\(callRef\.current, 'stop', \{ runId: run\.runId \}\)/)
+    assert.match(leave, /if \(run\) run\.stopped = true/)
+    assert.doesNotMatch(leave, /'stop'|'answer'/)
+    // Stop is its button's alone, as Allow and Don't allow are theirs.
+    assert.equal((chat.match(/agentCall\([^)]*'stop'/g) || []).length, 1)
+    assert.match(chat, /function stop \(\) \{\n\s+const run = runRef\.current\n\s+if \(run\) void agentCall\(call, 'stop', \{ runId: run\.runId \}\)/)
+    // A run taken is followed app wide from then on, and one found going on
+    // when the chat opens again is read from where it is.
+    assert.match(chat, /if \(taken\) \{\n[^\n]*\n[^\n]*\n\s+agentRuns\.watch\(\(payload: object\) => agentCall\(callRef\.current, 'read', payload\), \{ runId: reply\.runId, agentId: agent\.id, chatId: reply\.chatId \}\)/)
+    assert.ok(chat.indexOf('if (taken) {') < chat.indexOf('if (!mountedRef.current) return false\n    if (!taken)'))
+    assert.match(chat, /agentRuns\.watch\(\(payload: object\) => agentCall\(callRef\.current, 'read', payload\), \{ runId: running, agentId: agent\.id, chatId \}\)\n\s+if \(mountedRef\.current && !runRef\.current\) void follow\(running\)/)
     // A stopped or failed answer goes on from where it stopped.
     assert.match(chat, /onPress=\{onGoOn\}>\s+<Text style=\{\[styles\.retry, \{ color: colors\.accent \}\]\}>\{t\('Go on'\)\}<\/Text>/)
     assert.match(chat, /const goOnFromRow = useCallback\(\(\) => \{ void rowActionsRef\.current\.start\('resume'\) \}, \[\]\)/)
     assert.match(chat, /message\.cut \? t\('It stopped before it finished\.'\) : t\('Stopped'\)/)
     // An answer after a no says the change was not made, whatever the model wrote.
     assert.match(chat, /steps\.some\(\(step\) => step\.status === 'denied'\) && \([\s\S]{0,300}t\('What you did not allow was not done\.'\)/)
+  })
+
+  test('each chat\'s message box keeps its own draft, a new chat\'s too', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    assert.match(chat, /const \[composer, setComposer\] = useState<string>\(\(\) => agentDrafts\.get\(agentDraftKey\(agent\.id, chatId\)\)\)/)
+    assert.match(chat, /useEffect\(\(\) => \{\n\s+agentDrafts\.set\(draftKeyRef\.current, composer\)\n\s+\}, \[composer\]\)/)
+    // Sent, the new chat's draft goes, and the box keeps the chat's own from then on.
+    assert.match(chat, /if \(op === 'send'\) agentDrafts\.delete\(draftKeyRef\.current\)\n\s+draftKeyRef\.current = agentDraftKey\(agent\.id, reply\.chatId\)/)
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    assert.match(screen, /agentDrafts\.delete\(agentDraftKey\(agentId, chatId\)\)/)
+    assert.match(screen, /agentDrafts\.forget\(id\)/)
+
+    const drafts = createAgentDrafts({ max: 3, chars: 10 })
+    drafts.set(agentDraftKey('reader'), 'a new one')
+    drafts.set(agentDraftKey('reader', 'c1'), 'first')
+    drafts.set(agentDraftKey('other', 'c2'), 'second')
+    assert.equal(drafts.get('reader:new'), 'a new one')
+    assert.equal(drafts.get('reader:c1'), 'first')
+    // Emptied, it goes; too long, it is cut; past the bound, the oldest goes.
+    drafts.set('reader:c1', '')
+    assert.equal(drafts.get('reader:c1'), '')
+    drafts.set('x:1', 'abcdefghijKLMN')
+    assert.equal(drafts.get('x:1'), 'abcdefghij')
+    drafts.set('x:2', 'two')
+    assert.equal(drafts.get('reader:new'), '')
+    drafts.forget('x')
+    assert.equal(drafts.get('x:1') + drafts.get('x:2'), '')
+    assert.equal(drafts.get('other:c2'), 'second')
+  })
+
+  test('a run goes on while another chat is shown, says when it waits for the person, and when it is done', async () => {
+    const reads = []
+    const views = [
+      { ok: true, version: 3, turn: 1, next: 40, stepsVersion: 1, ask: null, done: false },
+      { ok: true, version: 5, turn: 1, next: 40, stepsVersion: 2, ask: { id: 'a1' }, done: false },
+      { ok: true, version: 5, turn: 1, next: 40, stepsVersion: 2, ask: { id: 'a1' }, done: false },
+      { ok: true, version: 9, turn: 2, next: 12, stepsVersion: 3, ask: null, done: false },
+      { ok: true, version: 11, turn: 2, next: 80, stepsVersion: 3, ask: null, done: true }
+    ]
+    const read = async (payload) => {
+      reads.push(payload)
+      return views.shift()
+    }
+    const awake = []
+    const ticks = []
+    let tick = null
+    const runs = createAgentRuns({ keepAwake: (on) => awake.push(on), delay: (ms) => new Promise((resolve) => { ticks.push(ms); tick = resolve }) })
+    const seen = []
+    runs.subscribe(() => seen.push([...runs.state.runs.values()].map((r) => `${r.chatId}:${r.asking}`).join(',') + `|${runs.state.ended}`))
+    const runId = 'ab'.repeat(16)
+    runs.watch(read, { runId, agentId: 'reader', chatId: 'chat-1' })
+    // Watched once, whoever asks again for the same run.
+    runs.watch(read, { runId, agentId: 'reader', chatId: 'chat-1' })
+    const step = async () => { await new Promise((resolve) => setImmediate(resolve)); const go = tick; tick = null; go?.() }
+    for (let i = 0; i < 8; i++) await step()
+    assert.deepEqual(seen, ['chat-1:false|0', 'chat-1:true|0', 'chat-1:false|0', '|1'])
+    assert.equal(runs.of('chat-1'), null)
+    // Kept awake while it worked, and no longer.
+    assert.deepEqual(awake, [true, false])
+    // Read where it is, at its slow pace, never waiting on the words.
+    assert.equal(reads.length, 5)
+    assert.ok(reads.every((r) => r.runId === runId && r.waitMs === 0 && r.version === 0))
+    assert.deepEqual(reads.map((r) => [r.turn, r.from, r.stepsVersion]), [[0, 0, -1], [1, 40, 1], [1, 40, 2], [1, 40, 2], [2, 12, 3]])
+    assert.ok(ticks.every((ms) => ms === AGENT_RUN_PACE_MS))
+    assert.ok(AGENT_RUN_PACE_MS < 30000 / 4)
+  })
+
+  test('a run that is gone, or only bad ids, is not followed; and nothing here can answer or stop one', async () => {
+    const runs = createAgentRuns({ delay: async () => {} })
+    let n = 0
+    runs.watch(async () => { n++; return { ok: false, code: 'ERR_NOT_FOUND' } }, { runId: 'cd'.repeat(16), agentId: 'reader', chatId: 'chat-2' })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(n, 1)
+    assert.equal(runs.of('chat-2'), null)
+    assert.equal(runs.state.ended, 1)
+    for (const bad of [{ runId: 'x', agentId: 'reader', chatId: 'c' }, { runId: 'cd'.repeat(16), agentId: 'a b', chatId: 'c' }, { runId: 'cd'.repeat(16), agentId: 'a', chatId: '../c' }]) {
+      runs.watch(async () => ({ ok: true }), bad)
+    }
+    assert.equal(runs.state.runs.size, 0)
+    // It is given a read and nothing else.
+    const source = await read('app/ai/agent-runs.mjs')
+    assert.doesNotMatch(source, /'answer'|'stop'|agentCall|RPC_/)
+  })
+
+  test('the list of chats: an agent\'s row shows or hides its chats, New chat first, and a chat says it works or waits', async () => {
+    const list = await read('app/ai/AgentList.tsx')
+    const section = list.slice(list.indexOf('export function AgentsSection'), list.indexOf('function Entry ('))
+    // The row only shows or hides; opening is New chat's and a chat's.
+    assert.match(section, /accessibilityState=\{\{ expanded \}\}\s+style=\{\(\{ pressed \}\) => \[styles\.agentOpen, pressed \? styles\.pressed : null\]\}\s+onPress=\{\(\) => toggle\(agent\.id\)\}/)
+    assert.equal((section.match(/onOpenAgent\(agent\)/g) || []).length, 1)
+    assert.ok(section.indexOf("t('New chat with {name}', { name: agent.name })") < section.indexOf('expanded && agent.chats.map('))
+    // Shown to start with: the agent on screen and one with a chat at work.
+    assert.match(section, /useState<ReadonlySet<string>>\(\(\) => new Set\(\[\.\.\.\(current \? \[current\.agentId\] : \[\]\), \.\.\.\[\.\.\.running\.values\(\)\]\.map\(\(run\) => run\.agentId\)\]\)\)/)
+    assert.match(section, /run\?\.asking \? t\('Waiting for you'\) : formatTime\(chat\.updatedAt\)/)
+    assert.match(section, /const working = !expanded && agent\.chats\.some\(\(chat\) => running\.has\(chat\.id\)\)/)
+    // And the list is read again when a run ends elsewhere.
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    assert.match(screen, /if \(agentRunState\.ended > 0\) void refreshAgents\(\)/)
+    assert.match(screen, /running=\{agentRunState\.runs\}/)
   })
 
   test('Clear AI memory clears what agents remember too', async () => {

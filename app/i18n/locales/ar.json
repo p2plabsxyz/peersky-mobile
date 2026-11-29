@@ -2935,5 +2935,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "توقف هذا الوكيل: لم تبقَ الإجابة على أجهزتك أنت.",
   "This replaces everything in the note.": "هذا يستبدل كل ما في الملاحظة.",
   "What you did not allow was not done.": "ما لم تسمح به لم يُنفَّذ.",
-  "Not asked": "دون سؤال"
+  "Not asked": "دون سؤال",
+  "Waiting for you": "بانتظارك",
+  "New chat with {name}": "دردشة جديدة مع {name}"
 }

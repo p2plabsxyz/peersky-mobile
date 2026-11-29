@@ -2530,5 +2530,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "เอเจนต์นี้หยุดแล้ว: คำตอบไม่ได้อยู่แค่ในอุปกรณ์ของคุณเอง",
   "This replaces everything in the note.": "การทำแบบนี้จะแทนที่ทุกอย่างในโน้ต",
   "What you did not allow was not done.": "ไม่ได้ทำสิ่งที่คุณไม่อนุญาต",
-  "Not asked": "ไม่ได้ถาม"
+  "Not asked": "ไม่ได้ถาม",
+  "Waiting for you": "รอคุณอยู่",
+  "New chat with {name}": "แชทใหม่กับ {name}"
 }

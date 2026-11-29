@@ -96,6 +96,8 @@ import { type Agent, agentCall, type AgentSummary } from './agents-client'
 import { AgentChat } from './AgentChat'
 import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
 import { AgentInviteSheet, AgentsSection } from './AgentList'
+import { agentDrafts, useAgentRuns } from './agent-run-watch'
+import { agentDraftKey } from './agent-runs.mjs'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
@@ -294,6 +296,8 @@ export function AIChatScreen ({
   const [editor, setEditor] = useState<AgentEditorTarget | null>(null)
   const [inviteVisible, setInviteVisible] = useState(false)
   const [making, setMaking] = useState(false)
+  // Agent chats at work, here or in a chat not on screen (agent-runs.mjs).
+  const agentRunState = useAgentRuns()
   // The search box of the list of chats has the focus: the list is the
   // past chats alone, so the box and what it finds sit above the keyboard.
   const [searchFocused, setSearchFocused] = useState(false)
@@ -403,6 +407,12 @@ export function AIChatScreen ({
     }
   }, [call])
 
+  // An agent chat that ended while another was shown: its time in the list
+  // is read again, as when the chat on screen ends.
+  useEffect(() => {
+    if (agentRunState.ended > 0) void refreshAgents()
+  }, [agentRunState.ended, refreshAgents])
+
   function openAgent (agentId: string, chatId: string | null) {
     const summary = (agents || []).find((agent) => agent.id === agentId) || (agentView?.agentId === agentId ? agentView.summary : null)
     setHistoryVisible(false)
@@ -500,6 +510,7 @@ export function AIChatScreen ({
           onPress: () => {
             void (async () => {
               await agentCall(call, 'chat-delete', { agentId, chatId })
+              agentDrafts.delete(agentDraftKey(agentId, chatId))
               if (agentViews.get(conversationKey)?.chatId === chatId) openAgent(agentId, null)
               await refreshAgents()
             })()
@@ -1406,6 +1417,8 @@ export function AIChatScreen ({
                 current={agentShown && agentView ? { agentId: agentView.agentId, chatId: agentView.chatId } : null}
                 canMake={!agentShown && !incognito && messages.some((message) => message.role === 'user') && !answering}
                 making={making}
+                running={agentRunState.runs}
+                formatTime={formatChatTime}
                 onNew={() => openEditor({ mode: 'new' })}
                 onInvite={() => afterList(() => setInviteVisible(true))}
                 onMakeFromChat={() => { void makeAgentFromChat() }}
@@ -1507,6 +1520,7 @@ export function AIChatScreen ({
         }}
         onDeleted={(id) => {
           setEditor(null)
+          agentDrafts.forget(id)
           if (agentView?.agentId === id) leaveAgent()
           void refreshAgents()
         }}

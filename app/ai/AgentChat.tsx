@@ -1,4 +1,3 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
@@ -12,6 +11,8 @@ import type { AIChatColors } from './ai-colors'
 import { AIMarkdown } from './AIMarkdown'
 import type { AICallRpc } from './ai-types'
 import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
+import { agentDrafts, agentRuns } from './agent-run-watch'
+import { agentDraftKey } from './agent-runs.mjs'
 import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
@@ -24,12 +25,13 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 // (backend/ai/agents.mjs): this screen sends the question, reads the run as
 // it goes (its steps in plain words, then the answer), and shows each ask
 // with Allow and Don't allow. A write happens only after Allow here.
-// Leaving the chat stops the run, and an ask still open is answered no.
+// Leaving the chat for another chat, agent or tab does not stop the run nor
+// answer an ask: the run goes on (agent-runs.mjs), and back in the chat its
+// question, steps, words and ask are there. The message box keeps its draft.
 
 const READ_WAIT_MS = 10000
 const MAX_QUESTION = 32000
 const MAX_READ_FAILURES = 3
-const KEEP_AWAKE_TAG = 'peersky-ai-agent'
 const NO_STEPS: AgentStep[] = []
 const NO_SOURCES: Array<{ n: number, url: string, title: string }> = []
 
@@ -89,7 +91,8 @@ export function AgentChat ({
   const [loading, setLoading] = useState(chatId !== null)
   const [live, setLive] = useState<Live | null>(null)
   const [ask, setAsk] = useState<AgentAsk | null>(null)
-  const [composer, setComposer] = useState('')
+  // What was typed here before, in this chat or this agent's new chat.
+  const [composer, setComposer] = useState<string>(() => agentDrafts.get(agentDraftKey(agent.id, chatId)))
   const [note, setNote] = useState('')
   const [pick, setPick] = useState<AgentModelPick | null>(null)
   const [away, setAway] = useState(false)
@@ -98,6 +101,7 @@ export function AgentChat ({
   const mountedRef = useRef(true)
   const composerRef = useRef<TextInput>(null)
   const sendingRef = useRef(false)
+  const draftKeyRef = useRef(agentDraftKey(agent.id, chatId))
   const listRef = useRef<FlatList<Row>>(null)
   const followRef = useRef(true)
   const touchingRef = useRef(false)
@@ -122,25 +126,30 @@ export function AgentChat ({
     mountedRef.current = true
     if (chatId) {
       void load(chatId).then((running) => {
-        // An answer still coming from before, as when the screen was drawn
-        // again: read on from it.
-        if (running && mountedRef.current && !runRef.current) void follow(running)
+        // An answer still coming, as when the person comes back to a chat
+        // that went on while they were elsewhere: read on from it.
+        if (!running) return
+        agentRuns.watch((payload: object) => agentCall(callRef.current, 'read', payload), { runId: running, agentId: agent.id, chatId })
+        if (mountedRef.current && !runRef.current) void follow(running)
       })
     }
     return () => {
       mountedRef.current = false
       if (releaseRef.current) clearTimeout(releaseRef.current)
       releaseRef.current = null
-      // Leaving the chat stops the run: an ask still open is a no.
+      // This screen stops reading; the run goes on, and an ask in it waits
+      // for the person to come back (agent-runs.mjs).
       const run = runRef.current
       runRef.current = null
-      if (run) {
-        run.stopped = true
-        void agentCall(callRef.current, 'stop', { runId: run.runId })
-      }
+      if (run) run.stopped = true
     }
     // Once for the chat the screen opened on: it is drawn again for another.
   }, [])
+
+  // The message box of this chat keeps its draft while another is shown.
+  useEffect(() => {
+    agentDrafts.set(draftKeyRef.current, composer)
+  }, [composer])
 
   // The model it would run on now, for the line under its name and the
   // note when only a small one, or none, can use tools.
@@ -154,12 +163,9 @@ export function AgentChat ({
     return () => { current = false }
   }, [agent.id, agent.model, call, revision])
 
+  // The screen stays on while a run is at work, here or elsewhere
+  // (agent-run-watch.ts).
   const running = live !== null
-  useEffect(() => {
-    if (!running) return
-    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {})
-    return () => { void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {}) }
-  }, [running])
 
   function scrollToEnd () {
     const scroll = listRef.current?.getNativeScrollRef() as unknown as { scrollToEnd?: (options: { animated: boolean }) => void } | null | undefined
@@ -259,8 +265,16 @@ export function AgentChat ({
     if (runRef.current || live) return false
     setNote('')
     const reply = await agentCall(call, op, { agentId: agent.id, ...(chatIdRef.current ? { chatId: chatIdRef.current } : {}), ...(op === 'send' ? { text } : {}), locale: getLanguage() })
+    const taken = reply.ok && typeof reply.runId === 'string' && typeof reply.chatId === 'string'
+    if (taken) {
+      // Followed whatever is on screen from now on; and sent, what was typed
+      // for it is no draft any more.
+      agentRuns.watch((payload: object) => agentCall(callRef.current, 'read', payload), { runId: reply.runId, agentId: agent.id, chatId: reply.chatId })
+      if (op === 'send') agentDrafts.delete(draftKeyRef.current)
+      draftKeyRef.current = agentDraftKey(agent.id, reply.chatId)
+    }
     if (!mountedRef.current) return false
-    if (!reply.ok || typeof reply.runId !== 'string') {
+    if (!taken) {
       setNote(describeAgentError(reply.code, reply.reason, reply))
       return false
     }

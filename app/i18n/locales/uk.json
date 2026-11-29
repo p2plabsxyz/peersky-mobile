@@ -2773,5 +2773,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "Цього агента зупинено: відповідь не залишилася на ваших власних пристроях.",
   "This replaces everything in the note.": "Це замінить увесь текст нотатки.",
   "What you did not allow was not done.": "Те, що ви не дозволили, не було зроблено.",
-  "Not asked": "Без запиту"
+  "Not asked": "Без запиту",
+  "Waiting for you": "Чекає на вас",
+  "New chat with {name}": "Новий чат з агентом {name}"
 }

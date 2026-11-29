@@ -2773,5 +2773,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "Ten agent został zatrzymany: odpowiedź nie została na twoich własnych urządzeniach.",
   "This replaces everything in the note.": "To zastąpi całą treść notatki.",
   "What you did not allow was not done.": "To, na co nie zezwolono, nie zostało zrobione.",
-  "Not asked": "Bez pytania"
+  "Not asked": "Bez pytania",
+  "Waiting for you": "Czeka na ciebie",
+  "New chat with {name}": "Nowy czat z: {name}"
 }

@@ -2611,5 +2611,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "এই এজেন্ট থেমে গেছে: উত্তরটি আপনার নিজের ডিভাইসে থাকেনি।",
   "This replaces everything in the note.": "এতে নোটের সবকিছু বদলে যাবে।",
   "What you did not allow was not done.": "আপনি যার অনুমতি দেননি তা করা হয়নি।",
-  "Not asked": "জিজ্ঞাসা না করে"
+  "Not asked": "জিজ্ঞাসা না করে",
+  "Waiting for you": "আপনার অপেক্ষায়",
+  "New chat with {name}": "{name}-এর সঙ্গে নতুন চ্যাট"
 }

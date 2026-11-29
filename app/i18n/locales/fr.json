@@ -2611,5 +2611,7 @@
   "This agent stopped: the answer was not kept on your own devices.": "Cet agent s’est arrêté : la réponse n’est pas restée sur vos propres appareils.",
   "This replaces everything in the note.": "Cela remplace tout le contenu de la note.",
   "What you did not allow was not done.": "Ce que vous n’avez pas autorisé n’a pas été fait.",
-  "Not asked": "Sans demander"
+  "Not asked": "Sans demander",
+  "Waiting for you": "Vous attend",
+  "New chat with {name}": "Nouvelle discussion avec {name}"
 }
