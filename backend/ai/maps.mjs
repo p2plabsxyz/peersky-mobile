@@ -1,5 +1,5 @@
 import b4a from 'b4a'
-import { askedForPlace, imageDataUrl, mapsSearch, mapTiles, nominatimRequest, NOMINATIM_INTERVAL, oneAtATime, parseNominatim, placeFits } from '@p2plabs/peer-llm/web'
+import { askedForPlace, imageDataUrl, inTurns, mapsSearch, mapTiles, nominatimRequest, NOMINATIM_INTERVAL, oneAtATime, parseNominatim, placeFits, TILES_AT_ONCE } from '@p2plabs/peer-llm/web'
 
 // The small map AI Chat shows for a question about a place, as PeerSky
 // Desktop shows it, with the SDK's map helpers: the place in the question
@@ -152,7 +152,8 @@ export function createMapCache ({ fetchJson, fetchTile, interval = NOMINATIM_INT
     // "what to see in Kyoto" wants a place people know, not any street).
     if (!found || !placeFits(asked, found)) return null
     const layout = mapTiles(found, { width: MAP_WIDTH, height: MAP_HEIGHT })
-    const images = await Promise.all(layout.tiles.map((spec) => tile(spec.url, signal)))
+    // Two at a time, as OpenStreetMap asks, and as PeerSky Desktop does.
+    const images = await inTurns(layout.tiles, TILES_AT_ONCE, (spec) => tile(spec.url, signal))
     const placed = layout.tiles.map((spec, index) => ({ left: spec.left, top: spec.top, data: images[index] })).filter((entry) => entry.data)
     const where = { lat: found.lat, lon: found.lon, zoom: layout.zoom }
     if (placed.length === 0) {

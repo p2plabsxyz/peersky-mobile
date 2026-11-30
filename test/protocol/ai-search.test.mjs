@@ -349,6 +349,24 @@ describe('AI Chat\'s icons and maps on the phone: fetching them', () => {
     assert.equal(await cache.map('Tell me a joke'), null)
   })
 
+  it('asks for a map\'s tiles two at a time, as OpenStreetMap asks', async () => {
+    let going = 0
+    let most = 0
+    const cache = createMapCache({
+      fetchJson: async () => ({ status: 200, type: 'application/json', bytes: Buffer.from(JSON.stringify([{ lat: '48.8584', lon: '2.2945', name: 'Eiffel Tower', display_name: 'Paris' }])) }),
+      fetchTile: async () => {
+        most = Math.max(most, ++going)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        going--
+        return { status: 200, type: 'image/png', bytes: Buffer.concat(PNG) }
+      },
+      logger: { warn () {} }
+    })
+    const map = await cache.map('Where is the Eiffel Tower?')
+    assert.ok(map.tiles.length > 2)
+    assert.equal(most, 2)
+  })
+
   // On a phone no map showed and nothing said why. A place that could not
   // be looked up, or whose tiles did not come, still comes back, so the app
   // shows the place and the way to DuckDuckGo Maps.
