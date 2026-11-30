@@ -167,6 +167,20 @@ The current internal routes include P2PMD, Hyperdrive, PeerTunes, and Holesail
 diagnostics. Protocol details are documented separately in [P2PMD](p2pmd.md),
 [PeerTunes](peertunes.md), [Hyper](hyper.md), and [Holesail](holesail.md).
 
+## Burn
+
+Burn Tabs and Data closes every tab and clears history and cached website
+files under a wall of flame (`app/BurnAnimation.tsx`, its timeline in
+`app/burn-plan.mjs`). The fire comes up from the bottom, the tabs go once it
+covers the screen, and it goes on up and off the top once the burn is on the
+screen: on a busy phone it waits over the screen until then, so the old tabs
+are never seen going. Its clock starts once it is laid out and a frame has
+gone by, so a slow first frame (the first burn after PeerSky opens, a busy
+phone) cannot use up the rise before anything shows. With Reduce Motion on an
+iPhone it still goes up and off the top in one steady move, and nothing else
+moves: no flicker, sparks, shake or zoom. With Remove animations on Android it
+fades in where it stands, the tabs burn under it, and it fades out.
+
 ## Settings and privacy
 
 Browser preferences are stored and validated by `app/settings/`. They cover
