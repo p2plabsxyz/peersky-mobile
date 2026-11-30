@@ -2634,5 +2634,9 @@
   "Wants to search for {query}": "{query} aramak istiyor",
   "Search the web for this?": "Bu web'de aransın mı?",
   "It has these words from what PeerSky remembers about you: {words}.": "Bu kelimeler PeerSky'nin sizin hakkınızda hatırladıklarından geliyor: {words}.",
-  "Some words come from what PeerSky remembers about you.": "Bazı kelimeler PeerSky'nin sizin hakkınızda hatırladıklarından geliyor."
+  "Some words come from what PeerSky remembers about you.": "Bazı kelimeler PeerSky'nin sizin hakkınızda hatırladıklarından geliyor.",
+  "Only a small copy is kept with the chat.": "Sohbetle birlikte yalnızca küçük bir kopya saklanır.",
+  "Only its name and size are kept with the chat.": "Sohbetle birlikte yalnızca adı ve boyutu saklanır.",
+  "Only its name is kept with the chat.": "Sohbetle birlikte yalnızca adı saklanır.",
+  "Showing the start of the file.": "Dosyanın başı gösteriliyor."
 }

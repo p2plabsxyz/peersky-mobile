@@ -2553,5 +2553,9 @@
   "Wants to search for {query}": "想搜尋 {query}",
   "Search the web for this?": "要在網路上搜尋這個嗎？",
   "It has these words from what PeerSky remembers about you: {words}.": "其中有來自 PeerSky 記得的關於你的內容的詞：{words}。",
-  "Some words come from what PeerSky remembers about you.": "有些詞來自 PeerSky 記得的關於你的內容。"
+  "Some words come from what PeerSky remembers about you.": "有些詞來自 PeerSky 記得的關於你的內容。",
+  "Only a small copy is kept with the chat.": "聊天中只保留一個小副本。",
+  "Only its name and size are kept with the chat.": "聊天中只保留名稱和大小。",
+  "Only its name is kept with the chat.": "聊天中只保留名稱。",
+  "Showing the start of the file.": "正在顯示檔案的開頭部分。"
 }

@@ -2715,5 +2715,9 @@
   "Wants to search for {query}": "{query} अन्वेष्टुम् इच्छति",
   "Search the web for this?": "एतत् जाले अन्विष्यताम् किम्?",
   "It has these words from what PeerSky remembers about you: {words}.": "अत्र PeerSky भवतः विषये यत् स्मरति तस्मात् इमे शब्दाः सन्ति: {words}।",
-  "Some words come from what PeerSky remembers about you.": "केचन शब्दाः PeerSky भवतः विषये यत् स्मरति तस्मात् आगताः।"
+  "Some words come from what PeerSky remembers about you.": "केचन शब्दाः PeerSky भवतः विषये यत् स्मरति तस्मात् आगताः।",
+  "Only a small copy is kept with the chat.": "वार्तालापेन सह केवलं लघु प्रतिलिपिः रक्ष्यते।",
+  "Only its name and size are kept with the chat.": "वार्तालापेन सह केवलं तस्य नाम परिमाणं च रक्ष्यते।",
+  "Only its name is kept with the chat.": "वार्तालापेन सह केवलं तस्य नाम रक्ष्यते।",
+  "Showing the start of the file.": "सञ्चिकायाः आरम्भः दर्श्यते।"
 }

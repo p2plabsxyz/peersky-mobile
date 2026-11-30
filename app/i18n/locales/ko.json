@@ -2553,5 +2553,9 @@
   "Wants to search for {query}": "{query} 검색하려고 해요",
   "Search the web for this?": "이것을 웹에서 검색할까요?",
   "It has these words from what PeerSky remembers about you: {words}.": "PeerSky가 기억하는 내용에서 온 단어가 있어요: {words}.",
-  "Some words come from what PeerSky remembers about you.": "일부 단어는 PeerSky가 기억하는 내용에서 왔어요."
+  "Some words come from what PeerSky remembers about you.": "일부 단어는 PeerSky가 기억하는 내용에서 왔어요.",
+  "Only a small copy is kept with the chat.": "채팅에는 작은 사본만 남아요.",
+  "Only its name and size are kept with the chat.": "채팅에는 이름과 크기만 남아요.",
+  "Only its name is kept with the chat.": "채팅에는 이름만 남아요.",
+  "Showing the start of the file.": "파일의 앞부분을 표시해요."
 }

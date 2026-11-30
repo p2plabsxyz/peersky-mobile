@@ -6,6 +6,8 @@
 // read text. No React Native here, so tests run it as it is
 // (test/platform/ai-attachments.test.mjs).
 
+import { t } from '../i18n/i18n.mjs'
+
 // Any one file is read only up to this size, so a big one cannot fill memory.
 export const MAX_FILE_BYTES = 64 * 1024 * 1024
 // Text kept of one file, and of all of them together.
@@ -368,4 +370,71 @@ export function pictureRefusal (vision, modelId) {
   const ids = new Set((vision || []).map((m) => (typeof m === 'string' ? m : m?.id)).filter(Boolean))
   if (modelId) return ids.has(modelId) ? '' : 'model'
   return ids.size > 0 ? '' : 'none'
+}
+
+// --- What the chat shows of a question's files, and keeps ---
+
+// A picture's small copy, made on the phone and kept with the chat: this
+// many pixels on its longer side at most, and this long as a data URL.
+export const THUMB_SIDE = 320
+export const MAX_THUMB_CHARS = 64 * 1024
+// What the bigger view shows of a file's text.
+export const MAX_VIEW_TEXT = 30 * 1000
+const THUMB_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** "12 KB", "148 MB", "1.2 GB", '' for no size. */
+export function sizeText (bytes) {
+  const n = Number(bytes)
+  if (!(n > 0)) return ''
+  if (n >= 1024 ** 3) return t('{size} GB', { size: (n / 1024 ** 3).toFixed(1) })
+  if (n < 1024 ** 2) return t('{size} KB', { size: Math.max(1, Math.round(n / 1024)) })
+  return t('{size} MB', { size: Math.round(n / 1024 ** 2) })
+}
+
+/** What a file is, in a word: its extension in capitals ("PDF", "DOCX"). */
+export function typeText (name, kind) {
+  const ext = extensionOf(name)
+  if (/^[a-z0-9]{1,5}$/.test(ext) && ext !== String(name || '').toLowerCase()) return ext.toUpperCase()
+  return kind === 'image' ? t('Picture') : t('File')
+}
+
+/**
+ * The files a question went with, as the chat shows and keeps them: name,
+ * kind, size, a PDF's pages and a picture's small copy made on the phone.
+ * Anything else is left out, so a kept chat can never point a picture
+ * elsewhere.
+ */
+export function cleanAttached (list) {
+  return (Array.isArray(list) ? list : []).slice(0, MAX_ATTACHMENTS).flatMap((f) => {
+    if (!f || typeof f.name !== 'string') return []
+    const out = { name: cleanName(f.name), kind: f.kind === 'image' ? 'image' : 'text' }
+    if (Number.isSafeInteger(f.size) && f.size > 0) out.size = f.size
+    if (Number.isSafeInteger(f.pages) && f.pages > 0) out.pages = f.pages
+    if (typeof f.thumb === 'string' && f.thumb.length <= MAX_THUMB_CHARS && THUMB_URL.test(f.thumb)) out.thumb = f.thumb
+    return [out]
+  })
+}
+
+/**
+ * Messages with their pictures' small copies within `max` all together, the
+ * newest kept: older ones keep their name and size. used: what they take.
+ */
+export function withThumbsWithin (messages, max) {
+  let used = 0
+  let out = messages
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const files = messages[i]?.files
+    if (!Array.isArray(files) || !files.some((f) => f?.thumb)) continue
+    const kept = files.map((f) => {
+      if (!f?.thumb) return f
+      used += f.thumb.length
+      if (used <= max) return f
+      const { thumb, ...rest } = f
+      return rest
+    })
+    if (kept.every((f, n) => f === files[n])) continue
+    if (out === messages) out = [...messages]
+    out[i] = { ...messages[i], files: kept }
+  }
+  return { messages: out, used: Math.min(used, max) }
 }

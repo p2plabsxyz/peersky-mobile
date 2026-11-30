@@ -2634,5 +2634,9 @@
   "Wants to search for {query}": "Quiere buscar {query}",
   "Search the web for this?": "¿Buscar esto en la web?",
   "It has these words from what PeerSky remembers about you: {words}.": "Tiene estas palabras de lo que PeerSky recuerda de ti: {words}.",
-  "Some words come from what PeerSky remembers about you.": "Algunas palabras vienen de lo que PeerSky recuerda de ti."
+  "Some words come from what PeerSky remembers about you.": "Algunas palabras vienen de lo que PeerSky recuerda de ti.",
+  "Only a small copy is kept with the chat.": "Con el chat solo se guarda una copia pequeña.",
+  "Only its name and size are kept with the chat.": "Con el chat solo se guardan su nombre y su tamaño.",
+  "Only its name is kept with the chat.": "Con el chat solo se guarda su nombre.",
+  "Showing the start of the file.": "Se muestra el principio del archivo."
 }

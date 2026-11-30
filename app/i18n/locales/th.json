@@ -2553,5 +2553,9 @@
   "Wants to search for {query}": "ต้องการค้นหา {query}",
   "Search the web for this?": "ค้นหาสิ่งนี้บนเว็บไหม",
   "It has these words from what PeerSky remembers about you: {words}.": "มีคำเหล่านี้จากสิ่งที่ PeerSky จำเกี่ยวกับคุณได้: {words}",
-  "Some words come from what PeerSky remembers about you.": "บางคำมาจากสิ่งที่ PeerSky จำเกี่ยวกับคุณได้"
+  "Some words come from what PeerSky remembers about you.": "บางคำมาจากสิ่งที่ PeerSky จำเกี่ยวกับคุณได้",
+  "Only a small copy is kept with the chat.": "แชทเก็บไว้แค่สำเนาขนาดเล็ก",
+  "Only its name and size are kept with the chat.": "แชทเก็บไว้แค่ชื่อและขนาด",
+  "Only its name is kept with the chat.": "แชทเก็บไว้แค่ชื่อ",
+  "Showing the start of the file.": "กำลังแสดงส่วนต้นของไฟล์"
 }

@@ -2958,5 +2958,9 @@
   "Wants to search for {query}": "يريد البحث عن {query}",
   "Search the web for this?": "البحث في الويب عن هذا؟",
   "It has these words from what PeerSky remembers about you: {words}.": "فيه هذه الكلمات مما يتذكره PeerSky عنك: {words}.",
-  "Some words come from what PeerSky remembers about you.": "بعض الكلمات مما يتذكره PeerSky عنك."
+  "Some words come from what PeerSky remembers about you.": "بعض الكلمات مما يتذكره PeerSky عنك.",
+  "Only a small copy is kept with the chat.": "تُحفظ نسخة صغيرة فقط مع الدردشة.",
+  "Only its name and size are kept with the chat.": "يُحفظ اسمه وحجمه فقط مع الدردشة.",
+  "Only its name is kept with the chat.": "يُحفظ اسمه فقط مع الدردشة.",
+  "Showing the start of the file.": "يُعرض بداية الملف."
 }

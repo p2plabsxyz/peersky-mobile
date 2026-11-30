@@ -8,6 +8,7 @@
 
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 import { aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
+import { cleanAttached, withThumbsWithin } from './attachments.mjs'
 import { cleanAISplit } from '../settings/ai-state.mjs'
 
 export const AI_CHATS_FILE = 'ai-chats.json'
@@ -54,10 +55,11 @@ function cleanSource (source) {
 }
 
 /**
- * A message as a saved chat keeps it: what was asked and answered, the model
- * that answered, how it ended, the sources of a web search, its map, and
- * for a split the layers each device ran (device names and numbers only).
- * Thinking, routes and errors in words are not kept.
+ * A message as a saved chat keeps it: what was asked and answered, the files
+ * a question went with (names, sizes and pictures' small copies, never what
+ * was read of them), the model that answered, how it ended, the sources of a
+ * web search, its map, and for a split the layers each device ran (device
+ * names and numbers only). Thinking, routes and errors in words are not kept.
  */
 export function savedAIMessage (message) {
   if (!message || (message.role !== 'user' && message.role !== 'assistant')) return null
@@ -68,8 +70,10 @@ export function savedAIMessage (message) {
     ? listed.map(cleanSource).filter(Boolean).slice(0, MAX_SOURCES)
     : []
   const status = STATUSES.has(message.status) ? message.status : 'stopped'
-  if (!content.trim() && message.role === 'user') return null
+  const files = message.role === 'user' ? cleanAttached(message.files) : []
+  if (!content.trim() && message.role === 'user' && files.length === 0) return null
   const out = { role: message.role, content }
+  if (files.length > 0) out.files = files
   if (message.role === 'assistant') {
     out.status = status
     const model = cleanString(message.model, 128)
@@ -92,10 +96,12 @@ export function savedAIMessage (message) {
   return out
 }
 
-/** A chat's title: its first question, on one line. */
+/** A chat's title: its first question, on one line, or the first file asked about. */
 export function aiChatTitle (messages) {
-  const first = (Array.isArray(messages) ? messages : []).find((message) => message?.role === 'user' && typeof message.content === 'string' && message.content.trim())
-  const line = first ? first.content.replace(/\s+/g, ' ').trim() : ''
+  const asked = (Array.isArray(messages) ? messages : []).filter((message) => message?.role === 'user')
+  const first = asked.find((message) => typeof message.content === 'string' && message.content.trim())
+  const file = asked.find((message) => Array.isArray(message.files) && typeof message.files[0]?.name === 'string')
+  const line = first ? first.content.replace(/\s+/g, ' ').trim() : file ? file.files[0].name : ''
   return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line
 }
 
@@ -150,9 +156,22 @@ function withMapsWithin (chats, max = MAX_MAP_CHARS) {
   })
 }
 
+// Pictures' small copies, the newest kept up to this many characters in
+// all; older ones keep their name and size.
+export const MAX_THUMBS_CHARS = 320 * 1024
+
+function withThumbs (chats, max = MAX_THUMBS_CHARS) {
+  let left = max
+  return chats.map((chat) => {
+    const { messages, used } = withThumbsWithin(chat.messages, left)
+    left -= used
+    return messages === chat.messages ? chat : { ...chat, messages }
+  })
+}
+
 /** The file's text, the oldest chats let go until it fits. */
 export function serializeAIChats (chats) {
-  let kept = withMapsWithin(chats.slice(0, MAX_SAVED_CHATS))
+  let kept = withThumbs(withMapsWithin(chats.slice(0, MAX_SAVED_CHATS)))
   let text = JSON.stringify({ version: 1, chats: kept })
   while (text.length > MAX_CHATS_JSON && kept.length > 1) {
     kept = kept.slice(0, Math.max(1, kept.length - Math.ceil(kept.length / 10)))
@@ -181,7 +200,7 @@ export function removeAIChat (chats, id) {
  */
 export function restoreAIMessages (saved) {
   return (Array.isArray(saved) ? saved : []).map(savedAIMessage).filter(Boolean).map((message) => {
-    if (message.role === 'user') return createAIUserMessage(message.content)
+    if (message.role === 'user') return { ...createAIUserMessage(message.content), ...(message.files ? { files: message.files } : {}) }
     const answer = createAIAnswerMessage()
     return {
       ...answer,

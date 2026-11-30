@@ -6,7 +6,9 @@ import * as ImagePicker from 'expo-image-picker'
 import {
   MAX_ATTACHMENTS,
   MAX_FILE_TEXT,
+  MAX_THUMB_CHARS,
   PICTURE_SIDE,
+  THUMB_SIDE,
   cleanName,
   decodeText,
   extensionOf,
@@ -16,19 +18,24 @@ import {
 import { voiceNative } from './voice/voice-native'
 
 // Reads files attached in AI Chat into what a model reads: pictures as
-// JPEGs no larger than the desktop sends, and the text of text files, code
-// and PDFs. The pickers' own copies are deleted once read. Nothing here
-// leaves the phone: the chat sends what it reads to the model it uses.
+// JPEGs no larger than the desktop sends, with a small copy for the chat to
+// show, and the text of text files, code and PDFs. The pickers' own copies
+// are deleted once read. Nothing here leaves the phone: the chat sends what
+// it reads to the model it uses.
 
 export type Attachment = {
   id: string
   name: string
   kind: 'image' | 'text'
+  // The file's size in bytes, when the picker says.
+  size?: number
   text?: string
   cut?: boolean
   dataUrl?: string
   width?: number
   height?: number
+  // A picture's small copy (THUMB_SIDE), or '' when none fit.
+  thumb?: string
   pages?: number
 }
 
@@ -51,7 +58,25 @@ function forget (uri: string) {
   } catch {}
 }
 
-async function readPicture (uri: string, name: string, width?: number, height?: number): Promise<Attachment> {
+// A picture's small copy, a JPEG at most MAX_THUMB_CHARS long, or ''.
+async function thumbOf (uri: string, width: number, height: number) {
+  const size = scaledSize(width, height, THUMB_SIDE)
+  for (const compress of [0.7, 0.5]) {
+    let saved: { uri: string, base64?: string } | null = null
+    try {
+      saved = await (await ImageManipulator.manipulate(uri).resize(size).renderAsync()).saveAsync({ base64: true, compress, format: SaveFormat.JPEG })
+      const url = `data:image/jpeg;base64,${saved.base64 || ''}`
+      if (saved.base64 && url.length <= MAX_THUMB_CHARS) return url
+    } catch {
+      return ''
+    } finally {
+      if (saved) forget(saved.uri)
+    }
+  }
+  return ''
+}
+
+async function readPicture (uri: string, name: string, width?: number, height?: number, bytes = 0): Promise<Attachment> {
   const size = width && height ? scaledSize(width, height, PICTURE_SIDE) : null
   let context = ImageManipulator.manipulate(uri)
   if (size && (size.width < (width || 0) || size.height < (height || 0))) context = context.resize(size)
@@ -66,9 +91,13 @@ async function readPicture (uri: string, name: string, width?: number, height?: 
     picture = await (await ImageManipulator.manipulate(first).resize(fitted).renderAsync()).saveAsync({ base64: true, compress: 0.85, format: SaveFormat.JPEG })
     forget(first)
   }
-  forget(picture.uri)
-  if (!picture.base64) throw new Error('unreadable')
-  return { id: id(), name: cleanName(name), kind: 'image', dataUrl: `data:image/jpeg;base64,${picture.base64}`, width: picture.width, height: picture.height }
+  try {
+    if (!picture.base64) throw new Error('unreadable')
+    const thumb = await thumbOf(picture.uri, picture.width, picture.height)
+    return { id: id(), name: cleanName(name), kind: 'image', size: bytes || undefined, dataUrl: `data:image/jpeg;base64,${picture.base64}`, width: picture.width, height: picture.height, thumb }
+  } finally {
+    forget(picture.uri)
+  }
 }
 
 function readHead (file: File) {
@@ -88,14 +117,14 @@ async function readOne (asset: { uri: string, name: string, size?: number | null
     const head = readHead(file)
     const kind = fileKind({ name, type: asset.mimeType || '', size }, head)
     if (kind.kind === 'unsupported') return { name, reason: kind.reason === 'too-big' ? 'too-big' : kind.reason === 'empty' ? 'empty' : 'unsupported' }
-    if (kind.kind === 'image') return await readPicture(asset.uri, name)
+    if (kind.kind === 'image') return await readPicture(asset.uri, name, undefined, undefined, size)
     if (kind.kind === 'pdf') {
       if (!voiceNative) return { name, reason: 'pdf-unsupported' }
       try {
         const pdf = await voiceNative.pdfText(asset.uri, MAX_FILE_TEXT + 1)
         const text = String(pdf.text || '')
         if (!text.trim()) return { name, reason: 'unreadable' }
-        return { id: id(), name, kind: 'text', text: text.slice(0, MAX_FILE_TEXT), cut: text.length > MAX_FILE_TEXT, pages: pdf.pages }
+        return { id: id(), name, kind: 'text', size, text: text.slice(0, MAX_FILE_TEXT), cut: text.length > MAX_FILE_TEXT, pages: pdf.pages }
       } catch (error) {
         const code = (error as { code?: string })?.code
         return { name, reason: code === 'ERR_PDF_LOCKED' ? 'pdf-locked' : code === 'ERR_PDF_UNSUPPORTED' ? 'pdf-unsupported' : 'unreadable' }
@@ -111,7 +140,7 @@ async function readOne (asset: { uri: string, name: string, size?: number | null
     const text = decodeText(bytes, { partial: size > MAX_TEXT_READ, known: true })
     if (text === null) return { name, reason: 'unsupported' }
     if (!text.trim()) return { name, reason: 'empty' }
-    return { id: id(), name, kind: 'text', text: text.slice(0, MAX_FILE_TEXT), cut: text.length > MAX_FILE_TEXT || size > MAX_TEXT_READ }
+    return { id: id(), name, kind: 'text', size, text: text.slice(0, MAX_FILE_TEXT), cut: text.length > MAX_FILE_TEXT || size > MAX_TEXT_READ }
   } catch {
     return { name, reason: 'unreadable' }
   } finally {
@@ -144,12 +173,12 @@ export async function pickPictures (room: number) {
 }
 
 /** Pictures the photo picker handed back, read and fitted, its copies deleted. */
-export async function readPickedPictures (assets: Array<{ uri: string, fileName?: string | null, width?: number, height?: number }>, room: number) {
+export async function readPickedPictures (assets: Array<{ uri: string, fileName?: string | null, fileSize?: number, width?: number, height?: number }>, room: number) {
   const out: Array<Attachment | AttachmentProblem> = []
   for (const asset of assets.slice(0, room)) {
     const name = asset.fileName || `photo.${extensionOf(asset.uri) || 'jpg'}`
     try {
-      out.push(await readPicture(asset.uri, name, asset.width, asset.height))
+      out.push(await readPicture(asset.uri, name, asset.width, asset.height, Number(asset.fileSize) || 0))
     } catch {
       out.push({ name: cleanName(name), reason: 'unreadable' })
     } finally {

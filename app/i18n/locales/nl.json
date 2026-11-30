@@ -2634,5 +2634,9 @@
   "Wants to search for {query}": "Wil zoeken naar {query}",
   "Search the web for this?": "Dit op het web zoeken?",
   "It has these words from what PeerSky remembers about you: {words}.": "Deze woorden komen uit wat PeerSky over je onthoudt: {words}.",
-  "Some words come from what PeerSky remembers about you.": "Sommige woorden komen uit wat PeerSky over je onthoudt."
+  "Some words come from what PeerSky remembers about you.": "Sommige woorden komen uit wat PeerSky over je onthoudt.",
+  "Only a small copy is kept with the chat.": "Bij de chat wordt alleen een kleine kopie bewaard.",
+  "Only its name and size are kept with the chat.": "Bij de chat worden alleen de naam en grootte bewaard.",
+  "Only its name is kept with the chat.": "Bij de chat wordt alleen de naam bewaard.",
+  "Showing the start of the file.": "Het begin van het bestand wordt getoond."
 }

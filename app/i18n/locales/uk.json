@@ -2796,5 +2796,9 @@
   "Wants to search for {query}": "Хоче знайти: {query}",
   "Search the web for this?": "Шукати це в інтернеті?",
   "It has these words from what PeerSky remembers about you: {words}.": "Ці слова взято з того, що PeerSky пам’ятає про вас: {words}.",
-  "Some words come from what PeerSky remembers about you.": "Деякі слова взято з того, що PeerSky пам’ятає про вас."
+  "Some words come from what PeerSky remembers about you.": "Деякі слова взято з того, що PeerSky пам’ятає про вас.",
+  "Only a small copy is kept with the chat.": "З чатом зберігається лише маленька копія.",
+  "Only its name and size are kept with the chat.": "З чатом зберігаються лише назва й розмір.",
+  "Only its name is kept with the chat.": "З чатом зберігається лише назва.",
+  "Showing the start of the file.": "Показано початок файлу."
 }

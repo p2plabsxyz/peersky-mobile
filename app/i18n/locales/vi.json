@@ -2553,5 +2553,9 @@
   "Wants to search for {query}": "Muốn tìm {query}",
   "Search the web for this?": "Tìm điều này trên web?",
   "It has these words from what PeerSky remembers about you: {words}.": "Có những từ này từ những gì PeerSky nhớ về bạn: {words}.",
-  "Some words come from what PeerSky remembers about you.": "Một số từ đến từ những gì PeerSky nhớ về bạn."
+  "Some words come from what PeerSky remembers about you.": "Một số từ đến từ những gì PeerSky nhớ về bạn.",
+  "Only a small copy is kept with the chat.": "Cuộc trò chuyện chỉ giữ một bản sao nhỏ.",
+  "Only its name and size are kept with the chat.": "Cuộc trò chuyện chỉ giữ tên và kích thước.",
+  "Only its name is kept with the chat.": "Cuộc trò chuyện chỉ giữ tên.",
+  "Showing the start of the file.": "Đang hiển thị phần đầu của tệp."
 }

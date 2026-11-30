@@ -101,8 +101,9 @@ import { agentDraftKey } from './agent-runs.mjs'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
-import { budgetFor, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
+import { budgetFor, cleanAttached, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
+import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
 import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
@@ -122,7 +123,6 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
 import ImageIcon from '../../assets/icons/bootstrap/image.svg'
 import PaperclipIcon from '../../assets/icons/bootstrap/paperclip.svg'
-import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
 import SoundwaveIcon from '../../assets/icons/soundwave.svg'
 
 type AIChatScreenProps = {
@@ -167,7 +167,6 @@ type AnswerRun = {
 
 // What a message may carry past the text: the files that went with a
 // question, and a picture an answer made (or why it was not shown).
-type ChatFile = { name: string, kind: 'image' | 'text' }
 type ChatMessage = AIMessage & {
   // A question that is a personal ask (a suggestion marked so): the model
   // asks what it needs first. And the answer that is that question.
@@ -295,6 +294,8 @@ export function AIChatScreen ({
   attachmentsRef.current = attachments
   const [fileNote, setFileNote] = useState('')
   const [attachVisible, setAttachVisible] = useState(false)
+  // A file opened bigger from its preview (AIFiles.tsx).
+  const [openedFile, setOpenedFile] = useState<OpenedFile | null>(null)
   const [voiceVisible, setVoiceVisible] = useState(false)
   // The files each question went with, while the app runs, for Try again.
   const filesRef = useRef(new Map<string, Attachment[]>())
@@ -1038,7 +1039,7 @@ export function AIChatScreen ({
     const user = {
       ...createAIUserMessage(question),
       ...(askFirst ? { ask: true } : {}),
-      ...(files.length > 0 ? { files: files.map((file) => ({ name: file.name, kind: file.kind })) } : {})
+      ...(files.length > 0 ? { files: cleanAttached(files) } : {})
     } as AIMessage
     const answer = createAIAnswerMessage() as AIMessage
     const history = [...messagesRef.current, user]
@@ -1671,17 +1672,24 @@ export function AIChatScreen ({
             renderItem={({ item }) => item.role === 'user'
               ? (
                 <View style={[styles.messageRow, styles.messageRowSelf]}>
-                  <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
-                    {item.content !== '' && <Text selectable style={[styles.messageText, { color: colors.text }]}>{item.content}</Text>}
-                    {((item as ChatMessage).files || []).map((file, index) => (
-                      <View key={`${file.name}-${index}`} style={styles.sentFile}>
-                        {file.kind === 'image'
-                          ? <ImageIcon width={14} height={14} color={colors.muted} />
-                          : <FileTextIcon width={14} height={14} color={colors.muted} />}
-                        <Text numberOfLines={1} style={[styles.sentFileName, { color: colors.muted }]}>{file.name}</Text>
-                      </View>
-                    ))}
-                  </View>
+                  {((item as ChatMessage).files || []).length > 0 && (
+                    <View style={styles.sentFiles}>
+                      {((item as ChatMessage).files || []).map((file, index) => (
+                        <FilePreview
+                          key={`${file.name}-${index}`}
+                          colors={colors}
+                          file={file}
+                          large
+                          onOpen={(opened) => setOpenedFile({ ...opened, file: { ...file, read: filesRef.current.get(item.id)?.[index] } })}
+                        />
+                      ))}
+                    </View>
+                  )}
+                  {item.content !== '' && (
+                    <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
+                      <Text selectable style={[styles.messageText, { color: colors.text }]}>{item.content}</Text>
+                    </View>
+                  )}
                 </View>
                 )
               : (
@@ -1722,20 +1730,7 @@ export function AIChatScreen ({
       {attachments.length > 0 && (
         <ScrollView horizontal contentContainerStyle={styles.chips} keyboardShouldPersistTaps='handled' showsHorizontalScrollIndicator={false} style={[styles.chipsRow, { borderTopColor: colors.border }]}>
           {attachments.map((file) => (
-            <View key={file.id} style={[styles.chip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {file.kind === 'image' && file.dataUrl
-                ? <Image source={{ uri: file.dataUrl }} style={styles.chipThumb} />
-                : <FileTextIcon width={16} height={16} color={colors.muted} />}
-              <Text numberOfLines={1} style={[styles.chipName, { color: colors.text }]}>{file.name}</Text>
-              <Pressable
-                accessibilityLabel={t('Remove {name}', { name: file.name })}
-                accessibilityRole='button'
-                hitSlop={8}
-                onPress={() => removeAttachment(file.id)}
-              >
-                <XIcon width={12} height={12} color={colors.muted} />
-              </Pressable>
-            </View>
+            <FilePreview key={file.id} colors={colors} file={shownAttachment(file)} onOpen={setOpenedFile} onRemove={() => removeAttachment(file.id)} />
           ))}
         </ScrollView>
       )}
@@ -1838,6 +1833,15 @@ export function AIChatScreen ({
             </Pressable>
               )}
       </View>
+
+      <FileView
+        colors={colors}
+        opened={openedFile}
+        onClose={() => {
+          focusBack(openedFile?.from)
+          setOpenedFile(null)
+        }}
+      />
 
       {/* Where files come from, laid out as the models sheet. */}
       <Modal
@@ -2387,13 +2391,9 @@ const styles = StyleSheet.create({
   historySpinner: { marginVertical: 24 },
   emptyLink: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
   slowNote: { fontStyle: 'italic' },
-  sentFile: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 4, maxWidth: 260 },
-  sentFileName: { flexShrink: 1, fontSize: 13 },
-  chipsRow: { borderTopWidth: StyleSheet.hairlineWidth, flexGrow: 0 },
-  chips: { gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
-  chip: { alignItems: 'center', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 6, maxWidth: 220, minHeight: 32, paddingHorizontal: 10 },
-  chipThumb: { borderRadius: 4, height: 22, width: 22 },
-  chipName: { flexShrink: 1, fontSize: 13 },
+  sentFiles: { alignItems: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginBottom: 4, maxWidth: '86%' },
+  chipsRow: { borderTopWidth: StyleSheet.hairlineWidth, flexGrow: 0, flexShrink: 0 },
+  chips: { alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingBottom: 8, paddingTop: 2 },
   fileNote: { borderTopWidth: StyleSheet.hairlineWidth, fontSize: 13, lineHeight: 18, paddingHorizontal: 14, paddingVertical: 8 },
   attachPrivacy: { alignSelf: 'center', paddingHorizontal: 12 },
   picture: { gap: 6 },

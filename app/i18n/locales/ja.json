@@ -2553,5 +2553,9 @@
   "Wants to search for {query}": "{query} を検索しようとしています",
   "Search the web for this?": "これをウェブで検索しますか？",
   "It has these words from what PeerSky remembers about you: {words}.": "PeerSkyが覚えているあなたのことからの言葉が含まれています：{words}。",
-  "Some words come from what PeerSky remembers about you.": "一部の言葉は、PeerSkyが覚えているあなたのことから来ています。"
+  "Some words come from what PeerSky remembers about you.": "一部の言葉は、PeerSkyが覚えているあなたのことから来ています。",
+  "Only a small copy is kept with the chat.": "チャットには小さなコピーだけが残ります。",
+  "Only its name and size are kept with the chat.": "チャットには名前とサイズだけが残ります。",
+  "Only its name is kept with the chat.": "チャットには名前だけが残ります。",
+  "Showing the start of the file.": "ファイルの最初の部分を表示しています。"
 }

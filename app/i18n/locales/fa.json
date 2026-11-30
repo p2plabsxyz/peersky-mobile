@@ -2634,5 +2634,9 @@
   "Wants to search for {query}": "می‌خواهد {query} را جستجو کند",
   "Search the web for this?": "این در وب جستجو شود؟",
   "It has these words from what PeerSky remembers about you: {words}.": "این واژه‌ها از آنچه PeerSky درباره شما به یاد دارد آمده‌اند: {words}.",
-  "Some words come from what PeerSky remembers about you.": "برخی واژه‌ها از آنچه PeerSky درباره شما به یاد دارد آمده‌اند."
+  "Some words come from what PeerSky remembers about you.": "برخی واژه‌ها از آنچه PeerSky درباره شما به یاد دارد آمده‌اند.",
+  "Only a small copy is kept with the chat.": "فقط یک نسخه کوچک همراه گفتگو نگه داشته می‌شود.",
+  "Only its name and size are kept with the chat.": "فقط نام و اندازه آن همراه گفتگو نگه داشته می‌شود.",
+  "Only its name is kept with the chat.": "فقط نام آن همراه گفتگو نگه داشته می‌شود.",
+  "Showing the start of the file.": "ابتدای فایل نمایش داده می‌شود."
 }

@@ -2553,5 +2553,9 @@
   "Wants to search for {query}": "Ingin mencari {query}",
   "Search the web for this?": "Cari ini di web?",
   "It has these words from what PeerSky remembers about you: {words}.": "Ada kata-kata ini dari yang diingat PeerSky tentang Anda: {words}.",
-  "Some words come from what PeerSky remembers about you.": "Beberapa kata berasal dari yang diingat PeerSky tentang Anda."
+  "Some words come from what PeerSky remembers about you.": "Beberapa kata berasal dari yang diingat PeerSky tentang Anda.",
+  "Only a small copy is kept with the chat.": "Hanya salinan kecil yang disimpan bersama obrolan.",
+  "Only its name and size are kept with the chat.": "Hanya nama dan ukurannya yang disimpan bersama obrolan.",
+  "Only its name is kept with the chat.": "Hanya namanya yang disimpan bersama obrolan.",
+  "Showing the start of the file.": "Menampilkan awal file."
 }
