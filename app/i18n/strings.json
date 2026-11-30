@@ -1779,7 +1779,7 @@
     "The other phone has {percent}% of it so far.",
     "The picture could not be checked on this phone, so it was not shown.",
     "The picture must be one emoji or an icon.",
-    "The prompts, answers and past chats kept on this phone are deleted.",
+    "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.",
     "The public mesh is on, so questions may go to other people's devices.",
     "The public mesh is on, so when your own devices can't answer, a question may go to other people's devices.",
     "The rest saves when the person who shared them is back online.",

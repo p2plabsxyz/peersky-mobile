@@ -2325,7 +2325,7 @@
   "Strangers' devices": "Geräte von Fremden",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Anfragen von Fremden laufen auf diesem Telefon mit seinen Modellen, nur solange es für deine Geräte bereitsteht.",
   "Suggest ten names for a small community library.": "Schlag zehn Namen für eine kleine Gemeinschaftsbibliothek vor.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "Die auf diesem Telefon gespeicherten Eingaben, Antworten und früheren Chats werden gelöscht.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "Die auf diesem Telefon gespeicherten Eingaben, Antworten und früheren Chats werden gelöscht, ebenso die Chats jedes Agenten und alles, was er sich gemerkt hat. Die Agenten bleiben.",
   "The public mesh is on, so questions may go to other people's devices.": "Das öffentliche Mesh ist an, Fragen können also an die Geräte anderer Leute gehen.",
   "Thinking…": "Denkt nach…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Dieses Modell braucht eine Anmeldung bei Hugging Face, daher kann PeerSky es nicht herunterladen.",

@@ -2473,7 +2473,7 @@
   "Strangers' devices": "Пристрої сторонніх",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Запити сторонніх виконуються на цьому телефоні, його моделями, лише поки він ділиться з вашими пристроями.",
   "Suggest ten names for a small community library.": "Запропонуй десять назв для невеликої районної бібліотеки.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "Запити, відповіді й минулі чати на цьому телефоні буде видалено.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "Запити, відповіді й минулі чати на цьому телефоні буде видалено, а з ними чати кожного агента й те, що він пам’ятає. Самі агенти залишаться.",
   "The public mesh is on, so questions may go to other people's devices.": "Публічна mesh-мережа ввімкнена, тож запитання можуть потрапити на пристрої інших людей.",
   "Thinking…": "Думає…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Цій моделі потрібен вхід у Hugging Face, тому PeerSky не може її завантажити.",

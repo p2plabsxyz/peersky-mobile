@@ -2473,7 +2473,7 @@
   "Strangers' devices": "Urządzenia obcych",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Zapytania obcych są przetwarzane na tym telefonie, jego modelami, tylko gdy udostępnia się on twoim urządzeniom.",
   "Suggest ten names for a small community library.": "Zaproponuj dziesięć nazw dla małej biblioteki sąsiedzkiej.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "Pytania, odpowiedzi i poprzednie czaty zapisane na tym telefonie zostaną usunięte.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "Pytania, odpowiedzi i poprzednie czaty zapisane na tym telefonie zostaną usunięte, razem z czatami każdego agenta i tym, co pamięta. Agenci zostają.",
   "The public mesh is on, so questions may go to other people's devices.": "Publiczna sieć mesh jest włączona, więc pytania mogą trafić na urządzenia innych osób.",
   "Thinking…": "Myśli…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Ten model wymaga logowania do Hugging Face, więc PeerSky nie może go pobrać.",

@@ -2251,7 +2251,7 @@
   "Strangers' devices": "Thiết bị của người lạ",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Yêu cầu của người lạ chạy trên điện thoại này, bằng các mô hình của nó, chỉ khi nó đang cho các thiết bị của bạn mượn.",
   "Suggest ten names for a small community library.": "Gợi ý mười cái tên cho một thư viện cộng đồng nhỏ.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "Các câu hỏi, câu trả lời và cuộc trò chuyện trước lưu trên điện thoại này sẽ bị xóa.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "Các câu hỏi, câu trả lời và cuộc trò chuyện trước lưu trên điện thoại này sẽ bị xóa, cùng với các cuộc trò chuyện của từng tác nhân và những gì nó nhớ. Các tác nhân vẫn được giữ lại.",
   "The public mesh is on, so questions may go to other people's devices.": "Mạng mesh công khai đang bật, nên câu hỏi có thể được gửi tới thiết bị của người khác.",
   "Thinking…": "Đang suy nghĩ…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Mô hình này cần đăng nhập Hugging Face, nên PeerSky không tải được.",

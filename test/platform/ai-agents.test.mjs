@@ -593,6 +593,8 @@ describe('the agent\'s chat screen', () => {
     const settings = await read('app/settings/AI.tsx')
     const clear = settings.slice(settings.indexOf('function confirmClearMemory'), settings.indexOf('function confirmLeave'))
     assert.match(clear, /void getAIMemory\(\)\.clear\(\)\s+void getAIChatHistory\(\)\.clear\(\)[\s\S]+void agentCall\(call, 'clear'\)/)
+    // And the ask says so before it clears them.
+    assert.match(clear, /with every agent\\'s chats and what it remembers\. The agents stay\./)
   })
 })
 

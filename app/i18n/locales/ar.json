@@ -2621,7 +2621,7 @@
   "Strangers' devices": "أجهزة الغرباء",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "تعمل طلبات الغرباء على هذا الهاتف، بنماذجه، فقط أثناء إعارته لأجهزتك.",
   "Suggest ten names for a small community library.": "اقترح عشرة أسماء لمكتبة مجتمعية صغيرة.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "تُحذف الرسائل والإجابات والدردشات السابقة المحفوظة على هذا الهاتف.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "تُحذف الرسائل والإجابات والدردشات السابقة المحفوظة على هذا الهاتف، ومعها دردشات كل وكيل وما يتذكره. يبقى الوكلاء.",
   "The public mesh is on, so questions may go to other people's devices.": "شبكة Mesh العامة مفعّلة، لذا قد تذهب الأسئلة إلى أجهزة أشخاص آخرين.",
   "Thinking…": "يفكّر…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "يتطلب هذا النموذج تسجيل الدخول إلى Hugging Face، لذا لا يستطيع PeerSky تنزيله.",

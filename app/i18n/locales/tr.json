@@ -2325,7 +2325,7 @@
   "Strangers' devices": "Yabancıların cihazları",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Yabancıların istekleri bu telefonda, onun modelleriyle, yalnızca telefon cihazlarınıza ödünç verirken çalışır.",
   "Suggest ten names for a small community library.": "Küçük bir mahalle kütüphanesi için on isim öner.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "Bu telefonda saklanan istemler, yanıtlar ve geçmiş sohbetler silinir.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "Bu telefonda saklanan istemler, yanıtlar ve geçmiş sohbetler silinir; her ajanın sohbetleri ve hatırladıkları da silinir. Ajanlar kalır.",
   "The public mesh is on, so questions may go to other people's devices.": "Herkese açık mesh açık, bu yüzden sorular başka insanların cihazlarına gidebilir.",
   "Thinking…": "Düşünüyor…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Bu model Hugging Face girişi gerektiriyor, bu yüzden PeerSky onu indiremez.",

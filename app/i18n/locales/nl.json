@@ -2325,7 +2325,7 @@
   "Strangers' devices": "Apparaten van vreemden",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Verzoeken van vreemden draaien op deze telefoon, met zijn modellen, alleen zolang hij aan je apparaten uitleent.",
   "Suggest ten names for a small community library.": "Bedenk tien namen voor een kleine buurtbibliotheek.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "De berichten, antwoorden en eerdere chats op deze telefoon worden verwijderd.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "De berichten, antwoorden en eerdere chats op deze telefoon worden verwijderd, net als de chats van elke agent en wat hij nog weet. De agents blijven.",
   "The public mesh is on, so questions may go to other people's devices.": "De openbare mesh staat aan, dus vragen kunnen naar apparaten van andere mensen gaan.",
   "Thinking…": "Denkt na…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Dit model vereist een Hugging Face-login, dus PeerSky kan het niet downloaden.",

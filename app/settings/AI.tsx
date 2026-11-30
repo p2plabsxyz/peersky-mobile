@@ -375,7 +375,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   function confirmClearMemory () {
     Alert.alert(
       t('Clear AI memory?'),
-      t('The prompts, answers and past chats kept on this phone are deleted.'),
+      t('The prompts, answers and past chats kept on this phone are deleted, with every agent\'s chats and what it remembers. The agents stay.'),
       [
         { text: t('Cancel'), style: 'cancel' },
         {

@@ -2251,7 +2251,7 @@
   "Strangers' devices": "Perangkat orang asing",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "Permintaan orang asing berjalan di ponsel ini, dengan modelnya, hanya saat ponsel ini meminjamkan ke perangkat Anda.",
   "Suggest ten names for a small community library.": "Sarankan sepuluh nama untuk perpustakaan komunitas kecil.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "Pesan, jawaban, dan obrolan lama yang tersimpan di ponsel ini dihapus.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "Pesan, jawaban, dan obrolan lama yang tersimpan di ponsel ini dihapus, begitu juga obrolan setiap agen dan apa yang diingatnya. Agennya tetap ada.",
   "The public mesh is on, so questions may go to other people's devices.": "Mesh publik aktif, jadi pertanyaan bisa sampai ke perangkat orang lain.",
   "Thinking…": "Berpikir…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "Model ini perlu login Hugging Face, jadi PeerSky tidak bisa mengunduhnya.",

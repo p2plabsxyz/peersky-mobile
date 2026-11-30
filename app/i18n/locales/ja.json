@@ -2251,7 +2251,7 @@
   "Strangers' devices": "他人のデバイス",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "他人のリクエストは、この電話が自分のデバイスに貸し出している間だけ、この電話のモデルで処理されます。",
   "Suggest ten names for a small community library.": "小さな地域の図書館の名前を10個提案して。",
-  "The prompts, answers and past chats kept on this phone are deleted.": "この電話に保存されたプロンプト、回答、過去のチャットを削除します。",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "この電話に保存されたプロンプト、回答、過去のチャットを削除します。各エージェントのチャットと覚えている内容も削除されます。エージェント自体は残ります。",
   "The public mesh is on, so questions may go to other people's devices.": "公開メッシュがオンなので、質問がほかの人のデバイスに送られることがあります。",
   "Thinking…": "考え中…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "このモデルは Hugging Face へのログインが必要なため、PeerSky ではダウンロードできません。",

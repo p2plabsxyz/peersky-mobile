@@ -2251,7 +2251,7 @@
   "Strangers' devices": "อุปกรณ์ของคนแปลกหน้า",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "คำขอของคนแปลกหน้าจะรันบนโทรศัพท์เครื่องนี้ด้วยโมเดลของเครื่องนี้ เฉพาะตอนที่เครื่องนี้ให้อุปกรณ์ของคุณยืม",
   "Suggest ten names for a small community library.": "เสนอชื่อสิบชื่อสำหรับห้องสมุดชุมชนเล็กๆ",
-  "The prompts, answers and past chats kept on this phone are deleted.": "ข้อความ คำตอบ และแชทที่ผ่านมาที่เก็บไว้ในโทรศัพท์เครื่องนี้จะถูกลบ",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "ข้อความ คำตอบ และแชทที่ผ่านมาที่เก็บไว้ในโทรศัพท์เครื่องนี้จะถูกลบ รวมถึงแชทของเอเจนต์แต่ละตัวและสิ่งที่เอเจนต์จำไว้ ตัวเอเจนต์ยังอยู่",
   "The public mesh is on, so questions may go to other people's devices.": "เครือข่ายเมชสาธารณะเปิดอยู่ คำถามจึงอาจไปถึงอุปกรณ์ของคนอื่น",
   "Thinking…": "กำลังคิด…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "โมเดลนี้ต้องเข้าสู่ระบบ Hugging Face ทำให้ PeerSky ดาวน์โหลดไม่ได้",

@@ -2251,7 +2251,7 @@
   "Strangers' devices": "陌生人的裝置",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "陌生人的請求僅在這支手機共享給你的裝置時，才會在這支手機上用它的模型執行。",
   "Suggest ten names for a small community library.": "為一間小型社區圖書館推薦十個名字。",
-  "The prompts, answers and past chats kept on this phone are deleted.": "這支手機上保存的提問、回答和過去的聊天將被刪除。",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "這支手機上保存的提問、回答和過去的聊天將被刪除，每個 AI 代理的聊天和它記住的內容也會一起刪除。AI 代理本身會保留。",
   "The public mesh is on, so questions may go to other people's devices.": "公共 Mesh 網路已開啟，所以問題可能會傳到其他人的裝置上。",
   "Thinking…": "思考中…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "這個模型需要登入 Hugging Face，所以 PeerSky 無法下載。",

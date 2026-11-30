@@ -2251,7 +2251,7 @@
   "Strangers' devices": "낯선 사람의 기기",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "낯선 사람의 요청은 이 휴대폰이 내 기기에 빌려주는 동안에만 이 휴대폰의 모델로 처리돼요.",
   "Suggest ten names for a small community library.": "작은 동네 도서관 이름을 열 개 추천해 줘.",
-  "The prompts, answers and past chats kept on this phone are deleted.": "이 휴대폰에 보관된 프롬프트, 답, 지난 채팅이 지워져요.",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "이 휴대폰에 보관된 프롬프트, 답, 지난 채팅이 지워지고, 각 에이전트의 채팅과 기억하는 내용도 함께 지워져요. 에이전트는 그대로 남아요.",
   "The public mesh is on, so questions may go to other people's devices.": "공개 메시가 켜져 있어서 질문이 다른 사람의 기기로 갈 수 있어요.",
   "Thinking…": "생각 중…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "이 모델은 Hugging Face 로그인이 필요해서 PeerSky가 내려받을 수 없어요.",

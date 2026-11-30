@@ -2399,7 +2399,7 @@
   "Strangers' devices": "अपरिचितानाम् उपकरणानि",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "अपरिचितानाम् अनुरोधाः अस्मिन् दूरभाषे, अस्य प्रतिरूपैः, केवलं यदा अयं भवतः उपकरणेभ्यः वितरति तदा चलन्ति।",
   "Suggest ten names for a small community library.": "लघोः सामुदायिक-ग्रन्थालयस्य कृते दश नामानि सूचयतु।",
-  "The prompts, answers and past chats kept on this phone are deleted.": "अस्मिन् दूरभाषे रक्षिताः सन्देशाः, उत्तराणि, पूर्वतनाः वार्तालापाः च अपनीयन्ते।",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "अस्मिन् दूरभाषे रक्षिताः सन्देशाः, उत्तराणि, पूर्वतनाः वार्तालापाः च अपनीयन्ते, तैः सह प्रत्येकस्य प्रतिनिधेः वार्तालापाः सः यत् स्मरति तत् च। प्रतिनिधयः तिष्ठन्ति।",
   "The public mesh is on, so questions may go to other people's devices.": "सार्वजनिक-मेश-जालं सक्रियम् अस्ति, अतः प्रश्नाः अन्येषां जनानाम् उपकरणानि प्रति गन्तुं शक्नुवन्ति।",
   "Thinking…": "चिन्तयति…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "अस्य प्रतिरूपस्य कृते Hugging Face-प्रवेशः आवश्यकः, अतः PeerSky इदम् अवतारयितुं न शक्नोति।",

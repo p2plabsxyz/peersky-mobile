@@ -2325,7 +2325,7 @@
   "Strangers' devices": "অপরিচিতদের ডিভাইস",
   "Strangers' requests run on this phone, with its models, only while it lends to your devices.": "অপরিচিতদের অনুরোধ এই ফোনে, এর মডেল দিয়ে, শুধু তখনই চলে যখন এই ফোন আপনার ডিভাইসের সঙ্গে শেয়ার করছে।",
   "Suggest ten names for a small community library.": "একটা ছোট পাড়ার লাইব্রেরির জন্য দশটি নাম প্রস্তাব করো।",
-  "The prompts, answers and past chats kept on this phone are deleted.": "এই ফোনে রাখা মেসেজ, উত্তর আর আগের চ্যাট মুছে যাবে।",
+  "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.": "এই ফোনে রাখা মেসেজ, উত্তর আর আগের চ্যাট মুছে যাবে, সঙ্গে প্রতিটি এজেন্টের চ্যাট আর সেটি যা মনে রাখে তাও। এজেন্টগুলো থেকে যাবে।",
   "The public mesh is on, so questions may go to other people's devices.": "পাবলিক মেশ চালু আছে, তাই প্রশ্ন অন্য লোকের ডিভাইসে যেতে পারে।",
   "Thinking…": "ভাবছে…",
   "This model needs a Hugging Face login, so PeerSky cannot download it.": "এই মডেলের জন্য Hugging Face লগইন লাগে, তাই PeerSky এটি ডাউনলোড করতে পারে না।",
