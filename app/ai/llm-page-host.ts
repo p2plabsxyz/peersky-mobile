@@ -7,7 +7,7 @@ import { aiChatAvailability, aiNoRouteReason, describeAIError, isAIStopCode } fr
 import { cancelPageChat, cancelPageChats, readPageChat, startPageChat } from './ai-page-chats'
 import { isAISettingOn, readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
-import { describeAIUnavailable, pageChatMessages, pageChatOptions } from './page-ai.mjs'
+import { describeAIUnavailable, pageChatMessages, pageChatOptions, replyErrorCode } from './page-ai.mjs'
 
 // The app's side of window.llm (app/llm-bridge.mjs). The rules are the
 // desktop's (src/llm/access.js): hyper:// pages, and Agregore's example
@@ -22,6 +22,7 @@ type Load = { page: string, decision: Decision | null }
 type PageInfo = { url: string, reportedUrl: string, isHyper: boolean, isWeb: boolean }
 
 const READ_WAIT_MS = 5000
+const PAGE_GONE = 'This page has gone.'
 
 export function createLlmPageHost ({
   call,
@@ -35,6 +36,10 @@ export function createLlmPageHost ({
   // The load each tab is on, by the id its page made, and what the person
   // said for it.
   const loads = new Map<string, Load>()
+  // Each tab's count of pages that went: a call answered after its page
+  // went is answered to nobody, never to the page the tab shows now, whose
+  // calls are numbered from 1 too.
+  const gone = new Map<string, number>()
 
   const ownerOf = (tabId: string, page: string) => `llm:${tabId}:${page}`
 
@@ -93,15 +98,21 @@ export function createLlmPageHost ({
       if (!isAISettingOn()) throw new Error(describeAIError('AI_DISABLED'))
       if (!(await decide(tabId, load, formatBridgeSite(siteId)))) throw new Error('AI is blocked on this page until it loads again.')
       const args = data.args && typeof data.args === 'object' ? data.args : {}
-      const messages = data.kind === 'complete'
-        ? [{ role: 'user', content: String(args.prompt ?? '') }]
-        : pageChatMessages(args.messages)
+      // A prompt is held to a chat's limits too.
+      const messages = pageChatMessages(data.kind === 'complete' ? [{ role: 'user', content: String(args.prompt ?? '') }] : args.messages)
       const status = await readAIStatus(call) as AIStatus
       const availability = aiChatAvailability(status)
       if (availability !== 'ready') throw new Error(describeAIUnavailable(availability, status))
+      if (loads.get(tabId) !== load) throw new Error(PAGE_GONE)
       // A page names no model: the mesh picks one, as for the desktop's
       // pages that are not PeerSky's own.
       const reply = await startPageChat(call, owner, { messages, think: args.think === true, ...pageChatOptions(args) })
+      // The page went while it started: it stops now, so nothing runs for
+      // nobody and the screen may sleep again.
+      if (loads.get(tabId) !== load) {
+        if (reply?.ok) await cancelPageChat(call, owner, reply.streamId)
+        throw new Error(PAGE_GONE)
+      }
       // Why, never which: a page does not learn the names of the person's
       // devices, so the reply's own detail (the device that lends nothing
       // now) stays here.
@@ -136,7 +147,12 @@ export function createLlmPageHost ({
     handle (tabId: string, data: string, token: string, info: PageInfo) {
       const message = readLlmBridgeMessage(data, { token }) as { kind: string, op: string, id: number, page: string, data: Record<string, any> }
       if (message.kind !== 'call') return false
-      const settle = (payload: object) => inject(tabId, createLlmBridgeSettleScript(token, message.id, payload))
+      const went = gone.get(tabId) || 0
+      const settle = (payload: object) => {
+        const shown = loads.get(tabId)
+        if ((gone.get(tabId) || 0) !== went || (shown && shown.page !== message.page)) return
+        inject(tabId, createLlmBridgeSettleScript(token, message.id, payload))
+      }
       answer(tabId, message.op, message.page, message.data, info).then(
         settle,
         (error) => settle({ error: error instanceof Error && error.message ? error.message : 'Something went wrong' })
@@ -146,19 +162,9 @@ export function createLlmPageHost ({
     /** The tab loads another page, is closed, or its WebView starts over. */
     forgetTab (tabId: string) {
       loads.delete(tabId)
+      gone.set(tabId, (gone.get(tabId) || 0) + 1)
       const prefix = `llm:${tabId}:`
       cancelPageChats(call, (owner) => owner.startsWith(prefix))
-    },
-    forgetAll () {
-      loads.clear()
-      cancelPageChats(call, (owner) => owner.startsWith('llm:'))
     }
   }
-}
-
-// The code of a reply's error, or null for none.
-function replyErrorCode (error: unknown) {
-  if (!error || typeof error !== 'object') return null
-  const code = (error as { code?: unknown }).code
-  return typeof code === 'string' ? code : ''
 }

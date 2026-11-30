@@ -9,7 +9,7 @@ import { createP2pmdAIJobs } from './p2pmd-ai-jobs.mjs'
 import { createP2pmdAINotes } from './p2pmd-memory.mjs'
 import { isAISettingOn, readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
-import { describeAIUnavailable, NOTE_TOO_LONG, noteTooLong, pageChatMessages } from './page-ai.mjs'
+import { describeAIUnavailable, NOTE_TOO_LONG, noteTooLong, pageChatMessages, replyErrorCode } from './page-ai.mjs'
 
 // The app's side of Local AI in the P2PMD editor (backend/p2pmd/
 // server.mjs). The editor is PeerSky's own page, as on the desktop, so it
@@ -188,10 +188,4 @@ function needsSettings (code: unknown) {
 // not of a chat (page-ai.mjs NOTE_TOO_LONG).
 function noteError (code: unknown, reason = '', detail: Record<string, unknown> | null = null) {
   return noteTooLong(code) ? NOTE_TOO_LONG : describeAIError(code, reason, detail)
-}
-
-function replyErrorCode (error: unknown) {
-  if (!error || typeof error !== 'object') return null
-  const code = (error as { code?: unknown }).code
-  return typeof code === 'string' ? code : ''
 }

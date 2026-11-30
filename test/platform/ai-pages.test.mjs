@@ -51,7 +51,7 @@ import {
 import { AI_SMALL_MODEL_BYTES, aiAboutMeAnswer, aiAnswerModelIsSmall, createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
 import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
-import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions } from '../../app/ai/page-ai.mjs'
+import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, replyErrorCode } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 
 // What the phone's AI takes from pages and gives llama.cpp: window.llm on
@@ -577,6 +577,17 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
 })
 
 describe('what a page may send the AI', () => {
+  test('a read\'s error is read the same way by window.llm and Local AI', async () => {
+    assert.equal(replyErrorCode(null), null)
+    assert.equal(replyErrorCode({ code: 'ERR_ABORTED' }), 'ERR_ABORTED')
+    assert.equal(replyErrorCode({ message: 'x' }), '')
+    for (const file of ['app/ai/llm-page-host.ts', 'app/ai/p2pmd-ai.ts']) {
+      const source = await readFile(new URL(`../../${file}`, import.meta.url), 'utf8')
+      assert.doesNotMatch(source, /function replyErrorCode/, file)
+      assert.match(source, /replyErrorCode \} from '\.\/page-ai\.mjs'/, file)
+    }
+  })
+
   test('roles and text, a developer message as a system one, and no pictures', () => {
     assert.deepEqual(pageChatMessages([
       { role: 'developer', content: 'Rules' },
@@ -735,6 +746,22 @@ describe('window.llm on hyper:// pages', () => {
     assert.ok(start.indexOf('decide(tabId, load') < start.indexOf('startPageChat('))
     // A tab in the background cannot ask.
     assert.match(host, /if \(!isActiveTab\(tabId\)\) throw new Error/)
+  })
+
+  test('a page that goes while its answer starts leaves nothing running, and its answer reaches no other page', async () => {
+    const host = await readFile(new URL('../../app/ai/llm-page-host.ts', import.meta.url), 'utf8')
+    const start = host.slice(host.indexOf("if (op === 'start')"), host.indexOf("if (load.decision !== 'allow')"))
+    // Checked once Allow and the status are in, and again once it started:
+    // one that started for a page now gone stops at once.
+    assert.ok(start.indexOf('if (loads.get(tabId) !== load) throw new Error(PAGE_GONE)') < start.indexOf('startPageChat('))
+    assert.match(start, /if \(loads\.get\(tabId\) !== load\) \{\n {8}if \(reply\?\.ok\) await cancelPageChat\(call, owner, reply\.streamId\)\n {8}throw new Error\(PAGE_GONE\)/)
+    // The answer to a call goes only to the page that made it.
+    assert.match(host, /const went = gone\.get\(tabId\) \|\| 0/)
+    assert.match(host, /if \(\(gone\.get\(tabId\) \|\| 0\) !== went \|\| \(shown && shown\.page !== message\.page\)\) return/)
+    assert.match(host, /forgetTab \(tabId: string\) \{\n {6}loads\.delete\(tabId\)\n {6}gone\.set\(tabId, \(gone\.get\(tabId\) \|\| 0\) \+ 1\)/)
+    // complete() is held to a chat's limits too.
+    assert.match(start, /const messages = pageChatMessages\(data\.kind === 'complete' \? \[\{ role: 'user', content: String\(args\.prompt \?\? ''\) \}\] : args\.messages\)/)
+    assert.throws(() => pageChatMessages([{ role: 'user', content: 'x'.repeat(120001) }]), /too long/)
   })
 })
 

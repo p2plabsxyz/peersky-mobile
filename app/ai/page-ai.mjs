@@ -16,6 +16,12 @@ const ROLES = new Set(['system', 'user', 'assistant'])
  * is joined; a picture is refused, since the phone sends text only. Throws
  * an Error with English words for the page.
  */
+/** The code of a read's error: null for none, '' for one without a code. */
+export function replyErrorCode (error) {
+  if (!error || typeof error !== 'object') return null
+  return typeof error.code === 'string' ? error.code : ''
+}
+
 export function pageChatMessages (raw) {
   if (!Array.isArray(raw) || raw.length === 0) throw new Error('A chat needs messages')
   if (raw.length > MAX_PAGE_MESSAGES) throw new Error('This chat has too many messages')
