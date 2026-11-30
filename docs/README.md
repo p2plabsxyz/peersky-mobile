@@ -197,7 +197,10 @@ and owns the browser's state. A Bare worklet (`backend/`) runs the
 peer-to-peer side: one Hyper node that every feature shares, the PeerChat
 service, the Holesail tunnel, and small HTTP servers that only listen on
 `127.0.0.1`. The two talk over `bare-rpc`, with the command IDs in
-`backend/rpc/commands.mjs`.
+`backend/rpc/commands.mjs`. As published, `bare-rpc` kept every request it had
+sent, and its answer, for as long as the app ran: with a busy PeerChat room
+open, about 40 MB a minute. `patches/bare-rpc+0.2.13.patch` lets a request go
+once it is answered.
 
 ```mermaid
 flowchart TB
