@@ -178,8 +178,12 @@ item items entry entries about called named name each all every please also only
       for (const word of askedWords) {
         if (headingWords.includes(word) && (word.length > 2 || /\d/.test(word))) score += 4
       }
-      // The heading itself, said in the instruction.
-      if (heading.length > 2 && new RegExp(`(^|[^\\p{L}\\p{N}])${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(askedLower)) score += 10
+      // The heading itself, said in the instruction, and more so as a
+      // section's name: "two ideas for the risks in the Risks section" is
+      // about Risks, not Ideas.
+      const name = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (heading.length > 2 && new RegExp(`(^|[^\\p{L}\\p{N}])${name}($|[^\\p{L}\\p{N}])`, 'u').test(askedLower)) score += 10
+      if (heading.length > 2 && new RegExp(`(^|[^\\p{L}\\p{N}])(${name}["”']? (section|part|heading)|(under|below) (the )?["“']?${name})($|[^\\p{L}\\p{N}])`, 'u').test(askedLower)) score += 8
       for (const word of telling) {
         if (!headingWords.includes(word) && bodyWords[i].has(word) && spread(word) <= Math.max(1, sections.length / 3)) score += 1
       }

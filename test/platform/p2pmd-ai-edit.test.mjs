@@ -99,6 +99,13 @@ describe('the part of the note an edit is about', () => {
     assert.equal(editScope(two, 'Add food to the costs in June.').label, 'the “Costs in June” section')
   })
 
+  test('is the section named as one, though the instruction says another heading\'s word', () => {
+    const plan = '# Garden app\n\n## Ideas\n\n- A map of gardens\n\n## Budget\n\n2000 EUR.\n\n## Risks\n\nFew people sign up in winter.\n'
+    assert.equal(editScope(plan, 'Add two ideas to fix the risks in the Risks section.').label, 'the “Risks” section')
+    assert.equal(editScope(plan, 'Under Risks, add two ideas to fix them.').label, 'the “Risks” section')
+    assert.equal(editScope(plan, 'Add two ideas to the risks.').kind, 'note')
+  })
+
   test('is the heading\'s own line for a title with sections under it, and the selection by whole lines', () => {
     const { scope, part } = partFor('Change the title to Trip to Porto')
     assert.equal(part, '# Trip to Lisbon')
