@@ -49,6 +49,11 @@ describe('PeerSky help on the phone: what it answers', () => {
     assert.deepEqual(headings('Как пригласить друзей в PeerChat?')[0], 'PeerChat: invite people to a room')
     // An app name written into another script's word stays a word.
     assert.ok(helpTerms('PeerChatでグループ').includes('peerchat'))
+    // Written apart, as the desktop reads them too.
+    assert.deepEqual(headings('How do I restore from a back up file?'), headings('How do I restore from a backup file?'))
+    assert.ok(headings('How do I restore from a back up file?').length > 0)
+    assert.ok(helpTerms('what is peer to peer').includes('p2p'))
+    assert.ok(helpTerms('Can I use it with no internet?').includes('offlin'))
     // Its words matching nothing: the app's first steps, a few.
     const some = headings('PeerTunes kuinka?')
     assert.ok(some.length > 0 && some.length <= 4)

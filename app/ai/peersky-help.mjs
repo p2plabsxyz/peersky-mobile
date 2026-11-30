@@ -273,6 +273,9 @@ const ALIASES = [
   [/\bhyper[\s-]+drives?\b/g, 'hyperdrive'],
   [/\bai[\s-]*mesh\b/g, 'aimesh'],
   [/\bai[\s-]*chat\b/g, 'aichat'],
+  [/\bpeer[\s-]to[\s-]peer\b/g, 'p2p'],
+  [/\bback(?:ing|ed|s)?[\s-]+up\b/g, 'backup'],
+  [/\b(?:no|without(?: an?)?)[\s-]+(?:internet|connection|network)\b/g, 'offline'],
   [/\blink(?:ing|ed|s)?[\s-]+(?:a |an |my |your |the |another |new )?(?:device|phone|computer|desktop|laptop)s?\b/g, 'linkdevice'],
   // Burn, the button that closes every tab and clears history: "burn my
   // tabs", not a burn on a hand.
@@ -285,7 +288,7 @@ const STOP = new Set(('a about above after again all also am an and any are as a
   'once only or other our ours out over own please same she should so some such tell than that the their them then there ' +
   'these they this those through to too under until up very was we were what whats when where which while who whom why ' +
   'will with would you your yours yourself thing things something anything way ways want need know like get got use used ' +
-  'using explain show give help really maybe http https www com org ' +
+  'using explain show give help really maybe http https www com org html md ' +
   'hi hello hey thanks thank thx ok okay yes yeah cool great nice bye').split(' '))
 
 // The words for the asks people make most, in the languages PeerSky
