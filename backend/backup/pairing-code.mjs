@@ -51,3 +51,15 @@ export function parsePairingCode (text) {
     link: params.get('link') === '1'
   }
 }
+
+// A link another device is sending from: hyper://, the drive's key, in
+// z-base-32 (52 characters) or hex (64), and the file on it. Anything else,
+// hyper://abcd say, would only fail once fetched.
+const TRANSFER_LINK = /^hyper:\/\/(?:[ybndrfg8ejkmcpqxot1uwisza345h769]{52}|[0-9a-f]{64})(?:\/\S*)?$/i
+const MAX_TRANSFER_LINK = 4096
+
+/** The link, trimmed, or null when it is not one. */
+export function parseTransferLink (text) {
+  const value = String(text || '').trim()
+  return value.length <= MAX_TRANSFER_LINK && TRANSFER_LINK.test(value) ? value : null
+}

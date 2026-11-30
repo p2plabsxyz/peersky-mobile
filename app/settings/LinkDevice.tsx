@@ -460,6 +460,8 @@ function SyncSheet ({
   const [sending, setSending] = useState<OutgoingSend | null>(null)
   const [sendEnded, setSendEnded] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A code or link that is not one, said right above Scan code and Paste code.
+  const [codeError, setCodeError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -485,6 +487,7 @@ function SyncSheet ({
     setSending(null)
     setSendEnded(false)
     setError(null)
+    setCodeError(null)
     setCopied(false)
     setReceiveScan(false)
     setChecking(null)
@@ -634,6 +637,7 @@ function SyncSheet ({
 
   async function openScanner () {
     setError(null)
+    setCodeError(null)
     await toReceiveStepTwo()
     if (!permission?.granted) {
       const response = await requestPermission()
@@ -648,6 +652,7 @@ function SyncSheet ({
 
   async function pasteCode () {
     setError(null)
+    setCodeError(null)
     await toReceiveStepTwo()
     try {
       await handleCode(await Clipboard.getString())
@@ -663,32 +668,65 @@ function SyncSheet ({
       url?: string
       code?: string
       deviceType?: string
+      encryptionPublicKey?: string
     }
     if (result.kind === 'empty') {
       setError(t('There is no code on the clipboard.'))
       return
     }
     if (result.kind === 'invalid') {
-      setError(result.error || t('That is not a PeerSky code.'))
+      setCodeError(result.error || t('This code is not valid.'))
       return
     }
-    // Each tab takes one kind of code. A pairing code on Receive here is the
-    // other device's code for receiving, and acting on it would start sending
-    // from this phone instead; a transfer on Send from here is the other way
-    // round. Say which code belongs where rather than switching direction.
-    if (result.kind === 'pairing' && direction === 'receive') {
-      setError(t('That is the other device\'s code for receiving, so it does not go here. Once the other device starts sending to this phone, scan the code it shows then. To send from this phone instead, switch to Send from here.'))
-      return
-    }
-    if (result.kind === 'transfer' && direction === 'send') {
-      setError(t('That code is a transfer for this phone to receive. Switch to Receive here and scan it there.'))
+    // A code meant for the other way: a pairing code on Receive here is the
+    // other device's code for receiving, and a transfer on Send from here is
+    // something to receive. Asked first, and switched only on a yes.
+    if (result.kind === 'pairing' && result.code) {
+      // This phone's own code, pasted back, is for the other device.
+      if (pairingCode && result.encryptionPublicKey === (classifyLinkDeviceCode(pairingCode) as { encryptionPublicKey?: string }).encryptionPublicKey) {
+        setCodeError(t('That is your own code'))
+        return
+      }
+      const code = result.code
+      const toDesktop = result.deviceType === 'desktop'
+      if (direction === 'receive') {
+        askSwitch('send', () => confirmSend(code, toDesktop))
+        return
+      }
+      confirmSend(code, toDesktop)
       return
     }
     if (result.kind === 'transfer' && result.url) {
-      await receive(result.url)
-      return
+      const url = result.url
+      if (direction === 'send') {
+        askSwitch('receive', () => {
+          setReceiveScan(true)
+          void receive(url)
+        })
+        return
+      }
+      await receive(url)
     }
-    if (result.code) confirmSend(result.code, result.deviceType === 'desktop')
+  }
+
+  function askSwitch (to: 'receive' | 'send', then: () => void) {
+    Alert.alert(
+      to === 'send' ? t('Looks like you want to send from this device') : t('Looks like you want to receive on this device'),
+      to === 'send'
+        ? t('That is the other device\'s code for receiving. Switch to Send from here to send to it?')
+        : t('That code is something the other device is sending. Switch to Receive here to get it?'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        {
+          text: t('Switch'),
+          onPress: () => {
+            setDirection(to)
+            setError(null)
+            then()
+          }
+        }
+      ]
+    )
   }
 
   async function receive (url: string) {
@@ -857,6 +895,7 @@ function SyncSheet ({
             onSelect={(value) => {
               setDirection(value as 'receive' | 'send')
               setError(null)
+              setCodeError(null)
             }}
           />
         )}
@@ -1013,6 +1052,7 @@ function SyncSheet ({
             />
             )}
 
+        {wantsCode && !midway && codeError && <Banner kind='error' text={codeError} onDismiss={() => setCodeError(null)} />}
         {wantsCode && !midway && (
           <View style={styles.buttonRow}>
             <Pressable

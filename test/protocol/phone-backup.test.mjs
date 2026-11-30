@@ -31,7 +31,7 @@ import {
 } from '../../backend/backup/phone-backup.mjs'
 import { commitStagedRestore, RESTORE_STAGING_DIR } from '../../backend/backup/restore.mjs'
 import { getDeviceKeys } from '../../backend/backup/device-keys.mjs'
-import { parsePairingCode, createPairingCode } from '../../backend/backup/pairing-code.mjs'
+import { parsePairingCode, parseTransferLink, createPairingCode } from '../../backend/backup/pairing-code.mjs'
 import { classifyLinkDeviceCode, createMobilePairingCode } from '../../app/settings/identity-pairing.mjs'
 
 const SWARM_OFF = { bootstrap: [], port: 0 }
@@ -393,6 +393,18 @@ describe('phone to phone transfer', () => {
     assert.equal(classifyLinkDeviceCode('https://example.com').kind, 'invalid')
     assert.equal(classifyLinkDeviceCode(`peersky-identity:${key}?nonce=xyz`).kind, 'invalid')
     assert.equal(classifyLinkDeviceCode('').kind, 'empty')
+
+    // A link is checked by its real form before anything is fetched: he gave
+    // it hyper://abcd, and it failed only once fetched.
+    const drive = 'yhdoqba8yhdoqba8yhdoqba8yhdoqba8yhdoqba8yhdoqba8yhdo'
+    assert.equal(parseTransferLink(` hyper://${drive}/transfer.peersky\n`), `hyper://${drive}/transfer.peersky`)
+    assert.equal(parseTransferLink(`hyper://${drive}/backup.zip`), `hyper://${drive}/backup.zip`)
+    assert.equal(parseTransferLink(`hyper://${'0f'.repeat(32)}`), `hyper://${'0f'.repeat(32)}`)
+    for (const text of ['hyper://abcd', 'hyper://abcd/transfer.peersky', `hyper://${drive}y`, `hyper://${drive.slice(0, 51)}l`, `hyperr://${drive}`, `https://${drive}`, `hyper://${drive}/a b`, `hyper://${drive}/${'a'.repeat(5000)}`]) {
+      assert.equal(parseTransferLink(text), null, text)
+      assert.deepEqual(classifyLinkDeviceCode(text), { kind: 'invalid', error: 'This code is not valid.' }, text)
+    }
+    assert.deepEqual(classifyLinkDeviceCode(`peersky-identity:${key}?nonce=xyz`), { kind: 'invalid', error: 'This code is not valid.' })
   })
 })
 

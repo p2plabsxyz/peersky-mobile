@@ -4,7 +4,7 @@ import b4a from 'b4a'
 import sodium from 'sodium-native'
 import { getDefaultIdentityStoragePath, getDeviceKeys } from './device-keys.mjs'
 import { clearPairingNonce, getLivePairingNonce } from './pairing-nonce.mjs'
-import { parsePairingCode } from './pairing-code.mjs'
+import { parsePairingCode, parseTransferLink } from './pairing-code.mjs'
 import {
   createPhoneBackup,
   createPhoneTransfer,
@@ -137,8 +137,8 @@ export function restoreBackupFile ({ path, passphrase } = {}) {
  * staged, and nothing is replaced until confirmRestore.
  */
 export function receiveTransfer ({ hyperUrl } = {}) {
-  const url = typeof hyperUrl === 'string' ? hyperUrl.trim() : ''
-  if (!url) return { ok: false, error: 'Missing hyper:// identity transfer URL' }
+  const url = parseTransferLink(hyperUrl)
+  if (!url) return { ok: false, error: 'This code is not valid.' }
 
   return runExclusive(async () => {
     const storagePath = getDefaultIdentityStoragePath()

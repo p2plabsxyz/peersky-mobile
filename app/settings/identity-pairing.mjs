@@ -1,4 +1,4 @@
-import { createPairingCode, parsePairingCode } from '../../backend/backup/pairing-code.mjs'
+import { createPairingCode, parsePairingCode, parseTransferLink } from '../../backend/backup/pairing-code.mjs'
 import { t } from '../i18n/i18n.mjs'
 
 export { parsePairingCode }
@@ -18,12 +18,11 @@ export function classifyLinkDeviceCode (text) {
   let pairing = null
   try {
     pairing = parsePairingCode(value)
-  } catch (error) {
-    return { kind: 'invalid', error: error.message }
-  }
+  } catch {}
   if (pairing) return { kind: 'pairing', ...pairing, code: value }
 
-  if (/^hyper:\/\/[a-z0-9]{52,64}(\/[^\s]*)?$/i.test(value)) return { kind: 'transfer', url: value }
+  const url = parseTransferLink(value)
+  if (url) return { kind: 'transfer', url }
 
-  return { kind: 'invalid', error: t('That is not a PeerSky code. Open Link Device on the other device and scan the code it shows.') }
+  return { kind: 'invalid', error: t('This code is not valid.') }
 }
