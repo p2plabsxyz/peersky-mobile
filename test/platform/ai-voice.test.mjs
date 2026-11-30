@@ -205,6 +205,31 @@ describe('voice mode', () => {
     assert.equal(loop.state, 'listening')
   })
 
+  test('an agent\'s words before it used a tool give way: only its answer is said, and its end lets the agent go on', async () => {
+    const native = fakeNative()
+    const { loop, views, tap, stops, clock } = makeLoop(native)
+    await loop.start()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1500)
+    // Words of a turn that went on to call a tool: what is still in line
+    // is not said, and the words after them are taken as they come.
+    tap().update('Let me look that')
+    tap().restart()
+    assert.equal(views.at(-1).said, '')
+    tap().update('Paris is the capital of France.')
+    tap().end({ answer: 'Paris is the capital of France.' })
+    await tick()
+    await tick()
+    assert.deepEqual(native.calls.filter((call) => call[0] === 'speak').map((call) => call[1]), ['Paris is the capital of France.'])
+    native.emit('onPlayback', { playing: false })
+    assert.equal(loop.state, 'listening')
+    // An ask the person answers by hand: the answer ends with no words and
+    // voice mode closes without stopping the agent.
+    await quietAfter(native, clock, '/tmp/heard-2.wav', 1500)
+    tap().end({ answer: '' })
+    loop.close()
+    assert.equal(stops(), 0)
+  })
+
   test('talking over the answer stops it and listens again', async () => {
     const native = fakeNative()
     const { loop, tap, stops, clock } = makeLoop(native)

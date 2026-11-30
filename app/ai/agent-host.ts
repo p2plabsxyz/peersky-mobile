@@ -26,6 +26,8 @@ const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/
 const CHAT_ID = /^[0-9a-z-]{1,64}$/
 const MAX_QUESTION = 4000
 const MAX_ANSWER = 100000
+// Entries Retry or an edit takes out at once: a whole chat's, at most.
+const MAX_DROPPED = 200
 
 type TabOpener = (url: string) => boolean
 
@@ -105,10 +107,15 @@ async function remember (payload: Record<string, unknown>) {
   return { ok: true }
 }
 
-// What an agent added goes with it: all of it, or one chat's.
+// What an agent added goes with it: all of it, one chat's, or the
+// exchanges of one chat that Retry or an edit replaced.
 async function dropMemory (payload: Record<string, unknown>) {
   const agent = typeof payload.agentId === 'string' && AGENT_ID.test(payload.agentId) ? payload.agentId : ''
-  if (!agent) return { ok: false }
-  await getAIMemory().removeAgent(agent, chatOf(payload.chatId))
+  const chat = chatOf(payload.chatId)
+  if (!agent || (payload.entries !== undefined && (!chat || !Array.isArray(payload.entries)))) return { ok: false }
+  const entries = Array.isArray(payload.entries)
+    ? payload.entries.slice(0, MAX_DROPPED).filter((entry) => (entry?.role === 'user' || entry?.role === 'assistant') && typeof entry.content === 'string').map((entry) => ({ role: entry.role, content: entry.content.slice(0, MAX_ANSWER) }))
+    : null
+  await getAIMemory().removeAgent(agent, chat, entries)
   return { ok: true }
 }

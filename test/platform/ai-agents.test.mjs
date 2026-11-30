@@ -425,6 +425,28 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /if \(moved\) \{\n\s+setLive\(\{/)
   })
 
+  test('an answer has Copy and Try again under it in both chats, and an agent chat has voice mode', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    const actions = await read('app/ai/MessageActions.tsx')
+    // One row, the same under AI Chat's own answers and an agent's.
+    assert.match(screen, /\{message\.status === 'done' && message\.content !== '' && <MessageActions colors=\{colors\} text=\{message\.content\} onRetry=\{onRetry\} \/>\}/)
+    assert.match(chat, /\{message\?\.status === 'done' && content !== '' && <MessageActions colors=\{colors\} text=\{content\} onRetry=\{\(\) => onRetry\(message\)\} \/>\}/)
+    assert.match(actions, /Clipboard\.setString\(text\)/)
+    assert.match(actions, /accessibilityLabel=\{copied \? t\('Copied'\) : t\('Copy'\)\}/)
+    assert.match(actions, /accessibilityLabel=\{t\('Try again'\)\}/)
+    // Try again in an agent chat asks the backend again, by where the answer is.
+    assert.match(chat, /const at = rowActionsRef\.current\.messages\.indexOf\(message\)\n\s+if \(at !== -1\) void rowActionsRef\.current\.start\('again', '', \{ at \}\)/)
+    // In AI Chat's own chats what it replaces leaves memory.
+    assert.match(screen, /if \(words\.length > 0\) void getAIMemory\(\)\.removeWords\(chatIdRef\.current, words\)/)
+    // Voice mode, as AI Chat's own: offered while the box is empty, its
+    // answer read through the tap, and an ask closes it without stopping the run.
+    assert.match(chat, /: composer\.trim\(\) === ''\n\s+\? \(\n\s+<Pressable\n\s+accessibilityLabel=\{t\('Voice mode'\)\}/)
+    assert.match(chat, /<VoiceMode\n\s+visible=\{voiceVisible\}/)
+    assert.match(chat, /if \(voice\?\.runId === runId && view\.ask\) \{\n\s+voice\.tap\.end\(\{ answer: '' \}\)\n\s+voiceTapRef\.current = null\n\s+setVoiceVisible\(false\)/)
+    assert.match(chat, /if \(!text\.startsWith\(voice\.said\)\) voice\.tap\.restart\(\)/)
+  })
+
   test('words arriving draw the answer on its way alone, about once a frame', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     // Rows are drawn again only when what they are given changed, and what a
@@ -432,7 +454,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /const QuestionRow = memo\(function QuestionRow \(/)
     assert.match(chat, /const AnswerRow = memo\(function AnswerRow \(\{/)
     assert.match(chat, /const markdownColors = useMemo\(\(\) => \(\{ text: colors\.text,[^\n]+\}\), \[colors\]\)/)
-    assert.match(chat, /rowActionsRef\.current = \{ start, onOpenUrl \}/)
+    assert.match(chat, /rowActionsRef\.current = \{ start, onOpenUrl, messages \}/)
     assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)
     assert.match(chat, /message=\{item\.kind === 'answer' \? item\.message : null\}\s+onGoOn=\{goOnFromRow\}\s+onOpenUrl=\{openUrlFromRow\}/)
     // No function made anew at each draw goes to a row.
@@ -495,7 +517,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /const \[composer, setComposer\] = useState<string>\(\(\) => agentDrafts\.get\(agentDraftKey\(agent\.id, chatId\)\)\)/)
     assert.match(chat, /useEffect\(\(\) => \{\n\s+agentDrafts\.set\(draftKeyRef\.current, composer\)\n\s+\}, \[composer\]\)/)
     // Sent, the new chat's draft goes, and the box keeps the chat's own from then on.
-    assert.match(chat, /if \(op === 'send'\) agentDrafts\.delete\(draftKeyRef\.current\)\n\s+draftKeyRef\.current = agentDraftKey\(agent\.id, reply\.chatId\)/)
+    assert.match(chat, /const key = agentDraftKey\(agent\.id, reply\.chatId\)\n\s+if \(op === 'send' && !voice\) agentDrafts\.delete\(draftKeyRef\.current\)\n\s+else if \(key !== draftKeyRef\.current\) \{\n\s+agentDrafts\.set\(key, agentDrafts\.get\(draftKeyRef\.current\)\)\n\s+agentDrafts\.delete\(draftKeyRef\.current\)\n\s+\}\n\s+draftKeyRef\.current = key/)
     const screen = await read('app/ai/AIChatScreen.tsx')
     assert.match(screen, /agentDrafts\.delete\(agentDraftKey\(agentId, chatId\)\)/)
     assert.match(screen, /agentDrafts\.forget\(id\)/)
@@ -618,6 +640,13 @@ describe('an agent and what PeerSky remembers', () => {
     assert.deepEqual(removeAIMemoryAgent(entries, 'a-2', 'chat-9'), entries)
     assert.deepEqual(removeAIMemoryAgent(entries, 'a-2', 'chat-2').map((entry) => entry.sessionId), ['c1', 'c1', 'chat-1', 'chat-1'])
     assert.equal(removeAIMemoryAgent(entries, '../x'), entries)
+    // Retry or an edit: only those words of that chat, each once.
+    const twice = addAIMemory(entries, { appId: 'ai-agent', sessionId: 'chat-1', agent: 'a-1', prompt: 'My hotel in Pune is the Lotus Inn', answer: 'Got it.' }, at(4))
+    const gone = [{ role: 'user', content: 'My hotel in Pune is the Lotus Inn' }, { role: 'assistant', content: 'Got it.' }]
+    assert.deepEqual(removeAIMemoryAgent(twice, 'a-1', 'chat-1', gone), entries)
+    assert.deepEqual(removeAIMemoryAgent(entries, 'a-2', 'chat-2', gone), entries)
+    assert.deepEqual(removeAIMemoryAgent(entries, 'a-1', '', gone), entries)
+    assert.deepEqual(removeAIMemoryAgent(entries, 'a-1', 'chat-1', [{ role: 'assistant', content: 'Got it.' }]).map((entry) => entry.content), ['My flight to Pune is on December 3', 'Noted.', 'My hotel in Pune is the Lotus Inn', 'Book a Pune taxi', 'Asked.'])
   })
 
   test('gives an agent\'s message what bears on it, one line each, another device\'s quoted, its own chat left out', () => {

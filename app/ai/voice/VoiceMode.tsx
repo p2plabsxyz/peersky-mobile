@@ -49,6 +49,8 @@ import MicOffIcon from '../../../assets/icons/mic-off.svg'
 
 export type VoiceTap = {
   update: (content: string) => void
+  // The words so far were not the answer: an agent's before it used a tool.
+  restart: () => void
   end: (result: { answer?: string, aborted?: boolean }) => void
 }
 

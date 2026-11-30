@@ -416,9 +416,31 @@ export function aiMemoryLines (entries, question, { chatId = '' } = {}) {
 }
 
 /** The entries without what an agent added: all of it, or one chat's. */
-export function removeAIMemoryAgent (entries, agentId, chatId = '') {
+/** @param {Array<{ role: string, content: string }> | null} [exchanges] */
+export function removeAIMemoryAgent (entries, agentId, chatId = '', exchanges = null) {
   if (typeof agentId !== 'string' || !AGENT_ID.test(agentId)) return entries
-  return entries.filter((entry) => !(entry.appId === AI_AGENT_APP && entry.agent === agentId && (!chatId || entry.sessionId === chatId)))
+  const mine = (entry) => entry.appId === AI_AGENT_APP && entry.agent === agentId && (!chatId || entry.sessionId === chatId)
+  if (!Array.isArray(exchanges)) return entries.filter((entry) => !mine(entry))
+  return chatId ? withoutWords(entries, mine, exchanges) : entries
+}
+
+/**
+ * What Retry replaced in one of AI Chat's own chats, taken out: each of
+ * `words` ({ role, content }) once, the newest of that chat.
+ */
+export function removeAIMemoryWords (entries, sessionId, words) {
+  if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !Array.isArray(words)) return entries
+  return withoutWords(entries, (entry) => entry.appId === 'ai-chat' && entry.sessionId === sessionId, words)
+}
+
+function withoutWords (entries, mine, words) {
+  const left = entries.slice()
+  for (const gone of words) {
+    const content = typeof gone?.content === 'string' ? gone.content.slice(0, MAX_MEMORY_CHARS) : null
+    const at = content === null ? -1 : left.findLastIndex((entry) => mine(entry) && entry.role === gone.role && entry.content === content)
+    if (at !== -1) left.splice(at, 1)
+  }
+  return left
 }
 
 /** Whether a question is one memory may answer at all: "hi" is not. Only these go to the person's other devices. */
@@ -748,11 +770,27 @@ export function createAIMemory (call) {
         return 0
       }
     },
-    // What an agent added, taken out: Forget, Delete agent, one chat.
-    async removeAgent (agentId, chatId = '') {
+    // What Retry replaced in one of AI Chat's own chats.
+    async removeWords (sessionId, words) {
       try {
         const all = await load()
-        const next = removeAIMemoryAgent(all, agentId, chatId)
+        const next = removeAIMemoryWords(all, sessionId, words)
+        if (next.length === all.length) return
+        entries = next
+        await save(next)
+      } catch {}
+    },
+    /**
+     * What an agent added, taken out: Forget, Delete agent, one chat, or
+     * the exchanges of one chat that Retry or an edit replaced.
+     * @param {string} agentId
+     * @param {string} [chatId]
+     * @param {Array<{ role: string, content: string }> | null} [exchanges]
+     */
+    async removeAgent (agentId, chatId = '', exchanges = null) {
+      try {
+        const all = await load()
+        const next = removeAIMemoryAgent(all, agentId, chatId, exchanges)
         if (next.length === all.length) return
         entries = next
         await save(next)

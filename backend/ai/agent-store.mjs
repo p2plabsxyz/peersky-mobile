@@ -484,6 +484,18 @@ export function createAgentStore ({ dir, sdk, now = Date.now, logger = console }
       await write(AGENT_MEMORY_FILE, { v: 1, agents: all })
     },
 
+    /** Takes out an agent's lines that read as one of `texts` after their date ("2026-11-30"). */
+    async forgetLines (id, texts) {
+      const all = await memory()
+      const gone = new Set(texts.map((text) => line(text, MAX_MEMORY_LINE).slice(10)))
+      const left = (all[id] || []).filter((entry) => !gone.has(entry.text.slice(10)))
+      if (!all[id] || left.length === all[id].length) return 0
+      const dropped = all[id].length - left.length
+      all[id] = left
+      await write(AGENT_MEMORY_FILE, { v: 1, agents: all })
+      return dropped
+    },
+
     async forget (id) {
       const all = await memory()
       if (!all[id]) return false

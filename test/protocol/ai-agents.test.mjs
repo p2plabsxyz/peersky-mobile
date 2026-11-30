@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
-import { DEFAULT_AGENTS, encodeAgentInvite, MemoryStorage, Mesh, normalizeAgent } from '@p2plabs/peer-llm'
+import { AGAIN_NOTE, DEFAULT_AGENTS, encodeAgentInvite, MemoryStorage, Mesh, normalizeAgent } from '@p2plabs/peer-llm'
 import { AGENT_FILES } from '../../backend/ai/agent-files.mjs'
 import { createAgentNotes } from '../../backend/ai/agent-notes.mjs'
 import { closeOpenCalls, fitHistory, MAX_LIVE_RUNS, memoryLine } from '../../backend/ai/agents.mjs'
@@ -1078,6 +1078,91 @@ describe('agents on the phone', () => {
       engine.turns = [call('open_tab', { url: 'https://example.org/' }), say('Fine.')]
       await send(device, agent, 'Open', { onAsk: false })
       assert.deepEqual(device.opened, ['https://example.com/a?b=c#d'])
+    })
+  })
+
+  describe('a message asked again', () => {
+    const keeper = () => {
+      const calls = { drop: [] }
+      return { calls, recall: async () => ({ lines: [], devices: [] }), keep: async () => ({ ok: true }), drop: async (which) => { calls.drop.push(which); return { ok: true } } }
+    }
+    const again = async (device, payload, options = {}) => {
+      const reply = await start(device, { op: 'again', locale: 'en-US', ...payload })
+      return { ...reply, result: await follow(device, reply.runId, options) }
+    }
+
+    it('Retry asks with what was found, the answer shown and a note, and every write asks again', async () => {
+      const notes = memoryNotes()
+      const memory = keeper()
+      const device = await phone({ notes, memory })
+      const agent = await made(device, { ask: { writeNotes: 'own' } })
+      engine.turns = [call('append_note', { name: 'Reading', text: '- Dune' }), say('Made it.')]
+      const first = await send(device, agent, 'Start my reading list with Dune', { onAsk: true })
+      engine.turns = [call('append_note', { name: 'Reading', text: '- Hyperion' }), say('Added Hyperion.')]
+      const second = await send(device, agent, 'Add Hyperion', { chatId: first.chatId, onAsk: false })
+      // "Don't ask" on its own note: that one ran unasked.
+      assert.equal(second.result.steps[0].unasked, true)
+      assert.equal(notes.text('Reading'), '# Reading\n\n- Dune\n- Hyperion')
+      const lines = (await device.agent({ op: 'get', id: agent.id })).remembers
+      engine.runs.length = 0
+      engine.turns = [call('append_note', { name: 'Reading', text: '- Hyperion by Dan Simmons' }), say('Added it with its author.')]
+      const asks = []
+      const retried = await again(device, { agentId: agent.id, chatId: first.chatId, at: 3 }, { onAsk: (ask) => { asks.push(ask.preview); return false } })
+      // The same kind of write asked this time, and nothing written on the no.
+      assert.deepEqual(asks.map((p) => [p.name, p.mode]), [['Reading', 'append']])
+      assert.equal(notes.text('Reading'), '# Reading\n\n- Dune\n- Hyperion')
+      assert.equal(retried.result.text, 'Added it with its author.')
+      // The model got the question, what it did, its answer, then the note.
+      const sent = engine.runs[0].body.messages
+      assert.deepEqual(sent.slice(-5).map((m) => m.role), ['user', 'assistant', 'tool', 'assistant', 'user'])
+      assert.equal(sent.at(-2).content, 'Added Hyperion.')
+      assert.equal(sent.at(-1).content, `${AGAIN_NOTE} What you changed above is done already: do not do it again. The message:\nAdd Hyperion`)
+      // The chat shows each question once, with the new answer in place.
+      const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })
+      assert.deepEqual(kept.chat.messages.map((m) => [m.role, m.content]), [['user', 'Start my reading list with Dune'], ['assistant', 'Made it.'], ['user', 'Add Hyperion'], ['assistant', 'Added it with its author.']])
+      // What the first answer left in memory went with it.
+      assert.equal((await device.agent({ op: 'get', id: agent.id })).remembers, lines)
+      assert.deepEqual(memory.calls.drop, [{ agentId: agent.id, chatId: first.chatId, entries: [{ role: 'user', content: 'Add Hyperion' }, { role: 'assistant', content: 'Added Hyperion.' }] }])
+    })
+
+    it('an edited question runs from there, and what came after goes', async () => {
+      const device = await phone()
+      const agent = await made(device, { tools: {} })
+      engine.turns = [say('Dune is a novel.')]
+      const first = await send(device, agent, 'What is Dune?')
+      engine.turns = [say('In 1965.')]
+      await send(device, agent, 'When was it written?', { chatId: first.chatId })
+      engine.runs.length = 0
+      engine.turns = [say('Hyperion is a novel.')]
+      const edited = await again(device, { agentId: agent.id, chatId: first.chatId, at: 0, text: 'What is Hyperion?' })
+      assert.equal(edited.result.text, 'Hyperion is a novel.')
+      assert.deepEqual(engine.runs[0].body.messages.slice(1).map((m) => m.content), ['What is Hyperion?'])
+      const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })
+      assert.deepEqual(kept.chat.messages.map((m) => m.content), ['What is Hyperion?', 'Hyperion is a novel.'])
+      // A later message goes on from the edited chat.
+      engine.runs.length = 0
+      engine.turns = [say('In 1989.')]
+      await send(device, agent, 'When was it written?', { chatId: first.chatId })
+      assert.deepEqual(engine.runs[0].body.messages.slice(1).map((m) => m.content), ['What is Hyperion?', 'Hyperion is a novel.', 'When was it written?'])
+      // Said in voice mode, it is told to answer in a few sentences of speech.
+      engine.runs.length = 0
+      engine.turns = [say('Dan Simmons.')]
+      await start(device, { op: 'send', agentId: agent.id, chatId: first.chatId, text: 'Who wrote it?', voice: true }).then((r) => follow(device, r.runId))
+      assert.match(engine.runs[0].body.messages[0].content, /read to them by a voice\. Answer in one to three short sentences of plain speech, with no lists, headings, tables or code\.$/)
+    })
+
+    it('takes only an answer, or a question with new words, of a chat it keeps', async () => {
+      const device = await phone()
+      const agent = await made(device, { tools: {} })
+      engine.turns = [say('Hello.')]
+      const first = await send(device, agent, 'Hi')
+      for (const payload of [{ at: 0 }, { at: 2 }, { at: 1, text: 'x' }, { at: 0, text: ' ' }, { at: -1 }, { at: 1.5 }, { at: '1' }, { at: 81 }, { at: 1, chatId: undefined }, { at: 0, text: 'x'.repeat(32001) }]) {
+        const reply = await device.agent({ op: 'again', agentId: agent.id, chatId: first.chatId, ...payload })
+        assert.equal(reply.ok, false, JSON.stringify(payload))
+        assert.match(reply.code, /^ERR_(BAD_REQUEST|TOO_LARGE)$/, JSON.stringify(payload))
+      }
+      const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })
+      assert.deepEqual(kept.chat.messages.map((m) => m.content), ['Hi', 'Hello.'])
     })
   })
 

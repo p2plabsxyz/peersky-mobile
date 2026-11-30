@@ -119,7 +119,7 @@ export function phoneAgentDeps ({ askApp } = {}) {
         return reply?.ok === true ? { lines: reply.lines, devices: reply.devices } : { lines: [], devices: [] }
       },
       keep: (exchange) => askApp({ op: 'remember', ...exchange }, MEMORY_WRITE_MS),
-      drop: ({ agentId, chatId }) => askApp({ op: 'memory-drop', agentId, chatId }, MEMORY_WRITE_MS)
+      drop: ({ agentId, chatId, entries }) => askApp({ op: 'memory-drop', agentId, chatId, ...(entries && { entries }) }, MEMORY_WRITE_MS)
     },
     dir: () => getDefaultIdentityStoragePath(),
     async notes ({ AgentError, names }) {

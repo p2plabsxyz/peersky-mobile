@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import b4a from 'b4a'
 import { aiError, cleanMessages, cleanWait, errorCode, readWait } from './chat.mjs'
-import { AGENT_CHAT_ID, AGENT_ID, cleanStepView, createAgentStore, MAX_DROPPED_CHARS, MAX_DROPPED_FILES, newAgentChatId } from './agent-store.mjs'
+import { AGENT_CHAT_ID, AGENT_ID, cleanStepView, createAgentStore, MAX_CHAT_MESSAGES, MAX_DROPPED_CHARS, MAX_DROPPED_FILES, newAgentChatId } from './agent-store.mjs'
 
 // AI Chat's agents (docs/ai-mesh.md, Agents): a helper the person makes,
 // which keeps its instructions and can use tools. The loop is the SDK's
@@ -18,6 +18,9 @@ import { AGENT_CHAT_ID, AGENT_ID, cleanStepView, createAgentStore, MAX_DROPPED_C
 //   closing, AI going off, the app away, nobody reading. No timer says yes.
 // - A turn whose route is not marked as an agent's ends the run.
 // - Where a run got to is written after each step, before it goes on.
+// - A message asked again (Retry, an edited question) asks before every
+//   write, also one "Don't ask" would let run: nothing allowed before is
+//   done twice on its own.
 
 export const MAX_LIVE_RUNS = 2
 // A run nobody reads for this long is stopped: the screen that asked is
@@ -388,7 +391,7 @@ export function createAgents ({
     }
   }
 
-  function startRun ({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom = [] }) {
+  function startRun ({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom = [], again = false }) {
     const run = {
       id: hex(16),
       agentId: agent.id,
@@ -421,7 +424,7 @@ export function createAgents ({
     for (const step of Array.isArray(options.resume?.steps) ? options.resume.steps : []) setStep(run, sdk, step)
     runs.set(run.id, run)
     startCollecting()
-    run.settled = pump(run, { mesh, sdk, agent, chat, options, locale }).catch((error) => {
+    run.settled = pump(run, { mesh, sdk, agent, chat, options, locale, again }).catch((error) => {
       logger.warn('[AI agents] A run ended badly:', error?.message || error)
     })
     return run
@@ -453,12 +456,12 @@ export function createAgents ({
     })
   }
 
-  async function pump (run, { mesh, sdk, agent, chat, options, locale }) {
+  async function pump (run, { mesh, sdk, agent, chat, options, locale, again = false }) {
     // "Don't ask" only for a note an agent made, never one of the person's
-    // own that has the same name.
+    // own that has the same name, and never in a message asked again.
     let current = agent
     const mayRunUnasked = async (tool, args, preview) => {
-      if (!sdk.ownNotesRule(current)(tool, args, preview)) return false
+      if (again || askedAgain(sdk, options.resume) || !sdk.ownNotesRule(current)(tool, args, preview)) return false
       return notes ? (await notes.made(preview.name)) === true : false
     }
     const question = lastQuestion(chat.messages)
@@ -585,6 +588,11 @@ export function createAgents ({
     }
   }
 
+  // A saved run of a message asked again by Retry.
+  function askedAgain (sdk, state) {
+    return Array.isArray(state?.messages) && state.messages.some((message) => message?.role === 'user' && typeof message.content === 'string' && message.content.startsWith(sdk.AGAIN_NOTE))
+  }
+
   function lastQuestion (messages) {
     for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === 'user') return messages[i].content
     return ''
@@ -630,14 +638,20 @@ export function createAgents ({
     gcTimer = null
   }
 
-  async function begin (payload, { resume = false } = {}) {
+  // resume: Go on. again: Retry on the answer at payload.at, or the
+  // question there edited to payload.text.
+  async function begin (payload, { resume = false, again = false } = {}) {
     const { mesh, sdk } = await ready()
     agentId(payload.agentId)
     const locale = typeof payload.locale === 'string' && LOCALE.test(payload.locale) ? payload.locale : 'en-US'
     const text = typeof payload.text === 'string' ? payload.text : ''
-    if (!resume && (!text.trim() || text.length > MAX_QUESTION_CHARS)) throw aiError(text.trim() ? 'ERR_TOO_LARGE' : 'ERR_BAD_REQUEST', 'A message of up to 32000 characters')
+    const edit = again && payload.text !== undefined
+    if ((!resume && !again) || edit) {
+      if (!text.trim() || text.length > MAX_QUESTION_CHARS) throw aiError(text.trim() ? 'ERR_TOO_LARGE' : 'ERR_BAD_REQUEST', 'A message of up to 32000 characters')
+    }
+    if (again && (!Number.isSafeInteger(payload.at) || payload.at < 0 || payload.at > MAX_CHAT_MESSAGES)) throw aiError('ERR_BAD_REQUEST', 'Not a message')
     const id = payload.chatId === undefined || payload.chatId === null || payload.chatId === '' ? '' : chatId(payload.chatId)
-    if (resume && !id) throw aiError('ERR_BAD_REQUEST', 'Not a chat')
+    if ((resume || again) && !id) throw aiError('ERR_BAD_REQUEST', 'Not a chat')
     const agent = await agentFor(payload.agentId)
     for (const run of runs.values()) if (!run.done && run.chatId === id) throw aiError('ERR_BUSY', 'This chat is already answering')
     if (offline()) throw aiError('ERR_CLOSED', 'PeerSky is in the background')
@@ -648,19 +662,36 @@ export function createAgents ({
     let chat = id ? await store.chat(agent.id, id) : null
     if (id && !chat) throw aiError('ERR_NOT_FOUND', 'That chat is gone')
     const saved = chat ? await store.run(chat.id) : null
+    // Asked again: the SDK's againChat, from the model's own chat as the
+    // last run kept it, or the chat's words. A question the app was closed
+    // in the middle of shows with an answer cut short (ops.chat).
+    let plan = null
+    if (again) {
+      const shown = chat.messages.at(-1)?.role === 'user' ? [...chat.messages, { role: 'assistant', content: '' }] : chat.messages
+      const model = Array.isArray(saved?.state?.messages) ? saved.state.messages : chat.messages
+      plan = sdk.againChat(model, shown, payload.at, edit ? text : null)
+      if (!plan) throw aiError('ERR_BAD_REQUEST', 'That message cannot be asked again')
+    }
     // Going on from a saved state keeps what that message was given, and
     // says whose memory it was, as the answer it stopped on did.
     const fresh = !(resume && saved && !saved.done)
     const stoppedOn = chat?.messages?.[chat.messages.length - 1]
-    const told = fresh ? await recall(agent, resume ? lastQuestion(chat.messages) : text, id) : { lines: [], devices: devicesOf({ devices: stoppedOn?.role === 'assistant' ? stoppedOn.memoryFrom : [] }) }
+    const told = fresh ? await recall(agent, plan ? plan.question : resume ? lastQuestion(chat.messages) : text, id) : { lines: [], devices: devicesOf({ devices: stoppedOn?.role === 'assistant' ? stoppedOn.memoryFrom : [] }) }
     const system = {
       role: 'system',
-      content: sdk.agentSystem(agent, { knowledge: await knowledgeOf(agent), memory: agent.memory ? await store.memory(agent.id) : [], remembered: told.lines, date: new Date(now()) })
+      content: sdk.agentSystem(agent, { knowledge: await knowledgeOf(agent), memory: agent.memory ? await store.memory(agent.id) : [], remembered: told.lines, date: new Date(now()), voice: payload.voice === true })
     }
     const options = { model: picked.model, local: picked.local }
     if (resume && saved && !saved.done) {
       // On from where it stopped: results it has are never run again.
       options.resume = saved.state
+    } else if (plan) {
+      // What it replaces leaves memory, as in AI Chat's own chats.
+      await forget(agent, chat.id, chat.messages.slice(plan.from))
+      chat = await store.saveChat({ ...chat, messages: [...chat.messages.slice(0, plan.from), { role: 'user', content: plan.question }] })
+      if (!chat) throw aiError('ERR_BAD_REQUEST', 'Not a message')
+      options.messages = fitHistory(system, [...plan.before, ...plan.ask.slice(0, -1)], plan.ask.at(-1))
+      await store.dropRun(chat.id)
     } else {
       // A stopped answer asked again: from its question.
       const question = resume ? lastQuestion(chat.messages) : text
@@ -683,8 +714,24 @@ export function createAgents ({
       options.messages = fitHistory(system, prior, { role: 'user', content: question })
       await store.dropRun(chat.id)
     }
-    const run = startRun({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom: told.devices })
+    const run = startRun({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom: told.devices, again })
     return { runId: run.id, chatId: chat.id, model: run.model }
+  }
+
+  // The exchanges Retry or an edit replaced leave what the agent keeps and
+  // the person's own memory: each question with the answer that was kept.
+  async function forget (agent, chatId, messages) {
+    const lines = []
+    const entries = []
+    for (let i = 0; i < messages.length - 1; i++) {
+      const [asked, answer] = [messages[i], messages[i + 1]]
+      if (asked.role !== 'user' || answer.role !== 'assistant' || answer.status !== 'done' || !answer.content.trim()) continue
+      lines.push(memoryLine({ at: 0, question: asked.content, steps: answer.steps || [], answer: answer.content }))
+      entries.push({ role: 'user', content: asked.content }, { role: 'assistant', content: answer.content })
+    }
+    if (!entries.length) return
+    await store.forgetLines(agent.id, lines)
+    if (memory) await Promise.resolve().then(() => memory.drop({ agentId: agent.id, chatId, entries })).catch(() => {})
   }
 
   // ---- ops ---------------------------------------------------------------
@@ -841,6 +888,8 @@ export function createAgents ({
     send: (payload) => begin(payload),
 
     resume: (payload) => begin(payload, { resume: true }),
+
+    again: (payload) => begin(payload, { again: true }),
 
     async read (payload) {
       await ready()

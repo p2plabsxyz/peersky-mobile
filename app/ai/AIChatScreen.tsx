@@ -94,6 +94,7 @@ import { AI_TEXT_ROOM } from './text-room.mjs'
 import { agentStockWords, newAgentDraft } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentSummary } from './agents-client'
 import { AgentChat } from './AgentChat'
+import { MessageActions } from './MessageActions'
 import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
 import { AgentInviteSheet, AgentsSection } from './AgentList'
 import { agentDrafts, useAgentRuns } from './agent-run-watch'
@@ -1168,12 +1169,21 @@ export function AIChatScreen ({
     onPendingQuestionHandled?.(pendingQuestion.id)
   })
 
-  // The last answer failed or was stopped: ask the same question again, in
-  // its place.
+  // Ask an answer's question again, in its place: Try again under an answer,
+  // or under the last one when it failed or was stopped. What it replaces
+  // leaves memory.
   function retry (answerId: string) {
     if (runRef.current || models.length === 0) return
     const index = messagesRef.current.findIndex((message) => message.id === answerId)
     if (index < 0) return
+    const replaced = messagesRef.current.slice(Math.max(0, index - 1))
+    const words = replaced.flatMap((message, at) => {
+      const next = replaced[at + 1]
+      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && next.content.trim()
+        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: next.content }]
+        : []
+    })
+    if (words.length > 0) void getAIMemory().removeWords(chatIdRef.current, words)
     const history = messagesRef.current.slice(0, index)
     const asked = history[history.length - 1]
     const files = asked ? filesRef.current.get(asked.id) || [] : []
@@ -1486,6 +1496,7 @@ export function AIChatScreen ({
           // Drawn again for another agent, chat or a new chat.
           key={`${agentView.agentId}:${agentView.nonce}`}
           colors={colors}
+          isDark={isDark}
           call={call}
           agent={shownAgent}
           chatId={agentView.chatId}
@@ -2202,6 +2213,7 @@ const AnswerBubble = memo(function AnswerBubble ({
           </View>
         )}
       </View>
+      {message.status === 'done' && message.content !== '' && <MessageActions colors={colors} text={message.content} onRetry={onRetry} />}
     </View>
   )
 }, sameAIAnswerRow)

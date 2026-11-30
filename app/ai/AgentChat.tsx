@@ -14,7 +14,10 @@ import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { agentDrafts, agentRuns } from './agent-run-watch'
 import { agentDraftKey } from './agent-runs.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
+import { MessageActions } from './MessageActions'
 import { AI_TEXT_ROOM } from './text-room.mjs'
+import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
+import SoundwaveIcon from '../../assets/icons/soundwave.svg'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import GearIcon from '../../assets/icons/bootstrap/gear.svg'
 import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
@@ -28,6 +31,11 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 // Leaving the chat for another chat, agent or tab does not stop the run nor
 // answer an ask: the run goes on (agent-runs.mjs), and back in the chat its
 // question, steps, words and ask are there. The message box keeps its draft.
+// Under an answer, Copy and Try again, as in AI Chat's own chats
+// (MessageActions.tsx): Try again asks for a better answer (the SDK's
+// againChat). Voice mode is AI Chat's own: the agent's steps show under its
+// circle, only its answer is read aloud, and an ask closes it, to be
+// answered by hand.
 
 const READ_WAIT_MS = 10000
 const MAX_QUESTION = 32000
@@ -55,11 +63,13 @@ type Row =
   | { key: string, kind: 'live', live: Live }
 
 type MarkdownColors = Pick<AIChatColors, 'text' | 'muted' | 'accent' | 'accentSoft' | 'border' | 'code'>
+type AnswerMessage = Extract<AgentMessage, { role: 'assistant' }>
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function AgentChat ({
   colors,
+  isDark,
   call,
   agent,
   chatId,
@@ -73,6 +83,7 @@ export function AgentChat ({
   onOpenUrl
 }: {
   colors: AIChatColors
+  isDark: boolean
   call: AICallRpc
   agent: AgentSummary
   // The chat shown, or null for a new one.
@@ -90,6 +101,8 @@ export function AgentChat ({
   onOpenUrl: (url: string) => void
 }) {
   const [messages, setMessages] = useState<AgentMessage[]>([])
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   const [loading, setLoading] = useState(chatId !== null)
   const [live, setLive] = useState<Live | null>(null)
   const [ask, setAsk] = useState<AgentAsk | null>(null)
@@ -99,6 +112,9 @@ export function AgentChat ({
   const [pick, setPick] = useState<AgentModelPick | null>(null)
   const chatIdRef = useRef<string | null>(chatId)
   const runRef = useRef<{ runId: string, stopped: boolean } | null>(null)
+  // From a message sent to the end of reading its run, kept chat included:
+  // voice mode asks the next one only then, from a draw that may be old.
+  const busyRef = useRef(false)
   const mountedRef = useRef(true)
   const composerRef = useRef<TextInput>(null)
   const sendingRef = useRef(false)
@@ -107,6 +123,11 @@ export function AgentChat ({
   // (ListFollow.tsx).
   const { listRef, away, list } = useListFollow<Row>()
   const madeRef = useRef(new Set<string>())
+  const [voiceVisible, setVoiceVisible] = useState(false)
+  // The answer voice mode reads aloud: its run, and the words it was given.
+  const voiceTapRef = useRef<{ runId: string, tap: VoiceTap, said: string } | null>(null)
+  // The question last asked in voice mode, so words said after it can join it.
+  const voiceAskedRef = useRef<string>('')
   const callRef = useRef(call)
   callRef.current = call
   const handlers = useRef({ onChatChanged, onNotesMade })
@@ -171,6 +192,7 @@ export function AgentChat ({
   async function follow (runId: string) {
     const run = { runId, stopped: false }
     runRef.current = run
+    busyRef.current = true
     let version = 0
     let turn = 0
     let from = 0
@@ -221,6 +243,18 @@ export function AgentChat ({
           memoryFrom: Array.isArray(view.memoryFrom) ? view.memoryFrom : undefined
         })
       }
+      // Voice mode reads the answer as it comes. Words of a turn that went
+      // on to use a tool were not the answer: what is not said yet goes.
+      const voice = voiceTapRef.current
+      if (voice?.runId === runId && view.ask) {
+        voice.tap.end({ answer: '' })
+        voiceTapRef.current = null
+        setVoiceVisible(false)
+      } else if (voice?.runId === runId && text !== voice.said) {
+        if (!text.startsWith(voice.said)) voice.tap.restart()
+        voice.tap.update(text)
+        voice.said = text
+      }
       // The keyboard steps aside for an ask, and does not jump back after it.
       if (view.ask) Keyboard.dismiss()
       setAsk((shown) => shown?.id === view.ask?.id ? shown : view.ask)
@@ -241,21 +275,47 @@ export function AgentChat ({
     if (!mountedRef.current) return
     if (kept?.messages) setMessages(kept.messages)
     setLive(null)
+    busyRef.current = false
+    // Voice mode reads the answer to its end, or listens again.
+    const voice = voiceTapRef.current
+    if (voice?.runId === runId) {
+      voiceTapRef.current = null
+      const last = kept?.messages?.at(-1)
+      voice.tap.end(last?.role === 'assistant' && last.status !== 'stopped' ? { answer: last.status === 'done' ? last.content : '' } : { aborted: true })
+    }
     if (id) handlers.current.onChatChanged(id)
   }
 
-  async function start (op: 'send' | 'resume', text = '') {
-    if (runRef.current || live) return false
+  // send: a message. resume: Go on. again: Try again on the answer at `at`,
+  // or the question there with new words (text). voice: said in voice mode,
+  // whose tap reads the answer aloud.
+  async function start (op: 'send' | 'resume' | 'again', text = '', { at = -1, voice = null }: { at?: number, voice?: VoiceTap | null } = {}) {
+    if (runRef.current || busyRef.current) return false
+    busyRef.current = true
     setNote('')
-    const reply = await agentCall(call, op, { agentId: agent.id, ...(chatIdRef.current ? { chatId: chatIdRef.current } : {}), ...(op === 'send' ? { text } : {}), locale: getLanguage() })
+    const reply = await agentCall(call, op, {
+      agentId: agent.id,
+      ...(chatIdRef.current ? { chatId: chatIdRef.current } : {}),
+      ...(text ? { text } : {}),
+      ...(op === 'again' ? { at } : {}),
+      ...(voice ? { voice: true } : {}),
+      locale: getLanguage()
+    })
     const taken = reply.ok && typeof reply.runId === 'string' && typeof reply.chatId === 'string'
     if (taken) {
-      // Followed whatever is on screen from now on; and sent, what was typed
-      // for it is no draft any more.
+      // Followed whatever is on screen from now on; sent from the box, what
+      // was typed for it is no draft any more, and a draft goes with its chat.
       agentRuns.watch((payload: object) => agentCall(callRef.current, 'read', payload), { runId: reply.runId, agentId: agent.id, chatId: reply.chatId })
-      if (op === 'send') agentDrafts.delete(draftKeyRef.current)
-      draftKeyRef.current = agentDraftKey(agent.id, reply.chatId)
+      const key = agentDraftKey(agent.id, reply.chatId)
+      if (op === 'send' && !voice) agentDrafts.delete(draftKeyRef.current)
+      else if (key !== draftKeyRef.current) {
+        agentDrafts.set(key, agentDrafts.get(draftKeyRef.current))
+        agentDrafts.delete(draftKeyRef.current)
+      }
+      draftKeyRef.current = key
+      if (voice) voiceTapRef.current = { runId: reply.runId, tap: voice, said: '' }
     }
+    if (!taken) busyRef.current = false
     if (!mountedRef.current) return false
     if (!taken) {
       setNote(describeAgentError(reply.code, reply.reason, reply))
@@ -264,10 +324,16 @@ export function AgentChat ({
     chatIdRef.current = reply.chatId
     list.follow()
     setMessages((current) => {
-      // The stopped answer gives way to the one that goes on from it.
+      // The stopped answer gives way to the one that goes on from it; one
+      // asked again, with what came after it, to its new answer.
       const kept = current.slice()
       if (op === 'resume') while (kept.length > 0 && kept[kept.length - 1].role === 'assistant') kept.pop()
-      else kept.push({ role: 'user', content: text })
+      else if (op === 'again') {
+        let question = Math.min(at, kept.length - 1)
+        while (question > 0 && kept[question].role !== 'user') question--
+        kept.length = question + 1
+        if (text) kept[question] = { role: 'user', content: text }
+      } else kept.push({ role: 'user', content: text })
       return kept
     })
     handlers.current.onChatChanged(reply.chatId)
@@ -297,6 +363,27 @@ export function AgentChat ({
     if (run) void agentCall(call, 'stop', { runId: run.runId })
   }
 
+  // Voice mode asks as a typed message goes. again: the person went on
+  // talking, so the question asked last in voice mode takes these words in
+  // its place, and its answer cut short goes.
+  async function voiceAsk (words: string, tap: VoiceTap, { again = false }: { again?: boolean } = {}) {
+    const text = words.slice(0, MAX_QUESTION)
+    const last = messagesRef.current.map((message) => message.role).lastIndexOf('user')
+    const joins = again && last !== -1 && messagesRef.current[last].content === voiceAskedRef.current
+    if (!(await start(joins ? 'again' : 'send', text, { at: last, voice: tap }))) throw new Error('Not sent')
+    voiceAskedRef.current = text
+  }
+
+  function whenIdle () {
+    return new Promise<void>((resolve) => {
+      const check = () => {
+        if (!busyRef.current || !mountedRef.current) resolve()
+        else setTimeout(check, 100)
+      }
+      check()
+    })
+  }
+
   // Only the ask on screen is answered, and only by its two buttons.
   function answer (allow: boolean) {
     const pending = ask
@@ -315,10 +402,16 @@ export function AgentChat ({
   // The same from one draw to the next, so a word arriving in the answer on
   // its way draws that answer alone, not the ones above it.
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
-  const rowActionsRef = useRef({ start, onOpenUrl })
-  rowActionsRef.current = { start, onOpenUrl }
+  const rowActionsRef = useRef({ start, onOpenUrl, messages })
+  rowActionsRef.current = { start, onOpenUrl, messages }
   const goOnFromRow = useCallback(() => { void rowActionsRef.current.start('resume') }, [])
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
+  const retryFromRow = useCallback((message: AnswerMessage) => {
+    const at = rowActionsRef.current.messages.indexOf(message)
+    if (at !== -1) void rowActionsRef.current.start('again', '', { at })
+  }, [])
+  // What the answer voice mode waits for is doing, as its row says it.
+  const voiceTask = voiceVisible && live ? agentWorkingLine(live.steps, { text: live.text, wait: describeAIWait(live.waiting, { model: live.model }) }) as string : ''
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -426,6 +519,7 @@ export function AgentChat ({
                       message={item.kind === 'answer' ? item.message : null}
                       onGoOn={goOnFromRow}
                       onOpenUrl={openUrlFromRow}
+                      onRetry={retryFromRow}
                     />
                     )}
               />
@@ -465,7 +559,20 @@ export function AgentChat ({
               <View style={styles.stopGlyph} />
             </Pressable>
             )
-          : (
+          : composer.trim() === ''
+            ? (
+              <Pressable
+                accessibilityLabel={t('Voice mode')}
+                accessibilityRole='button'
+                accessibilityState={{ disabled: pick?.ok === false }}
+                disabled={pick?.ok === false}
+                style={({ pressed }) => [styles.sendButton, { backgroundColor: colors.accent }, pick?.ok === false ? styles.disabled : null, pressed ? styles.pressed : null]}
+                onPress={() => setVoiceVisible(true)}
+              >
+                <SoundwaveIcon width={21} height={21} color='#ffffff' />
+              </Pressable>
+              )
+            : (
             <Pressable
               accessibilityLabel={t('Send')}
               accessibilityRole='button'
@@ -480,6 +587,27 @@ export function AgentChat ({
       </View>
 
       <AgentAskSheet ask={ask} agentName={agent.name} picture={agent.picture} colors={colors} onAnswer={answer} />
+
+      <VoiceMode
+        visible={voiceVisible}
+        isDark={isDark}
+        call={call}
+        ask={voiceAsk}
+        stopAnswer={stop}
+        whenIdle={whenIdle}
+        slow={false}
+        task={voiceTask}
+        onClose={() => setVoiceVisible(false)}
+        onOpenSettings={() => {
+          setVoiceVisible(false)
+          onOpenSettings()
+        }}
+        // A link in a spoken answer: the call ends and the link opens.
+        onOpenUrl={(url) => {
+          setVoiceVisible(false)
+          onOpenUrl(url)
+        }}
+      />
     </View>
   )
 }
@@ -507,15 +635,17 @@ const AnswerRow = memo(function AnswerRow ({
   markdownColors,
   message,
   onGoOn,
-  onOpenUrl
+  onOpenUrl,
+  onRetry
 }: {
   colors: AIChatColors
   last: boolean
   live: Live | null
   markdownColors: MarkdownColors
-  message: Extract<AgentMessage, { role: 'assistant' }> | null
+  message: AnswerMessage | null
   onGoOn: () => void
   onOpenUrl: (url: string) => void
+  onRetry: (message: AnswerMessage) => void
 }) {
   // A new language draws it again, though nothing it was given changed.
   useT()
@@ -584,6 +714,7 @@ const AnswerRow = memo(function AnswerRow ({
           </View>
         )}
       </View>
+      {message?.status === 'done' && content !== '' && <MessageActions colors={colors} text={content} onRetry={() => onRetry(message)} />}
     </View>
   )
 })

@@ -31,8 +31,10 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // the answer is made, on a phone with little memory. ask(words, tap,
 // { again }) sends a question as typed and resolves once it is on its way,
 // again: in place of the last one, which was stopped to add to it;
-// tap.update(content) hears the answer so far and tap.end({ answer,
-// aborted }) its end. stopAnswer() stops it. whenIdle() resolves once no
+// tap.update(content) hears the answer so far, tap.restart() that the
+// words so far were not the answer (an agent's words before it used a
+// tool): what is not said yet is not said, and tap.end({ answer, aborted })
+// its end. stopAnswer() stops it. whenIdle() resolves once no
 // answer is on its way. onChange(view) gets { state, heard, said, muted,
 // error }. onEnd() is told when the person asked to end the call, after
 // the loop closed. setTimer and clearTimer are the clock; tests give theirs.
@@ -507,6 +509,14 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         said = shownAnswer(content)
         tell()
         for (const sentence of answer.feed.push(fresh)) line(answer, sentence)
+      },
+      restart () {
+        if (speech !== answer) return
+        answer.queue.length = 0
+        answer.feed = new SentenceFeed()
+        answer.text = ''
+        said = ''
+        tell()
       },
       end ({ answer: text = '', aborted = false } = {}) {
         if (speech !== answer) return
