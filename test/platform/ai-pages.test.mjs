@@ -325,15 +325,18 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     say('I work as a nurse and my shift starts at 7 in the morning.', 'Noted.', 2)
     say('Write a haiku about snow', 'Snow falls softly now', 3)
     say('What is my IP address?', 'I cannot see it.', 4)
-    for (const ask of ['What do you know about me?', "What's my dog's name?", 'What’s my dog’s name?', 'What am I allergic to?', 'Where do I work?', 'Who am I?', 'Do you remember my name?', 'How old am I?']) {
+    for (const ask of ['What do you know about me?', "What's my dog's name?", 'What’s my dog’s name?', 'What am I allergic to?', 'Where do I work?', 'Who am I?', 'Do you remember my name?', 'How old am I?', 'What is the name of my dog?', 'Where does my sister live?', 'Which city does my sister Priya live in?']) {
       assert.equal(aiAsksAboutMe(ask), true, ask)
       // Memory answers it, so it is never searched, and the person's other devices are asked too.
       assert.equal(aiAsksMemory(ask), true, ask)
       assert.equal(aiWantsMemory(ask), true, ask)
     }
-    for (const ask of ['What is my IP address?', 'Tell me about beagles', 'What is the capital of France?', 'Write a haiku about snow', 'How do P2PMD rooms sync?']) {
+    for (const ask of ['What is my IP address?', 'Tell me about beagles', 'What is the capital of France?', 'Write a haiku about snow', 'How do P2PMD rooms sync?', 'Where does my code crash?', 'What is the name of this song?']) {
       assert.equal(aiAsksAboutMe(ask), false, ask)
     }
+    // "The name of my dog" gets the line about the dog: its words share only
+    // "name" with it ("dog" is too short to count), so it got no memory at all.
+    assert.match(aiMemoryContextFor(entries, 'What is the name of my dog?'), /- The person said: "My dog is called Biscuit/)
     // Everything they said of themselves, newest first, and nothing else: no
     // answer of a model, no haiku, no question.
     const all = aiMemoryContextFor(entries, 'What do you know about me?')
