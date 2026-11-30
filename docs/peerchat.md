@@ -665,8 +665,10 @@ from someone else's list are kept for up to 100 people a room. A picture from
 the person themselves is always kept.
 
 These limits protect a mobile process from unbounded memory, storage, and
-network use. A room that reaches its local storage limit must be left or cleared
-before more messages can be stored.
+network use. A room that reaches its limit on the phone, 5,000 entries or 16 MB,
+clears its oldest tenth there and goes on; the people it reached still have
+those messages. Only when all rooms together reach 128 MB must a room be left or
+P2P data cleared before more can be stored.
 
 ## Tested with hundreds of devices
 

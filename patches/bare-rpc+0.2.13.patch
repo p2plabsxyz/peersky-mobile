@@ -1,0 +1,17 @@
+diff --git a/node_modules/bare-rpc/index.js b/node_modules/bare-rpc/index.js
+index b34ba78..5db88ad 100644
+--- a/node_modules/bare-rpc/index.js
++++ b/node_modules/bare-rpc/index.js
+@@ -242,7 +242,12 @@ module.exports = exports = class RPC {
+       request._reject(message.error)
+     } else if (message.stream === 0) {
+       request._resolve(message.data)
++    } else {
++      return
+     }
++
++    // Answered, so forgotten. Kept, every reply stayed in memory for good.
++    if (request._requestStream === null) this._outgoingRequests.delete(message.id)
+   }
+ 
+   _onstream(message) {

@@ -378,6 +378,8 @@ export class PeerChatService {
     this.pendingJoins = new Map()
     this.roomStorageBytes = new Map()
     this.totalStoredBytes = 0
+    // Per room log, the first entry it still has. See makeRoomSpace.
+    this.feedStarts = new WeakMap()
     this.joinedRooms = new Set()
     this.discoveryKeys = new Map()
     this.peers = new Map()
@@ -1525,6 +1527,7 @@ export class PeerChatService {
     if (this.feeds.has(roomKey)) return false
 
     const feed = await this.openRoomLog(roomKey)
+    await this.findFeedStart(feed)
     if (this.feeds.has(roomKey)) {
       // Opened by another call while this one moved or opened the log.
       if (this.feeds.get(roomKey) !== feed && feed.close) await feed.close().catch(() => {})
@@ -1537,10 +1540,10 @@ export class PeerChatService {
     this.feeds.set(roomKey, feed)
     this.registerFeedStorage(roomKey, feed)
 
-    const firstIndex = Math.max(0, feed.length - MAX_SYNC_MESSAGES)
+    const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_SYNC_MESSAGES)
     for (let index = firstIndex; index < feed.length; index += 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (entry?.id) this.trackMessageId(roomKey, entry.id)
       } catch {}
     }
@@ -4022,11 +4025,11 @@ export class PeerChatService {
     const since = this.peerJoinedAt(roomKey, peer.id)
     if (since === null) return false
 
-    const firstIndex = Math.max(0, feed.length - MAX_SYNC_MESSAGES)
+    const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_SYNC_MESSAGES)
     for (let index = firstIndex; index < feed.length; index += 1) {
       if (peer.connection.destroyed || !peer.rooms.includes(roomKey)) return false
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (!entry?.ct && entry?.type !== 'reaction') continue
         if (Number.isFinite(entry?.ts) && entry.ts < since) continue
         const type = entry.type === 'reaction' ? 'sync-reaction' : 'sync'
@@ -4092,19 +4095,19 @@ export class PeerChatService {
     const feed = this.feeds.get(roomKey)
     if (!feed) throw new Error('PeerChat room is not ready.')
     const entryBytes = getPeerChatMessageByteLength(JSON.stringify(entry))
+    await this.makeRoomSpace(roomKey, feed, entryBytes)
     const roomBytes = this.roomStorageBytes.get(roomKey) || 0
     const projectedRoomBytes = roomBytes + entryBytes + 1
     if (
-      feed.length >= MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM ||
+      feed.length - this.feedStart(feed) >= MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM ||
       projectedRoomBytes > MAX_PEERCHAT_ROOM_STORAGE_BYTES ||
       this.totalStoredBytes + entryBytes + 1 > MAX_PEERCHAT_TOTAL_STORAGE_BYTES
     ) {
       throw new Error('PeerChat storage limit reached. Leave unused rooms or clear P2P data.')
     }
     await feed.append(entry)
-    const measuredRoomBytes = Number.isSafeInteger(feed.byteLength) && feed.byteLength >= roomBytes
-      ? feed.byteLength
-      : projectedRoomBytes
+    const measured = this.storedBytes(feed)
+    const measuredRoomBytes = measured !== null && measured >= roomBytes ? measured : projectedRoomBytes
     this.roomStorageBytes.set(roomKey, measuredRoomBytes)
     this.totalStoredBytes += measuredRoomBytes - roomBytes
     // Something new in a room that moved, from somebody who has not moved
@@ -4193,10 +4196,10 @@ export class PeerChatService {
   // The newest entry that is not from someone blocked, looked for as far back
   // as a room's history is ever read.
   async lastVisibleEntry (feed) {
-    const firstIndex = Math.max(0, feed.length - MAX_RETURNED_ENTRIES)
+    const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
     for (let index = feed.length - 1; index >= firstIndex; index -= 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (!this.isPeerBlocked(entry?.sender)) return entry
       } catch {}
     }
@@ -4220,12 +4223,13 @@ export class PeerChatService {
     for (const key of [roomKey, ...this.roomsBefore(roomKey).reverse()]) {
       const source = this.feeds.get(key)
       if (!source) continue
+      const stored = source.length - this.feedStart(source)
       if (budget <= 0) {
-        if (source.length > 0) hasOlder = true
+        if (stored > 0) hasOlder = true
         continue
       }
-      const take = Math.min(source.length, budget)
-      if (take < source.length) hasOlder = true
+      const take = Math.min(stored, budget)
+      if (take < stored) hasOlder = true
       sources.unshift({ key, feed: source, from: source.length - take })
       budget -= take
     }
@@ -4245,7 +4249,7 @@ export class PeerChatService {
         try {
           let entry = read.get(index)
           if (!entry) {
-            entry = await source.get(index)
+            entry = await source.get(index, { wait: false })
             if (entry) read.set(index, entry)
           }
           // A copy stored a second time, as earlier builds could after a
@@ -4355,7 +4359,7 @@ export class PeerChatService {
   async searchTextsFor (feedKey) {
     const feed = this.feeds.get(feedKey)
     if (!feed) return []
-    const floor = Math.max(0, feed.length - MAX_PEERCHAT_SEARCHED_ENTRIES)
+    const floor = Math.max(this.feedStart(feed), feed.length - MAX_PEERCHAT_SEARCHED_ENTRIES)
     let kept = this.searchTexts.get(feedKey)
     if (!kept || kept.length > feed.length) {
       this.forgetSearchTexts(feedKey)
@@ -4363,7 +4367,7 @@ export class PeerChatService {
     }
     for (let index = Math.max(floor, kept.length); index < feed.length; index += 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (!entry?.ct || entry.type === 'reaction' || entry.type === 'system') continue
         const message = this.entryToMessage(entry, feedKey)
         const words = message.fileName || message.message.slice(0, MAX_PEERCHAT_SEARCHED_CHARACTERS)
@@ -5361,10 +5365,10 @@ export class PeerChatService {
     const feed = this.feeds.get(roomKey)
     const from = this.seenFrom.get(roomKey)
     if (!feed || !Number.isSafeInteger(from)) return
-    const floor = Math.max(0, feed.length - MAX_RETURNED_ENTRIES)
+    const floor = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
     for (let index = floor; index < from; index += 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (entry?.id) this.trackMessageId(roomKey, entry.id)
       } catch {}
     }
@@ -5618,11 +5622,52 @@ export class PeerChatService {
 
   registerFeedStorage (roomKey, feed) {
     if (this.roomStorageBytes.has(roomKey)) return
-    const byteLength = Number.isSafeInteger(feed.byteLength) && feed.byteLength > 0
-      ? feed.byteLength
-      : 0
+    const byteLength = this.storedBytes(feed) || 0
     this.roomStorageBytes.set(roomKey, byteLength)
     this.totalStoredBytes += byteLength
+  }
+
+  // A room at its limit clears its oldest tenth on this phone and goes on.
+  // The people it reached still have it. The rest keeps its place, and reads
+  // start past what went. Only this phone writes the log, so nothing cleared
+  // comes back, and a read never waits for an entry the log lacks.
+  async makeRoomSpace (roomKey, feed, entryBytes) {
+    const start = this.feedStart(feed)
+    const kept = feed.length - start
+    const roomBytes = this.roomStorageBytes.get(roomKey) || 0
+    if (typeof feed.clear !== 'function' || kept === 0) return
+    if (kept < MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM && roomBytes + entryBytes + 1 <= MAX_PEERCHAT_ROOM_STORAGE_BYTES) return
+    const end = start + Math.ceil(kept / 10)
+    this.feedStarts.set(feed, end)
+    const bytes = this.storedBytes(feed) ?? roomBytes
+    this.roomStorageBytes.set(roomKey, bytes)
+    this.totalStoredBytes += bytes - roomBytes
+    await feed.clear(start, end)
+  }
+
+  // Only the front of a log is ever cleared, so where it starts is found by
+  // halving, once as it opens. A log from before this never was.
+  async findFeedStart (feed) {
+    let low = 0
+    let high = typeof feed.has === 'function' ? feed.length : 0
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if (await feed.has(middle)) high = middle
+      else low = middle + 1
+    }
+    this.feedStarts.set(feed, low)
+  }
+
+  feedStart (feed) {
+    return Math.min(this.feedStarts.get(feed) || 0, feed.length)
+  }
+
+  // hypercore still counts the bytes of what was cleared, so a cleared log
+  // counts its share of them.
+  storedBytes (feed) {
+    if (!Number.isSafeInteger(feed.byteLength) || feed.byteLength < 0) return null
+    const start = this.feedStart(feed)
+    return start === 0 ? feed.byteLength : Math.round(feed.byteLength * (feed.length - start) / feed.length)
   }
 
   async releaseFeed (roomKey) {
