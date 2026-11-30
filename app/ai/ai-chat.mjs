@@ -1093,11 +1093,17 @@ export function aiAsksAction (question) {
 /**
  * Whether a chat stays on the person's own devices whatever the public
  * mesh's switch says: it carries a file or picture, or lines from memory.
- * The backend then never plans it on a stranger's device (chatStart).
- * @param {{ files?: number, memory?: string }} carries
+ * A chat that went with files before stays too: its answers are about
+ * them, and they go along with each question after. The backend then never
+ * plans it on a stranger's device (chatStart).
+ * @param {{ files?: number, memory?: string, history?: Array<{ role?: string, files?: unknown[] }> }} carries
  */
-export function aiChatStaysOwn ({ files = 0, memory = '' } = {}) {
-  return files > 0 || (typeof memory === 'string' && memory.trim() !== '')
+export function aiChatStaysOwn ({ files = 0, memory = '', history = [] } = {}) {
+  return files > 0 || hadFiles(history) || (typeof memory === 'string' && memory.trim() !== '')
+}
+
+function hadFiles (history) {
+  return Array.isArray(history) && history.some((message) => message?.role === 'user' && Array.isArray(message.files) && message.files.length > 0)
 }
 
 /**
@@ -1107,10 +1113,11 @@ export function aiChatStaysOwn ({ files = 0, memory = '' } = {}) {
  * devices (no files), and not for a question about the past, which only
  * memory answers.
  * @param {{ ok?: boolean, code?: string }} reply The first start's reply.
+ * @param {{ files?: number, memory?: string, fromMemory?: boolean, publicMesh?: boolean, history?: Array<{ role?: string, files?: unknown[] }> }} [chat]
  */
-export function aiRetryWithoutMemory (reply, { files = 0, memory = '', fromMemory = false, publicMesh = false } = {}) {
+export function aiRetryWithoutMemory (reply, { files = 0, memory = '', fromMemory = false, publicMesh = false, history = [] } = {}) {
   if (reply?.ok !== false || String(reply.code || '').replace(/^ERR_/, '') !== 'NO_ROUTE') return false
-  return publicMesh === true && files === 0 && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
+  return publicMesh === true && files === 0 && !hadFiles(history) && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
 }
 
 /**

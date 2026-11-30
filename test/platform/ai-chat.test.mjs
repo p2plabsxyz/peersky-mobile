@@ -1044,6 +1044,11 @@ describe('what AI Chat says about privacy', () => {
     assert.equal(aiChatStaysOwn({ files: 0, memory: '' }), false)
     assert.equal(aiChatStaysOwn({ files: 0, memory: '  \n' }), false)
     assert.equal(aiChatStaysOwn(), false)
+    // A follow-up in a chat that went with a file: its answers are about the
+    // file, so it stays too, saved and opened again as well.
+    const filed = [{ role: 'user', content: 'Sum this up', files: [{ name: 'contract.pdf', size: 1000 }] }, { role: 'assistant', content: 'It says...' }, { role: 'user', content: 'And the end date?' }]
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: filed }), true)
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: [{ role: 'user', content: 'Hi', files: [] }, { role: 'assistant', content: 'Hello' }] }), false)
     // None of their own devices can answer, and the public mesh is on: the
     // question goes again without memory, which never goes to a stranger.
     const none = { ok: false, code: 'ERR_NO_ROUTE', reason: 'no-model' }
@@ -1054,15 +1059,16 @@ describe('what AI Chat says about privacy', () => {
     // answers, with no memory in it, or for another failure.
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: false }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, files: 1 }), false)
+    assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, history: filed }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, fromMemory: true }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory: '', publicMesh: true }), false)
     assert.equal(aiRetryWithoutMemory({ ok: false, code: 'ERR_BUSY' }, { memory, publicMesh: true }), false)
     assert.equal(aiRetryWithoutMemory({ ok: true, streamId: 'x' }, { memory, publicMesh: true }), false)
     assert.equal(aiRetryWithoutMemory(null, { memory, publicMesh: true }), false)
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
-    assert.match(chat, /let reply = await start\(context, aiChatStaysOwn\(\{ files: files\.length, memory: memory\.text \}\)\)/)
+    assert.match(chat, /let reply = await start\(context, aiChatStaysOwn\(\{ files: files\.length, memory: memory\.text, history \}\)\)/)
     assert.match(chat, /\.\.\.\(own \? \{ private: true \} : \{\}\),/)
-    assert.match(chat, /if \(!run\.stopped && aiRetryWithoutMemory\(reply, \{ files: files\.length, memory: memory\.text, fromMemory, publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\) \{/)
+    assert.match(chat, /if \(!run\.stopped && aiRetryWithoutMemory\(reply, \{ files: files\.length, memory: memory\.text, fromMemory, publicMesh: status\?\.local\?\.settings\?\.publicUse === true, history \}\)\) \{/)
     assert.match(chat, /reply = await start\(aiSystemText\(\{ ask: askMode, voice, question, publicMesh: true, memory: '', help \}\), false\)/)
     // The model is told so where it is told the public mesh is on, in words
     // that say what is true.
