@@ -635,6 +635,13 @@ export function parseInline (src, depth = 0, budget = null) {
 // --- An answer still coming ---
 
 const MARKS = new Set(['*', '_', '~'])
+// The end of a long paragraph that is closed for now, as PeerSky Desktop
+// does: an answer of one long paragraph costs no more each time it grows.
+const LIVE_TAIL = 8000
+// A last line that is only the start of a block's mark: "#", "-", "1.",
+// "``", "```js", "=" or "|". Drawn now, it would show as that mark, or turn
+// the line above into a heading. "~~gone" and "`code" are words already.
+const LONE_MARKER = /^ {0,3}(?:#{1,6}|[-*+_=]{1,3}|\d{1,9}[.)]?|>|`{1,2}|`{3}[\w-]*|~{1,2}|~{3}[\w-]*|\|)?[ \t]*$/
 
 // Where the last block starts: after the last blank line that is not inside
 // a code fence. Nothing inline reaches over a blank line.
@@ -680,8 +687,13 @@ export function streamingMarkdown (text) {
   if (!value) return ''
   const { start, inFence } = lastBlockStart(value)
   if (inFence) return value
-  const head = value.slice(0, start)
-  let tail = value.slice(start)
+  const from = Math.max(start, value.length - LIVE_TAIL)
+  const head = value.slice(0, from)
+  let tail = value.slice(from)
+  const nl = tail.lastIndexOf('\n')
+  const last = tail.slice(nl + 1)
+  if (last.trim() && LONE_MARKER.test(last)) tail = tail.slice(0, nl + 1)
+  if (!tail.trim()) return (head + tail).replace(/\s+$/, '')
 
   // A run of marks at the very end may be half of a closer or an opener
   // with nothing after it yet: either way it waits.

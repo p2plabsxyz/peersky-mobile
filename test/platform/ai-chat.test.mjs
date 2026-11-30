@@ -675,6 +675,16 @@ describe('an answer\'s Markdown, as it comes', () => {
     assert.equal(streamingMarkdown('See [the do'), 'See the do')
     assert.equal(streamingMarkdown('Cited [2'), 'Cited ')
     assert.equal(streamingMarkdown('Cited [1, 2'), 'Cited ')
+    // A line that is only the start of a block's mark waits too, as on the
+    // desktop: no empty heading, no line above turned into a heading, no
+    // number on its own.
+    assert.equal(streamingMarkdown('Hello\n#'), 'Hello\n')
+    assert.equal(streamingMarkdown('Title\n='), 'Title\n')
+    assert.equal(streamingMarkdown('Para\n\n1.'), 'Para')
+    assert.equal(streamingMarkdown('Items:\n- one\n-'), 'Items:\n- one\n')
+    assert.equal(streamingMarkdown('Run:\n\n``'), 'Run:')
+    assert.equal(streamingMarkdown('# Heading'), '# Heading')
+    assert.equal(streamingMarkdown('- one'), '- one')
     // What the screen draws: each paragraph's runs, as AIMarkdown reads them.
     const drawn = (text) => JSON.stringify(parseBlocks(streamingMarkdown(text)).map((block) => parseInline(block.text)))
     for (const text of ['A **b', 'A [link](https://example.com/pa', 'A [1', 'Some `co', 'x ***']) {
