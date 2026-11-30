@@ -13,8 +13,6 @@ export const MAX_IMAGE_PROMPT = 2000
 const MAX_LIVE_JOBS = 1
 const KEEP_DONE_JOBS = 4
 const JOB_IDLE_MS = 2 * 60 * 1000
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-const MAX_PNG_BYTES = 4 * 1024 * 1024
 const PHASES = new Set(['start', 'load', 'steps', 'decode', 'save', 'done'])
 const MAX_NAME = 64
 
@@ -24,14 +22,6 @@ function shortName (value) {
 
 function count (value, most = 1e9) {
   return Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), most) : undefined
-}
-
-/** A PNG's bytes, or null when they are not one this may hand on. */
-export function checkedPng (bytes) {
-  if (!bytes || typeof bytes.byteLength !== 'number' || bytes.byteLength < 33 || bytes.byteLength > MAX_PNG_BYTES) return null
-  const view = b4a.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  for (let i = 0; i < PNG.length; i++) if (view[i] !== PNG[i]) return null
-  return view
 }
 
 /**
@@ -182,16 +172,21 @@ export function createImageJobs ({ now = Date.now, logger = console } = {}) {
         const { value, done } = await events.next()
         if (job.done) return
         if (done) {
-          const png = checkedPng(value?.png)
-          if (!png) {
+          // Checked as the SDK checks every picture a device sends: a PNG
+          // by its header, of the size it says, small enough to show.
+          const { checkPng } = await import('@p2plabs/peer-llm')
+          let picture
+          try {
+            picture = checkPng(value?.png, { width: value?.width, height: value?.height })
+          } catch {
             job.fail('ERR_BAD_OUTPUT', 'What came back is not a picture')
             return
           }
           const model = typeof value.model === 'string' ? value.model : ''
           job.finish({
-            png: b4a.toString(png, 'base64'),
-            width: count(value.width, 4096) || 0,
-            height: count(value.height, 4096) || 0,
+            png: b4a.toString(picture.png, 'base64'),
+            width: picture.width,
+            height: picture.height,
             ms: count(value.ms) || 0,
             seed: count(value.seed, 2 ** 31) || 0,
             model: models.find((m) => m.id === model)?.name || shortName(model),

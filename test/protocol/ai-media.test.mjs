@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 
-import { checkedPng, createImageJobs, imageModelsOf } from '../../backend/ai/media.mjs'
+import { createImageJobs, imageModelsOf } from '../../backend/ai/media.mjs'
 import { cleanChatMessages, hasPictures, MAX_PICTURE_CHAT_BYTES } from '../../backend/ai/parts.mjs'
 import { VOICE_PACKS, VoiceStore, voiceFileUrl, voicePackBytes } from '../../backend/ai/voice.mjs'
 
@@ -42,10 +42,12 @@ function fakeFetch (bodies, { corrupt = '' } = {}) {
   return { fetch, asked }
 }
 
-const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-function png (size = 64) {
-  const out = new Uint8Array(size)
-  out.set(PNG_HEAD)
+// A PNG's signature and header, of that size.
+function png (width = 512, height = 512) {
+  const out = new Uint8Array(64)
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+  new DataView(out.buffer).setUint32(16, width)
+  new DataView(out.buffer).setUint32(20, height)
   return out
 }
 
@@ -238,7 +240,13 @@ describe('pictures from the person\'s desktops', () => {
     while (!reply.done) reply = await jobs.read({ jobId: second.jobId, version: reply.version, waitMs: 1000 })
     assert.equal(reply.error.code, 'ERR_BAD_OUTPUT')
     assert.equal(reply.picture, undefined)
-    assert.equal(checkedPng(new Uint8Array(5 * 1024 * 1024)), null)
+    // A PNG that is not the size it says, or says it is huge, neither.
+    for (const sent of [{ png: png(512, 512), width: 256, height: 256 }, { png: png(16384, 16384) }, { png: new Uint8Array(5 * 1024 * 1024) }]) {
+      const odd = jobs.start({ mesh: { imageModels: () => [{ id: 'm', name: 'M' }], async * image () { return sent } }, prompt: 'a boat' })
+      let got = await jobs.read({ jobId: odd.jobId, version: 0, waitMs: 1000 })
+      while (!got.done) got = await jobs.read({ jobId: odd.jobId, version: got.version, waitMs: 1000 })
+      assert.equal(got.error?.code, 'ERR_BAD_OUTPUT')
+    }
   })
 
   test('lists only picture models, held to short names', () => {
