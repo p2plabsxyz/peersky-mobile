@@ -90,8 +90,9 @@ export type LinkDeviceProps = {
   deviceSyncRevision?: number
   onCallRpc: (command: number, data?: object) => Promise<any>
   // Swaps the app for a screen asking for a restart. Called before a restore
-  // or a removal lands, not after, see replaceData below.
-  onRestartRequired: () => void
+  // or a removal lands, not after, see replaceData below. What it hands back
+  // is called once it has landed.
+  onRestartRequired: () => () => void
   onOpenUrl: (url: string) => void
 }
 
@@ -194,7 +195,9 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
     setSyncVisible(false)
     setBackupVisible(false)
     await new Promise((resolve) => setTimeout(resolve, 450))
-    onRestartRequired()
+    // It says to close PeerSky only once this is done: closed while the
+    // stores were still closing, a restore was thrown away on the next start.
+    const ready = onRestartRequired()
     await new Promise((resolve) => setTimeout(resolve, 300))
     // The chats the copies came from are going.
     clearChatFileCopies()
@@ -210,8 +213,10 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
       // epoch from wherever they were saved. It moves on from there, so the
       // viewer empties what it kept for the data that was replaced.
       if (command === RPC_IDENTITY_CONFIRM_RESTORE) bumpSavedHyperdriveViewerEpoch()
+      ready()
       if (Platform.OS === 'android') BackHandler.exitApp()
     } catch (replaceError) {
+      ready()
       Alert.alert(
         failureTitle,
         t('{error}\n\nNothing on this phone was changed. Close PeerSky and open it again.', { error: errorMessage(replaceError) }),

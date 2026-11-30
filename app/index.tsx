@@ -670,6 +670,9 @@ export default function App () {
   const [showP2pmdWelcome, setShowP2pmdWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('p2pmd')))
   const [showHyperdriveWelcome, setShowHyperdriveWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('hyperdrive')))
   const [restartRequired, setRestartRequired] = useState(false)
+  // The restart screen says to close PeerSky only once the work it went up
+  // for is done. Closed before, a restore was thrown away on the next start.
+  const [restartReady, setRestartReady] = useState(false)
   const [siteInfoVisible, setSiteInfoVisible] = useState(false)
   const isKeyboardVisible = useKeyboardVisible()
   // Where a link opened from settings came from, so back can go back there.
@@ -3529,10 +3532,12 @@ export default function App () {
 
   // Clear all P2P data, Remove my data and a restore all start here, from
   // Settings or the lock screen button. What the Hyperdrive viewer made of
-  // the drives goes too, the next time it opens.
+  // the drives goes too, the next time it opens. Hands back what to call once
+  // the work is done, so the screen can say to close PeerSky.
   function onRestartRequired () {
     browserSessionReadyRef.current = false
     setBrowserSessionReady(false)
+    setRestartReady(false)
     setRestartRequired(true)
     bumpHyperdriveViewerEpoch()
     // The backend outlives the screen, so it is made again as PeerSky opens
@@ -3541,6 +3546,7 @@ export default function App () {
     // connected for a PeerChat that is gone.
     requireBackendRestart()
     stopPeerChatNotifier({ disableService: true })
+    return () => setRestartReady(true)
   }
 
   // Like DuckDuckGo's Fire Button and Firefox Focus, history goes too, so
@@ -5284,7 +5290,7 @@ export default function App () {
   // came after the Settings screen the restart screen never showed: the old
   // page stayed up, under a sheet that could not be closed.
   if (restartRequired) {
-    return <RestartRequiredScreen isDark={browserIsDark} />
+    return <RestartRequiredScreen isDark={browserIsDark} ready={restartReady} />
   }
 
   // Full-screen pages sit on top of the browser instead of replacing it, so

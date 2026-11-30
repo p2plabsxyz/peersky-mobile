@@ -70,8 +70,10 @@ test('Clear all P2P data asks for a fresh start, with the restart screen up befo
   // The steps are shared with the lock screen button, which clears without
   // asking.
   const clear = readSource('app/settings/clear-all-p2p-data.ts')
-  assert.ok(clear.indexOf('onRestartRequired()') > 0)
+  assert.ok(clear.indexOf('const ready = onRestartRequired()') > 0)
   assert.ok(clear.indexOf('onRestartRequired()') < clear.indexOf('onCallRpc(RPC_HYPER_STORAGE_CLEAR_ALL)'))
+  // Only once the clear is done does the screen say to close PeerSky.
+  assert.ok(clear.indexOf('ready()', clear.indexOf('onCallRpc(RPC_HYPER_STORAGE_CLEAR_ALL)')) > 0)
   assert.match(clear, /if \(Platform\.OS === 'android'\) BackHandler\.exitApp\(\)/)
   assert.match(clear, /Close PeerSky and open it again to finish\./)
   const screen = readSource('app/settings/P2PStorage.tsx')

@@ -209,8 +209,23 @@ test('a restart the platform cannot perform is asked for instead', async () => {
   assert.match(app, /onRestartRequired=\{onRestartRequired\}/)
   assert.match(app, /function onRestartRequired \(\) \{[^}]*setRestartRequired\(true\)/)
   assert.ok(app.indexOf('if (restartRequired) {') < app.indexOf('if (!browserSessionReady) {'))
-  assert.match(app, /return <RestartRequiredScreen isDark=\{browserIsDark\} \/>/)
+  assert.match(app, /return <RestartRequiredScreen isDark=\{browserIsDark\} ready=\{restartReady\} \/>/)
   assert.match(restart, /Close PeerSky to finish/)
+
+  // It says to close PeerSky only once the work is done. Before, it said so
+  // the moment the restore began, while the stores were still closing, and a
+  // phone closed then threw the restore away on its next start: his PeerChat
+  // from the desktop never came.
+  assert.match(app, /function onRestartRequired \(\) \{[\s\S]*?setRestartReady\(false\)[\s\S]*?return \(\) => setRestartReady\(true\)\s*\}/)
+  assert.match(restart, /\{ready\s*\? \(/)
+  assert.ok(restart.indexOf("t('Close PeerSky to finish')") < restart.indexOf("t('Working...')"))
+  assert.match(restart, /t\('Keep PeerSky open until this finishes\.'\)/)
+  const ready = helper.indexOf('ready()')
+  assert.ok(helper.indexOf('const ready = onRestartRequired()') > -1)
+  assert.ok(ready > helper.indexOf('await call(command, data)'))
+  assert.ok(ready < helper.indexOf("if (Platform.OS === 'android') BackHandler.exitApp()"))
+  // A restore that did not go through says so with the same screen behind it.
+  assert.ok(helper.indexOf('ready()', ready + 1) < helper.indexOf('Alert.alert('))
 
   // Every flow that replaces or removes data goes through it.
   assert.equal((screen.match(/onConfirmRestore=\{commitRestore\}/g) || []).length, 2)
