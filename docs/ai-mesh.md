@@ -69,7 +69,7 @@ Until there is something to chat with, the screen says what is missing: AI is of
 
 Each tab keeps its own conversation in memory too, the eight most recently used, with up to 200 messages each.
 
-A question sends the newest messages that fit in 40 messages and 16,000 characters, about 4,000 tokens of English, so a long chat keeps going on a small model. The question being asked always goes, and what is sent always starts with a question. An answer that never came is left out, and the question it was for gives way to the one asked after it (`buildAIChatMessages` in `app/ai/ai-chat.mjs`). One message can be up to 32,000 characters.
+A question sends the newest messages that fit in 40 messages, 16,000 characters and 4,600 tokens counted from UTF-8 bytes as the desktop counts them, about 4,000 tokens of English, so a long chat keeps going on a small model. Counted in characters alone, 16,000 of Marathi were about 7,300 tokens for Qwen3.5, more than the model reads beside the rest. The question being asked always goes, and what is sent always starts with a question. An answer that never came is left out, and the question it was for gives way to the one asked after it (`buildAIChatMessages` in `app/ai/ai-chat.mjs`). One message can be up to 32,000 characters.
 
 ## Models on the phone
 

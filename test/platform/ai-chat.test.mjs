@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
+import { textTokens } from '../../app/ai/attachments.mjs'
 
 import {
   AI_AUTOMATIC,
@@ -8,6 +9,7 @@ import {
   AI_MAX_REQUEST_BYTES,
   AI_MAX_REQUEST_CHARS,
   AI_MAX_REQUEST_MESSAGES,
+  AI_MAX_REQUEST_TOKENS,
   AI_READ_WAIT_MS,
   applyAIChatRead,
   buildAIChatMessages,
@@ -99,7 +101,7 @@ describe('what a chat sends', () => {
 
     const big = 'x'.repeat(50000)
     const long = [user(big), answer(big), user(big), answer('short'), user('now')]
-    const fitted = buildAIChatMessages(long, { maxChars: 60000 })
+    const fitted = buildAIChatMessages(long, { maxChars: 60000, maxTokens: Infinity })
     assert.deepEqual(fitted.map((message) => message.content.length), [50000, 5, 3])
     // The question itself always goes, however long.
     assert.deepEqual(buildAIChatMessages([user(big)], { maxChars: 10 }), [{ role: 'user', content: big }])
@@ -112,11 +114,28 @@ describe('what a chat sends', () => {
     assert.deepEqual(buildAIChatMessages(messages).map((message) => message.content.length), [6000, 6000, 8])
   })
 
+  // A chat of long answers in Marathi: 16,000 of its characters are about
+  // 7,600 tokens for Qwen3.5, more than the model reads beside the system
+  // message and the answer. Counted from bytes, the newest answers that fit go.
+  test('a chat in Marathi keeps to what the model reads, in tokens', () => {
+    assert.equal(AI_MAX_REQUEST_TOKENS, 4600)
+    const marathi = 'आपण काहीही करू शकता, फक्त योग्य वेळी आणि योग्य पद्धतीने. '.repeat(100)
+    const messages = [user('suvichar'), answer(marathi), user('more'), answer(marathi), user('can you create simple daily positive marathi suvichar site here?')]
+    const sent = buildAIChatMessages(messages)
+    assert.ok(sent.reduce((sum, message) => sum + textTokens(message.content), 0) <= AI_MAX_REQUEST_TOKENS)
+    assert.equal(sent[0].role, 'user')
+    assert.equal(sent[sent.length - 1].content, messages[4].content)
+    assert.ok(sent.length < messages.length)
+    // The same chat in English characters still goes as it did.
+    const english = 'x'.repeat(marathi.length)
+    assert.equal(buildAIChatMessages([user('a'), answer(english), user('b')]).length, 3)
+  })
+
   test('the history is held to the frame the backend sends it in, in bytes', () => {
     // Most Chinese or Japanese characters take 3 bytes in UTF-8.
     const page = '漢'.repeat(30000)
     const messages = [user(page), answer(page), user(page), answer(page), user('次は？')]
-    const sent = buildAIChatMessages(messages, { maxChars: 1000000 })
+    const sent = buildAIChatMessages(messages, { maxChars: 1000000, maxTokens: Infinity })
     assert.deepEqual(sent.map((message) => message.content.length), [30000, 30000, 3])
     const bytes = Buffer.byteLength(JSON.stringify(sent))
     assert.ok(bytes <= AI_MAX_REQUEST_BYTES, String(bytes))
@@ -135,7 +154,7 @@ describe('what a chat sends', () => {
     // Control characters are the worst case: each is written as \uXXXX.
     const question = user('\u0001'.repeat(AI_MAX_PROMPT_CHARS))
     for (const messages of [[...history, user('ok')], [...history, question]]) {
-      const sent = buildAIChatMessages(messages, { maxChars: 1000000 })
+      const sent = buildAIChatMessages(messages, { maxChars: 1000000, maxTokens: Infinity })
       assert.doesNotThrow(() => backend.cleanMessages(sent))
       assert.equal(sent[sent.length - 1].content, messages[messages.length - 1].content)
     }

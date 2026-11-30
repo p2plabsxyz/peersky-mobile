@@ -3,6 +3,7 @@
 // tested. The history lives in memory only, for as long as the app runs.
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { splitThink } from './thinking.mjs'
+import { textTokens } from './attachments.mjs'
 import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAISplit, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
@@ -27,9 +28,13 @@ export const AI_MAX_PROMPT_CHARS = 32000
 // What one chat request carries of the conversation: the newest messages
 // that fit, so a long chat keeps going instead of failing. The phone does not
 // know the model's context, so this stays near what a small one takes
-// (about 4000 tokens of English), with room left for the answer.
+// (about 4000 tokens of English), with room left for the answer. Tokens are
+// counted from UTF-8 bytes as the desktop counts them (attachments.mjs): a
+// chat in Marathi, Chinese or emoji takes more tokens than its characters
+// say, and 16,000 of them were more than the model reads at once.
 export const AI_MAX_REQUEST_MESSAGES = 40
 export const AI_MAX_REQUEST_CHARS = 16000
+export const AI_MAX_REQUEST_TOKENS = 4600
 // The backend sends a chat on in one frame of at most 256 KiB of JSON
 // (backend/ai/README.md), counted in UTF-8 with escapes, so the history is
 // held to less than that in bytes too.
@@ -120,6 +125,7 @@ export function jsonByteLength (text) {
 export function buildAIChatMessages (messages, {
   maxMessages = AI_MAX_REQUEST_MESSAGES,
   maxChars = AI_MAX_REQUEST_CHARS,
+  maxTokens = AI_MAX_REQUEST_TOKENS,
   maxBytes = AI_MAX_REQUEST_BYTES
 } = {}) {
   const turns = []
@@ -135,14 +141,17 @@ export function buildAIChatMessages (messages, {
 
   const out = []
   let chars = 0
+  let tokens = 0
   let bytes = 0
   for (let i = turns.length - 1; i >= 0; i--) {
     if (out.length >= maxMessages) break
     const size = turns[i].content.length
+    const need = textTokens(turns[i].content)
     const weight = jsonByteLength(turns[i].content) + MESSAGE_BYTES
-    if (out.length > 0 && (chars + size > maxChars || bytes + weight > maxBytes)) break
+    if (out.length > 0 && (chars + size > maxChars || tokens + need > maxTokens || bytes + weight > maxBytes)) break
     out.push(turns[i])
     chars += size
+    tokens += need
     bytes += weight
   }
   out.reverse()
