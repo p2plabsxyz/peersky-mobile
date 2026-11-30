@@ -2,12 +2,19 @@ import {
   PEERCHAT_ADULT_DOMAINS,
   PEERCHAT_BAD_WORDS
 } from './moderation-data.mjs'
+import { PINNED_PEERCHAT_CREATOR_KEYS } from './room-moderation.mjs'
 
 export const DEFAULT_PEERCHAT_MODERATION = Object.freeze({
   abuseFilter: true,
   nsfwFilter: true,
-  spamRateLimit: 10
+  spamRateLimit: 10,
+  adultDomainFilter: true,
+  explicitMediaFilter: true,
+  graphicMediaFilter: true
 })
+// A group's creator can turn these off too. P2P Republic, the room everyone
+// starts in, keeps them on whatever its details say.
+const LINK_AND_PICTURE_CHECKS = ['adultDomainFilter', 'explicitMediaFilter', 'graphicMediaFilter']
 
 export const PEERCHAT_MODERATION_WINDOW_MS = 10_000
 export const PEERCHAT_MODERATION_KICK_MS = 5 * 60_000
@@ -29,11 +36,15 @@ const THREAT_PATTERNS = [
   /\bstfu\b/i
 ]
 
-export function normalizePeerChatModeration (value) {
+export function normalizePeerChatModeration (value, roomKey) {
   const normalized = { ...DEFAULT_PEERCHAT_MODERATION }
   if (!value || typeof value !== 'object') return normalized
-  if (value.abuseFilter === false) normalized.abuseFilter = false
-  if (value.nsfwFilter === false) normalized.nsfwFilter = false
+  for (const field of ['abuseFilter', 'nsfwFilter', ...LINK_AND_PICTURE_CHECKS]) {
+    if (value[field] === false) normalized[field] = false
+  }
+  if (PINNED_PEERCHAT_CREATOR_KEYS[roomKey]) {
+    for (const field of LINK_AND_PICTURE_CHECKS) normalized[field] = true
+  }
   if (Number.isFinite(value.spamRateLimit)) {
     normalized.spamRateLimit = Math.max(1, Math.min(50, Math.floor(value.spamRateLimit)))
   }
@@ -60,6 +71,7 @@ export function checkPeerChatContent (text, settings) {
     }
   }
 
+  if (!moderation.adultDomainFilter) return { flagged: false, reason: '' }
   URL_RE.lastIndex = 0
   let match
   while ((match = URL_RE.exec(value)) !== null) {

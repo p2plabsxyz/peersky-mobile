@@ -1,5 +1,5 @@
 import { tp } from '../i18n/i18n.mjs'
-import { MAX_UPLOAD_BATCH } from '../media/media-moderation.mjs'
+import { MAX_UPLOAD_BATCH, mediaChecksFor } from '../media/media-moderation.mjs'
 
 // Files another app shared to PeerSky, on their way to PeerChat. The share
 // extension on iOS (targets/share) and the share activity on Android
@@ -206,11 +206,19 @@ export function shareTargets (rooms, blockedPeerIds = []) {
 
 /**
  * Pictures and videos are screened before they go to a group, which shows
- * them to everyone at once, as one picked on this phone is. A direct message
- * reaches one person, who can block the sender.
+ * them to everyone at once, as one picked on this phone is: each check that
+ * any group among the chats keeps on. A direct message reaches one person,
+ * who can block the sender. Null when nothing is to be checked.
  */
-export function needsSharedScreening (targets) {
-  return (targets || []).some((target) => target && !target.isDM)
+export function sharedMediaChecks (targets) {
+  let explicit = false
+  let graphic = false
+  for (const target of targets || []) {
+    const checks = target ? mediaChecksFor(target) : null
+    if (checks?.explicit) explicit = true
+    if (checks?.graphic) graphic = true
+  }
+  return explicit || graphic ? { explicit, graphic } : null
 }
 
 /** A picture, for a thumbnail on the send screen. */

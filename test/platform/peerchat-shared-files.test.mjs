@@ -12,7 +12,7 @@ import {
   MAX_SHARED_FILES,
   MAX_SHARED_NAME_LENGTH,
   mergeSharedBatches,
-  needsSharedScreening,
+  sharedMediaChecks,
   normalizeSharedBatch,
   sendSharedFiles,
   sharedSendDelay,
@@ -186,9 +186,22 @@ test('a share goes to the chats whose message box is open', () => {
 })
 
 test('pictures are screened when a group is among the chats, as a picked one is', () => {
-  assert.equal(needsSharedScreening([{ isDM: true }, { isDM: true }]), false)
-  assert.equal(needsSharedScreening([{ isDM: true }, { isDM: false }]), true)
-  assert.equal(needsSharedScreening([]), false)
+  const both = { explicit: true, graphic: true }
+  assert.equal(sharedMediaChecks([{ isDM: true }, { isDM: true }]), null)
+  assert.deepEqual(sharedMediaChecks([{ isDM: true }, { isDM: false }]), both)
+  assert.equal(sharedMediaChecks([]), null)
+  assert.equal(sharedMediaChecks([null]), null)
+})
+
+test('a share runs each picture check any group among the chats keeps on', () => {
+  const group = (moderation) => ({ isDM: false, moderation })
+  const noExplicit = group({ explicitMediaFilter: false })
+  const noGraphic = group({ graphicMediaFilter: false })
+  const neither = group({ explicitMediaFilter: false, graphicMediaFilter: false })
+  assert.deepEqual(sharedMediaChecks([noExplicit]), { explicit: false, graphic: true })
+  assert.deepEqual(sharedMediaChecks([noExplicit, noGraphic]), { explicit: true, graphic: true })
+  assert.equal(sharedMediaChecks([neither, { isDM: true }]), null)
+  assert.deepEqual(sharedMediaChecks([neither, noGraphic]), { explicit: true, graphic: false })
 })
 
 test('pictures get a thumbnail and videos a mark of their own', () => {

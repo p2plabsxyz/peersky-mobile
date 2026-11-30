@@ -65,13 +65,15 @@ test('the person who made a room changes all of it, and the list and the room sh
     bio: 'Every week',
     link: 'https://example.org/club',
     avatar: PICTURE,
-    moderation: { abuseFilter: false, nsfwFilter: true, spamRateLimit: 15 }
+    moderation: { abuseFilter: false, nsfwFilter: true, spamRateLimit: 15, explicitMediaFilter: false }
   })
   assert.equal(saved.room.name, 'Reading club')
   assert.equal(saved.room.bio, 'Every week')
   assert.equal(saved.room.link, 'https://example.org/club')
   assert.equal(saved.room.avatar, PICTURE)
-  assert.deepEqual(saved.room.moderation, { abuseFilter: false, nsfwFilter: true, spamRateLimit: 15 })
+  assert.deepEqual(saved.room.moderation, {
+    abuseFilter: false, nsfwFilter: true, spamRateLimit: 15, adultDomainFilter: true, explicitMediaFilter: false, graphicMediaFilter: true
+  })
   assert.equal(saved.rooms.find((entry) => entry.roomKey === room.roomKey).name, 'Reading club')
 
   // The picture taken away, and the link cleared.

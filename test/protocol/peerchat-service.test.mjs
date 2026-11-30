@@ -639,7 +639,10 @@ test('PeerChat persists and synchronizes host-owned room moderation settings', a
   assert.deepEqual(room.moderation, {
     abuseFilter: false,
     nsfwFilter: true,
-    spamRateLimit: 15
+    spamRateLimit: 15,
+    adultDomainFilter: true,
+    explicitMediaFilter: true,
+    graphicMediaFilter: true
   })
 
   const peer = createFakePeer('desktop-peer', 'Desktop', frames)
@@ -664,9 +667,11 @@ test('PeerChat persists and synchronizes host-owned room moderation settings', a
   await client.handlePeerMessage(stranger, {
     type: 'room-meta',
     roomKey: room.roomKey,
-    moderation: { abuseFilter: false, nsfwFilter: false, spamRateLimit: 50 }
+    moderation: { abuseFilter: false, nsfwFilter: false, spamRateLimit: 50, adultDomainFilter: false }
   })
-  assert.deepEqual(client.listRooms()[0].moderation, { abuseFilter: true, nsfwFilter: true, spamRateLimit: 10 })
+  assert.deepEqual(client.listRooms()[0].moderation, {
+    abuseFilter: true, nsfwFilter: true, spamRateLimit: 10, adultDomainFilter: true, explicitMediaFilter: true, graphicMediaFilter: true
+  })
   const hostPeer = createFakePeer('07070707', 'Host')
   hostPeer.rooms = [room.roomKey]
   await client.handlePeerMessage(hostPeer, {

@@ -81,7 +81,8 @@ import {
   MAX_PEERCHAT_AVATAR_FILE_BYTES
 } from './avatar.mjs'
 import { describeForwarding, forwardGapMs, forwardItems, isForwardable } from './forwarding.mjs'
-import { needsSharedScreening, sendSharedFiles, shareTargets } from './shared-files.mjs'
+import { sendSharedFiles, sharedMediaChecks, shareTargets } from './shared-files.mjs'
+import { ROOM_CHECKS, roomChecksOf, type RoomChecks } from './room-checks.mjs'
 import { PeerChatShareScreen, type PeerChatShareProgress } from './PeerChatShareScreen'
 import { discardSharedFiles, type SharedBatch } from '../share-inbox'
 import { groupPeerChatMessages } from './message-groups.mjs'
@@ -156,7 +157,7 @@ import { pickUploads, screenUploadBytes, screenUploads } from '../media/upload-g
 import type { UploadAsset, UploadSource } from '../media/upload-gate'
 import { deleteChatPictureCopies, prepareChatPictures } from '../media/chat-picture-copies'
 import { scanMedia } from '../media/NsfwScanner'
-import { isRefusedMedia, MEDIA_GRAPHIC, MEDIA_UNSCANNED } from '../media/media-moderation.mjs'
+import { isRefusedMedia, MEDIA_GRAPHIC, mediaChecksFor, MEDIA_UNSCANNED } from '../media/media-moderation.mjs'
 import { AppLoading } from '../AppLoading'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { tapFeedback } from '../haptics'
@@ -185,9 +186,7 @@ type PeerChatMessage = {
   roomKey?: string
 }
 
-type PeerChatModeration = {
-  abuseFilter: boolean
-  nsfwFilter: boolean
+type PeerChatModeration = RoomChecks & {
   spamRateLimit: number
 }
 
@@ -347,8 +346,7 @@ type PeerChatRoomDraft = {
   bio: string
   link: string
   avatar: string | null
-  abuseFilter: boolean
-  nsfwFilter: boolean
+  checks: RoomChecks
   spamRateLimit: number
 }
 
@@ -609,8 +607,7 @@ export function PeerChatScreen ({
   const [roomBio, setRoomBio] = useState('')
   const [roomLink, setRoomLink] = useState('')
   const [roomAvatar, setRoomAvatar] = useState<string | null>(null)
-  const [roomAbuseFilter, setRoomAbuseFilter] = useState(true)
-  const [roomNsfwFilter, setRoomNsfwFilter] = useState(true)
+  const [roomChecks, setRoomChecks] = useState(() => roomChecksOf(null))
   const [roomSpamRateLimit, setRoomSpamRateLimit] = useState(10)
   const [joinKey, setJoinKey] = useState('')
   const [isScanningInvite, setIsScanningInvite] = useState(false)
@@ -1797,11 +1794,40 @@ export function PeerChatScreen ({
       bio: room.bio || '',
       link: room.link || '',
       avatar: room.avatar || null,
-      abuseFilter: room.moderation?.abuseFilter !== false,
-      nsfwFilter: room.moderation?.nsfwFilter !== false,
+      checks: roomChecksOf(room.moderation),
       spamRateLimit: room.moderation?.spamRateLimit || 10
     }
     replaceModal(() => setShowRoomInfo(false), () => setRoomDraft(draft))
+  }
+
+  // A room's check switches, in the create form and Edit room. P2P Republic
+  // keeps its link and picture checks on, so its Edit room leaves them out.
+  function renderRoomChecks (checks: RoomChecks, onChange: (checks: RoomChecks) => void, republic = false) {
+    const shown = ROOM_CHECKS.filter((check) => !(republic && check.keptOnInRepublic))
+    return (
+      <>
+        {shown.map((check) => (
+          <Pressable
+            key={check.key}
+            accessibilityRole='switch'
+            accessibilityState={{ checked: checks[check.key] }}
+            onPress={() => onChange({ ...checks, [check.key]: !checks[check.key] })}
+            style={[styles.preferenceRow, { backgroundColor: colors.input }]}
+          >
+            <View style={styles.preferenceCopy}>
+              <Text style={[styles.memberName, { color: colors.text }]}>{tKey(check.label)}</Text>
+              <Text style={[styles.attachmentMeta, { color: colors.muted }]}>{tKey(check.detail)}</Text>
+            </View>
+            <Text style={[styles.preferenceState, { color: checks[check.key] ? colors.accent : colors.muted }]}>{checks[check.key] ? t('On') : t('Off')}</Text>
+          </Pressable>
+        ))}
+        {!republic && (
+          <Text style={[styles.helper, { color: colors.muted }]}>
+            {t('Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.')}
+          </Text>
+        )}
+      </>
+    )
   }
 
   function changeRoomDraft (change: Partial<PeerChatRoomDraft>) {
@@ -1819,8 +1845,7 @@ export function PeerChatScreen ({
         link: draft.link,
         avatar: draft.avatar,
         moderation: {
-          abuseFilter: draft.abuseFilter,
-          nsfwFilter: draft.nsfwFilter,
+          ...draft.checks,
           spamRateLimit: draft.spamRateLimit
         }
       })
@@ -1936,8 +1961,7 @@ export function PeerChatScreen ({
         link: roomLink,
         avatar: roomAvatar,
         moderation: {
-          abuseFilter: roomAbuseFilter,
-          nsfwFilter: roomNsfwFilter,
+          ...roomChecks,
           spamRateLimit: roomSpamRateLimit
         }
       })
@@ -1952,8 +1976,7 @@ export function PeerChatScreen ({
       setRoomBio('')
       setRoomLink('')
       setRoomAvatar(null)
-      setRoomAbuseFilter(true)
-      setRoomNsfwFilter(true)
+      setRoomChecks(roomChecksOf(null))
       setRoomSpamRateLimit(10)
       // The form has done its job. Leaving it open means coming back from the
       // room to a half-filled panel that looks like nothing happened.
@@ -2302,9 +2325,10 @@ export function PeerChatScreen ({
       const picked = await pickUploads({
         multiple: true,
         source,
-        // A room shows a picture to everyone at once, so it is screened. A
-        // direct message reaches one person, who can block the sender.
-        screen: !activeRoom.isDM,
+        // A room shows a picture to everyone at once, so it is screened, with
+        // the checks its creator left on. A direct message reaches one
+        // person, who can block the sender.
+        screen: mediaChecksFor(activeRoom),
         // The check takes a moment, and with nothing said the screen looked
         // stuck between the picker closing and the upload starting.
         onPicked: (picked) => onStatus(picked.length === 1
@@ -2384,11 +2408,12 @@ export function PeerChatScreen ({
       let result: Awaited<ReturnType<typeof sendSharedFiles>> | null = null
       try {
         let assets: UploadAsset[] = batch.files.map((file) => ({ uri: file.uri, name: file.name, size: file.size, mimeType: file.mimeType }))
-        if (needsSharedScreening(targets)) {
+        const checks = sharedMediaChecks(targets)
+        if (checks) {
           onStatus(assets.length === 1
             ? t('Checking {name}', { name: assets[0].name })
             : tp({ one: 'Checking {count} file', other: 'Checking {count} files' }, assets.length))
-          assets = await screenUploads(assets)
+          assets = await screenUploads(assets, checks)
         }
         // Photos go as clean copies, as one picked from the photo library
         // does: no location from their EXIF, and no HEIC a desktop cannot
@@ -2641,7 +2666,8 @@ export function PeerChatScreen ({
   async function forwardFile (file: PeerChatForwardFile, fromRoomKey: string, target: PeerChatListedRoom) {
     const sourceRoomKey = file.roomKey || fromRoomKey
     const sealedWith = file.fileKey ? { fileKey: file.fileKey } : {}
-    if (!target.isDM && getPeerChatAttachmentMediaKind(file.fileName, file.url)) {
+    const checks = mediaChecksFor(target)
+    if (checks && getPeerChatAttachmentMediaKind(file.fileName, file.url)) {
       const opened = await callRpc(RPC_PEERCHAT_ATTACHMENT_OPEN, {
         roomKey: sourceRoomKey,
         url: file.url,
@@ -2656,7 +2682,7 @@ export function PeerChatScreen ({
         name: file.fileName,
         size: file.fileSize,
         mimeType: peerChatMediaType(file.fileName)
-      })
+      }, checks)
     }
     onStatus(t('Forwarding {name}', { name: file.fileName }))
     const upload = await withUploadTimeout(callRpc(RPC_PEERCHAT_ATTACHMENT_FORWARD, {
@@ -3212,17 +3238,15 @@ export function PeerChatScreen ({
                   <Text style={[styles.memberMessage, { color: colors.accent }]}>{t('Copy room key')}</Text>
                 </Pressable>
                 <Text style={[styles.roomInfoTitle, { color: colors.text }]}>{t('Moderation')}</Text>
-                <Text style={[styles.helper, { color: colors.muted }]}>
-                  {activeRoom.moderation.abuseFilter ? t('Abuse filter: On') : t('Abuse filter: Off')}
-                </Text>
-                <Text style={[styles.helper, { color: colors.muted }]}>
-                  {activeRoom.moderation.nsfwFilter ? t('Profanity & slurs: On') : t('Profanity & slurs: Off')}
-                </Text>
+                {ROOM_CHECKS.map((check) => (
+                  <Text key={check.key} style={[styles.helper, { color: colors.muted }]}>
+                    {tKey(activeRoom.moderation[check.key] === false ? check.off : check.on)}
+                  </Text>
+                ))}
                 {/* The English has always read "messages", whatever the count. */}
                 <Text style={[styles.helper, { color: colors.muted }]}>
                   {tp({ one: 'Spam limit: {count} messages / 10 seconds', other: 'Spam limit: {count} messages / 10 seconds' }, activeRoom.moderation.spamRateLimit)}
                 </Text>
-                <Text style={[styles.helper, { color: colors.muted }]}>{t('Adult domains, NSFW, and violent/graphic: Always blocked')}</Text>
               </View>
             )}
             {activeRoom.members.length > 0 && (
@@ -3368,30 +3392,7 @@ export function PeerChatScreen ({
                     style={[styles.input, { backgroundColor: colors.input, color: colors.text }]}
                   />
                   <Text style={[styles.actionSectionTitle, { color: colors.text }]}>{t('Room moderation')}</Text>
-                  <Pressable
-                    accessibilityRole='switch'
-                    accessibilityState={{ checked: roomDraft.abuseFilter }}
-                    onPress={() => changeRoomDraft({ abuseFilter: !roomDraft.abuseFilter })}
-                    style={[styles.preferenceRow, { backgroundColor: colors.input }]}
-                  >
-                    <View style={styles.preferenceCopy}>
-                      <Text style={[styles.memberName, { color: colors.text }]}>{t('Abuse filter')}</Text>
-                      <Text style={[styles.attachmentMeta, { color: colors.muted }]}>{t('Block threats and targeted harassment')}</Text>
-                    </View>
-                    <Text style={[styles.preferenceState, { color: roomDraft.abuseFilter ? colors.accent : colors.muted }]}>{roomDraft.abuseFilter ? t('On') : t('Off')}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole='switch'
-                    accessibilityState={{ checked: roomDraft.nsfwFilter }}
-                    onPress={() => changeRoomDraft({ nsfwFilter: !roomDraft.nsfwFilter })}
-                    style={[styles.preferenceRow, { backgroundColor: colors.input }]}
-                  >
-                    <View style={styles.preferenceCopy}>
-                      <Text style={[styles.memberName, { color: colors.text }]}>{t('Profanity & slurs')}</Text>
-                      <Text style={[styles.attachmentMeta, { color: colors.muted }]}>{t('Filter the shared PeerChat word list')}</Text>
-                    </View>
-                    <Text style={[styles.preferenceState, { color: roomDraft.nsfwFilter ? colors.accent : colors.muted }]}>{roomDraft.nsfwFilter ? t('On') : t('Off')}</Text>
-                  </Pressable>
+                  {renderRoomChecks(roomDraft.checks, (checks) => changeRoomDraft({ checks }), roomDraft.roomKey === PRE_JOINED_PEERCHAT_ROOM_KEY)}
                   <Pressable
                     accessibilityHint={t('Cycles between 5, 10, and 15 messages per 10 seconds')}
                     accessibilityRole='button'
@@ -4709,30 +4710,7 @@ export function PeerChatScreen ({
               <Text style={[styles.helper, { color: colors.muted }]}>
                 {t('You can change these later too.')}
               </Text>
-              <Pressable
-                accessibilityRole='switch'
-                accessibilityState={{ checked: roomAbuseFilter }}
-                onPress={() => setRoomAbuseFilter((enabled) => !enabled)}
-                style={[styles.preferenceRow, { backgroundColor: colors.input }]}
-              >
-                <View style={styles.preferenceCopy}>
-                  <Text style={[styles.memberName, { color: colors.text }]}>{t('Abuse filter')}</Text>
-                  <Text style={[styles.attachmentMeta, { color: colors.muted }]}>{t('Block threats and targeted harassment')}</Text>
-                </View>
-                <Text style={[styles.preferenceState, { color: roomAbuseFilter ? colors.accent : colors.muted }]}>{roomAbuseFilter ? t('On') : t('Off')}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole='switch'
-                accessibilityState={{ checked: roomNsfwFilter }}
-                onPress={() => setRoomNsfwFilter((enabled) => !enabled)}
-                style={[styles.preferenceRow, { backgroundColor: colors.input }]}
-              >
-                <View style={styles.preferenceCopy}>
-                  <Text style={[styles.memberName, { color: colors.text }]}>{t('Profanity & slurs')}</Text>
-                  <Text style={[styles.attachmentMeta, { color: colors.muted }]}>{t('Filter the shared PeerChat word list')}</Text>
-                </View>
-                <Text style={[styles.preferenceState, { color: roomNsfwFilter ? colors.accent : colors.muted }]}>{roomNsfwFilter ? t('On') : t('Off')}</Text>
-              </Pressable>
+              {renderRoomChecks(roomChecks, setRoomChecks)}
               <Pressable
                 accessibilityHint={t('Cycles between 5, 10, and 15 messages per 10 seconds')}
                 accessibilityRole='button'
@@ -4745,7 +4723,6 @@ export function PeerChatScreen ({
                 </View>
                 <Text style={[styles.preferenceState, { color: colors.accent }]}>{roomSpamRateLimit}</Text>
               </Pressable>
-              <Text style={[styles.helper, { color: colors.muted }]}>{t('Adult domains, NSFW, and violent/graphic: Always blocked')}</Text>
               <Pressable
                 accessibilityRole='button'
                 disabled={!profileName.trim() || isBusy}

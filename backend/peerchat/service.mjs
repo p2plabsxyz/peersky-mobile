@@ -1064,7 +1064,7 @@ export class PeerChatService {
     room.bio = bio === undefined ? room.bio || '' : normalizePeerChatBio(bio)
     room.link = normalizedLink
     room.avatar = normalizedAvatar
-    if (moderation !== undefined) room.moderation = normalizePeerChatModeration(moderation)
+    if (moderation !== undefined) room.moderation = normalizePeerChatModeration(moderation, normalized)
     this.signDetails(normalized)
     this.schedulePersist()
     this.bumpVersion()
@@ -2242,7 +2242,7 @@ export class PeerChatService {
         })) {
           // Unsigned, as an older creator sends them, the room's settings count
           // only from the creator's own connection.
-          const moderation = normalizePeerChatModeration(message.moderation)
+          const moderation = normalizePeerChatModeration(message.moderation, roomKey)
           if (JSON.stringify(moderation) !== JSON.stringify(room.moderation)) {
             room.moderation = moderation
             changed = true
@@ -3211,7 +3211,7 @@ export class PeerChatService {
       creatorKey: room.isHost ? this.localKey : creatorProof ? resolvePeerChatCreatorKey(roomKey, room.creatorKey) : '',
       ...(creatorProof && { creatorProof }),
       createdByName: room.createdByName || (room.isHost ? this.myName() : ''),
-      moderation: normalizePeerChatModeration(room.moderation)
+      moderation: normalizePeerChatModeration(room.moderation, roomKey)
     })
   }
 
@@ -3378,7 +3378,7 @@ export class PeerChatService {
       bio: room.bio || '',
       link: room.link || '',
       avatar: room.avatar || '',
-      moderation: normalizePeerChatModeration(room.moderation),
+      moderation: normalizePeerChatModeration(room.moderation, roomKey),
       keyPair: this.signingKeys
     })
     if (details) room.details = details
@@ -3432,7 +3432,7 @@ export class PeerChatService {
     room.name = normalizePeerChatRoomName(details.name, room.name)
     room.bio = normalizePeerChatBio(details.bio)
     room.link = normalizePeerChatLink(details.link)
-    room.moderation = normalizePeerChatModeration(details.moderation)
+    room.moderation = normalizePeerChatModeration(details.moderation, roomKey)
     if (!details.avatar) room.avatar = null
     else if (pictureFits) room.avatar = picture
     return true
@@ -4575,7 +4575,7 @@ export class PeerChatService {
       createdAt: normalizePeerChatReadTimestamp(room.createdAt),
       createdBy: normalizePeerChatPeerId(room.createdBy),
       createdByName: normalizeMemberName(room.createdByName),
-      moderation: normalizePeerChatModeration(room.moderation),
+      moderation: normalizePeerChatModeration(room.moderation, room.roomKey),
       blockedByPeer: room.blockedByPeer === true,
       leftByPeer: room.isDM === true && room.leftByPeer === true,
       ...(room.isDM === true && room.leftByPeer === true && { leftByName: room.leftByName || '' }),
@@ -5529,7 +5529,7 @@ export class PeerChatService {
           createdByName: normalizeMemberName(value?.createdByName),
           moderation: isDM
             ? { ...DEFAULT_PEERCHAT_MODERATION }
-            : normalizePeerChatModeration(value?.moderation),
+            : normalizePeerChatModeration(value?.moderation, roomKey),
           lastMessage: normalizePersistedLastMessage(value?.lastMessage),
           unreadCount: normalizeUnreadCount(value?.unreadCount),
           unreadMentions: Math.min(
