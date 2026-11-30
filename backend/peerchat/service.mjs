@@ -5687,12 +5687,12 @@ export class PeerChatService {
   }
 }
 
-// The address an attachment is stored under, as opaqueAttachmentPath makes it.
 // A short digest of part of a reply, so the screen can say it has it already.
 function changeTag (value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
 }
 
+// The address an attachment is stored under, as opaqueAttachmentPath makes it.
 function isAttachmentAddress (value) {
   return typeof value === 'string' && /^hyper:\/\/[^/\s]+\/\d+-[0-9a-f]{16}\.bin$/i.test(value)
 }
