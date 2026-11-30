@@ -1,4 +1,5 @@
-import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { memo, type ReactNode, useEffect, useRef } from 'react'
+import { ActivityIndicator, Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
@@ -54,32 +55,62 @@ export function AgentPicture ({ picture, size = 36, colors }: { picture: string,
 
 /**
  * The steps of a run, one line each: what it did, does now or wants to do.
- * live: the run is going, so a step in progress turns.
+ * live: the run is going, so a step in progress turns. working: what it
+ * does between steps ("Thinking…", a wait on a device), on the line the
+ * next step takes, so that line changes in place as the step starts.
+ * Drawn again only when one of these changed, not at each word.
  */
-export function AgentSteps ({ steps, colors, live = false }: { steps: AgentStep[], colors: AIChatColors, live?: boolean }) {
-  if (steps.length === 0) return null
+export const AgentSteps = memo(function AgentSteps ({ steps, colors, live = false, working = '' }: { steps: AgentStep[], colors: AIChatColors, live?: boolean, working?: string }) {
+  if (steps.length === 0 && working === '') return null
+  // One list, keyed by place: steps are only added or changed in place.
+  const lines = steps.map((step, index) => (
+    <StepLine key={index} mark={agentStepMark(step) as string} text={describeAgentStep(step) as string} colors={colors} live={live} />
+  ))
+  if (working !== '') lines.push(<StepLine key={steps.length} mark='running' text={working} colors={colors} live={live} />)
+  return <View style={styles.steps}>{lines}</View>
+})
+
+function StepLine ({ mark, text, colors, live }: { mark: string, text: string, colors: AIChatColors, live: boolean }) {
+  const working = live && (mark === 'running' || mark === 'asking')
   return (
-    <View style={styles.steps}>
-      {steps.map((step, index) => {
-        const mark = agentStepMark(step)
-        const working = live && (mark === 'running' || mark === 'asking')
-        return (
-          <View key={`${step.n}-${index}`} style={styles.step}>
-            <View style={styles.stepMark}>
-              {working
-                ? <ActivityIndicator size='small' color={colors.muted} style={styles.stepSpinner} />
-                : mark === 'done'
-                  ? <CheckIcon width={13} height={13} color={colors.muted} />
-                  : mark === 'failed' || mark === 'denied'
-                    ? <XIcon width={10} height={10} color={colors.muted} />
-                    : <View style={[styles.stepDot, { backgroundColor: colors.muted }]} />}
-            </View>
-            <Text style={[styles.stepText, { color: colors.muted }]}>{describeAgentStep(step)}</Text>
-          </View>
-        )
-      })}
+    <View style={styles.step}>
+      <Fade id={working ? 'working' : mark} on={live} style={styles.stepMark}>
+        {working
+          ? <ActivityIndicator size='small' color={colors.muted} style={styles.stepSpinner} />
+          : mark === 'done'
+            ? <CheckIcon width={13} height={13} color={colors.muted} />
+            : mark === 'failed' || mark === 'denied'
+              ? <XIcon width={10} height={10} color={colors.muted} />
+              : <View style={[styles.stepDot, { backgroundColor: colors.muted }]} />}
+      </Fade>
+      <Fade id={text} on={live} style={styles.stepTextBox}>
+        <Text style={[styles.stepText, { color: colors.muted }]}>{text}</Text>
+      </Fade>
     </View>
   )
+}
+
+/**
+ * While a run is going, what changes in a line comes in with a short fade,
+ * so a line that turns from one step to the next reads as one line
+ * changing, not a jump. Only opacity moves, on the native side.
+ */
+function Fade ({ id, on, style, children }: { id: string, on: boolean, style: ViewStyle, children: ReactNode }) {
+  const opacity = useRef(new Animated.Value(on ? 0 : 1)).current
+  const seen = useRef(false)
+  useEffect(() => {
+    const first = !seen.current
+    seen.current = true
+    if (!on) {
+      opacity.setValue(1)
+      return
+    }
+    if (!first) opacity.setValue(0.35)
+    const fade = Animated.timing(opacity, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true })
+    fade.start()
+    return () => fade.stop()
+  }, [id, on, opacity])
+  return <Animated.View style={[style, { opacity }]}>{children}</Animated.View>
 }
 
 /**
@@ -158,7 +189,8 @@ const styles = StyleSheet.create({
   stepMark: { alignItems: 'center', height: 18, justifyContent: 'center', width: 16 },
   stepSpinner: { transform: [{ scale: 0.7 }] },
   stepDot: { borderRadius: 2, height: 4, width: 4 },
-  stepText: { flex: 1, fontSize: 13, lineHeight: 18, paddingBottom: AI_TEXT_ROOM },
+  stepTextBox: { flex: 1 },
+  stepText: { fontSize: 13, lineHeight: 18, paddingBottom: AI_TEXT_ROOM },
   askRoot: { flex: 1, justifyContent: 'flex-end' },
   askBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
   askSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 10, maxHeight: '88%', paddingBottom: 16, paddingHorizontal: 18, paddingTop: 18 },

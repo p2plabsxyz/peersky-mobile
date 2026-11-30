@@ -40,3 +40,77 @@ export function followAfterListScroll (follow, { y, lastY, gap, touching }) {
 export function mayScrollToEnd ({ follow, touching }) {
   return follow === true && touching !== true
 }
+
+// After a drag that stops without a glide, the finger counts as on the
+// list this much longer: a glide that follows starts within it.
+export const RELEASE_MS = 120
+
+/**
+ * A list that follows an answer down by the rules above. AI Chat's own
+ * chats and agent chats both use it (useListFollow.ts), so they scroll alike.
+ * Only the person's own scrolling leaves the end, and nothing moves the list
+ * under their finger or while it glides from their swipe: a map, the
+ * sources or a step arriving make the answer taller at once, and that is no
+ * scroll up. A scroll made in code ends with onMomentumScrollEnd too, and
+ * is never answered with another scroll: a list that never rests takes
+ * every tap meant for the buttons in it.
+ * @param {{ scrollToEnd: () => void, onAway: (away: boolean) => void,
+ *   later?: typeof setTimeout, cancel?: typeof clearTimeout }} io
+ *   onAway: the list let go of its end, or took hold again.
+ */
+export function createListFollow ({ scrollToEnd, onAway, later = setTimeout, cancel = clearTimeout }) {
+  let follow = true
+  let touching = false
+  let lastY = 0
+  let release = null
+  const stopRelease = () => {
+    if (release) cancel(release)
+    release = null
+  }
+  const keepAtEnd = () => { if (mayScrollToEnd({ follow, touching })) scrollToEnd() }
+  const setFollow = (on) => {
+    if (follow === on) return
+    follow = on
+    onAway(!on)
+  }
+  const touch = () => {
+    stopRelease()
+    touching = true
+  }
+  // The finger is off and the list has stopped: settled on the very end if
+  // it follows, so the last line is never left under the message box.
+  const letGo = () => {
+    stopRelease()
+    touching = false
+    keepAtEnd()
+  }
+  return {
+    // For the FlatList, as they are.
+    props: Object.freeze({
+      scrollEventThrottle: 32,
+      onContentSizeChange: keepAtEnd,
+      onLayout: keepAtEnd,
+      onScrollBeginDrag: touch,
+      onScrollEndDrag: () => {
+        stopRelease()
+        release = later(letGo, RELEASE_MS)
+      },
+      onMomentumScrollBegin: touch,
+      onMomentumScrollEnd: () => { if (touching) letGo() },
+      onScroll: (event) => {
+        const scroll = event?.nativeEvent
+        const y = Number(scroll?.contentOffset?.y) || 0
+        setFollow(followAfterListScroll(follow, { y, lastY, gap: listGap(scroll), touching }))
+        lastY = y
+      }
+    }),
+    // Follows from now on: a new question, a chat opened.
+    follow: () => setFollow(true),
+    // Go to the latest.
+    toEnd: () => {
+      setFollow(true)
+      scrollToEnd()
+    },
+    stop: stopRelease
+  }
+}

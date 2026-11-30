@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { AT_END, FOLLOW_SLACK, followAfterListScroll, listGap, mayScrollToEnd } from '../../app/ai/list-follow.mjs'
+import { AT_END, FOLLOW_SLACK, RELEASE_MS, createListFollow, followAfterListScroll, listGap, mayScrollToEnd } from '../../app/ai/list-follow.mjs'
 
 describe('AI Chat: the list follows an answer only while it is at its end', () => {
   test('a scroll up by the person lets go at once, even a few points from the end', () => {
@@ -40,5 +40,118 @@ describe('AI Chat: the list follows an answer only while it is at its end', () =
   test('the gap below what shows', () => {
     assert.equal(listGap({ contentOffset: { y: 300 }, contentSize: { height: 1000 }, layoutMeasurement: { height: 600 } }), 100)
     assert.equal(listGap({}), 0)
+  })
+})
+
+// A list as the FlatList drives it: its events by hand, its scroll to the
+// end counted, and the release timer run when the test says.
+function driven ({ height = 600 } = {}) {
+  const seen = { ends: 0, away: [] }
+  let timer = null
+  let content = 2000
+  let y = 0
+  const list = createListFollow({
+    scrollToEnd: () => {
+      seen.ends++
+      y = content - height
+      list.props.onScroll(at())
+    },
+    onAway: (away) => seen.away.push(away),
+    later: (fn) => { timer = fn; return 1 },
+    cancel: () => { timer = null }
+  })
+  const at = () => ({ nativeEvent: { contentOffset: { y }, contentSize: { height: content }, layoutMeasurement: { height } } })
+  // Laid out: at its end.
+  list.props.onLayout()
+  return {
+    list,
+    seen,
+    get y () { return y },
+    // Words, a step or a status arriving make the list taller.
+    grow (by) {
+      content += by
+      list.props.onContentSizeChange()
+    },
+    // The person's finger moves the list to a place.
+    drag (to) {
+      y = to
+      list.props.onScroll(at())
+    },
+    release () {
+      const fn = timer
+      timer = null
+      fn?.()
+    },
+    get end () { return content - height }
+  }
+}
+
+describe('AI Chat and agent chats: one way to follow an answer down', () => {
+  test('an answer growing is followed, and a finger scrolling up is never pulled back down', () => {
+    const chat = driven()
+    chat.grow(40)
+    assert.equal(chat.y, chat.end)
+    const ends = chat.seen.ends
+    // The finger goes on the list and scrolls up while steps and words come.
+    chat.list.props.onScrollBeginDrag()
+    chat.drag(chat.y - 3)
+    for (let i = 0; i < 30; i++) chat.grow(21)
+    chat.list.props.onScrollEndDrag()
+    chat.release()
+    assert.equal(chat.seen.ends, ends)
+    assert.ok(chat.y < chat.end - 600)
+    assert.deepEqual(chat.seen.away, [true])
+    // More words: it stays where the person left it.
+    chat.grow(200)
+    assert.equal(chat.seen.ends, ends)
+  })
+
+  test('back at the very end by the finger, or with Go to the latest, it follows again', () => {
+    const chat = driven()
+    chat.list.props.onScrollBeginDrag()
+    chat.drag(500)
+    chat.list.props.onScrollEndDrag()
+    chat.release()
+    chat.list.props.onScrollBeginDrag()
+    chat.drag(chat.end)
+    chat.list.props.onScrollEndDrag()
+    chat.release()
+    assert.deepEqual(chat.seen.away, [true, false])
+    chat.grow(60)
+    assert.equal(chat.y, chat.end)
+    chat.list.props.onScrollBeginDrag()
+    chat.drag(100)
+    chat.list.props.onMomentumScrollBegin()
+    chat.list.props.onScrollEndDrag()
+    // A glide holds the list until it ends, whatever the timer says.
+    chat.release()
+    chat.list.props.onMomentumScrollEnd()
+    chat.grow(60)
+    assert.equal(chat.y, 100)
+    chat.list.toEnd()
+    assert.equal(chat.y, chat.end)
+    assert.deepEqual(chat.seen.away, [true, false, true, false])
+  })
+
+  test('its own scroll to the end is never answered with another one', () => {
+    const chat = driven()
+    chat.grow(40)
+    const ends = chat.seen.ends
+    chat.list.props.onMomentumScrollEnd()
+    assert.equal(chat.seen.ends, ends)
+    assert.equal(RELEASE_MS, 120)
+  })
+
+  test('a new question follows from the end again without a scroll of its own', () => {
+    const chat = driven()
+    chat.list.props.onScrollBeginDrag()
+    chat.drag(10)
+    chat.list.props.onScrollEndDrag()
+    chat.release()
+    const ends = chat.seen.ends
+    chat.list.follow()
+    assert.equal(chat.seen.ends, ends)
+    chat.grow(80)
+    assert.equal(chat.y, chat.end)
   })
 })

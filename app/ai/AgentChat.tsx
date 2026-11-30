@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleShee
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
 import { describeAIWait } from '../settings/ai-state.mjs'
-import { agentAbout, describeAgentError, describeAgentModel } from './agent-words.mjs'
+import { agentAbout, agentChatRows, agentWorkingLine, describeAgentError, describeAgentModel } from './agent-words.mjs'
 import { agentCall, type AgentAsk, type AgentMessage, type AgentModelPick, type AgentRunView, type AgentStep, type AgentSummary } from './agents-client'
 import { AI_READ_PACE_MS } from './ai-chat.mjs'
 import type { AIChatColors } from './ai-colors'
@@ -13,7 +13,7 @@ import type { AICallRpc } from './ai-types'
 import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { agentDrafts, agentRuns } from './agent-run-watch'
 import { agentDraftKey } from './agent-runs.mjs'
-import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
+import { ToLatest, useListFollow } from './ListFollow'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import GearIcon from '../../assets/icons/bootstrap/gear.svg'
@@ -97,37 +97,37 @@ export function AgentChat ({
   const [composer, setComposer] = useState<string>(() => agentDrafts.get(agentDraftKey(agent.id, chatId)))
   const [note, setNote] = useState('')
   const [pick, setPick] = useState<AgentModelPick | null>(null)
-  const [away, setAway] = useState(false)
   const chatIdRef = useRef<string | null>(chatId)
   const runRef = useRef<{ runId: string, stopped: boolean } | null>(null)
   const mountedRef = useRef(true)
   const composerRef = useRef<TextInput>(null)
   const sendingRef = useRef(false)
   const draftKeyRef = useRef(agentDraftKey(agent.id, chatId))
-  const listRef = useRef<FlatList<Row>>(null)
-  const followRef = useRef(true)
-  const touchingRef = useRef(false)
-  const releaseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const lastYRef = useRef(0)
+  // As in the plain chat: only the person's own scrolling leaves the end
+  // (ListFollow.tsx).
+  const { listRef, away, list } = useListFollow<Row>()
   const madeRef = useRef(new Set<string>())
   const callRef = useRef(call)
   callRef.current = call
   const handlers = useRef({ onChatChanged, onNotesMade })
   handlers.current = { onChatChanged, onNotesMade }
 
-  // The chat as it is kept, read when the screen opens on it.
-  const load = useCallback(async (id: string) => {
+  // The chat as it is kept: its messages, and the run still on its way in it.
+  const readChat = useCallback(async (id: string) => {
     const reply = await agentCall(callRef.current, 'chat', { agentId: agent.id, chatId: id })
-    if (!mountedRef.current) return ''
-    if (reply.ok && Array.isArray(reply.chat?.messages)) setMessages(reply.chat.messages as AgentMessage[])
-    setLoading(false)
-    return reply.ok && typeof reply.running === 'string' ? reply.running : ''
+    return {
+      messages: reply.ok && Array.isArray(reply.chat?.messages) ? reply.chat.messages as AgentMessage[] : null,
+      running: reply.ok && typeof reply.running === 'string' ? reply.running : ''
+    }
   }, [agent.id])
 
   useEffect(() => {
     mountedRef.current = true
     if (chatId) {
-      void load(chatId).then((running) => {
+      void readChat(chatId).then(({ messages: kept, running }) => {
+        if (!mountedRef.current) return
+        if (kept) setMessages(kept)
+        setLoading(false)
         // An answer still coming, as when the person comes back to a chat
         // that went on while they were elsewhere: read on from it.
         if (!running) return
@@ -137,8 +137,6 @@ export function AgentChat ({
     }
     return () => {
       mountedRef.current = false
-      if (releaseRef.current) clearTimeout(releaseRef.current)
-      releaseRef.current = null
       // This screen stops reading; the run goes on, and an ask in it waits
       // for the person to come back (agent-runs.mjs).
       const run = runRef.current
@@ -169,31 +167,6 @@ export function AgentChat ({
   // (agent-run-watch.ts).
   const running = live !== null
 
-  function scrollToEnd () {
-    const scroll = listRef.current?.getNativeScrollRef() as unknown as { scrollToEnd?: (options: { animated: boolean }) => void } | null | undefined
-    if (typeof scroll?.scrollToEnd === 'function') scroll.scrollToEnd({ animated: false })
-    else listRef.current?.scrollToEnd({ animated: false })
-  }
-
-  function keepAtEnd () {
-    if (mayScrollToEnd({ follow: followRef.current, touching: touchingRef.current })) scrollToEnd()
-  }
-
-  // The finger is off and the list has stopped: back on the very end if
-  // it follows.
-  function releaseList () {
-    if (releaseRef.current) clearTimeout(releaseRef.current)
-    releaseRef.current = null
-    touchingRef.current = false
-    keepAtEnd()
-  }
-
-  function setFollow (on: boolean) {
-    if (followRef.current === on) return
-    followRef.current = on
-    setAway(!on)
-  }
-
   // Reads a run to its end: its steps and words as they come, and each ask.
   async function follow (runId: string) {
     const run = { runId, stopped: false }
@@ -219,6 +192,8 @@ export function AgentChat ({
       }
       failures = 0
       const view = reply as unknown as AgentRunView
+      // A long read that ended with nothing new draws nothing.
+      const moved = view.version !== version
       text = view.turn === turn ? text.slice(0, view.from) + view.text : view.text
       if (Array.isArray(view.steps)) steps = view.steps
       version = view.version
@@ -233,20 +208,22 @@ export function AgentChat ({
           handlers.current.onNotesMade()
         }
       }
-      setLive({
-        runId,
-        text,
-        steps,
-        device: view.device || '',
-        model: view.model?.name || '',
-        retrying: view.retry !== null,
-        limit: view.limit || 0,
-        waiting: view.waiting,
-        memoryFrom: Array.isArray(view.memoryFrom) ? view.memoryFrom : undefined
-      })
+      if (moved) {
+        setLive({
+          runId,
+          text,
+          steps,
+          device: view.device || '',
+          model: view.model?.name || '',
+          retrying: view.retry !== null,
+          limit: view.limit || 0,
+          waiting: view.waiting,
+          memoryFrom: Array.isArray(view.memoryFrom) ? view.memoryFrom : undefined
+        })
+      }
       // The keyboard steps aside for an ask, and does not jump back after it.
       if (view.ask) Keyboard.dismiss()
-      setAsk(view.ask)
+      setAsk((shown) => shown?.id === view.ask?.id ? shown : view.ask)
       if (view.done) break
       // Read at most as often as the plain chat reads an answer: the words
       // that came meanwhile are drawn together, about once a frame.
@@ -257,9 +234,12 @@ export function AgentChat ({
     if (!mountedRef.current) return
     setAsk(null)
     // The chat as the backend kept it: the answer, its steps, how it ended.
+    // It takes the place of the answer on its way in the same draw, in the
+    // same row, so the answer is never shown twice nor drawn anew.
     const id = chatIdRef.current
-    if (id) await load(id)
+    const kept = id ? await readChat(id) : null
     if (!mountedRef.current) return
+    if (kept?.messages) setMessages(kept.messages)
     setLive(null)
     if (id) handlers.current.onChatChanged(id)
   }
@@ -282,7 +262,7 @@ export function AgentChat ({
       return false
     }
     chatIdRef.current = reply.chatId
-    setFollow(true)
+    list.follow()
     setMessages((current) => {
       // The stopped answer gives way to the one that goes on from it.
       const kept = current.slice()
@@ -326,12 +306,7 @@ export function AgentChat ({
     void agentCall(call, 'answer', { runId: run.runId, askId: pending.id, allow })
   }
 
-  const rows: Row[] = []
-  messages.forEach((message, index) => {
-    if (message.role === 'user') rows.push({ key: `u${index}`, kind: 'user', content: message.content })
-    else rows.push({ key: `a${index}`, kind: 'answer', message, last: index === messages.length - 1 && !live })
-  })
-  if (live) rows.push({ key: 'live', kind: 'live', live })
+  const rows = agentChatRows(messages, live) as Row[]
 
   const modelNote = describeAgentModel(pick) as string
   const where = pick?.ok ? [pick.name, pick.local ? t('Only this device') : ''].filter(Boolean).join(' · ') : ''
@@ -439,36 +414,7 @@ export function AgentChat ({
                 keyboardDismissMode='interactive'
                 keyboardShouldPersistTaps='handled'
                 keyExtractor={(row) => row.key}
-                scrollEventThrottle={32}
-                onContentSizeChange={keepAtEnd}
-                onLayout={keepAtEnd}
-                // As in the plain chat: only the person's own scrolling
-                // leaves the end. A drag that stops lets go after a moment,
-                // a swipe when its glide ends.
-                onScrollBeginDrag={() => {
-                  if (releaseRef.current) clearTimeout(releaseRef.current)
-                  releaseRef.current = null
-                  touchingRef.current = true
-                }}
-                onScrollEndDrag={() => {
-                  if (releaseRef.current) clearTimeout(releaseRef.current)
-                  releaseRef.current = setTimeout(releaseList, 120)
-                }}
-                onMomentumScrollBegin={() => {
-                  if (releaseRef.current) clearTimeout(releaseRef.current)
-                  releaseRef.current = null
-                  touchingRef.current = true
-                }}
-                // Only the end of a glide from the person's swipe. A scroll
-                // made in code ends with this too: answering that one with
-                // another scroll never rests, and a list that never rests
-                // takes every tap meant for the buttons in it.
-                onMomentumScrollEnd={() => { if (touchingRef.current) releaseList() }}
-                onScroll={(event) => {
-                  const y = event.nativeEvent.contentOffset.y
-                  setFollow(followAfterListScroll(followRef.current, { y, lastY: lastYRef.current, gap: listGap(event.nativeEvent), touching: touchingRef.current }))
-                  lastYRef.current = y
-                }}
+                {...list.props}
                 renderItem={({ item }) => item.kind === 'user'
                   ? <QuestionRow colors={colors} content={item.content} />
                   : (
@@ -483,20 +429,7 @@ export function AgentChat ({
                     />
                     )}
               />
-              {away && (
-                <Pressable
-                  accessibilityLabel={t('Go to the latest')}
-                  accessibilityRole='button'
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.toLatest, { backgroundColor: colors.surface, borderColor: colors.border }, pressed ? styles.pressed : null]}
-                  onPress={() => {
-                    setFollow(true)
-                    scrollToEnd()
-                  }}
-                >
-                  <ChevronRightIcon width={14} height={14} color={colors.text} style={styles.chevronDown} />
-                </Pressable>
-              )}
+              {away && <ToLatest colors={colors} onPress={list.toEnd} />}
             </View>
             )}
 
@@ -593,8 +526,9 @@ const AnswerRow = memo(function AnswerRow ({
   const limit = live ? live.limit : message?.limit || 0
   // As AI Chat says it above an answer that used another device's memory.
   const memoryFrom = (live ? live.memoryFrom : message?.memoryFrom) || NO_DEVICES
-  const thinking = live !== null && content === '' && !steps.some((step) => step.status === 'running' || step.status === 'asking')
   const waiting = live ? describeAIWait(live.waiting, { model }) as string : ''
+  // On the step list's next line, which the next step takes over.
+  const working = live ? agentWorkingLine(steps, { text: content, wait: waiting }) as string : ''
   return (
     <View style={styles.messageRow}>
       {(model !== '' || device !== '') && (
@@ -604,7 +538,7 @@ const AnswerRow = memo(function AnswerRow ({
         <Text style={[styles.where, { color: colors.muted }]}>{t('From what {device} remembers', { device: memoryFrom.join(t(', ')) })}</Text>
       )}
       <View style={[styles.bubble, styles.answerBubble, { backgroundColor: colors.peerBubble }]}>
-        <AgentSteps steps={steps} colors={colors} live={live !== null} />
+        <AgentSteps steps={steps} colors={colors} live={live !== null} working={working} />
         {live?.retrying === true && (
           <Text style={[styles.note, { color: colors.muted }]}>{t('Trying again on another device')}</Text>
         )}
@@ -614,12 +548,12 @@ const AnswerRow = memo(function AnswerRow ({
         {content !== '' && (
           <AIMarkdown colors={markdownColors} sources={NO_SOURCES} streaming={live !== null} text={content} onOpenUrl={onOpenUrl} />
         )}
-        {/* Before its first words, and whenever a device makes it wait:
-            short of memory, busy, or gone quiet. */}
-        {(thinking || waiting !== '') && (
+        {/* A device that makes it wait once it writes: short of memory,
+            busy, or gone quiet. */}
+        {content !== '' && waiting !== '' && (
           <View style={styles.waitingRow}>
             <ActivityIndicator size='small' color={colors.muted} />
-            <Text numberOfLines={2} style={[styles.note, styles.waitingText, { color: colors.muted }]}>{waiting || t('Thinking…')}</Text>
+            <Text numberOfLines={2} style={[styles.note, styles.waitingText, { color: colors.muted }]}>{waiting}</Text>
           </View>
         )}
         {message?.status === 'done' && steps.some((step) => step.status === 'denied') && (
@@ -695,5 +629,4 @@ const styles = StyleSheet.create({
   composerInput: { borderRadius: 18, borderWidth: 1, flex: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
   sendButton: { alignItems: 'center', borderRadius: 21, height: 42, justifyContent: 'center', width: 42 },
   stopGlyph: { backgroundColor: '#ffffff', borderRadius: 3, height: 14, width: 14 },
-  toLatest: { alignItems: 'center', alignSelf: 'center', borderRadius: 18, borderWidth: 1, bottom: 10, elevation: 3, height: 36, justifyContent: 'center', position: 'absolute', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 6, width: 36 }
 })

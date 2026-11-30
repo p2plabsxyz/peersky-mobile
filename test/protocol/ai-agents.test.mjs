@@ -938,6 +938,24 @@ describe('agents on the phone', () => {
       assert.equal(notes.saves.length, 1)
     })
 
+    // The words a model says before it calls a tool stayed under the step
+    // until the next turn, then went: the answer jumped back.
+    it('what it says before a tool call goes as the step shows, and the answer is the last turn\'s', async () => {
+      const notes = memoryNotes({ Reading: '- Dune' })
+      const device = await phone({ notes })
+      const agent = await made(device)
+      engine.turns = [{ say: 'I will add it to your note.', ...call('append_note', { name: 'reading', text: '- Ubik' }) }, say('Added Ubik.')]
+      const started = await start(device, { op: 'send', agentId: agent.id, text: 'Add Ubik' })
+      const asking = await follow(device, started.runId, { until: (read) => read.ask !== null })
+      assert.equal(asking.text, '')
+      assert.equal(asking.steps[0].status, 'asking')
+      assert.equal((await device.agent({ op: 'answer', runId: started.runId, askId: asking.ask.id, allow: true })).found, true)
+      const result = await follow(device, started.runId)
+      assert.equal(result.text, 'Added Ubik.')
+      const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: started.chatId })
+      assert.equal(kept.chat.messages.at(-1).content, 'Added Ubik.')
+    })
+
     it('anything but true is a no: the model hears that nothing was changed and carries on', async () => {
       for (const allow of [false, 'true', 1, null, undefined, {}]) {
         const notes = memoryNotes({ Reading: '- Dune' })

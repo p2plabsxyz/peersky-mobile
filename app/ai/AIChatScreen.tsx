@@ -106,7 +106,7 @@ import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
 import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
-import { followAfterListScroll, listGap, mayScrollToEnd } from './list-follow.mjs'
+import { ToLatest, useListFollow } from './ListFollow'
 import { isSlowAnswer } from './slow-note.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
 import AIChatLogo from '../../assets/icons/ai-chat.svg'
@@ -331,15 +331,8 @@ export function AIChatScreen ({
   const sentAtRef = useRef(0)
   // The list follows an answer as it comes only while it is at its end.
   // Scrolled up to read, it stays where it is, and a button leads back
-  // (list-follow.mjs).
-  const listRef = useRef<FlatList<AIMessage>>(null)
-  const followRef = useRef(true)
-  // The person's finger is on the list, or it still glides from their
-  // swipe: nothing else moves it then.
-  const touchingRef = useRef(false)
-  const releaseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const lastYRef = useRef(0)
-  const [away, setAway] = useState(false)
+  // (ListFollow.tsx).
+  const { listRef, away, list } = useListFollow<AIMessage>()
   const savedAtRef = useRef(0)
 
   // The parent builds a new onCallRpc on every render, so effects read it
@@ -664,38 +657,6 @@ export function AIChatScreen ({
   const selectedModelId = pickAIModel(models, modelId)
   const selectedModel = models.find((model) => model.id === selectedModelId) || null
   const lastMessage = messages[messages.length - 1]
-
-  // To the scroll view's own end, from its native size. FlatList's
-  // scrollToEnd guesses the end from the cells it has measured so far, so
-  // it moved the list again each time they changed, and in this React
-  // Native a scroll made in code ends with onMomentumScrollEnd, which
-  // scrolled again: the list kept jumping to its end and the JS thread
-  // never rested, so a chat could not be scrolled up.
-  function scrollToEnd (animated = false) {
-    const scroll = listRef.current?.getNativeScrollRef() as unknown as { scrollToEnd?: (options: { animated: boolean }) => void } | null | undefined
-    if (typeof scroll?.scrollToEnd === 'function') scroll.scrollToEnd({ animated })
-    else listRef.current?.scrollToEnd({ animated })
-  }
-
-  // To the end if it follows and the person is not scrolling it.
-  function keepAtEnd () {
-    if (mayScrollToEnd({ follow: followRef.current, touching: touchingRef.current })) scrollToEnd()
-  }
-
-  // The finger is off and the list has stopped: settled on the very end
-  // if it follows, so the last line is never left under the message box.
-  function releaseList () {
-    if (releaseRef.current) clearTimeout(releaseRef.current)
-    releaseRef.current = null
-    touchingRef.current = false
-    keepAtEnd()
-  }
-
-  function follow (on: boolean) {
-    if (followRef.current === on) return
-    followRef.current = on
-    setAway(!on)
-  }
 
   function closePicker () {
     setPickerVisible(false)
@@ -1085,7 +1046,7 @@ export function AIChatScreen ({
     updateMessages(() => [...history, answer])
     // A new question is read from its end, wherever the list was. Saved at
     // once, so it is among the past chats even if the app is closed now.
-    follow(true)
+    list.follow()
     savedAtRef.current = Date.now()
     saveChat()
     onAsked?.(answer.id)
@@ -1217,7 +1178,7 @@ export function AIChatScreen ({
     const files = asked ? filesRef.current.get(asked.id) || [] : []
     const answer = createAIAnswerMessage() as AIMessage
     updateMessages((current) => [...current.slice(0, index), answer])
-    follow(true)
+    list.follow()
     void ask(history, answer.id, selectedModel?.id, webSearch, files)
   }
 
@@ -1245,7 +1206,7 @@ export function AIChatScreen ({
     setOpenThinking(new Set())
     setAttachments([])
     setFileNote('')
-    follow(true)
+    list.follow()
     updateMessages(() => next)
   }
 
@@ -1705,38 +1666,8 @@ export function AIChatScreen ({
             keyboardDismissMode='interactive'
             keyboardShouldPersistTaps='handled'
             keyExtractor={(item) => item.id}
-            scrollEventThrottle={32}
             windowSize={41}
-            onContentSizeChange={keepAtEnd}
-            onLayout={keepAtEnd}
-            // Only the person's own scrolling leaves the end, and nothing
-            // moves the list under their finger or while it glides from
-            // their swipe. A map or the sources arriving make the answer
-            // taller at once: that is not a scroll up.
-            onScrollBeginDrag={() => {
-              if (releaseRef.current) clearTimeout(releaseRef.current)
-              releaseRef.current = null
-              touchingRef.current = true
-            }}
-            // A swipe glides on (onMomentumScrollBegin comes at once); a
-            // drag that stops lets go here.
-            onScrollEndDrag={() => {
-              if (releaseRef.current) clearTimeout(releaseRef.current)
-              releaseRef.current = setTimeout(releaseList, 120)
-            }}
-            onMomentumScrollBegin={() => {
-              if (releaseRef.current) clearTimeout(releaseRef.current)
-              releaseRef.current = null
-              touchingRef.current = true
-            }}
-            // Only the end of a glide from the person's swipe: a scroll
-            // made in code ends with this too.
-            onMomentumScrollEnd={() => { if (touchingRef.current) releaseList() }}
-            onScroll={(event) => {
-              const y = event.nativeEvent.contentOffset.y
-              follow(followAfterListScroll(followRef.current, { y, lastY: lastYRef.current, gap: listGap(event.nativeEvent), touching: touchingRef.current }))
-              lastYRef.current = y
-            }}
+            {...list.props}
             renderItem={({ item }) => item.role === 'user'
               ? (
                 <View style={[styles.messageRow, styles.messageRowSelf]}>
@@ -1771,20 +1702,7 @@ export function AIChatScreen ({
                 />
                 )}
           />
-          {away && (
-            <Pressable
-              accessibilityLabel={t('Go to the latest')}
-              accessibilityRole='button'
-              hitSlop={8}
-              style={({ pressed }) => [styles.toLatest, { backgroundColor: colors.surface, borderColor: colors.border }, pressed ? styles.pressed : null]}
-              onPress={() => {
-                follow(true)
-                scrollToEnd()
-              }}
-            >
-              <ChevronRightIcon width={14} height={14} color={colors.text} style={styles.chevronDown} />
-            </Pressable>
-          )}
+          {away && <ToLatest colors={colors} onPress={list.toEnd} />}
           </View>
           )}
 
@@ -2468,7 +2386,6 @@ const styles = StyleSheet.create({
   listHeading: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, paddingHorizontal: 6, paddingTop: 8, textTransform: 'uppercase' },
   historySpinner: { marginVertical: 24 },
   emptyLink: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
-  toLatest: { alignItems: 'center', alignSelf: 'center', borderRadius: 18, borderWidth: 1, bottom: 10, elevation: 3, height: 36, justifyContent: 'center', position: 'absolute', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 6, width: 36 },
   slowNote: { fontStyle: 'italic' },
   sentFile: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 4, maxWidth: 260 },
   sentFileName: { flexShrink: 1, fontSize: 13 },

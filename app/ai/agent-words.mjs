@@ -209,6 +209,35 @@ export function agentStepMark (step) {
 }
 
 /**
+ * The rows of an agent chat: each message, then the answer on its way. That
+ * answer has the row its kept answer gets (a resumed one, the row of the
+ * answer it goes on from), so when the run ends the same row is drawn again
+ * with it, not taken away for a new one.
+ *
+ * @template M, L
+ * @param {M[]} messages
+ * @param {L | null} live
+ */
+export function agentChatRows (messages, live) {
+  const rows = messages.map((message, index) => message.role === 'user'
+    ? { key: `u${index}`, kind: 'user', content: message.content }
+    : { key: `a${index}`, kind: 'answer', message, last: index === messages.length - 1 && !live })
+  if (live) rows.push({ key: `a${messages.length}`, kind: 'live', live })
+  return rows
+}
+
+/**
+ * What a run on its way does between steps, before its words: thinking, or
+ * waiting on a device (wait, said already). '' while a step works or asks,
+ * or once it writes.
+ */
+export function agentWorkingLine (steps, { text = '', wait = '' } = {}) {
+  if (text !== '') return ''
+  if (wait) return wait
+  return steps.some((step) => step?.status === 'running' || step?.status === 'asking') ? '' : t('Thinking…')
+}
+
+/**
  * An ask before a write, from the SDK's preview: the question, a line
  * under it when there is more to say, a warning for a replace, and what is
  * shown in full, the note's text or the whole address. ask: { tool,

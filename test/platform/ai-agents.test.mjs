@@ -9,12 +9,14 @@ import {
   AGENT_STYLE_KINDS,
   AGENT_SWITCHES,
   agentAbout,
+  agentChatRows,
   agentDriveItem,
   agentFromDraft,
   agentLinkFrom,
   agentPicture,
   agentStockWords,
   agentToolLines,
+  agentWorkingLine,
   describeAgentAsk,
   describeAgentError,
   describeAgentInviteError,
@@ -365,21 +367,62 @@ describe('the agent\'s chat screen', () => {
     assert.match(list, /<KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style=\{styles\.sheetRoot\}>/)
   })
 
-  test('the list of an agent chat rests, so the buttons in it can be tapped', async () => {
+  test('the list of an agent chat follows the way the plain chat does, and rests', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const list = chat.slice(chat.indexOf('<FlatList'), chat.indexOf('renderItem='))
-    // A scroll made in code ends with onMomentumScrollEnd. Answered with
-    // another scroll to the end it never stopped, and a list that is still
-    // moving takes every tap: Go on could not be pressed on a real iPhone.
-    assert.match(list, /onMomentumScrollEnd=\{\(\) => \{ if \(touchingRef\.current\) releaseList\(\) \}\}/)
-    assert.doesNotMatch(list, /onMomentumScrollEnd=\{\(\) => \{\s+touchingRef\.current = false\s+keepAtEnd\(\)/)
-    assert.doesNotMatch(list, /onMomentumScrollEnd=\{keepAtEnd\}/)
-    assert.match(list, /onScrollEndDrag=\{\(\) => \{\s+if \(releaseRef\.current\) clearTimeout\(releaseRef\.current\)\s+releaseRef\.current = setTimeout\(releaseList, 120\)/)
-    assert.match(list, /onScrollBeginDrag=\{\(\) => \{[^}]*touchingRef\.current = true/)
-    assert.match(list, /onMomentumScrollBegin=\{\(\) => \{[^}]*touchingRef\.current = true/)
-    assert.match(chat, /function keepAtEnd \(\) \{\n\s+if \(mayScrollToEnd\(\{ follow: followRef\.current, touching: touchingRef\.current \}\)\) scrollToEnd\(\)/)
-    // The timer does not outlive the screen.
-    assert.match(chat, /mountedRef\.current = false\n\s+if \(releaseRef\.current\) clearTimeout\(releaseRef\.current\)/)
+    // One follower for both chats (ListFollow.tsx, list-follow.mjs): its
+    // own scroll to the end is never answered with another, so the list
+    // rests and Go on can be tapped (test/platform/ai-list-follow.test.mjs).
+    assert.match(chat, /const \{ listRef, away, list \} = useListFollow<Row>\(\)/)
+    assert.match(list, /\{\.\.\.list\.props\}/)
+    assert.doesNotMatch(chat, /onMomentumScrollEnd|onScrollBeginDrag|touchingRef|releaseRef|scrollToEnd/)
+    assert.match(chat, /\{away && <ToLatest colors=\{colors\} onPress=\{list\.toEnd\} \/>\}/)
+    // The follower's timer does not outlive the screen.
+    const hook = await read('app/ai/ListFollow.tsx')
+    assert.match(hook, /useEffect\(\(\) => list\.stop, \[list\]\)/)
+  })
+
+  // The answer on its way had a row of its own, swapped for a new one when
+  // the run ended: the whole answer was laid out again, and for a moment it
+  // could show twice.
+  test('an answer keeps its row from its first word to the end of its run, a resumed one too', () => {
+    const asked = { role: 'user', content: 'Read it' }
+    const live = { runId: 'r', text: 'Bread' }
+    const during = agentChatRows([asked], live)
+    assert.deepEqual(during.map((row) => row.key), ['u0', 'a1'])
+    const kept = { role: 'assistant', content: 'Bread rises', status: 'done' }
+    const after = agentChatRows([asked, kept], null)
+    assert.deepEqual(after.map((row) => row.key), ['u0', 'a1'])
+    assert.equal(after[1].last, true)
+    // Go on: the stopped answer gives way to the one that goes on from it, in its row.
+    const stopped = agentChatRows([asked, { role: 'assistant', content: '', status: 'stopped' }], null)
+    assert.equal(stopped[1].key, agentChatRows([asked], live)[1].key)
+    // The next question's answer gets a row of its own.
+    assert.deepEqual(agentChatRows([asked, kept, { role: 'user', content: 'More' }], live).map((row) => row.key), ['u0', 'a1', 'u2', 'a3'])
+  })
+
+  test('what a run does between steps is one line that the next step takes over', async () => {
+    assert.equal(agentWorkingLine([]), 'Thinking…')
+    assert.equal(agentWorkingLine([{ status: 'running' }]), '')
+    assert.equal(agentWorkingLine([{ status: 'asking' }]), '')
+    assert.equal(agentWorkingLine([{ status: 'done' }]), 'Thinking…')
+    assert.equal(agentWorkingLine([{ status: 'done' }], { wait: 'Waiting for Studio' }), 'Waiting for Studio')
+    assert.equal(agentWorkingLine([{ status: 'done' }], { text: 'Bread rises' }), '')
+    const parts = await read('app/ai/AgentParts.tsx')
+    // In one list keyed by place, so the line "Thinking…" was on is the
+    // line of the step that comes next: its text changes, nothing is drawn anew.
+    assert.match(parts, /export const AgentSteps = memo\(function AgentSteps \(/)
+    assert.match(parts, /<StepLine key=\{index\} /)
+    assert.match(parts, /if \(working !== ''\) lines\.push\(<StepLine key=\{steps\.length\} mark='running'/)
+    assert.match(parts, /Animated\.timing\(opacity, \{ toValue: 1, duration: 180, easing: Easing\.out\(Easing\.quad\), useNativeDriver: true \}\)/)
+    const chat = await read('app/ai/AgentChat.tsx')
+    assert.match(chat, /<AgentSteps steps=\{steps\} colors=\{colors\} live=\{live !== null\} working=\{working\} \/>/)
+    assert.doesNotMatch(chat, /thinking \|\| waiting !== ''/)
+    // The kept chat takes the place of the answer on its way in one draw.
+    assert.match(chat, /const kept = id \? await readChat\(id\) : null\n\s+if \(!mountedRef\.current\) return\n\s+if \(kept\?\.messages\) setMessages\(kept\.messages\)\n\s+setLive\(null\)/)
+    // A long read that brought nothing new draws nothing.
+    assert.match(chat, /const moved = view\.version !== version/)
+    assert.match(chat, /if \(moved\) \{\n\s+setLive\(\{/)
   })
 
   test('words arriving draw the answer on its way alone, about once a frame', async () => {
@@ -393,7 +436,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)
     assert.match(chat, /message=\{item\.kind === 'answer' \? item\.message : null\}\s+onGoOn=\{goOnFromRow\}\s+onOpenUrl=\{openUrlFromRow\}/)
     // No function made anew at each draw goes to a row.
-    const rows = chat.slice(chat.indexOf('renderItem='), chat.indexOf('{away && ('))
+    const rows = chat.slice(chat.indexOf('renderItem='), chat.indexOf('{away && <ToLatest'))
     assert.doesNotMatch(rows, /=\{\(\) =>/)
     // A new language still draws every answer again.
     assert.match(chat, /\/\/ A new language draws it again, though nothing it was given changed\.\n\s+useT\(\)\n/)

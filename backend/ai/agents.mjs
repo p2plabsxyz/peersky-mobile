@@ -507,6 +507,9 @@ export function createAgents ({
           bump(run)
         }
         if (plain(value.step)) {
+          // What it said before calling a tool is not its answer: gone as
+          // the step shows, as on the desktop, not when the next turn starts.
+          run.text = ''
           setStep(run, sdk, value.step)
           if (ENDED.has(value.step.status)) {
             const made = sdk.madeNote(value.step)
