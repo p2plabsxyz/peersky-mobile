@@ -249,6 +249,8 @@ export function createP2pmdAiText () {
   // A title that only says what kind of slide it is.
   const SLIDE_KIND = /^(?:title|title slide|cover|cover slide|opening slide|closing slide|final slide|end slide)$/i
   const SPEAKER_NOTES = /^[ \t]*(?:>[ \t]?)?(?:[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*(?:speaker|presenter)(?:'s)?[ \t]+notes?[ \t]*(?:\*\*|__|\*|_)?[ \t]*:[ \t]*(?:\*\*|__|\*|_)?[ \t]*(.*)$/i
+  // Speaker notes already a comment, and what they say.
+  const NOTES_COMMENT = /^[ \t]*<!--[ \t]*(?:speaker|presenter)(?:'s)?[ \t]+notes?[ \t]*:?(.*?)-->[ \t]*$/i
   const SLIDE_TITLE = /^(?:\*\*|__)?[ \t]*title[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*(.+)$/i
   const SLIDE_SUBTITLE = /^(?:\*\*|__)?[ \t]*subtitle[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*(.+)$/i
   const ATX = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/
@@ -274,10 +276,11 @@ export function createP2pmdAiText () {
     return SLIDE_KIND.test(rest) ? '' : rest
   }
 
-  // Speaker notes as a comment on one line: the views leave them out.
+  // Speaker notes as a comment on one line: the views leave them out. Notes
+  // without a word in them are none.
   function notesComment (text) {
     const words = String(text || '').replace(/[*_]+$/, '').replace(/--+>?/g, '-').replace(/\s+/g, ' ').trim()
-    return words ? '<!-- Speaker notes: ' + words + ' -->' : ''
+    return /[\p{L}\p{N}]/u.test(words) ? '<!-- Speaker notes: ' + words + ' -->' : ''
   }
 
   // A deck as P2PMD shows it, whatever shape the model wrote it in: one
@@ -304,6 +307,7 @@ export function createP2pmdAiText () {
   function toSlides (text, { original = '', whole = true } = {}) {
     let lines = withoutPlaceholders(String(text ?? '').replace(/\r\n?/g, '\n')).split('\n')
     const given = String(original ?? '').replace(/\r\n?/g, '\n').split('\n')
+    const own = new Set(given.map((line) => line.trim()))
     const kept = new Set()
     for (let i = 0; i < given.length; i++) {
       if (!SLIDE_BREAK.test(given[i])) continue
@@ -403,6 +407,9 @@ export function createP2pmdAiText () {
           }
           continue
         }
+        // An empty notes comment, as a model leaves one; the note's own stay.
+        const said = NOTES_COMMENT.exec(line)
+        if (said && !notesComment(said[1]) && !own.has(line.trim())) continue
         const notes = SPEAKER_NOTES.exec(line)
         if (notes && !/^[ \t]*<!--/.test(line)) {
           let words = notes[1]

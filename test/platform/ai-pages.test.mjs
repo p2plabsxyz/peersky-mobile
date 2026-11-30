@@ -1252,6 +1252,16 @@ describe('Local AI in P2PMD', () => {
       assert.equal(ai.toSlides('Some words\n\n---', { original: 'Some word', whole: false }), 'Some words')
     })
 
+    // A small model wrote "<!-- Speaker notes: -->" under slides it had
+    // nothing to say about, and they stayed in the note.
+    test('speaker notes with nothing in them go, and the ones that say something stay', () => {
+      const answer = '# Bees\n\n- They make honey\n\n<!-- Speaker notes: -->\n\n---\n\n## Hives\n\n- Wax\n\n<!-- Speaker notes: Show the hive photo. -->\n\n---\n\n## Thanks\n\n<!--Presenter notes:...-->\n**Speaker notes:** ...'
+      assert.equal(ai.toSlides(answer), '# Bees\n\n- They make honey\n\n---\n\n## Hives\n\n- Wax\n\n<!-- Speaker notes: Show the hive photo. -->\n\n---\n\n## Thanks')
+      // The note's own empty notes stay as it had them.
+      const part = '## Plan\n\n- One\n\n<!-- Speaker notes: -->'
+      assert.equal(ai.toSlides('## Plan\n\n- One\n- Two\n\n<!-- Speaker notes: -->', { original: part, whole: false }), '## Plan\n\n- One\n- Two\n\n<!-- Speaker notes: -->')
+    })
+
     test('notes alone, and the same slide again, are no slides of their own', () => {
       const looped = '# Q3\n- Grow\n\n---\n<!-- Speaker notes: Targets. -->\n\n---\n# Q3\n- Grow\n\n---\n<!-- Speaker notes: Budget. -->\n\n---\n# Risks\n- Delays'
       assert.deepEqual(slidesOf(ai.toSlides(looped)), ['# Q3\n- Grow\n\n<!-- Speaker notes: Targets. -->\n\n<!-- Speaker notes: Budget. -->', '# Risks\n- Delays'])
