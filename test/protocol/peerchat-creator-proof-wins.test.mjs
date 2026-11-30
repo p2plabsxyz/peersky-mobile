@@ -71,8 +71,8 @@ const details = (roomKey, keyPair, v, name, moderation) => signRoomDetails({
 })
 const signedList = (roomKey, keyPair, v, bans) => ({ v, sig: signRemovals({ topic: wireRoom(roomKey), version: v, bans, keyPair }) })
 const banOf = (keyPair, name) => ({ id: keyOf(keyPair).slice(0, 8), key: keyOf(keyPair), at: Date.now(), name })
-const OPEN = { abuseFilter: false, nsfwFilter: false, spamRateLimit: 50 }
-const KEPT = { abuseFilter: true, nsfwFilter: true, spamRateLimit: 10 }
+const OPEN = { abuseFilter: false, nsfwFilter: false, spamRateLimit: 50, adultDomainFilter: false, explicitMediaFilter: false, graphicMediaFilter: false }
+const KEPT = { abuseFilter: true, nsfwFilter: true, spamRateLimit: 10, adultDomainFilter: true, explicitMediaFilter: true, graphicMediaFilter: true }
 
 test('a member who claims a room first gives way to the secret behind its key, and what they signed goes with them', async (t) => {
   const { service } = await startService(t)

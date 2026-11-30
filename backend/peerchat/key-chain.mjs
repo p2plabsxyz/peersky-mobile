@@ -38,6 +38,17 @@ const HEX_64 = /^[0-9a-f]{64}$/
 // not hash forward from its first hour on every message.
 const cursors = new Map()
 const MAX_CURSORS = 256
+// Answers worked out before. Reading a room opens hundreds of messages, and
+// each used to hash its room key and its hour's key again.
+const marks = new Map()
+const hourKeys = new Map()
+const MAX_REMEMBERED = 256
+
+function remember (cache, key, value) {
+  cache.set(key, value)
+  if (cache.size > MAX_REMEMBERED) cache.delete(cache.keys().next().value)
+  return value
+}
 
 export function hourOf (ts = Date.now()) {
   return Math.floor(ts / KEY_HOUR_MS)
@@ -46,6 +57,11 @@ export function hourOf (ts = Date.now()) {
 /** Whether a room's key marks it as one whose messages use a key chain. */
 export function roomRotates (roomKey) {
   if (typeof roomKey !== 'string' || !HEX_64.test(roomKey)) return false
+  const known = marks.get(roomKey)
+  return known === undefined ? remember(marks, roomKey, hasMark(roomKey)) : known
+}
+
+function hasMark (roomKey) {
   const digest = createHash('sha256').update(ROTATES_CONTEXT + roomKey).digest()
   return digest[0] === 0 && digest[1] === 0
 }
@@ -54,7 +70,7 @@ export function roomRotates (roomKey) {
 export function makeRotatingRoomKey (random = randomBytes) {
   for (;;) {
     const key = b4a.toString(random(32), 'hex')
-    if (roomRotates(key)) return key
+    if (hasMark(key)) return key
   }
 }
 
@@ -95,7 +111,8 @@ export function chainSecretAt (chain, hour) {
 /** The key one hour's messages are sealed with. */
 export function messageKeyAt (chain, hour) {
   const secret = chainSecretAt(chain, hour)
-  return secret ? createHmac('sha256', b4a.from(secret, 'hex')).update(MESSAGE_LABEL).digest() : null
+  if (!secret) return null
+  return hourKeys.get(secret) || remember(hourKeys, secret, createHmac('sha256', b4a.from(secret, 'hex')).update(MESSAGE_LABEL).digest())
 }
 
 /** What a joining member is given: the current hour and its secret, nothing older. */

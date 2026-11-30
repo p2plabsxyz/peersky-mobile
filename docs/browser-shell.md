@@ -171,11 +171,15 @@ diagnostics. Protocol details are documented separately in [P2PMD](p2pmd.md),
 
 Burn Tabs and Data closes every tab and clears history and cached website
 files under a wall of flame (`app/BurnAnimation.tsx`, its timeline in
-`app/burn-plan.mjs`). The tabs go only once the fire covers the screen. Its
-clock starts once it is laid out and a frame has gone by, so a slow first
-frame (the first burn after PeerSky opens, a busy phone) cannot use up the
-rise before anything shows. With Reduce Motion on, the same fire fades in
-where it stands, the tabs burn under it, and it fades out: nothing moves.
+`app/burn-plan.mjs`). The fire comes up from the bottom, the tabs go once it
+covers the screen, and it goes on up and off the top once the burn is on the
+screen: on a busy phone it waits over the screen until then, so the old tabs
+are never seen going. Its clock starts once it is laid out and a frame has
+gone by, so a slow first frame (the first burn after PeerSky opens, a busy
+phone) cannot use up the rise before anything shows. With Reduce Motion on an
+iPhone it still goes up and off the top in one steady move, and nothing else
+moves: no flicker, sparks, shake or zoom. With Remove animations on Android it
+fades in where it stands, the tabs burn under it, and it fades out.
 
 ## Home wallpaper
 

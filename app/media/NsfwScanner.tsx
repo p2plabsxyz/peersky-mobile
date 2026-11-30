@@ -16,13 +16,11 @@ import {
   SAFETY_SCRIPT_FILE
 } from './nsfw-scanner-page.mjs'
 import {
-  combineMediaVerdicts,
   MEDIA_UNSCANNED,
-  settleWithin,
-  verdictFromPredictions,
-  verdictFromSafety
+  mediaVerdict,
+  settleWithin
 } from './media-moderation.mjs'
-import { setUploadScanner, type UploadAsset } from './upload-gate'
+import { setUploadScanner, type MediaChecks, type UploadAsset } from './upload-gate'
 
 // A phone should not be stuck on a picture that will not decode. The gate
 // treats a timeout as unscanned, the same as a classifier that fell over. One
@@ -38,6 +36,7 @@ type Pending = {
   timer: ReturnType<typeof setTimeout>
   // What goes to the page, kept so it can go again to a page that restarted.
   request: string
+  checks?: MediaChecks
 }
 
 // Module scope on purpose. The send path screens what you are about to upload
@@ -83,17 +82,17 @@ function settle (id: string, verdict: string) {
  * answers, by SCAN_TIMEOUT_MS after it was asked at the latest, and never
  * throws. A picture someone sent shows "Checking this picture" until this
  * answers, so a check that never ended kept it there for good, through every
- * refresh.
+ * refresh. checks is what mediaChecksFor gives; left out, both run.
  */
 export async function scanMedia (asset: {
   uri?: string
   base64?: string
   mimeType?: string
   size?: number
-}) {
+}, checks?: MediaChecks) {
   const deadline = Date.now() + SCAN_TIMEOUT_MS
   try {
-    return await scanBefore(asset, deadline)
+    return await scanBefore(asset, deadline, checks)
   } catch {
     return MEDIA_UNSCANNED
   }
@@ -104,7 +103,7 @@ async function scanBefore (asset: {
   base64?: string
   mimeType?: string
   size?: number
-}, deadline: number) {
+}, deadline: number, checks?: MediaChecks) {
   // Video needs frames pulled out of it, which needs a decoder this does not
   // have yet. Pictures are what actually get posted.
   const declared = asset.mimeType || ''
@@ -124,7 +123,7 @@ async function scanBefore (asset: {
       resolve(MEDIA_UNSCANNED)
     }, timeLeft(deadline))
     const request = JSON.stringify({ id, dataUrl: `data:image/jpeg;base64,${base64}` })
-    pending.set(id, { resolve, timer, request })
+    pending.set(id, { resolve, timer, request, checks })
     if (scannerState === 'ready') post(request)
   })
 }
@@ -252,7 +251,7 @@ export const NsfwScanner = memo(function NsfwScanner () {
   }, [])
 
   useEffect(() => {
-    setUploadScanner((asset: UploadAsset) => scanMedia(asset))
+    setUploadScanner((asset: UploadAsset, checks?: MediaChecks) => scanMedia(asset, checks))
     return () => {
       setUploadScanner(null)
       scannerState = 'off'
@@ -314,7 +313,7 @@ export const NsfwScanner = memo(function NsfwScanner () {
           // A classifier that could not read the picture has not cleared it.
           settle(message.id, message.error
             ? MEDIA_UNSCANNED
-            : combineMediaVerdicts(verdictFromPredictions(message.predictions), verdictFromSafety(typeof message.safety === 'object' ? message.safety : null)))
+            : mediaVerdict(message.predictions, typeof message.safety === 'object' ? message.safety : null, pending.get(message.id)?.checks))
         }}
         onError={(event) => {
           console.warn('[nsfw] classifier page failed:', event.nativeEvent.description)

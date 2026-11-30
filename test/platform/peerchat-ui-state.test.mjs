@@ -269,7 +269,7 @@ test('a long press offers a room its key and a direct message its answers', asyn
 
   // The report names the conversation it came from, which is the direct
   // message itself when there is no room open behind it.
-  assert.match(screen, /function reportMember \(\s+member: PeerChatMember,\s+from: PeerChatRoom \| null = activeRoom,/)
+  assert.match(screen, /function reportMember \(\s+member: PeerChatMember,\s+from: PeerChatListedRoom \| null = activeRoom,/)
   assert.match(screen, /reportMember\(peer, from\)/)
 })
 
@@ -417,7 +417,7 @@ test('the replies are bounded, and go with their drafts when the file is full', 
 
 test('the chat screen shows the reply of the chat it opens, and clears it only when sent or cancelled', () => {
   const screen = readFileSync(new URL('../../app/peerchat/PeerChatScreen.tsx', import.meta.url), 'utf8')
-  const openRoom = screen.slice(screen.indexOf('  function openRoom (room: PeerChatRoom) {'), screen.indexOf('    setActiveRoom(room)\n', screen.indexOf('  function openRoom (room: PeerChatRoom) {')))
+  const openRoom = screen.slice(screen.indexOf('  function openRoom (room: PeerChatListedRoom) {'), screen.indexOf('    setActiveRoom({ members: [], ...room })\n', screen.indexOf('  function openRoom (room: PeerChatListedRoom) {')))
   assert.match(openRoom, /composerRoomKeyRef\.current = room\.roomKey\n\s*\/\/ And what it replies to\.\n\s*setReplyTarget\(repliesRef\.current\[room\.roomKey\] \|\| null\)/)
   assert.doesNotMatch(openRoom, /setReplyTarget\(null\)/)
   assert.match(screen, /function setRoomReply \(roomKey: string, reply: PeerChatReply \| null\) \{\n\s*repliesRef\.current = setPeerChatReply\(repliesRef\.current, roomKey, reply\)/)

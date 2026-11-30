@@ -46,12 +46,14 @@ and transport formats as PeerSky Desktop.
   into a folder picked once, so no new permission is asked for.
 - Forward messages, pictures, videos and files to another chat, each marked
   Forwarded. Several go a moment apart, under that chat's spam limit, and a
-  picture or video forwarded into a group is screened like one sent there.
+  picture or video forwarded into a group is screened like one sent there, with
+  that group's checks.
 - Send files from other apps: pick PeerSky in another app's share sheet with
   up to 10 files of any type, and PeerChat opens on a Send to screen that lists
   them (a thumbnail for pictures) and the chats to pick, one or several. Every
   file goes into each chat picked the way an attached one does: screened when
-  a group is among them, photos as clean copies, a moment apart under each
+  a group is among them, for each check any of those groups keeps on, photos
+  as clean copies, a moment apart under each
   chat's spam limit. If PeerChat is not set up yet, the rules and the name
   come first. On iOS the share extension (`targets/share`) copies the files
   into the App Group and opens the app; on Android the share activity hands
@@ -102,6 +104,33 @@ Important files:
 - `backend/peerchat/moderation.mjs`: local content and spam enforcement.
 - `backend/peerchat/runtime.mjs`: shared-runtime service initialization and cleanup.
 
+### A busy room stays light
+
+In a big room something changes many times a second: messages, people coming
+and going, someone's app going to the background. The backend says so the
+moment it happens, and the screen reads again, so what one read costs decides
+how the phone holds up. Each read sends only what changed:
+
+- A list of rooms (the chat list, the notifier) never carries each room's
+  people. Only the open room does, and finding someone asks for P2P Republic's
+  people once, as the window opens.
+- The open room's read (`RPC_PEERCHAT_SNAPSHOT`) sends the backend's `version`
+  the screen holds, the `messagesTag` of its messages and the `picturesTag` of
+  its people's pictures. Nothing comes back for the same version, the messages
+  only when they changed, and the people without their pictures, which come by
+  id only when one of them changed. The room list asks with its version too.
+- The screen hears of a change itself, not through the app's root, and reads at
+  most once every 250 ms. The notifier tells the app only when its counts
+  change, Room info sorts its people only while it is open, and each chat
+  sound lets go of its player as soon as it ends.
+- Who is online is worked out once per list, not for each person; each
+  room's and each hour's message key once, not for each message; and each
+  message in the open room is read from its log and opened once, so a read
+  after a change only opens what is new.
+- The chat file is written later the longer the last write took, so writing
+  takes no more than a twentieth of the time, and at once when the app goes to
+  the background.
+
 ## Moderation
 
 Each phone and desktop filters what it sends and what it receives, on its own.
@@ -113,14 +142,19 @@ In a group, a message with threats, slurs or an adult-domain link is held back
 and a notice takes its place. So is a file whose name has them, since the name
 shows in the chat list, a search and a notification. A picture that looks
 explicit, violent or graphic is refused before it is sent, by two models that
-run on the device: one for nudity, one for gore and graphic violence. The
-profile picture and a room's picture go through the same check. Pictures are
-checked again when they arrive, and one that looks explicit, violent or graphic
-is hidden behind a warning the reader can open. The abuse filter and the
-profanity and slur list are on in every new group, and whoever made the group
-can turn either off in Edit room. That choice is signed with their key, like
-the rest of the room's details, so every device knows it came from them. The
-adult-domain check and the picture check stay on in every group.
+run on the device: one for nudity, one for gore and graphic violence. Five
+checks are on in every new group, and whoever made the group can turn any of
+them off in Edit room: Abuse filter, Profanity & slurs, Adult links, Explicit
+pictures, and Violent or graphic pictures. That choice is signed with their
+key, like the rest of the room's details, so every device knows it came from
+them, and a device takes a message the group allows even where its own groups
+would hold it back. P2P Republic keeps its link and picture checks on whatever
+its details say.
+
+Whatever a group's checks are, the profile picture and a room's picture go
+through both picture checks, since they show outside the group. Pictures are
+checked again when they arrive, in every chat, and one that looks explicit,
+violent or graphic is hidden behind a warning the reader can open.
 
 A direct message skips the text filters, file names included: it is between two
 people, and either can block the other. The spam limit still applies there, and
@@ -403,10 +437,13 @@ the creator's device signs them:
 ```text
 "peersky-chat/4 room details\n" + topic + "\n" +
 JSON.stringify([version, name, description, link, picture hash,
-                abuse filter, profanity filter, spam limit])
+                abuse filter, profanity filter, spam limit,
+                adult links, explicit pictures, violent or graphic pictures])
 ```
 
-The picture hash is the SHA-256 of the picture's data URL, and the picture
+The last three are left out while all three are on, so those bytes are what a
+build from before them signs and checks. With one off, such a build cannot
+check the details and keeps the ones it had, with every check on. The picture hash is the SHA-256 of the picture's data URL, and the picture
 travels once beside the details. Room details (`room-meta`) carry the signed
 details as `details` from anyone who has them. A device checks them against the
 creator key, which the room key vouches for (above), takes the newest version,

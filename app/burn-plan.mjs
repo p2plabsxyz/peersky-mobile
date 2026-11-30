@@ -1,6 +1,6 @@
 // When things happen as the tabs burn (app/BurnAnimation.tsx), kept apart
 // from the drawing so tests can check that the fire is on the screen, and up,
-// before the tabs go.
+// before the tabs go, and stays until they have gone.
 
 // How long the fire takes to come up the screen. It keeps that speed on up and
 // off the top.
@@ -14,9 +14,8 @@ export const FIRE_TOP = 0.3
 // from the bottom up as the fire leaves rather than under a hard edge.
 export const TAIL = 220
 
-// With Reduce Motion nothing moves: the fire fades in where it stands, the
-// tabs burn under it, and it fades out. It used to burn at once with nothing
-// on the screen, so a phone with Reduce Motion on showed no fire at all.
+// When nothing may move, the fire fades in where it stands, the tabs burn
+// under it, and it fades out.
 export const STILL_IN_MS = 200
 export const STILL_HOLD_MS = 550
 export const STILL_OUT_MS = 350
@@ -37,73 +36,95 @@ export function burnGeometry (height) {
 }
 
 /**
- * @typedef {{ still: true, fadeIn: number, hold: number, fadeOut: number, burnAt: number, total: number }} StillBurn
- * @typedef {{ still: false, riseShare: number, birdAt: number, shakeAt: number, burnAt: number, total: number }} RisingBurn
+ * How the fire moves. 'full': up the screen and on up and off the top, its
+ * flames flickering, sparks rising and the bird bouncing in. 'calm', Reduce
+ * Motion on iOS: the same one steady move up and off, and nothing else moves,
+ * as iOS itself still slides sheets up then and drops bounces and zooms.
+ * 'still', Remove animations on Android, which turns every animation off: it
+ * fades in where it stands and fades out. Reduce Motion used to give the still
+ * fire on iOS too, so an iPhone with it on never saw the fire go up.
+ *
+ * @param {{ reduceMotion: boolean, platform: string }} options
+ * @returns {'full' | 'calm' | 'still'}
+ */
+export function burnMotion ({ reduceMotion, platform }) {
+  if (!reduceMotion) return 'full'
+  return platform === 'android' ? 'still' : 'calm'
+}
+
+/**
+ * @typedef {{ motion: 'full' | 'calm' | 'still', come: number, goAt: number, go: number, burnAt: number, birdAt: number, shakeAt: number }} BurnPlan
  */
 
 /**
- * The burn's timeline, in ms from its start. Without Reduce Motion the fire
- * comes up the screen and goes on up and off the top, as one animation at one
- * speed: `travel` runs from 0 (below the screen) to 1 (covering it) to 2 (gone
- * off the top) over `total`. With it, the fire stands still at 1 and fades.
- * `burnAt` is when the tabs go, always with the fire over them.
+ * The burn's timeline, in ms from its start. The fire comes over `come` (up
+ * the screen, or faded in), the tabs burn at `burnAt` under it, and it goes
+ * over `go` (on up and off the top, at the speed it came up, or faded out)
+ * from `goAt`, or later: never before the burn is on the screen. On a busy
+ * phone the fire waits over the screen until then. It used to go on its own
+ * clock and showed the old tabs again for as long as the burn took to land.
  *
- * @param {{ height: number, reduceMotion?: boolean }} options
- * @returns {StillBurn | RisingBurn}
+ * @param {{ height: number, motion?: 'full' | 'calm' | 'still' }} options
+ * @returns {BurnPlan}
  */
-export function burnPlan ({ height, reduceMotion = false }) {
-  if (reduceMotion) {
-    return {
-      still: true,
-      fadeIn: STILL_IN_MS,
-      hold: STILL_HOLD_MS,
-      fadeOut: STILL_OUT_MS,
-      burnAt: STILL_BURN_MS,
-      total: STILL_IN_MS + STILL_HOLD_MS + STILL_OUT_MS
-    }
+export function burnPlan ({ height, motion = 'full' }) {
+  if (motion === 'still') {
+    return { motion, come: STILL_IN_MS, goAt: STILL_IN_MS + STILL_HOLD_MS, go: STILL_OUT_MS, burnAt: STILL_BURN_MS, birdAt: 0, shakeAt: STILL_BURN_MS }
   }
   const { leave } = burnGeometry(height)
-  // The two legs of the trip, up the screen and off the top, in points.
-  const riseShare = height / (height - leave)
-  const total = RISE_MS / riseShare
   return {
-    still: false,
-    riseShare,
-    birdAt: RISE_MS * 0.35,
-    shakeAt: RISE_MS * 0.45,
+    motion,
+    come: RISE_MS,
+    goAt: RISE_MS,
+    go: Math.round(RISE_MS * -leave / height),
     burnAt: RISE_MS * BURN_AT,
-    total
+    birdAt: RISE_MS * 0.35,
+    shakeAt: RISE_MS * 0.45
   }
 }
 
 /**
- * The easing of the fire's one animation, from 0 to 2: up the screen, then
- * off the top, at the same speed. It used to slow to a stop, wait, and set off
- * again, and the wait grew with the burn itself.
+ * The easing of a `wait + go` ms animation that waits `wait` ms and then runs
+ * straight. Started as soon as the burn is on the screen, the fire's going
+ * picks up where its coming ends, on the native side, with no stop between.
  *
- * @param {number} riseShare
+ * @param {number} wait
+ * @param {number} go
  */
-export function steadyEasing (riseShare) {
+export function startAfter (wait, go) {
+  const share = wait / (wait + go)
   /** @param {number} time */
-  const ease = (time) => time <= riseShare
-    ? time / riseShare / 2
-    : 0.5 + (time - riseShare) / (1 - riseShare) / 2
+  const ease = (time) => time <= share ? 0 : (time - share) / (1 - share)
   return ease
 }
 
-/** How far the fire has come at a time: 0 below the screen, 1 covering it, 2 off the top. */
-export function burnTravelAt (plan, ms) {
-  if (plan.still) return 1
-  const time = Math.min(Math.max(ms / plan.total, 0), 1)
-  return 2 * steadyEasing(plan.riseShare)(time)
+const clamp = (value) => Math.min(Math.max(value, 0), 1)
+
+// When the fire sets off going, with the burn on the screen at `landedAt`.
+const goStart = (plan, landedAt) => Math.max(plan.goAt, landedAt)
+
+/**
+ * How far the fire has come at a time: 0 below the screen, 1 covering it, 2
+ * off the top. `landedAt` is when the burn was on the screen.
+ *
+ * @param {BurnPlan} plan
+ * @param {number} ms
+ */
+export function burnTravelAt (plan, ms, landedAt = plan.burnAt) {
+  if (plan.motion === 'still') return 1
+  return clamp(ms / plan.come) + clamp((ms - goStart(plan, landedAt)) / plan.go)
 }
 
-/** How much of the fire shows at a time, from 0 to 1. */
-export function burnOpacityAt (plan, ms) {
-  if (!plan.still) return ms < 0 || ms > plan.total ? 0 : 1
-  if (ms <= 0 || ms >= plan.total) return 0
-  if (ms < plan.fadeIn) return ms / plan.fadeIn
-  const fadeOutAt = plan.fadeIn + plan.hold
-  if (ms <= fadeOutAt) return 1
-  return 1 - (ms - fadeOutAt) / plan.fadeOut
+/**
+ * How much of the fire shows at a time, from 0 to 1.
+ *
+ * @param {BurnPlan} plan
+ * @param {number} ms
+ */
+export function burnOpacityAt (plan, ms, landedAt = plan.burnAt) {
+  const end = goStart(plan, landedAt) + plan.go
+  if (ms <= 0 || ms >= end) return 0
+  if (plan.motion !== 'still') return 1
+  if (ms < plan.come) return ms / plan.come
+  return 1 - clamp((ms - goStart(plan, landedAt)) / plan.go)
 }

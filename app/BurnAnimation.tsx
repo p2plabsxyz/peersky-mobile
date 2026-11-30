@@ -1,15 +1,16 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Platform,
   StyleSheet,
   useWindowDimensions,
   View
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 
-import { burnGeometry, burnPlan, PLACE_WAIT_MS, steadyEasing } from './burn-plan.mjs'
+import { burnGeometry, burnMotion, burnPlan, PLACE_WAIT_MS, startAfter } from './burn-plan.mjs'
 import { tapFeedback } from './haptics'
 import { t } from './i18n/i18n.mjs'
 
@@ -50,14 +51,19 @@ const SPARKS: Array<[number, number, number, number]> = [
  * fire goes on up and off the top, leaving the tabs gone behind it.
  *
  * `onBurn` runs once the fire covers the screen, so the old tabs are never seen
- * going. With Reduce Motion on nothing moves: the same fire fades in where it
- * stands, the tabs burn under it, and it fades out (app/burn-plan.mjs).
+ * going, and the fire goes once what it did is on the screen. With Reduce
+ * Motion it rises and goes all the same and nothing else moves; with Android's
+ * Remove animations it fades in and out where it stands (app/burn-plan.mjs).
  */
 export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone: () => void }) {
   const { height, width } = useWindowDimensions()
+  // Up the screen, then off the top, each from 0 to 1. Apart, so the going
+  // can be started while the coming is still on its way.
+  const rise = useRef(new Animated.Value(0)).current
+  const away = useRef(new Animated.Value(0)).current
   // 0 below the screen, 1 covering it, 2 gone off the top.
-  const travel = useRef(new Animated.Value(0)).current
-  // The whole fire, faded in and out with Reduce Motion, else always 1.
+  const travel = useRef(Animated.add(rise, away)).current
+  // The whole fire, faded in and out when it stands still, else always 1.
   const presence = useRef(new Animated.Value(1)).current
   const bird = useRef(new Animated.Value(0)).current
   const shake = useRef(new Animated.Value(0)).current
@@ -70,17 +76,35 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
   heightRef.current = height
   // Whether the fire has been laid out on the screen yet, and what waits on it.
   const placed = useRef<{ done: boolean, then: (() => void) | null }>({ done: false, then: null })
+  // Reduce Motion: the bird neither pops in nor grows as it goes.
+  const [calm, setCalm] = useState(false)
+  // Set with the burn, so it lands in the same render as the tabs going, and
+  // the fire's going is started after that render: see burnPlan.
+  const [burned, setBurned] = useState(false)
+  const goRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    if (burned) goRef.current?.()
+  }, [burned])
 
   useEffect(() => {
     let active = true
-    let animation: Animated.CompositeAnimation | null = null
+    let lit = false
+    const running: Animated.CompositeAnimation[] = []
+    const run = (animation: Animated.CompositeAnimation, done?: () => void) => {
+      running.push(animation)
+      animation.start(done)
+    }
     let burnTimer: ReturnType<typeof setTimeout> | null = null
-    let burned = false
     let placeWait: ReturnType<typeof setTimeout> | null = null
     const burn = () => {
-      if (burned || !active) return
-      burned = true
-      callbacks.current.onBurn()
+      if (lit || !active) return
+      lit = true
+      try {
+        callbacks.current.onBurn()
+      } finally {
+        setBurned(true)
+      }
     }
     // Three flickers of different lengths, so no two flames keep step.
     const flickering = Animated.parallel(beats.map((beat, index) => Animated.loop(Animated.sequence([
@@ -93,8 +117,6 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
       Animated.timing(drift, { duration: 0, toValue: 0, useNativeDriver: true })
     ]))))
     const finish = () => {
-      // In case the fire got there before the timer did.
-      burn()
       flickering.stop()
       drifting.stop()
       if (active) callbacks.current.onDone()
@@ -119,58 +141,78 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
 
     void AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
-      .then((reduceMotion) => onScreen(() => {
-        const plan = burnPlan({ height: heightRef.current, reduceMotion })
-        burnTimer = setTimeout(burn, plan.burnAt)
+      .then((reduceMotion) => {
+        if (!active) return
+        const motion = burnMotion({ reduceMotion, platform: Platform.OS })
+        if (motion === 'calm') setCalm(true)
+        onScreen(() => {
+          const plan = burnPlan({ height: heightRef.current, motion })
+          const startedAt = Date.now()
+          burnTimer = setTimeout(burn, plan.burnAt)
+          setTimeout(() => { if (active) tapFeedback('heavy') }, plan.shakeAt)
+          // Picks up where the coming ends, or at once if the burn took longer.
+          goRef.current = () => {
+            goRef.current = null
+            const wait = Math.max(0, plan.goAt - (Date.now() - startedAt))
+            const fading = plan.motion === 'still'
+            // Faded in by now; the value the fade starts from is set, since
+            // only the native side knows where an animation left it.
+            if (fading) presence.setValue(1)
+            run(Animated.timing(fading ? presence : away, {
+              duration: wait + plan.go,
+              easing: startAfter(wait, plan.go),
+              toValue: fading ? 0 : 1,
+              useNativeDriver: true
+            }), finish)
+          }
 
-        if (plan.still) {
-          // Up and in place before the first frame, then only faded: no
-          // rising, flickering, sparks or shaking.
-          presence.setValue(0)
-          travel.setValue(1)
-          bird.setValue(1)
-          setTimeout(() => { if (active) tapFeedback('heavy') }, plan.burnAt)
-          animation = Animated.sequence([
-            Animated.timing(presence, { duration: plan.fadeIn, toValue: 1, useNativeDriver: true }),
-            Animated.delay(plan.hold),
-            Animated.timing(presence, { duration: plan.fadeOut, toValue: 0, useNativeDriver: true })
-          ])
-          animation.start(finish)
-          return
-        }
+          if (plan.motion === 'still') {
+            // Up and in place before the first frame, then only faded: no
+            // rising, flickering, sparks or shaking.
+            presence.setValue(0)
+            rise.setValue(1)
+            bird.setValue(1)
+            run(Animated.timing(presence, { duration: plan.come, toValue: 1, useNativeDriver: true }))
+            return
+          }
 
-        flickering.start()
-        drifting.start()
-        // Up the screen and off the top at one speed, as one animation on the
-        // native side. It used to slow to a stop, wait, and set off again, and
-        // the wait grew with the burn itself: the second half could only start
-        // once the JS thread was done closing tabs and clearing data.
-        animation = Animated.timing(travel, { duration: plan.total, easing: steadyEasing(plan.riseShare), toValue: 2, useNativeDriver: true })
-        Animated.sequence([
-          Animated.delay(plan.birdAt),
-          Animated.spring(bird, { friction: 5, tension: 120, toValue: 1, useNativeDriver: true })
-        ]).start()
-        Animated.sequence([
-          Animated.delay(plan.shakeAt),
-          Animated.timing(shake, { duration: 70, toValue: 1, useNativeDriver: true }),
-          Animated.timing(shake, { duration: 70, toValue: -1, useNativeDriver: true }),
-          Animated.timing(shake, { duration: 70, toValue: 0.6, useNativeDriver: true }),
-          Animated.timing(shake, { duration: 70, toValue: 0, useNativeDriver: true })
-        ]).start()
-        setTimeout(() => { if (active) tapFeedback('heavy') }, plan.shakeAt)
-        animation.start(finish)
-      }))
+          // Up the screen at one speed, on the native side, so a busy JS
+          // thread cannot hold it up.
+          run(Animated.timing(rise, { duration: plan.come, easing: Easing.linear, toValue: 1, useNativeDriver: true }))
+          if (plan.motion === 'calm') {
+            run(Animated.sequence([
+              Animated.delay(plan.birdAt),
+              Animated.timing(bird, { duration: 150, toValue: 1, useNativeDriver: true })
+            ]))
+            return
+          }
+          flickering.start()
+          drifting.start()
+          run(Animated.sequence([
+            Animated.delay(plan.birdAt),
+            Animated.spring(bird, { friction: 5, tension: 120, toValue: 1, useNativeDriver: true })
+          ]))
+          run(Animated.sequence([
+            Animated.delay(plan.shakeAt),
+            Animated.timing(shake, { duration: 70, toValue: 1, useNativeDriver: true }),
+            Animated.timing(shake, { duration: 70, toValue: -1, useNativeDriver: true }),
+            Animated.timing(shake, { duration: 70, toValue: 0.6, useNativeDriver: true }),
+            Animated.timing(shake, { duration: 70, toValue: 0, useNativeDriver: true })
+          ]))
+        })
+      })
 
     return () => {
       active = false
+      goRef.current = null
       placed.current.then = null
       if (placeWait) clearTimeout(placeWait)
       if (burnTimer) clearTimeout(burnTimer)
-      animation?.stop()
+      for (const animation of running) animation.stop()
       flickering.stop()
       drifting.stop()
     }
-  }, [beats, bird, drifts, presence, shake, travel])
+  }, [away, beats, bird, drifts, presence, rise, shake])
 
   // Where the body's colours sit when it covers the screen, the tail below.
   const shown = (height - fireTop) / bodyHeight
@@ -275,7 +317,7 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
             transform: [
               // Up and away with the fire.
               { translateY: travel.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 0, leave] }) },
-              { scale: Animated.multiply(bird.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }), travel.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1, 1.15] })) },
+              { scale: Animated.multiply(bird.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 0.3, 1] }), travel.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1, calm ? 1 : 1.15] })) },
               { rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ['-7deg', '7deg'] }) }
             ]
           }]}

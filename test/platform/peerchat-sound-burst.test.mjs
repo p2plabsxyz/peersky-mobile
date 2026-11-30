@@ -32,6 +32,15 @@ describe('PeerChat sounds for a burst of messages', () => {
     assert.equal(played.length, 4)
   })
 
+  it('lets go of each sound\'s native player as soon as it is done', () => {
+    const sounds = read('../../app/peerchat/sounds.ts')
+    const release = sounds.slice(sounds.indexOf('const release = () => {'), sounds.indexOf('try {\n    player = createAudioPlayer'))
+    assert.match(release, /player\?\.release\(\)/)
+    assert.doesNotMatch(release, /player\?\.remove\(\)/)
+    assert.match(sounds, /if \(status\.didJustFinish\) release\(\)/)
+    assert.match(sounds, /releaseTimer = setTimeout\(release, SOUND_RELEASE_TIMEOUT_MS\)/)
+  })
+
   it('holds every incoming sound and each batch of notifications to it, never a send', () => {
     const sounds = read('../../app/peerchat/sounds.ts')
     assert.match(sounds, /if \(kind !== 'send' && !incomingChatSound\.allow\(\)\) return/)

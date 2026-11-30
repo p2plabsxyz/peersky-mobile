@@ -9,27 +9,46 @@ import {
   PEERCHAT_MODERATION_KICK_MS,
   PEERCHAT_MODERATION_WINDOW_MS
 } from '../../backend/peerchat/moderation.mjs'
+import { PRE_JOINED_PEERCHAT_ROOM_KEY } from '../../backend/peerchat/rooms.mjs'
 
 const ROOM_KEY = 'ab'.repeat(32)
 
 test('PeerChat sanitizes room moderation settings', () => {
-  assert.deepEqual(normalizePeerChatModeration(), {
+  const allOn = {
     abuseFilter: true,
     nsfwFilter: true,
-    spamRateLimit: 10
-  })
+    spamRateLimit: 10,
+    adultDomainFilter: true,
+    explicitMediaFilter: true,
+    graphicMediaFilter: true
+  }
+  assert.deepEqual(normalizePeerChatModeration(), allOn)
+  // A room from before the link and picture checks has them on.
+  assert.deepEqual(normalizePeerChatModeration({ abuseFilter: true, nsfwFilter: true, spamRateLimit: 10 }), allOn)
   assert.deepEqual(normalizePeerChatModeration({
     abuseFilter: false,
     nsfwFilter: false,
-    spamRateLimit: 999
+    spamRateLimit: 999,
+    adultDomainFilter: false,
+    explicitMediaFilter: false,
+    graphicMediaFilter: false
   }), {
     abuseFilter: false,
     nsfwFilter: false,
-    spamRateLimit: 50
+    spamRateLimit: 50,
+    adultDomainFilter: false,
+    explicitMediaFilter: false,
+    graphicMediaFilter: false
   })
+  // Only false turns a check off.
+  assert.deepEqual(normalizePeerChatModeration({ adultDomainFilter: 'off', explicitMediaFilter: 0, graphicMediaFilter: null }), allOn)
+  // P2P Republic keeps its link and picture checks on, whatever it is told.
+  const told = { abuseFilter: false, nsfwFilter: true, spamRateLimit: 10, adultDomainFilter: false, explicitMediaFilter: false, graphicMediaFilter: false }
+  assert.deepEqual(normalizePeerChatModeration(told, PRE_JOINED_PEERCHAT_ROOM_KEY), { ...allOn, abuseFilter: false })
+  assert.deepEqual(normalizePeerChatModeration(told, ROOM_KEY), told)
 })
 
-test('PeerChat applies configurable content filters and always blocks adult domains', () => {
+test('PeerChat applies configurable content filters, adult domain links among them', () => {
   assert.equal(checkPeerChatContent('please kys', {}).flagged, true)
   assert.equal(checkPeerChatContent('please kys', { abuseFilter: false }).flagged, false)
   assert.equal(checkPeerChatContent('what the fuck', {}).flagged, true)
@@ -42,6 +61,11 @@ test('PeerChat applies configurable content filters and always blocks adult doma
   })
   assert.equal(result.flagged, true)
   assert.match(result.reason, /adult domain/)
+  // Off only where the group's creator turned that check off, and nothing else
+  // with it.
+  assert.equal(checkPeerChatContent(`open https://sub.${domain}/page`, { adultDomainFilter: false }).flagged, false)
+  assert.equal(checkPeerChatContent(`please kys https://${domain}`, { adultDomainFilter: false }).flagged, true)
+  assert.equal(checkPeerChatContent(`what the fuck https://${domain}`, { adultDomainFilter: false }).flagged, true)
 })
 
 test('PeerChat catches a threat however the I is written', () => {

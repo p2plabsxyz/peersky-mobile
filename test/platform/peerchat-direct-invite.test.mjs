@@ -101,8 +101,11 @@ test('find people offers your code and the welcome room as the directory', async
 
   assert.match(screen, /const myInviteUrl = buildPeerChatDirectInviteUrl\(profile\?\.key \|\| ''\)/)
   assert.match(screen, /<QrCodeView value=\{myInviteUrl\} size=\{190\} \/>/)
-  // The directory is the welcome room's own member list, not a service.
-  assert.match(screen, /rooms\.find\(\(room\) => room\.roomKey === PRE_JOINED_PEERCHAT_ROOM_KEY\)\?\.members/)
+  // The directory is the welcome room's own member list, not a service,
+  // asked for as finding someone opens, since lists carry no people.
+  assert.match(screen, /callRpc\(RPC_PEERCHAT_ROOMS, \{ members: PRE_JOINED_PEERCHAT_ROOM_KEY \}\)/)
+  assert.match(screen, /setDirectoryMembers\(response\.rooms\?\.find\(\(room\) => room\.roomKey === PRE_JOINED_PEERCHAT_ROOM_KEY\)\?\.members \|\| \[\]\)/)
+  assert.match(screen, /filterPeerChatMembers\(\s+directoryMembers/)
   assert.match(screen, /No directory/)
   // You are not in your own search results, and nor is anyone you blocked.
   assert.match(screen, /\.filter\(\(member\) => !member\.self && !blockedPeers\.some/)
@@ -124,7 +127,7 @@ test('a scanned code asks rather than joins, and both kinds of code work', async
   assert.match(request, /That is your own code/)
   // The request goes to the key the code names.
   assert.match(request, /const \{ id: peerId, key: peerKey \} = splitPeerChatDirectPeer\(peer\)/)
-  assert.match(request, /peerId,\s+peerKey,/)
+  assert.match(request, /callRpc\(RPC_PEERCHAT_DM_CREATE, \{ peerId, peerKey \}\)/)
   // And a link opens a conversation already there only if it is with that key.
   assert.match(screen, /const existing = rooms\.find\(\(room\) => isPeerChatDirectRoomFor\(room, requestedPeerId\)\)/)
   // And it waits for a name, exactly like a room invite does.

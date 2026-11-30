@@ -413,7 +413,6 @@ import {
   RPC_APP_AI_CHANGED,
   RPC_APP_BACKUP_PROGRESS,
   RPC_APP_DEVICE_SYNC_CHANGED,
-  RPC_APP_PEERCHAT_CHANGED,
   RPC_DEVICE_SYNC_NETWORK,
   RPC_DEVICE_SYNC_STATUS,
   RPC_PEERCHAT_PRESENCE,
@@ -969,7 +968,6 @@ export default function App () {
   const [browserBurning, setBrowserBurning] = useState(false)
   // Mounted the first time home shows and kept from then on.
   if (browserSource.kind === 'home' && !browserHomeMounted) setBrowserHomeMounted(true)
-  const [peerChatRevision, setPeerChatRevision] = useState(0)
   // Bumped when the backend says a linked device came or went, or one of its
   // private drives changed, so Hyperdrive and Link Device read again.
   const [deviceSyncRevision, setDeviceSyncRevision] = useState(0)
@@ -1084,9 +1082,6 @@ export default function App () {
 
   // What the backend tells the app as it happens.
   useEffect(() => onBackendRequest((request) => {
-    if (request.command === RPC_APP_PEERCHAT_CHANGED) {
-      setPeerChatRevision((value) => value + 1)
-    }
     if (request.command === RPC_APP_DEVICE_SYNC_CHANGED) {
       setDeviceSyncRevision((value) => value + 1)
     }
@@ -6615,7 +6610,6 @@ export default function App () {
               ? (
                 <PeerChatScreen
                   isDark={browserIsDark}
-                  revision={peerChatRevision}
                   notificationPreferencesReady={peerChatNotifications.isReady}
                   notificationsEnabled={peerChatNotifications.notificationsEnabled}
                   onCallRpc={(command, data = {}) => callRpc(command, data) as Promise<PeerChatResponse>}

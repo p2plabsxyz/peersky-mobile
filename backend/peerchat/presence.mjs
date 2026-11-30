@@ -59,6 +59,15 @@ export function createPeerPresence ({ graceMs = PEER_PRESENCE_GRACE_MS } = {}) {
       return false
     },
 
+    /** Everyone held in any room, for asking about many people at once. */
+    presentAnywhereIds (now = Date.now()) {
+      const ids = new Set()
+      for (const room of lingering.values()) {
+        for (const [peerId, expiresAt] of room) if (expiresAt > now) ids.add(peerId)
+      }
+      return ids
+    },
+
     /**
      * When the next held peer stops counting, so a caller can refresh then.
      * Nothing else changes at that moment, so without it the count would sit

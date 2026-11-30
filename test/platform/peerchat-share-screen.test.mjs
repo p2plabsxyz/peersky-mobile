@@ -18,10 +18,10 @@ test('the send screen waits for the rules and a name, and cleans up after itself
   const chat = screen.indexOf('  if (activeRoom) {\n    return (')
   assert.ok(intro > 0 && onboarding > intro && share > onboarding && chat > share)
   // The same gate, the same clean copies and the same sending as a pick.
-  assert.match(screen, /if \(needsSharedScreening\(targets\)\) \{[\s\S]*?assets = await screenUploads\(assets\)/)
+  assert.match(screen, /const checks = sharedMediaChecks\(targets\)\n\s*if \(checks\) \{[\s\S]*?assets = await screenUploads\(assets, checks\)/)
   assert.match(screen, /await prepareChatPictures\(assets, 'library'\)/)
-  assert.match(screen, /send: \(asset: UploadAsset, target: PeerChatRoom\) => sendAttachmentTo\(target\.roomKey, asset\)/)
-  assert.match(screen, /gapFor: \(target: PeerChatRoom\) => forwardGapMs\(target\.moderation\?\.spamRateLimit\)/)
+  assert.match(screen, /send: \(asset: UploadAsset, target: PeerChatListedRoom\) => sendAttachmentTo\(target\.roomKey, asset\)/)
+  assert.match(screen, /gapFor: \(target: PeerChatListedRoom\) => forwardGapMs\(target\.moderation\?\.spamRateLimit\)/)
   assert.match(screen, /\} finally \{\n {8}deleteChatPictureCopies\(copies\)\n {8}discardSharedFiles\(batch\)/)
   assert.match(screen, /function cancelShare \(\) \{[\s\S]*?onSharedFilesTaken\?\.\(sharedFiles\)\n {4}discardSharedFiles\(sharedFiles\)/)
   // Back cancels it, before it leaves a chat.

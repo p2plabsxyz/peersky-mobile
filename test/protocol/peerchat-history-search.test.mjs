@@ -152,8 +152,7 @@ test('a chat reads further back when asked, and says whether there is more', asy
   const small = await service.getSnapshot({ roomKey: room.roomKey, version: -1, limit: 3 })
   assert.equal(small.messages.length, 200)
   const unchanged = await service.getSnapshot({ roomKey: room.roomKey, version: further.version, limit: 400 })
-  assert.equal(unchanged.messages, null)
-  assert.equal('hasOlder' in unchanged, false)
+  assert.deepEqual(unchanged, { version: further.version })
 })
 
 test('searching finds messages in every chat, newest first, and sends nothing', async (t) => {
