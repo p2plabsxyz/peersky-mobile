@@ -546,6 +546,9 @@ function SyncSheet ({
           setPairingExpiresAt(Number(response.expiresAt) || 0)
           setPairingRenewed(true)
           setCopied(false)
+          // The new code shows under the first step again, for the other
+          // device to take.
+          setReceiveScan(false)
         })
         .catch(() => { renewing = false })
     }
@@ -796,11 +799,13 @@ function SyncSheet ({
     }
   }
 
+  // Copying the code is giving it to the other device: that step is done.
   function copyCode () {
     if (!pairingCode) return
     Clipboard.setString(pairingCode)
     tapFeedback()
     setCopied(true)
+    setReceiveScan(true)
   }
 
   // A desktop scans with its webcam, which is fiddly; pasting the link is the

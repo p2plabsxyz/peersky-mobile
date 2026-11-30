@@ -318,6 +318,13 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   assert.ok(paste.indexOf('await toReceiveStepTwo()') > -1 && paste.indexOf('await toReceiveStepTwo()') < paste.indexOf('Clipboard.getString()'))
   const confirm = screen.slice(screen.indexOf('function confirmRestore'), screen.indexOf('function confirmSend'))
   assert.match(confirm, /setChecking\(String\(code \|\| ''\)\)/)
+  // Copying the code instead of letting it be scanned is giving it away too:
+  // the first step turns green then, not only once the second is done. A new
+  // code shows under the first step again.
+  const copy = screen.slice(screen.indexOf('  function copyCode ()'), screen.indexOf('  function copyLink ()'))
+  assert.match(copy, /setCopied\(true\)\s*setReceiveScan\(true\)/)
+  const renew = screen.slice(screen.indexOf('// The code works for 15 minutes'), screen.indexOf('// While a transfer is out'))
+  assert.match(renew, /setPairingRenewed\(true\)\s*setCopied\(false\)[\s\S]*?setReceiveScan\(false\)/)
 
   const steps = screen.slice(screen.indexOf('function Steps ('), screen.indexOf('function Working ('))
   assert.match(steps, /const state = step < current \? 'done' : step === current \? 'current' : 'waiting'/)
