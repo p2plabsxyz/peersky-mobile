@@ -143,8 +143,8 @@ them off in Edit room: Abuse filter, Profanity & slurs, Adult links, Explicit
 pictures, and Violent or graphic pictures. That choice is signed with their
 key, like the rest of the room's details, so every device knows it came from
 them, and a device takes a message the group allows even where its own groups
-would hold it back. P2P Republic keeps its link and picture checks on whatever
-its details say.
+would hold it back. P2P Republic, the room everyone joins first, keeps every
+check on, and its link and picture checks stay on whatever its details say.
 
 Whatever a group's checks are, the profile picture and a room's picture go
 through both picture checks, since they show outside the group. Pictures are

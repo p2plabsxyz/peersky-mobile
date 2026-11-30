@@ -36,7 +36,9 @@ test('PeerChat states its rules, and the terms they come from', async () => {
   assert.match(PEERCHAT_RULES.join(' '), /No sexual content or nudity, ever\./)
   assert.doesNotMatch(PEERCHAT_RULES.join(' '), /under 18/)
   assert.match(PEERCHAT_RULES.join(' '), /report them\. We read every report\./)
-  assert.match(PEERCHAT_RULES.join(' '), /P2P Republic, a public room anyone can join/)
+  assert.match(PEERCHAT_RULES.join(' '), /P2P Republic, a public room anyone can join, with every check on\./)
+  // Every other group's checks are its maker's to choose.
+  assert.match(PEERCHAT_RULES.join(' '), /Whoever makes a group chooses its checks on text, links and pictures\./)
   assert.equal(PEERCHAT_TERMS_URL, 'https://github.com/p2plabsxyz/peersky-mobile/blob/main/TERMS.md')
 
   const terms = await readFile(new URL('../../TERMS.md', import.meta.url), 'utf8')
