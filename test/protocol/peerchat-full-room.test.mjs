@@ -177,3 +177,19 @@ test('a read of the whole room still finishes when a clear lands in what it read
   resume()
   assert.deepEqual((await read).ids, ['during'])
 })
+
+test('messages stored at the same moment count their bytes once', async (t) => {
+  const running = await phone(t)
+  const service = await running.start()
+  service.setProfile({ username: 'Ada', bio: '' })
+  await service.joinRoom({ roomKey: ROOM })
+  const peer = relay(service)
+  await Promise.all([
+    service.sendMessage({ roomKey: ROOM, message: 'one' }),
+    service.handlePeerMessage(peer, { ...written('two', { id: 'two', ts: Date.now() - 1000 }), type: 'sync', roomKey: ROOM }),
+    service.sendMessage({ roomKey: ROOM, message: 'three' })
+  ])
+  const rooms = [...service.roomStorageBytes.values()].reduce((sum, bytes) => sum + bytes, 0)
+  assert.equal(service.totalStoredBytes, rooms)
+  assert.equal(service.roomStorageBytes.get(ROOM), service.storedBytes(service.feeds.get(ROOM)))
+})

@@ -4106,10 +4106,13 @@ export class PeerChatService {
       throw new Error('PeerChat storage limit reached. Leave unused rooms or clear P2P data.')
     }
     await feed.append(entry)
+    // What the room counts now: another entry may have been stored while
+    // this one was, and counted itself already.
+    const before = this.roomStorageBytes.get(roomKey) || 0
     const measured = this.storedBytes(feed)
-    const measuredRoomBytes = measured !== null && measured >= roomBytes ? measured : projectedRoomBytes
+    const measuredRoomBytes = measured !== null && measured >= before ? measured : before + entryBytes + 1
     this.roomStorageBytes.set(roomKey, measuredRoomBytes)
-    this.totalStoredBytes += measuredRoomBytes - roomBytes
+    this.totalStoredBytes += measuredRoomBytes - before
     // Something new in a room that moved, from somebody who has not moved
     // yet, counts in the room it went to.
     const shown = this.finalRoomKey(roomKey)
