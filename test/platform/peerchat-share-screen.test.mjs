@@ -20,8 +20,8 @@ test('the send screen waits for the rules and a name, and cleans up after itself
   // The same gate, the same clean copies and the same sending as a pick.
   assert.match(screen, /if \(needsSharedScreening\(targets\)\) \{[\s\S]*?assets = await screenUploads\(assets\)/)
   assert.match(screen, /await prepareChatPictures\(assets, 'library'\)/)
-  assert.match(screen, /send: \(asset: UploadAsset, target: PeerChatRoom\) => sendAttachmentTo\(target\.roomKey, asset\)/)
-  assert.match(screen, /gapFor: \(target: PeerChatRoom\) => forwardGapMs\(target\.moderation\?\.spamRateLimit\)/)
+  assert.match(screen, /send: \(asset: UploadAsset, target: PeerChatListedRoom\) => sendAttachmentTo\(target\.roomKey, asset\)/)
+  assert.match(screen, /gapFor: \(target: PeerChatListedRoom\) => forwardGapMs\(target\.moderation\?\.spamRateLimit\)/)
   assert.match(screen, /\} finally \{\n {8}deleteChatPictureCopies\(copies\)\n {8}discardSharedFiles\(batch\)/)
   assert.match(screen, /function cancelShare \(\) \{[\s\S]*?onSharedFilesTaken\?\.\(sharedFiles\)\n {4}discardSharedFiles\(sharedFiles\)/)
   // Back cancels it, before it leaves a chat.

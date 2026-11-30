@@ -188,7 +188,7 @@ export function derivePeerChatTopic (roomKey) {
 // hourKey: in a room whose keys rotate, the hour's key from key-chain.mjs,
 // sealing in place of the room key.
 export function encryptPeerChatMessage (message, roomKey, hourKey = null) {
-  const key = hourKey || derivePeerChatKey(roomKey, MESSAGE_KEY_CONTEXT)
+  const key = hourKey || messageKeyFor(roomKey, MESSAGE_KEY_CONTEXT)
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   let ciphertext = cipher.update(message, 'utf8', 'hex')
@@ -220,14 +220,14 @@ export function decryptPeerChatMessage (payload, roomKey, hourKey = null) {
   try {
     plaintext = decryptPeerChatPayload(
       payload,
-      hourKey || derivePeerChatKey(roomKey, MESSAGE_KEY_CONTEXT)
+      hourKey || messageKeyFor(roomKey, MESSAGE_KEY_CONTEXT)
     )
   } catch (error) {
     if (hourKey) throw error
     try {
       plaintext = decryptPeerChatPayload(
         payload,
-        derivePeerChatKey(roomKey, LEGACY_MESSAGE_KEY_CONTEXT)
+        messageKeyFor(roomKey, LEGACY_MESSAGE_KEY_CONTEXT)
       )
     } catch {
       throw error
@@ -284,6 +284,21 @@ function derivePeerChatKey (roomKey, context) {
   const normalized = normalizePeerChatRoomKey(roomKey)
   if (!normalized) throw new Error('Invalid PeerChat room key')
   return createHash('sha256').update(`${context}${normalized}`).digest()
+}
+
+// A room's message key, worked out once rather than for every message read.
+const messageKeys = new Map()
+const MAX_MESSAGE_KEYS = 256
+
+function messageKeyFor (roomKey, context) {
+  const id = context + roomKey
+  let key = messageKeys.get(id)
+  if (!key) {
+    key = derivePeerChatKey(roomKey, context)
+    messageKeys.set(id, key)
+    if (messageKeys.size > MAX_MESSAGE_KEYS) messageKeys.delete(messageKeys.keys().next().value)
+  }
+  return key
 }
 
 function decryptPeerChatPayload (payload, key) {

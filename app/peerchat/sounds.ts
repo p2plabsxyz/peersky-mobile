@@ -19,8 +19,11 @@ export function playPeerChatSound (kind: 'send' | 'receive' | 'pop', source: Aud
     released = true
     if (releaseTimer) clearTimeout(releaseTimer)
     subscription?.remove()
+    // Let go of the native player now. remove() only took it out of the
+    // module's list, and each one kept its audio threads until the JS heap
+    // happened to collect it: a busy chat piled up hundreds of them.
     try {
-      player?.remove()
+      player?.release()
     } catch {}
   }
 

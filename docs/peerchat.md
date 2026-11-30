@@ -97,6 +97,33 @@ Important files:
 - `backend/peerchat/moderation.mjs`: local content and spam enforcement.
 - `backend/peerchat/runtime.mjs`: shared-runtime service initialization and cleanup.
 
+### A busy room stays light
+
+In a big room something changes many times a second: messages, people coming
+and going, someone's app going to the background. The backend says so the
+moment it happens, and the screen reads again, so what one read costs decides
+how the phone holds up. Each read sends only what changed:
+
+- A list of rooms (the chat list, the notifier) never carries each room's
+  people. Only the open room does, and finding someone asks for P2P Republic's
+  people once, as the window opens.
+- The open room's read (`RPC_PEERCHAT_SNAPSHOT`) sends the backend's `version`
+  the screen holds, the `messagesTag` of its messages and the `picturesTag` of
+  its people's pictures. Nothing comes back for the same version, the messages
+  only when they changed, and the people without their pictures, which come by
+  id only when one of them changed. The room list asks with its version too.
+- The screen hears of a change itself, not through the app's root, and reads at
+  most once every 250 ms. The notifier tells the app only when its counts
+  change, Room info sorts its people only while it is open, and each chat
+  sound lets go of its player as soon as it ends.
+- Who is online is worked out once per list, not for each person; each
+  room's and each hour's message key once, not for each message; and each
+  message in the open room is read from its log and opened once, so a read
+  after a change only opens what is new.
+- The chat file is written later the longer the last write took, so writing
+  takes no more than a twentieth of the time, and at once when the app goes to
+  the background.
+
 ## Moderation
 
 Each phone and desktop filters what it sends and what it receives, on its own.

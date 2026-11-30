@@ -536,10 +536,16 @@ export async function routeRpcRequest (req) {
 
     if (req.command === RPC_PEERCHAT_ROOMS) {
       const peerChat = await getPeerChatService()
+      const { members, version } = parseJsonMessage(req.data) || {}
+      // Nothing changed since that version, so nothing to send.
+      if (Number.isSafeInteger(version) && version === peerChat.version) {
+        replyJson(req, { ok: true, version })
+        return
+      }
       replyJson(req, {
         ok: true,
         profile: peerChat.getProfile(),
-        rooms: peerChat.listRooms(),
+        rooms: peerChat.listRooms({ withMembers: typeof members === 'string' ? members : '' }),
         // Where each room that moved to a new key went. See peerchat/room-move.mjs.
         movedRooms: peerChat.movedRoomsMap(),
         unreadTotal: peerChat.getUnreadTotal(),
