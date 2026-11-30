@@ -93,6 +93,11 @@ describe('what a note is called for an agent', () => {
     // As written: P2PMD's list would say "Notes: Garden" and "Shopping List".
     assert.equal(p2pmdNoteHeading('# Notes\n\n## Garden'), 'Notes')
     assert.equal(p2pmdNoteHeading('# SHOPPING LIST'), 'SHOPPING LIST')
+    // A line that is all bold titles a note but is not its heading, as on
+    // the desktop, so both find the same notes by name.
+    assert.equal(p2pmdNoteHeading('**Groceries**\n- milk'), '')
+    assert.equal(p2pmdNoteHeading('__Plan__:\ntext'), '')
+    assert.equal(p2pmdNoteHeading('**Groceries**\n\n## Fruit'), 'Fruit')
     assert.equal(p2pmdNoteHeading('Reading\n=======\ntext'), 'Reading')
     for (const none of ['', 'just words', '- a\n- b', '```\n# in code\n```']) assert.equal(p2pmdNoteHeading(none), '')
   })

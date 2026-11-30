@@ -127,11 +127,12 @@ function summaryOf (blocks) {
 
 /**
  * A note's own heading: the first of its highest level, without Markdown,
- * as the writer wrote it. '' for a note with none. An agent finds a note by
- * this (ai/agent-notes.mjs), as PeerSky Desktop does.
+ * as the writer wrote it. '' for a note with none: a line that is all bold
+ * names a title, never a note. An agent finds a note by this
+ * (ai/agent-notes.mjs), as PeerSky Desktop does.
  */
 export function p2pmdNoteHeading (content) {
-  const headings = blocksOf(content).filter((b) => b.type === 'heading' && stripMarkdown(b.text))
+  const headings = blocksOf(content).filter((b) => b.type === 'heading' && b.level <= 6 && stripMarkdown(b.text))
   if (!headings.length) return ''
   const top = Math.min(...headings.map((h) => h.level))
   return stripMarkdown(headings.find((h) => h.level === top).text)
