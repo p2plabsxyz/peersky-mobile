@@ -800,12 +800,24 @@ const CELL_MIN = 56
 const CELL_MAX = 220
 const WIDE_LETTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|\p{Extended_Pictographic}/u
 
-/** How many letters wide a cell's text is drawn: its marks do not show, and a CJK letter or an emoji is two. */
-function cellLetters (cell) {
-  const shown = String(cell ?? '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~\\]/g, '')
+// Code in a cell is drawn in a monospace face at 13.5 points, wider than
+// the words around it (8.1 points a letter on an iPhone, 8.4 on Android):
+// sized as words, "reverse()" wrapped its ")".
+const CODE_LETTER = 8.5
+const CODE_SPAN = /`([^`\n]+)`/g
+
+/** How many letters wide a text is drawn: a CJK letter or an emoji is two. */
+function letters (text) {
   let count = 0
-  for (const letter of shown) count += WIDE_LETTER.test(letter) ? 2 : 1
+  for (const letter of text) count += WIDE_LETTER.test(letter) ? 2 : 1
   return count
+}
+
+/** How wide a cell's text is drawn, in points: its marks do not show, and code is wider. */
+function cellWidth (cell) {
+  let code = 0
+  const words = String(cell ?? '').replace(CODE_SPAN, (_, inner) => { code += letters(inner); return '' })
+  return letters(words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~\\]/g, '')) * CELL_LETTER + code * CODE_LETTER
 }
 
 /**
@@ -815,8 +827,8 @@ function cellLetters (cell) {
 export function tableColumnWidths (head, rows) {
   const all = [Array.isArray(head) ? head : [], ...(Array.isArray(rows) ? rows : [])]
   return all[0].map((_, column) => {
-    let letters = 0
-    for (const row of all) letters = Math.max(letters, cellLetters(row?.[column]))
-    return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(letters * CELL_LETTER) + CELL_PADDING))
+    let width = 0
+    for (const row of all) width = Math.max(width, cellWidth(row?.[column]))
+    return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(width) + CELL_PADDING))
   })
 }

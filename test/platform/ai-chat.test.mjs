@@ -729,6 +729,10 @@ describe('an answer\'s Markdown, as it comes', () => {
     assert.deepEqual(tableColumnWidths(['**Venus**'], []), tableColumnWidths(['Venus'], []))
     assert.deepEqual(tableColumnWidths(['[docs](https://example.com/a/long/address)'], []), tableColumnWidths(['docs'], []))
     assert.deepEqual(tableColumnWidths(['東京都東京都'], []), tableColumnWidths(['abcdefghijkl'], []))
+    // Code is drawn monospace at 13.5 points (8.41 a letter on Android),
+    // wider than words: a cell of ".toUpperCase()" wrapped its ")".
+    const [code] = tableColumnWidths(['`.toUpperCase()`'], [])
+    assert.ok(code - 16 >= 14 * 8.41, String(code))
     assert.deepEqual(tableColumnWidths([], []), [])
     assert.deepEqual(tableColumnWidths(null, null), [])
     // The screen gives every cell of a column that width, and no other.
