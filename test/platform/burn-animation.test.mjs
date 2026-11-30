@@ -16,7 +16,7 @@ import {
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
 // iPhone SE, iPhone, iPhone Air, iPhone Pro Max, iPad, iPad landscape.
 const HEIGHTS = [568, 844, 912, 956, 1194, 834]
-const MOTIONS = ['full', 'calm', 'still']
+const MOTIONS = ['full', 'still']
 
 // Burning used to happen the moment you confirmed, with nothing to show for
 // it. Now the flames go up and the tabs go under their cover.
@@ -37,21 +37,14 @@ test('the tabs are burned under the flames, not before them', async () => {
   assert.match(app, /<BurnAnimation onBurn=\{burnBrowserTabs\} onDone=\{\(\) => setBrowserBurning\(false\)\} \/>/)
 })
 
-// An iPhone with Reduce Motion on got a fire that faded in and out where it
-// stood, so the fire never went up there. iOS keeps a plain slide with
-// Reduce Motion, so the fire still goes up and off the top, with nothing else
-// moving. Android's Remove animations turns every animation off: still there.
-test('Reduce Motion on an iPhone still takes the fire up and off the top', () => {
-  assert.equal(burnMotion({ reduceMotion: false, platform: 'ios' }), 'full')
-  assert.equal(burnMotion({ reduceMotion: false, platform: 'android' }), 'full')
-  assert.equal(burnMotion({ reduceMotion: true, platform: 'ios' }), 'calm')
-  assert.equal(burnMotion({ reduceMotion: true, platform: 'android' }), 'still')
-  const calm = burnPlan({ height: 812, motion: 'calm' })
-  const full = burnPlan({ height: 812, motion: 'full' })
-  assert.deepEqual({ ...calm, motion: 'full' }, full)
-  assert.equal(burnTravelAt(calm, 0), 0)
-  assert.equal(burnTravelAt(calm, calm.come), 1)
-  assert.equal(burnTravelAt(calm, calm.goAt + calm.go), 2)
+// With Reduce Motion on, an iPhone's fire still slid up the whole screen and
+// off the top. Apple asks for less motion there, so Reduce Motion on iOS and
+// Remove animations on Android both give the still fade, and no fire moves.
+test('Reduce Motion or Remove animations gives the still fade', () => {
+  assert.equal(burnMotion({ reduceMotion: false }), 'full')
+  assert.equal(burnMotion({ reduceMotion: true }), 'still')
+  const still = burnPlan({ height: 812, motion: burnMotion({ reduceMotion: true }) })
+  for (let ms = 0; ms <= still.goAt + still.go; ms += 10) assert.equal(burnTravelAt(still, ms), 1)
 })
 
 test('the fire shows and covers the screen before the tabs burn, however it moves', () => {
@@ -129,7 +122,7 @@ test('the component draws what the plan says', async () => {
   // Nothing burns the tabs at once: only the timer, and once.
   assert.doesNotMatch(animation, /if \(reduceMotion\) \{\s+callbacks\.current\.onBurn\(\)/)
   assert.match(animation, /const plan = burnPlan\(\{ height: heightRef\.current, motion \}\)\s+const startedAt = Date\.now\(\)\s+burnTimer = setTimeout\(burn, plan\.burnAt\)/)
-  assert.match(animation, /const motion = burnMotion\(\{ reduceMotion, platform: Platform\.OS \}\)/)
+  assert.match(animation, /const motion = burnMotion\(\{ reduceMotion \}\)/)
   // The burn and the mark that it happened land in one render, and the fire
   // goes after it, never on a clock of its own.
   assert.match(animation, /if \(lit \|\| !active\) return\s+lit = true\s+try \{\s+callbacks\.current\.onBurn\(\)\s+\} finally \{\s+setBurned\(true\)\s+\}/)
@@ -148,12 +141,8 @@ test('the component draws what the plan says', async () => {
   assert.match(animation, /presence\.setValue\(0\)\s+rise\.setValue\(1\)\s+bird\.setValue\(1\)/)
   assert.match(animation, /Animated\.timing\(presence, \{ duration: plan\.come, toValue: 1, useNativeDriver: true \}\)/)
   assert.match(animation, /style=\{\[StyleSheet\.absoluteFill, styles\.overlay, \{ opacity: presence \}\]\}/)
-  // Calm: no flicker, sparks, shake, bounce or zoom; only the trip up.
-  const calm = animation.slice(animation.indexOf("if (plan.motion === 'calm') {"), animation.indexOf('flickering.start()'))
-  assert.match(calm, /Animated\.timing\(bird, \{ duration: 150, toValue: 1, useNativeDriver: true \}\)/)
-  assert.match(calm, /return\s+\}\s*$/)
-  assert.match(animation, /outputRange: \[calm \? 1 : 0\.3, 1\]/)
-  assert.match(animation, /outputRange: \[1, 1, calm \? 1 : 1\.15\]/)
+  // Only two ways to move: up and off, or still.
+  assert.doesNotMatch(animation, /calm|Platform/)
   // Opaque behind the flames, so the old tabs never show between tongues.
   assert.match(animation, /scorch: \{ backgroundColor: '#1c0703' \}/)
   assert.match(animation, /overlay: \{ zIndex: 1000 \}/)
