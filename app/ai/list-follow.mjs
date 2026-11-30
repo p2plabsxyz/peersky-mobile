@@ -47,7 +47,7 @@ export const RELEASE_MS = 120
 
 /**
  * A list that follows an answer down by the rules above. AI Chat's own
- * chats and agent chats both use it (useListFollow.ts), so they scroll alike.
+ * chats and agent chats both use it (useListFollow in ListFollow.tsx), so they scroll alike.
  * Only the person's own scrolling leaves the end, and nothing moves the list
  * under their finger or while it glides from their swipe: a map, the
  * sources or a step arriving make the answer taller at once, and that is no

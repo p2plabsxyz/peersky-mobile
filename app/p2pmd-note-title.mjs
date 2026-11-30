@@ -11,7 +11,8 @@
 // offline, and a model in the AI mesh may be on another device, which would
 // send the note there.
 //
-// Mirror of note-title.js in p2pmd. Keep them in step.
+// The title itself is backend/p2pmd/note-title.mjs, a mirror of note-title.js
+// in p2pmd. Keep them in step.
 
 import { p2pmdNoteTitle } from '../backend/p2pmd/note-title.mjs'
 import { msg, t, tKey } from './i18n/i18n.mjs'

@@ -8,7 +8,7 @@ import { getAIMemory } from './ai-memory-store'
 import { isAISettingOn, readAISettings } from './ai-setting'
 import { voiceNative } from './voice/voice-native'
 
-// What an agent asks of the app (backend/ai/agents.mjs, RPC_APP_AI_AGENT).
+// What an agent asks of the app (backend/ai/agent-phone.mjs askApp, RPC_APP_AI_AGENT).
 // To open a tab the person just allowed: the backend asks only after the
 // person pressed Allow on that very address, the address is checked again
 // here, and the tab opens behind the chat, so the agent goes on. And to

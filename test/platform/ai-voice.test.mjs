@@ -1476,7 +1476,7 @@ describe('voice mode ends when you ask it to', () => {
     assert.equal(loop.isOpen, true)
   })
 
-  test('the screen ends voice mode when the loop says so, and the desktop has the same lists', async () => {
+  test('the screen ends voice mode when the loop says so', async () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /onEnd: \(\) => hooks\.current\.onClose\(\)/)
     const loop = await read('app/ai/voice/voice-loop.mjs')
