@@ -141,8 +141,10 @@ item items entry entries about called named name each all every please also only
   // The part of the note an instruction is about, as { kind, start, end,
   // label }: "selection" for text selected in the note, "section" for the
   // one section the instruction names, "heading" for a heading's own line,
-  // "note" when nothing says.
-  function editScope (note, instruction, { selStart = 0, selEnd = 0 } = {}) {
+  // "note" when nothing says. `wholeNote`: the ask is about the note as a
+  // whole, such as slides asked of a note that is no deck yet. A deck made
+  // of one section left the rest of the note on its first slide.
+  function editScope (note, instruction, { selStart = 0, selEnd = 0, wholeNote = false } = {}) {
     const text = String(note ?? '')
     // Without the blank lines at its end, which no model writes back.
     const whole = { kind: 'note', start: 0, end: text.trimEnd().length, label: 'the note' }
@@ -156,7 +158,7 @@ item items entry entries about called named name each all every please also only
       return { kind: 'selection', start, end, label: 'the selected text' }
     }
     const asked = String(instruction || '')
-    if (WHOLE.test(asked)) return whole
+    if (wholeNote || WHOLE.test(asked)) return whole
     const sections = sectionsOf(text)
     if (sections.length < 2) return whole
 

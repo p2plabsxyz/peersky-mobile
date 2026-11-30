@@ -4952,7 +4952,10 @@ export function getP2pmdEditorPage () {
         const draft = input.value
         const mode = aiText.chooseMode(prompt, draft)
         const slides = aiText.wantsSlides(prompt) || (mode === 'edit' && aiText.hasSlideMarks(draft))
-        const meta = { mode, slides, sourceHash: aiText.noteHash(draft) }
+        // Slides asked of a note that is no deck yet: all of it becomes one,
+        // and the slides show once it is written.
+        const deck = aiText.wantsSlides(prompt) && !hasSlideBreaks(draft)
+        const meta = { mode, slides, deck, sourceHash: aiText.noteHash(draft) }
         let maxTokens = 4096
         // A question about a note too long to go whole with a full answer
         // (a phone's model reads 8192 tokens at once) goes with the parts
@@ -4968,7 +4971,7 @@ export function getP2pmdEditorPage () {
         if (mode === 'edit') {
           // An edit is kept to the part of the note it is about: the model
           // writes that part again, and only what differs goes in.
-          const scope = aiEdit.editScope(draft, prompt, freshAiSelection())
+          const scope = aiEdit.editScope(draft, prompt, { ...freshAiSelection(), wholeNote: deck })
           const part = draft.slice(scope.start, scope.end)
           if (scope.kind !== 'note') {
             messages = aiEdit.editMessages(prompt, part, '', { heading: scope.kind === 'heading', slides: slides ? aiText.EDIT_SLIDES : '' })
@@ -5144,6 +5147,7 @@ export function getP2pmdEditorPage () {
           setAiStatus(mode === 'edit' ? 'Done. Edited the note.' : 'Done. Wrote ' + words + (words === 1 ? ' word.' : ' words.'))
           clearAiPrompt()
           closeAiAfterWrite()
+          showAiDeck(job)
         } else {
           // The note changed while the model wrote, or the host went away:
           // what it wrote waits here rather than going over the note.
@@ -5244,8 +5248,15 @@ export function getP2pmdEditorPage () {
         }
         clearAiPrompt()
         closeAiAfterWrite()
+        showAiDeck(job)
         settle()
         if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
+      }
+
+      // A deck Local AI wrote into a note that was no deck shows as slides,
+      // as the Slides button shows it.
+      function showAiDeck(job) {
+        if (job.meta.deck && hasSlideBreaks(input.value)) setViewMode('slides')
       }
 
       // One change into the note, the way typing goes in, without the

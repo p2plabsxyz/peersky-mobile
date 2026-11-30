@@ -197,7 +197,7 @@ describe('the editor', () => {
     assert.match(server, /const embeddedAiEdit = createP2pmdAiEdit\.toString\(\)/)
     assert.match(server, /const aiEdit = \(\$\{embeddedAiEdit\}\)\(aiText\)/)
     // An edit goes to the model as its part, never as the whole note to write again.
-    assert.match(server, /aiEdit\.editScope\(draft, prompt, freshAiSelection\(\)\)/)
+    assert.match(server, /aiEdit\.editScope\(draft, prompt, \{ \.\.\.freshAiSelection\(\), wholeNote: deck \}\)/)
     assert.match(server, /aiEdit\.editMessages\(prompt, part, '', \{ heading: scope\.kind === 'heading'/)
     // Without memory, as on the desktop, unless Update came from news in memory.
     assert.match(server, /memory: \(mode !== 'edit' && !fitted\) \|\| fromNews,/)

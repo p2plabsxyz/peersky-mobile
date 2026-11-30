@@ -5,6 +5,7 @@ import { describe, test } from 'node:test'
 import vm from 'node:vm'
 
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
+import { createP2pmdAiEdit } from '../../backend/p2pmd/ai-edit.mjs'
 import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
 import { hasSlideBreaks, splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
 import { getP2pmdEditorPage } from '../../backend/p2pmd/server.mjs'
@@ -1000,7 +1001,7 @@ describe('Local AI in P2PMD', () => {
     test('only an answer that went into the note closes it: a question, a failure or a stop keeps the prompt there', () => {
       const finish = slice('async function finishAiJob(job, end) {', 'async function finishAiEdit(job, raw) {')
       assert.equal(finish.match(/closeAiAfterWrite\(\)/g).length, 1)
-      assert.match(finish, /setAiStatus\(mode === 'edit' \? 'Done\. Edited the note\.' : 'Done\. Wrote ' \+ words \+ \(words === 1 \? ' word\.' : ' words\.'\)\)\n\s+clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+\} else \{/)
+      assert.match(finish, /setAiStatus\(mode === 'edit' \? 'Done\. Edited the note\.' : 'Done\. Wrote ' \+ words \+ \(words === 1 \? ' word\.' : ' words\.'\)\)\n\s+clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+showAiDeck\(job\)\n\s+\} else \{/)
       const question = finish.slice(finish.indexOf("if (mode === 'question') {"), finish.indexOf('await aiNoteEditable()'))
       assert.doesNotMatch(question, /closeAiAfterWrite|aiBackdrop\.hidden = true/)
       const stopped = finish.slice(0, finish.indexOf("if (mode === 'edit' && job.meta.scope) {"))
@@ -1008,7 +1009,7 @@ describe('Local AI in P2PMD', () => {
       const edit = slice('async function finishAiEdit(job, raw) {', 'function applyAiChange(start, end, text) {')
       assert.equal(edit.match(/closeAiAfterWrite\(\)/g).length, 1)
       assert.match(edit, /await aiNoteSynced\(\)\n\s+if \(!result\.count\) aiBackdrop\.hidden = false/)
-      assert.match(edit, /clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+settle\(\)\n\s+if \(aiMemoryOn\)/)
+      assert.match(edit, /clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+showAiDeck\(job\)\n\s+settle\(\)\n\s+if \(aiMemoryOn\)/)
       // Opening the panel, typing in the note, or AI going off ends the notice.
       assert.match(slice('async function openAiPanel() {', 'function closeAiPanel() {'), /hideAiDone\(\)/)
       assert.match(page, /input\.addEventListener\('focus', hideAiDone\)/)
@@ -1022,6 +1023,63 @@ describe('Local AI in P2PMD', () => {
   // it stayed one slide in the slides view and in Export slides, here and on
   // the desktop. A small model also numbers its slides, writes front matter,
   // puts speaker notes in plain text, or forgets the --- altogether.
+  // "create slides from the project ideas we discussed" came out as no
+  // slides. Asked in another language the ask was not seen as one for slides,
+  // "slides from my notes" was answered in the panel, a note with an "Ideas"
+  // section got a deck in that section with the rest of the note on its
+  // first slide, and the deck that did go in showed as a plain note.
+  describe('slides asked in a person\'s own words', () => {
+    const NOTE = '# Weekly notes\n\nMet with Sam about the town project.\n\n## To do\n\n- Ask the library about a room\n\n## Ideas\n\n- Offline recipe swap\n- Garden planner\n'
+    const page = getP2pmdEditorPage()
+    const slice = (from, to) => {
+      const start = page.indexOf(from)
+      const end = page.indexOf(to, start)
+      assert.ok(start !== -1 && end > start, from)
+      return page.slice(start, end)
+    }
+
+    test('knows slides asked for in the languages the app comes in, and never a cover letter, foil or slices', () => {
+      const asks = ['crea una presentación sobre la energía solar', 'Haz diapositivas de mis notas', 'Erstelle Folien über Bienen', 'Mach eine Präsentation', "maak dia's over bijen", 'fais une présentation sur les abeilles', 'faça uma apresentação sobre abelhas', 'fai delle diapositive', 'zrób slajdy o pszczołach', 'Arılar hakkında slaytlar hazırla', 'сделай слайды про пчёл', 'зроби презентацію', 'ミツバチのスライドを作って', '做一个关于蜜蜂的幻灯片', '製作蜜蜂簡報', '벌에 대한 슬라이드 만들어', 'ทำสไลด์เรื่องผึ้ง', 'मधुमक्खियों पर स्लाइड बनाओ', 'মৌমাছি নিয়ে স্লাইড বানাও', 'درباره زنبور اسلاید بساز', 'شہد کی مکھیوں پر سلائیڈز بنائیں', 'اصنع عرض تقديمي عن النحل', 'tạo trang chiếu về ong', 'buat presentasi tentang lebah']
+      for (const prompt of asks) assert.equal(ai.wantsSlides(prompt), true, prompt)
+      const others = ['escribe una carta de presentación para un trabajo', 'escreva uma carta de apresentação', 'scrivi una lettera di presentazione', 'Kartoffeln in Folie backen', 'Folienkartoffeln mit Quark', 'شرائح البطاطس المقلية', 'a recipe with potato slices', 'the slider settings', 'Escribe una receta']
+      for (const prompt of others) assert.equal(ai.wantsSlides(prompt), false, prompt)
+    })
+
+    test('makes slides of a note when slides are asked for with no other verb, in any language', () => {
+      for (const prompt of ['slides from my notes', 'Slides about the ideas, please', 'Haz diapositivas de mis notas', 'ミツバチのスライドを作って']) assert.equal(ai.chooseMode(prompt, NOTE), 'edit', prompt)
+      for (const prompt of ['What are slides?', 'Summarize the slides', 'Explain slide 3', 'presentation tips', 'Thanks!']) assert.equal(ai.chooseMode(prompt, NOTE), 'question', prompt)
+    })
+
+    test('makes the whole note the deck, never one section of it', () => {
+      const edit = createP2pmdAiEdit({ withoutChatter: ai.withoutChatter })
+      const prompt = 'create slides from the project ideas we discussed'
+      assert.equal(edit.editScope(NOTE, prompt).kind, 'section')
+      assert.equal(edit.editScope(NOTE, prompt, { wholeNote: true }).kind, 'note')
+      const at = NOTE.indexOf('- Offline')
+      assert.equal(edit.editScope(NOTE, prompt, { selStart: at, selEnd: at + 10, wholeNote: true }).kind, 'selection')
+      const run = slice('async function runAi() {', '// The app\'s run, as it goes')
+      assert.match(run, /const deck = aiText\.wantsSlides\(prompt\) && !hasSlideBreaks\(draft\)\n\s+const meta = \{ mode, slides, deck, sourceHash: aiText\.noteHash\(draft\) \}/)
+      assert.match(run, /aiEdit\.editScope\(draft, prompt, \{ \.\.\.freshAiSelection\(\), wholeNote: deck \}\)/)
+    })
+
+    test('a deck written into a note that was no deck shows as slides', () => {
+      const code = slice('function showAiDeck(job) {', '// One change into the note')
+      const shown = []
+      const input = { value: '' }
+      // eslint-disable-next-line no-new-func
+      const showAiDeck = new Function('input', 'hasSlideBreaks', 'setViewMode', `${code}; return showAiDeck`)(input, hasSlideBreaks, (mode) => shown.push(mode))
+      input.value = '# Ideas\n\n---\n\n## Recipe swap'
+      showAiDeck({ meta: { deck: true } })
+      assert.deepEqual(shown, ['slides'])
+      // A note that was a deck already, an edit that asked for no slides, a
+      // run from before this, or a model that wrote no slides: the view stays.
+      for (const meta of [{ deck: false }, {}]) showAiDeck({ meta })
+      input.value = '# Ideas\n\nNo slides here'
+      showAiDeck({ meta: { deck: true } })
+      assert.deepEqual(shown, ['slides'])
+    })
+  })
+
   describe('slides from Local AI', () => {
     const desktopSplit = (md) => md.split(/\n\n---\n\n|^---\n\n|\n\n---$|^<!-- slide -->$/gm).map((s) => s.trim()).filter(Boolean)
     const slidesOf = (md) => {
