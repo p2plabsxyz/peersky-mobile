@@ -7,7 +7,8 @@ import test from 'node:test'
 // files go to PeerChat's send screen, through the same activity.
 
 const require = createRequire(import.meta.url)
-const { addShareToOpenActivity } = require('../../plugins/with-share-to-open.js')
+const { addShareToOpenActivity, keepNewIntent, NEW_INTENT_MARKER } = require('../../plugins/with-share-to-open.js')
+const { keepAppOnBack } = require('../../plugins/with-android-back-keeps-app.js')
 const read = (file) => readFile(new URL(`../../${file}`, import.meta.url), 'utf8')
 
 const manifest = () => ({
@@ -74,4 +75,20 @@ test('it opens the link in the app as a tapped link would, and is in the build',
   assert.match(activity, /finish\(\)/)
   const app = JSON.parse(await read('app.json'))
   assert.ok(app.expo.plugins.includes('./plugins/with-share-to-open'))
+})
+
+// A file shared after Android ended PeerSky in the background reached
+// MainActivity as a new intent before React Native was up, which dropped it:
+// the send screen showed nothing, or the share that first opened PeerSky.
+// MainActivity now keeps each new intent as its own, for the app to read.
+test('a share or link that comes while PeerSky starts is kept', () => {
+  const template = 'package xyz.p2plabs.peersky\nimport android.os.Bundle\n\nclass MainActivity : ReactActivity() {\n  override fun getMainComponentName(): String = "main"\n}\n'
+  const source = keepNewIntent(keepAppOnBack(template))
+  assert.ok(source.startsWith('package xyz.p2plabs.peersky\nimport android.content.Intent\nimport android.os.Bundle\n'))
+  assert.ok(source.includes(NEW_INTENT_MARKER))
+  assert.match(source, /override fun onNewIntent\(intent: Intent\) \{\n {4}setIntent\(intent\)\n {4}super\.onNewIntent\(intent\)\n {2}\}\n\}\n$/)
+  assert.match(source, /override fun invokeDefaultOnBackPressed\(\)/)
+  assert.equal(keepNewIntent(source), source)
+  assert.equal(source.split('import android.content.Intent').length, 2)
+  assert.throws(() => keepNewIntent(template.replace('}\n', '  override fun onNewIntent(intent: Intent) {}\n}\n')), /already has onNewIntent/)
 })

@@ -30,7 +30,6 @@ class PeerSkyShareInboxModule : Module() {
 
   private val lock = Any()
   private val pending = mutableListOf<Pending>()
-  private val seen = mutableSetOf<String>()
 
   override fun definition() = ModuleDefinition {
     Name("PeerSkyShareInbox")
@@ -71,12 +70,23 @@ class PeerSkyShareInboxModule : Module() {
       maxOf(0, uris.size - SharedFileNames.MAX_FILES) + maxOf(0, count - MAX_LISTED)
     val failed = intent.getIntExtra(EXTRA_FAILED, 0).coerceIn(0, MAX_LISTED)
     if (uris.isEmpty() && skipped == 0 && failed == 0) return
+    val context = appContext.reactContext ?: return
     synchronized(lock) {
-      if (!seen.add(id!!)) return
+      if (!takeOnce(context, id!!)) return
       pending.add(Pending(id, uris.take(SharedFileNames.MAX_FILES), skipped, failed))
     }
     // Taken once: a reload of the app reads the activity's intent again.
     intent.removeExtra(EXTRA_SHARE_ID)
+  }
+
+  // A share is taken once, in this run or any later one. When Android starts
+  // PeerSky again for a task that a share opened, from Recents or after it
+  // ended PeerSky in the background, it hands over that share's intent again.
+  private fun takeOnce(context: Context, id: String): Boolean {
+    val store = context.getSharedPreferences(TAKEN_STORE, Context.MODE_PRIVATE)
+    val taken = SharedFileNames.takenWith(store.getString(TAKEN_KEY, null), id) ?: return false
+    store.edit().putString(TAKEN_KEY, taken).apply()
+    return true
   }
 
   private fun isOwnProvider(context: Context, uri: Uri): Boolean {
@@ -216,6 +226,8 @@ class PeerSkyShareInboxModule : Module() {
     const val EXTRA_SKIPPED = "xyz.p2plabs.peersky.extra.SHARE_SKIPPED"
     const val EXTRA_FAILED = "xyz.p2plabs.peersky.extra.SHARE_FAILED"
     private const val STAGING_FOLDER = "peersky-share"
+    private const val TAKEN_STORE = "peersky-share-inbox"
+    private const val TAKEN_KEY = "taken"
     private const val MAX_LISTED = 1000
     private const val COPY_BUFFER_BYTES = 256 * 1024
     private const val SPACE_CHECK_BYTES = 64L * 1024 * 1024

@@ -1,4 +1,4 @@
-const { withAndroidManifest, withDangerousMod } = require('@expo/config-plugins')
+const { withAndroidManifest, withDangerousMod, withMainActivity } = require('@expo/config-plugins')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -16,6 +16,17 @@ const TEMPLATE_DIRECTORY = path.join(__dirname, 'templates')
 const SOURCE_FILE = 'ShareToOpenActivity.kt'
 const TEST_FILE = 'ShareToOpenActivityTest.kt'
 const SHARE_ACTIONS = ['android.intent.action.SEND', 'android.intent.action.SEND_MULTIPLE']
+
+// A share or a link that comes while Android starts PeerSky again, after it
+// ended PeerSky in the background, reaches MainActivity before React Native is
+// up, and React Native drops it. Kept as the activity's intent, the app reads
+// it once it is up (modules/peersky-share-inbox and the launch link).
+const NEW_INTENT_MARKER = '// PeerSky: a share or link that comes while PeerSky starts is kept'
+const NEW_INTENT_OVERRIDE = `  ${NEW_INTENT_MARKER} (plugins/with-share-to-open.js).
+  override fun onNewIntent(intent: Intent) {
+    setIntent(intent)
+    super.onNewIntent(intent)
+  }`
 
 function addShareToOpenActivity (manifest) {
   const application = manifest.manifest.application?.[0]
@@ -41,9 +52,29 @@ function addShareToOpenActivity (manifest) {
   return manifest
 }
 
+/** MainActivity.kt keeping each new intent as its own, once. */
+function keepNewIntent (source) {
+  if (source.includes(NEW_INTENT_MARKER)) return source
+  if (source.includes('fun onNewIntent(')) throw new Error('with-share-to-open: MainActivity already has onNewIntent')
+  const end = source.lastIndexOf('}')
+  if (!/^package [^\n]+\n/.test(source) || end === -1) throw new Error('with-share-to-open: MainActivity class not found')
+  const body = source.includes('import android.content.Intent\n')
+    ? source.slice(0, end)
+    : source.slice(0, end).replace(/^package [^\n]+\n/, (line) => `${line}import android.content.Intent\n`)
+  return `${body.trimEnd()}\n\n${NEW_INTENT_OVERRIDE}\n}\n`
+}
+
 module.exports = function withShareToOpen (config) {
   config = withAndroidManifest(config, (androidConfig) => {
     androidConfig.modResults = addShareToOpenActivity(androidConfig.modResults)
+    return androidConfig
+  })
+
+  config = withMainActivity(config, (androidConfig) => {
+    if (androidConfig.modResults.language !== 'kt') {
+      throw new Error('with-share-to-open: MainActivity is expected in Kotlin')
+    }
+    androidConfig.modResults.contents = keepNewIntent(androidConfig.modResults.contents)
     return androidConfig
   })
 
@@ -76,3 +107,5 @@ function writeFromTemplate (directory, filename, packageName) {
 }
 
 module.exports.addShareToOpenActivity = addShareToOpenActivity
+module.exports.keepNewIntent = keepNewIntent
+module.exports.NEW_INTENT_MARKER = NEW_INTENT_MARKER

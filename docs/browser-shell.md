@@ -176,10 +176,9 @@ covers the screen, and it goes on up and off the top once the burn is on the
 screen: on a busy phone it waits over the screen until then, so the old tabs
 are never seen going. Its clock starts once it is laid out and a frame has
 gone by, so a slow first frame (the first burn after PeerSky opens, a busy
-phone) cannot use up the rise before anything shows. With Reduce Motion on an
-iPhone it still goes up and off the top in one steady move, and nothing else
-moves: no flicker, sparks, shake or zoom. With Remove animations on Android it
-fades in where it stands, the tabs burn under it, and it fades out.
+phone) cannot use up the rise before anything shows. With Reduce Motion on iOS
+or Remove animations on Android it does not move: it fades in where it stands,
+the tabs burn under it, and it fades out once the burn is on the screen.
 
 ## Home wallpaper
 

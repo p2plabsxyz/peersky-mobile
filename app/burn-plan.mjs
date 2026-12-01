@@ -37,23 +37,21 @@ export function burnGeometry (height) {
 
 /**
  * How the fire moves. 'full': up the screen and on up and off the top, its
- * flames flickering, sparks rising and the bird bouncing in. 'calm', Reduce
- * Motion on iOS: the same one steady move up and off, and nothing else moves,
- * as iOS itself still slides sheets up then and drops bounces and zooms.
- * 'still', Remove animations on Android, which turns every animation off: it
- * fades in where it stands and fades out. Reduce Motion used to give the still
- * fire on iOS too, so an iPhone with it on never saw the fire go up.
+ * flames flickering, sparks rising and the bird bouncing in. 'still', with
+ * Reduce Motion on iOS or Remove animations on Android: it fades in where it
+ * stands, the tabs burn under it, and it fades out. With Reduce Motion it
+ * used to slide up and off the top all the same, and Apple asks for less
+ * motion there.
  *
- * @param {{ reduceMotion: boolean, platform: string }} options
- * @returns {'full' | 'calm' | 'still'}
+ * @param {{ reduceMotion: boolean }} options
+ * @returns {'full' | 'still'}
  */
-export function burnMotion ({ reduceMotion, platform }) {
-  if (!reduceMotion) return 'full'
-  return platform === 'android' ? 'still' : 'calm'
+export function burnMotion ({ reduceMotion }) {
+  return reduceMotion ? 'still' : 'full'
 }
 
 /**
- * @typedef {{ motion: 'full' | 'calm' | 'still', come: number, goAt: number, go: number, burnAt: number, birdAt: number, shakeAt: number }} BurnPlan
+ * @typedef {{ motion: 'full' | 'still', come: number, goAt: number, go: number, burnAt: number, birdAt: number, shakeAt: number }} BurnPlan
  */
 
 /**
@@ -64,7 +62,7 @@ export function burnMotion ({ reduceMotion, platform }) {
  * phone the fire waits over the screen until then. It used to go on its own
  * clock and showed the old tabs again for as long as the burn took to land.
  *
- * @param {{ height: number, motion?: 'full' | 'calm' | 'still' }} options
+ * @param {{ height: number, motion?: 'full' | 'still' }} options
  * @returns {BurnPlan}
  */
 export function burnPlan ({ height, motion = 'full' }) {

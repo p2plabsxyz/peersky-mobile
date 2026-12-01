@@ -196,25 +196,30 @@ test('Send from here keeps sending when the sheet closes, shows the same link ag
 
 test('what the camera sees decides the direction', async () => {
   const screen = await read('app/settings/LinkDevice.tsx')
-  const handle = screen.slice(screen.indexOf('async function handleCode'), screen.indexOf('async function receive'))
+  const handle = screen.slice(screen.indexOf('async function handleCode'), screen.indexOf('function askSwitch'))
 
   assert.match(handle, /classifyLinkDeviceCode\(text\)/)
-  assert.match(handle, /result\.kind === 'transfer' && result\.url\) \{\s*await receive\(result\.url\)/)
+  assert.match(handle, /await receive\(url\)/)
   // A desktop's code sends to the desktop: it takes the tabs and bookmarks.
-  assert.match(handle, /if \(result\.code\) confirmSend\(result\.code, result\.deviceType === 'desktop'\)/)
-  assert.doesNotMatch(handle, /send to this phone instead/)
+  assert.match(handle, /confirmSend\(code, toDesktop\)/)
 
-  // But each tab takes only its own kind of code. Scanning the other device's
-  // receiving code in step 3 of Receive here used to offer to send from this
-  // phone; now it says which code belongs there. Checked before either action.
-  const wrongOnReceive = handle.indexOf("result.kind === 'pairing' && direction === 'receive'")
-  const wrongOnSend = handle.indexOf("result.kind === 'transfer' && direction === 'send'")
-  assert.ok(wrongOnReceive > -1 && wrongOnSend > -1)
-  assert.ok(wrongOnReceive < handle.indexOf('await receive(result.url)'))
-  assert.ok(wrongOnReceive < handle.indexOf('confirmSend(result.code'))
-  assert.ok(wrongOnSend < handle.indexOf('await receive(result.url)'))
-  assert.match(handle, /That is the other device\\'s code for receiving, so it does not go here\./)
-  assert.match(handle, /That code is a transfer for this phone to receive\. Switch to Receive here and scan it there\./)
+  // A code meant for the other way is asked about, as he asked, and nothing
+  // happens before a yes: Receive here with a pairing code would send from
+  // this phone, Send from here with a transfer would receive.
+  assert.match(handle, /if \(direction === 'receive'\) \{\s*askSwitch\('send', \(\) => confirmSend\(code, toDesktop\)\)\s*return\s*\}/)
+  assert.match(handle, /if \(direction === 'send'\) \{\s*askSwitch\('receive', \(\) => \{\s*setReceiveScan\(true\)\s*void receive\(url\)\s*\}\)\s*return\s*\}/)
+  const ask = screen.slice(screen.indexOf('function askSwitch'), screen.indexOf('async function receive ('))
+  assert.match(ask, /t\('Looks like you want to send from this device'\)/)
+  assert.match(ask, /t\('Looks like you want to receive on this device'\)/)
+  assert.match(ask, /\{ text: t\('Cancel'\), style: 'cancel' \}/)
+  assert.match(ask, /text: t\('Switch'\),\s*onPress: \(\) => \{\s*setDirection\(to\)\s*setError\(null\)\s*then\(\)/)
+
+  // This phone's own code pasted back is not a reason to switch.
+  assert.ok(handle.indexOf("setCodeError(t('That is your own code'))") > -1)
+  assert.ok(handle.indexOf("setCodeError(t('That is your own code'))") < handle.indexOf("askSwitch('send'"))
+  // One that is not a code at all says so right above Scan code and Paste code.
+  assert.match(handle, /if \(result\.kind === 'invalid'\) \{\s*setCodeError\(result\.error \|\| t\('This code is not valid\.'\)\)/)
+  assert.match(screen, /\{wantsCode && !midway && codeError && <Banner kind='error' text=\{codeError\} onDismiss=\{\(\) => setCodeError\(null\)\} \/>\}\s*\{wantsCode && !midway && \(\s*<View style=\{styles\.buttonRow\}>/)
 })
 
 test('sending to a desktop says what it gets and shows a link to paste there', async () => {
@@ -318,6 +323,13 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   assert.ok(paste.indexOf('await toReceiveStepTwo()') > -1 && paste.indexOf('await toReceiveStepTwo()') < paste.indexOf('Clipboard.getString()'))
   const confirm = screen.slice(screen.indexOf('function confirmRestore'), screen.indexOf('function confirmSend'))
   assert.match(confirm, /setChecking\(String\(code \|\| ''\)\)/)
+  // Copying the code instead of letting it be scanned is giving it away too:
+  // the first step turns green then, not only once the second is done. A new
+  // code shows under the first step again.
+  const copy = screen.slice(screen.indexOf('  function copyCode ()'), screen.indexOf('  function copyLink ()'))
+  assert.match(copy, /setCopied\(true\)\s*setReceiveScan\(true\)/)
+  const renew = screen.slice(screen.indexOf('// The code works for 15 minutes'), screen.indexOf('// While a transfer is out'))
+  assert.match(renew, /setPairingRenewed\(true\)\s*setCopied\(false\)[\s\S]*?setReceiveScan\(false\)/)
 
   const steps = screen.slice(screen.indexOf('function Steps ('), screen.indexOf('function Working ('))
   assert.match(steps, /const state = step < current \? 'done' : step === current \? 'current' : 'waiting'/)

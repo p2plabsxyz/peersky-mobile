@@ -3,7 +3,6 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
-  Platform,
   StyleSheet,
   useWindowDimensions,
   View
@@ -52,8 +51,8 @@ const SPARKS: Array<[number, number, number, number]> = [
  *
  * `onBurn` runs once the fire covers the screen, so the old tabs are never seen
  * going, and the fire goes once what it did is on the screen. With Reduce
- * Motion it rises and goes all the same and nothing else moves; with Android's
- * Remove animations it fades in and out where it stands (app/burn-plan.mjs).
+ * Motion or Remove animations on, it fades in and out where it stands
+ * (app/burn-plan.mjs).
  */
 export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone: () => void }) {
   const { height, width } = useWindowDimensions()
@@ -76,8 +75,6 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
   heightRef.current = height
   // Whether the fire has been laid out on the screen yet, and what waits on it.
   const placed = useRef<{ done: boolean, then: (() => void) | null }>({ done: false, then: null })
-  // Reduce Motion: the bird neither pops in nor grows as it goes.
-  const [calm, setCalm] = useState(false)
   // Set with the burn, so it lands in the same render as the tabs going, and
   // the fire's going is started after that render: see burnPlan.
   const [burned, setBurned] = useState(false)
@@ -143,8 +140,7 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
       .catch(() => false)
       .then((reduceMotion) => {
         if (!active) return
-        const motion = burnMotion({ reduceMotion, platform: Platform.OS })
-        if (motion === 'calm') setCalm(true)
+        const motion = burnMotion({ reduceMotion })
         onScreen(() => {
           const plan = burnPlan({ height: heightRef.current, motion })
           const startedAt = Date.now()
@@ -179,13 +175,6 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
           // Up the screen at one speed, on the native side, so a busy JS
           // thread cannot hold it up.
           run(Animated.timing(rise, { duration: plan.come, easing: Easing.linear, toValue: 1, useNativeDriver: true }))
-          if (plan.motion === 'calm') {
-            run(Animated.sequence([
-              Animated.delay(plan.birdAt),
-              Animated.timing(bird, { duration: 150, toValue: 1, useNativeDriver: true })
-            ]))
-            return
-          }
           flickering.start()
           drifting.start()
           run(Animated.sequence([
@@ -317,7 +306,7 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
             transform: [
               // Up and away with the fire.
               { translateY: travel.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 0, leave] }) },
-              { scale: Animated.multiply(bird.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 0.3, 1] }), travel.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1, calm ? 1 : 1.15] })) },
+              { scale: Animated.multiply(bird.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }), travel.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1, 1.15] })) },
               { rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ['-7deg', '7deg'] }) }
             ]
           }]}

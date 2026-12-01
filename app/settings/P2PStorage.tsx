@@ -125,7 +125,7 @@ type P2PStorageProps = {
   onP2pmdDataDeleted: () => boolean
   // Swaps the app for a screen asking for a restart. Clear all P2P data takes
   // this device's identity, and what is on screen still belongs to it.
-  onRestartRequired: () => void
+  onRestartRequired: () => () => void
 }
 
 const PAGE_SIZE = 5

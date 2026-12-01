@@ -59,7 +59,9 @@ and transport formats as PeerSky Desktop.
   into the App Group and opens the app; on Android the share activity hands
   them to the app, which copies them in (`modules/peersky-share-inbox`). The
   copies are removed once sent or cancelled, and at the next start if the app
-  was closed in between.
+  was closed in between. On Android each share is taken once: PeerSky opened
+  again from Recents does not show it again, and a new share still arrives
+  after Android closed PeerSky in the background.
 - Start direct-message conversations through an explicit accept or decline flow.
 - Take pages from the browser's Send to Your Devices into your chat with
   yourself. With no such chat yet, one is started with another of your devices
@@ -148,8 +150,8 @@ them off in Edit room: Abuse filter, Profanity & slurs, Adult links, Explicit
 pictures, and Violent or graphic pictures. That choice is signed with their
 key, like the rest of the room's details, so every device knows it came from
 them, and a device takes a message the group allows even where its own groups
-would hold it back. P2P Republic keeps its link and picture checks on whatever
-its details say.
+would hold it back. P2P Republic, the room everyone joins first, keeps every
+check on, and its link and picture checks stay on whatever its details say.
 
 Whatever a group's checks are, the profile picture and a room's picture go
 through both picture checks, since they show outside the group. Pictures are

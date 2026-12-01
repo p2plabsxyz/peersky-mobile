@@ -4,7 +4,7 @@ import b4a from 'b4a'
 import sodium from 'sodium-native'
 import { getDefaultIdentityStoragePath, getDeviceKeys } from './device-keys.mjs'
 import { clearPairingNonce, getLivePairingNonce } from './pairing-nonce.mjs'
-import { parsePairingCode } from './pairing-code.mjs'
+import { parsePairingCode, parseTransferLink } from './pairing-code.mjs'
 import {
   createPhoneBackup,
   createPhoneTransfer,
@@ -18,7 +18,14 @@ import {
 import { stageDesktopTransferFile } from './desktop-transfer.mjs'
 import { ANOTHER_PROFILE_ERROR, isAnotherProfile } from './profile-guard.mjs'
 import { createDesktopTransfer, DESKTOP_TRANSFER_FILE_NAME } from './desktop-sync.mjs'
-import { commitStagedRestore, recoverInterruptedRestore, RESTORE_STAGING_DIR } from './restore.mjs'
+import {
+  commitConfirmedRestore,
+  commitStagedRestore,
+  markRestoreConfirmed,
+  recoverInterruptedRestore,
+  RESTORE_STAGING_DIR,
+  unmarkRestoreConfirmed
+} from './restore.mjs'
 import { adoptTransferredPrivateDrive } from './private-drive-import.mjs'
 import { isBackupFileHeader, isZipHeader, readFileHead } from './backup-file.mjs'
 import { publishTransferFile, purgeTransferDrive, TRANSFER_FILE_NAME, transferDriveName } from './transfer-publisher.mjs'
@@ -137,8 +144,8 @@ export function restoreBackupFile ({ path, passphrase } = {}) {
  * staged, and nothing is replaced until confirmRestore.
  */
 export function receiveTransfer ({ hyperUrl } = {}) {
-  const url = typeof hyperUrl === 'string' ? hyperUrl.trim() : ''
-  if (!url) return { ok: false, error: 'Missing hyper:// identity transfer URL' }
+  const url = parseTransferLink(hyperUrl)
+  if (!url) return { ok: false, error: 'This code is not valid.' }
 
   return runExclusive(async () => {
     const storagePath = getDefaultIdentityStoragePath()
@@ -226,49 +233,49 @@ export function confirmRestore ({ restoreId } = {}) {
       return { ok: false, error: 'That restore is no longer waiting. Start it again.' }
     }
 
-    // Before the stores close, not while they are closed: taking a transfer
-    // down needs them open.
-    await stopOutgoingTransfer()
+    // Marked before anything closes. The screen said to close PeerSky as this
+    // began, and iOS stops the backend the moment PeerSky leaves the screen,
+    // so a phone closed before the swap threw the restore away as it started
+    // again: a desktop's PeerChat never came. Now it is put in place then
+    // (recoverLinkDeviceStorage). Not a phone restore: what that brings is
+    // the app's own files, which the app has read by the time the backend
+    // starts, and would write back over the new ones.
+    if (pending.kind === 'desktop') markRestoreConfirmed(pending.stagingPath, pending)
+    let result = null
+    try {
+      // Before the stores close, not while they are closed: taking a
+      // transfer down needs them open.
+      await stopOutgoingTransfer()
 
-    const result = await withStoresClosed(async () => {
-      const storagePath = getDefaultIdentityStoragePath()
-      try {
-        commitStagedRestore({
-          storagePath,
-          stagingPath: pending.stagingPath,
-          names: pending.names,
-          replace: pending.replace
-        })
-        pendingRestore = null
-      } catch (error) {
-        return { ok: false, error: `Could not put the restore in place: ${error.message}` }
-      }
+      result = await withStoresClosed(async () => {
+        const storagePath = getDefaultIdentityStoragePath()
+        try {
+          commitStagedRestore({
+            storagePath,
+            stagingPath: pending.stagingPath,
+            names: pending.names,
+            replace: pending.replace
+          })
+          pendingRestore = null
+        } catch (error) {
+          return { ok: false, error: `Could not put the restore in place: ${error.message}` }
+        }
 
-      // A desktop transfer brings private drives to adopt. A phone restore has
-      // already put them back where they were.
-      let adoption = { adopted: false }
-      if (pending.kind === 'desktop') {
-        adoption = adoptTransferredPrivateDrive(storagePath, getSyncedPrivateHyperStoragePath())
-        // The cores were copied into the adopted store; this copy is only space.
-        if (adoption.adopted) rmSync(join(storagePath, 'hyper-private'), { recursive: true, force: true })
-      }
-
-      resetPrivateDriveKeyCache()
-      // Used once and done. A restore answers the code that was shown.
-      clearPairingNonce(storagePath)
-      // Said to the desktop that sent it, so its Link Device knows this
-      // phone has it in place and is linked.
-      if (pending.kind === 'desktop' && pending.channel) rememberTook(storagePath, pending.channel)
-
-      return {
-        ok: true,
-        requiresRestart: true,
-        source: pending.kind,
-        privateDriveRestored: adoption.adopted,
-        privateDriveId: adoption.driveId || undefined,
-        adoptedDriveIds: adoption.driveIds
-      }
-    })
+        const adoption = finishRestore(storagePath, pending)
+        return {
+          ok: true,
+          requiresRestart: true,
+          source: pending.kind,
+          privateDriveRestored: adoption.adopted,
+          privateDriveId: adoption.driveId || undefined,
+          adoptedDriveIds: adoption.driveIds
+        }
+      })
+    } finally {
+      // The person is told nothing changed, so the next start must not put
+      // it in place after all.
+      if (!result?.ok) unmarkRestoreConfirmed(pending.stagingPath)
+    }
     // Meets the person's other devices now, under the key or link that just
     // came, rather than once PeerSky is opened again: the desktop hears at
     // once that this phone took its send. The next start meets them again.
@@ -279,6 +286,26 @@ export function confirmRestore ({ restoreId } = {}) {
     }
     return result
   })
+}
+
+// What follows the swap. A desktop transfer brings private drives to adopt; a
+// phone restore has already put them back where they were. Run with nothing
+// holding the stores open.
+function finishRestore (storagePath, restore) {
+  let adoption = { adopted: false }
+  if (restore.kind === 'desktop') {
+    adoption = adoptTransferredPrivateDrive(storagePath, getSyncedPrivateHyperStoragePath())
+    // The cores were copied into the adopted store; this copy is only space.
+    if (adoption.adopted) rmSync(join(storagePath, 'hyper-private'), { recursive: true, force: true })
+  }
+
+  resetPrivateDriveKeyCache()
+  // Used once and done. A restore answers the code that was shown.
+  clearPairingNonce(storagePath)
+  // Said to the desktop that sent it, so its Link Device knows this phone
+  // has it in place and is linked.
+  if (restore.kind === 'desktop' && restore.channel) rememberTook(storagePath, restore.channel)
+  return adoption
 }
 
 /**
@@ -492,7 +519,8 @@ export function removeIdentity () {
 
 /**
  * Anything a killed app left half done, run as the backend starts and before
- * any store is opened: a restore swap is undone, and staging and half-written
+ * any store is opened: a restore swap is undone, a restore the person
+ * confirmed is put in place whole, and other staging and half-written
  * transfer files are removed. Nothing can be waiting on them, because a
  * pending restore and an outgoing transfer only live in memory.
  */
@@ -500,6 +528,12 @@ export function recoverLinkDeviceStorage () {
   const storagePath = getDefaultIdentityStoragePath()
   try { recoverInterruptedRestore(storagePath) } catch (error) {
     console.error('[link-device] Could not undo an interrupted restore:', error)
+  }
+  try {
+    const confirmed = commitConfirmedRestore(storagePath)
+    if (confirmed) finishRestore(storagePath, confirmed)
+  } catch (error) {
+    console.error('[link-device] Could not finish a confirmed restore:', error)
   }
 
   for (const name of [RESTORE_STAGING_DIR, `${RESTORE_STAGING_DIR}.inner.zip`]) {
