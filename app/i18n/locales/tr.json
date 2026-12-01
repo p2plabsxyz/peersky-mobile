@@ -2650,5 +2650,20 @@
   "Only a small copy is kept with the chat.": "Sohbetle birlikte yalnızca küçük bir kopya saklanır.",
   "Only its name and size are kept with the chat.": "Sohbetle birlikte yalnızca adı ve boyutu saklanır.",
   "Only its name is kept with the chat.": "Sohbetle birlikte yalnızca adı saklanır.",
-  "Showing the start of the file.": "Dosyanın başı gösteriliyor."
+  "Showing the start of the file.": "Dosyanın başı gösteriliyor.",
+  "Prefer": "Tercih et",
+  "Normal": "Normal",
+  "Never use": "Asla kullanma",
+  "Preferred by you": "Tercih ettiğin",
+  "Never used": "Hiç kullanılmıyor",
+  "Picked first when it is about as fast as the others.": "Diğerleriyle aşağı yukarı aynı hızdaysa önce seçilir.",
+  "Picked by speed and memory.": "Hıza ve belleğe göre seçilir.",
+  "Nothing from this phone runs on it.": "Bu telefondan hiçbir şey onda çalışmaz.",
+  "Stranger {id}": "Yabancı cihaz {id}",
+  "Score {score}/100": "Puan {score}/100",
+  "Seen on the public mesh now: {count}": "Şu an herkese açık mesh'te görülen: {count}",
+  "Lending models: {count}": "Model ödünç verenler: {count}",
+  "No public devices found yet.": "Henüz herkese açık cihaz bulunamadı.",
+  "{device} has a model, but you set it to Never use.": "{device} cihazında model var ama onu Asla kullanma olarak ayarladın.",
+  "A device in your mesh has a model, but you set it to Never use.": "Mesh'indeki bir cihazda model var ama onu Asla kullanma olarak ayarladın."
 }

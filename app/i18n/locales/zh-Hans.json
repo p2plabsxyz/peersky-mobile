@@ -2569,5 +2569,20 @@
   "Only a small copy is kept with the chat.": "聊天中只保留一个小副本。",
   "Only its name and size are kept with the chat.": "聊天中只保留名称和大小。",
   "Only its name is kept with the chat.": "聊天中只保留名称。",
-  "Showing the start of the file.": "正在显示文件的开头部分。"
+  "Showing the start of the file.": "正在显示文件的开头部分。",
+  "Prefer": "优先",
+  "Normal": "普通",
+  "Never use": "永不使用",
+  "Preferred by you": "已设为优先",
+  "Never used": "已设为永不使用",
+  "Picked first when it is about as fast as the others.": "速度与其他设备相近时优先选用。",
+  "Picked by speed and memory.": "按速度和内存选用。",
+  "Nothing from this phone runs on it.": "这部手机的请求都不会在它上面运行。",
+  "Stranger {id}": "陌生设备 {id}",
+  "Score {score}/100": "评分 {score}/100",
+  "Seen on the public mesh now: {count}": "当前在公共 Mesh 网络中看到：{count}",
+  "Lending models: {count}": "共享模型：{count}",
+  "No public devices found yet.": "尚未找到公共设备。",
+  "{device} has a model, but you set it to Never use.": "{device} 有模型，但你已将它设为“永不使用”。",
+  "A device in your mesh has a model, but you set it to Never use.": "你的网格中有一台设备有模型，但你已将它设为“永不使用”。"
 }

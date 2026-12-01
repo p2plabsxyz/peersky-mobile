@@ -2569,5 +2569,20 @@
   "Only a small copy is kept with the chat.": "แชทเก็บไว้แค่สำเนาขนาดเล็ก",
   "Only its name and size are kept with the chat.": "แชทเก็บไว้แค่ชื่อและขนาด",
   "Only its name is kept with the chat.": "แชทเก็บไว้แค่ชื่อ",
-  "Showing the start of the file.": "กำลังแสดงส่วนต้นของไฟล์"
+  "Showing the start of the file.": "กำลังแสดงส่วนต้นของไฟล์",
+  "Prefer": "ใช้ก่อน",
+  "Normal": "ปกติ",
+  "Never use": "ไม่ใช้เลย",
+  "Preferred by you": "คุณเลือกให้ใช้ก่อน",
+  "Never used": "ตั้งไว้ว่าไม่ใช้",
+  "Picked first when it is about as fast as the others.": "ถูกเลือกก่อนเมื่อเร็วพอ ๆ กับเครื่องอื่น",
+  "Picked by speed and memory.": "เลือกตามความเร็วและหน่วยความจำ",
+  "Nothing from this phone runs on it.": "ไม่มีงานจากโทรศัพท์เครื่องนี้ทำงานบนอุปกรณ์นั้น",
+  "Stranger {id}": "อุปกรณ์แปลกหน้า {id}",
+  "Score {score}/100": "คะแนน {score}/100",
+  "Seen on the public mesh now: {count}": "เห็นในเมชสาธารณะตอนนี้: {count}",
+  "Lending models: {count}": "ให้ยืมโมเดล: {count}",
+  "No public devices found yet.": "ยังไม่พบอุปกรณ์สาธารณะ",
+  "{device} has a model, but you set it to Never use.": "{device} มีโมเดล แต่คุณตั้งไว้ว่า \"ไม่ใช้เลย\"",
+  "A device in your mesh has a model, but you set it to Never use.": "อุปกรณ์หนึ่งในเมชของคุณมีโมเดล แต่คุณตั้งไว้ว่า \"ไม่ใช้เลย\""
 }

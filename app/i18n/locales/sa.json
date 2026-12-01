@@ -2731,5 +2731,20 @@
   "Only a small copy is kept with the chat.": "वार्तालापेन सह केवलं लघु प्रतिलिपिः रक्ष्यते।",
   "Only its name and size are kept with the chat.": "वार्तालापेन सह केवलं तस्य नाम परिमाणं च रक्ष्यते।",
   "Only its name is kept with the chat.": "वार्तालापेन सह केवलं तस्य नाम रक्ष्यते।",
-  "Showing the start of the file.": "सञ्चिकायाः आरम्भः दर्श्यते।"
+  "Showing the start of the file.": "सञ्चिकायाः आरम्भः दर्श्यते।",
+  "Prefer": "वरय",
+  "Normal": "सामान्यम्",
+  "Never use": "कदापि मा उपयुङ्क्ष्व",
+  "Preferred by you": "त्वया वृतम्",
+  "Never used": "कदापि न उपयुज्यते",
+  "Picked first when it is about as fast as the others.": "यदा अन्यैः प्रायः समवेगं भवति, तदा प्रथमं चीयते।",
+  "Picked by speed and memory.": "वेगेन स्मृत्या च चीयते।",
+  "Nothing from this phone runs on it.": "अस्मात् दूरभाषात् किमपि तस्मिन् न चलति।",
+  "Stranger {id}": "अपरिचितम् उपकरणम् {id}",
+  "Score {score}/100": "अङ्काः {score}/100",
+  "Seen on the public mesh now: {count}": "सम्प्रति सार्वजनिक-मेश-जाले दृष्टानि: {count}",
+  "Lending models: {count}": "प्रतिरूपाणि वितरन्ति: {count}",
+  "No public devices found yet.": "अद्यापि सार्वजनिकम् उपकरणं न लब्धम्।",
+  "{device} has a model, but you set it to Never use.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु त्वया तत् “कदापि मा उपयुङ्क्ष्व” इति स्थापितम्।",
+  "A device in your mesh has a model, but you set it to Never use.": "तव मेश्-मध्ये एकस्य उपकरणस्य प्रतिरूपम् अस्ति, किन्तु त्वया तत् “कदापि मा उपयुङ्क्ष्व” इति स्थापितम्।"
 }

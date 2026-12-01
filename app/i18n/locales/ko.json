@@ -2569,5 +2569,20 @@
   "Only a small copy is kept with the chat.": "채팅에는 작은 사본만 남아요.",
   "Only its name and size are kept with the chat.": "채팅에는 이름과 크기만 남아요.",
   "Only its name is kept with the chat.": "채팅에는 이름만 남아요.",
-  "Showing the start of the file.": "파일의 앞부분을 표시해요."
+  "Showing the start of the file.": "파일의 앞부분을 표시해요.",
+  "Prefer": "우선 사용",
+  "Normal": "기본",
+  "Never use": "사용 안 함",
+  "Preferred by you": "우선 사용으로 설정됨",
+  "Never used": "사용 안 함으로 설정됨",
+  "Picked first when it is about as fast as the others.": "다른 기기와 속도가 비슷하면 먼저 선택돼요.",
+  "Picked by speed and memory.": "속도와 메모리를 보고 선택돼요.",
+  "Nothing from this phone runs on it.": "이 휴대폰의 작업은 그 기기에서 실행되지 않아요.",
+  "Stranger {id}": "낯선 기기 {id}",
+  "Score {score}/100": "점수 {score}/100",
+  "Seen on the public mesh now: {count}": "지금 공개 메시에서 보이는 기기: {count}",
+  "Lending models: {count}": "모델을 빌려주는 기기: {count}",
+  "No public devices found yet.": "아직 찾은 공개 기기가 없어요.",
+  "{device} has a model, but you set it to Never use.": "{device}에 모델이 있지만 '사용 안 함'으로 설정했어요.",
+  "A device in your mesh has a model, but you set it to Never use.": "메시의 한 기기에 모델이 있지만 '사용 안 함'으로 설정했어요."
 }

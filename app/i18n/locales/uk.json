@@ -2812,5 +2812,20 @@
   "Only a small copy is kept with the chat.": "З чатом зберігається лише маленька копія.",
   "Only its name and size are kept with the chat.": "З чатом зберігаються лише назва й розмір.",
   "Only its name is kept with the chat.": "З чатом зберігається лише назва.",
-  "Showing the start of the file.": "Показано початок файлу."
+  "Showing the start of the file.": "Показано початок файлу.",
+  "Prefer": "Віддавати перевагу",
+  "Normal": "Звичайно",
+  "Never use": "Не використовувати",
+  "Preferred by you": "Ви віддаєте перевагу",
+  "Never used": "Не використовується",
+  "Picked first when it is about as fast as the others.": "Вибирається першим, коли працює майже так само швидко, як інші.",
+  "Picked by speed and memory.": "Вибирається за швидкістю та пам'яттю.",
+  "Nothing from this phone runs on it.": "З цього телефона на ньому нічого не запускається.",
+  "Stranger {id}": "Чужий пристрій {id}",
+  "Score {score}/100": "Оцінка {score}/100",
+  "Seen on the public mesh now: {count}": "Зараз видно в публічній mesh-мережі: {count}",
+  "Lending models: {count}": "Діляться моделями: {count}",
+  "No public devices found yet.": "Публічних пристроїв поки не знайдено.",
+  "{device} has a model, but you set it to Never use.": "{device} має модель, але для нього вибрано «Не використовувати».",
+  "A device in your mesh has a model, but you set it to Never use.": "Пристрій у вашому меші має модель, але для нього вибрано «Не використовувати»."
 }

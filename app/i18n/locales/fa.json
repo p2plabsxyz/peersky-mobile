@@ -2650,5 +2650,20 @@
   "Only a small copy is kept with the chat.": "فقط یک نسخه کوچک همراه گفتگو نگه داشته می‌شود.",
   "Only its name and size are kept with the chat.": "فقط نام و اندازه آن همراه گفتگو نگه داشته می‌شود.",
   "Only its name is kept with the chat.": "فقط نام آن همراه گفتگو نگه داشته می‌شود.",
-  "Showing the start of the file.": "ابتدای فایل نمایش داده می‌شود."
+  "Showing the start of the file.": "ابتدای فایل نمایش داده می‌شود.",
+  "Prefer": "ترجیح",
+  "Normal": "عادی",
+  "Never use": "هرگز استفاده نشود",
+  "Preferred by you": "ترجیح شما",
+  "Never used": "هرگز استفاده نمی‌شود",
+  "Picked first when it is about as fast as the others.": "وقتی تقریباً به سرعت بقیه باشد، اول انتخاب می‌شود.",
+  "Picked by speed and memory.": "بر اساس سرعت و حافظه انتخاب می‌شود.",
+  "Nothing from this phone runs on it.": "هیچ چیزی از این گوشی روی آن اجرا نمی‌شود.",
+  "Stranger {id}": "دستگاه ناشناس {id}",
+  "Score {score}/100": "امتیاز {score}/100",
+  "Seen on the public mesh now: {count}": "اکنون در مش عمومی دیده می‌شود: {count}",
+  "Lending models: {count}": "مدل به اشتراک می‌گذارند: {count}",
+  "No public devices found yet.": "هنوز دستگاه عمومی‌ای پیدا نشده است.",
+  "{device} has a model, but you set it to Never use.": "{device} مدلی دارد، اما آن را روی «هرگز استفاده نشود» گذاشته‌اید.",
+  "A device in your mesh has a model, but you set it to Never use.": "یکی از دستگاه‌های مش شما مدلی دارد، اما آن را روی «هرگز استفاده نشود» گذاشته‌اید."
 }

@@ -2569,5 +2569,20 @@
   "Only a small copy is kept with the chat.": "Hanya salinan kecil yang disimpan bersama obrolan.",
   "Only its name and size are kept with the chat.": "Hanya nama dan ukurannya yang disimpan bersama obrolan.",
   "Only its name is kept with the chat.": "Hanya namanya yang disimpan bersama obrolan.",
-  "Showing the start of the file.": "Menampilkan awal file."
+  "Showing the start of the file.": "Menampilkan awal file.",
+  "Prefer": "Utamakan",
+  "Normal": "Normal",
+  "Never use": "Jangan pernah pakai",
+  "Preferred by you": "Kamu utamakan",
+  "Never used": "Tidak pernah dipakai",
+  "Picked first when it is about as fast as the others.": "Dipilih lebih dulu jika kira-kira secepat yang lain.",
+  "Picked by speed and memory.": "Dipilih menurut kecepatan dan memori.",
+  "Nothing from this phone runs on it.": "Tidak ada apa pun dari ponsel ini yang berjalan di sana.",
+  "Stranger {id}": "Perangkat asing {id}",
+  "Score {score}/100": "Skor {score}/100",
+  "Seen on the public mesh now: {count}": "Terlihat di mesh publik sekarang: {count}",
+  "Lending models: {count}": "Meminjamkan model: {count}",
+  "No public devices found yet.": "Belum ada perangkat publik yang ditemukan.",
+  "{device} has a model, but you set it to Never use.": "{device} punya model, tetapi kamu menyetelnya ke Jangan pernah pakai.",
+  "A device in your mesh has a model, but you set it to Never use.": "Sebuah perangkat di mesh kamu punya model, tetapi kamu menyetelnya ke Jangan pernah pakai."
 }

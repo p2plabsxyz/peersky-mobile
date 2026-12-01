@@ -32,6 +32,7 @@ import {
   aiChatAvailability,
   aiModelLabel,
   aiNoRouteReason,
+  describeAINeverUsed,
   aiPromptsLine,
   describeAIError,
   describeAIWait,
@@ -2264,6 +2265,8 @@ function describeEmptyState (availability: AIAvailability, status: AIStatus | nu
         title: t('No device is lending its models'),
         body: t('On PeerSky Desktop, turn on Lend this computer under Settings > AI / LLMs. A laptop may lend only while it is plugged in.')
       }
+    case 'never-used':
+      return { title: describeAINeverUsed(status), body: '' }
     case 'no-models':
       return { title: t('No models yet'), body: t('Download a model to this phone in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.') }
     default: {
@@ -2284,6 +2287,8 @@ function describeNotice (availability: AIAvailability, status: AIStatus | null) 
       return t('No other device yet')
     case 'not-lending':
       return t('No device is lending its models')
+    case 'never-used':
+      return describeAINeverUsed(status)
     case 'no-models':
       return t('No models yet')
     default:

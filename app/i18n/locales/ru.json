@@ -2812,5 +2812,20 @@
   "Only a small copy is kept with the chat.": "С чатом сохраняется только маленькая копия.",
   "Only its name and size are kept with the chat.": "С чатом сохраняются только имя и размер.",
   "Only its name is kept with the chat.": "С чатом сохраняется только имя.",
-  "Showing the start of the file.": "Показано начало файла."
+  "Showing the start of the file.": "Показано начало файла.",
+  "Prefer": "Предпочитать",
+  "Normal": "Обычно",
+  "Never use": "Не использовать",
+  "Preferred by you": "Предпочтено вами",
+  "Never used": "Не используется",
+  "Picked first when it is about as fast as the others.": "Выбирается первым, когда работает почти так же быстро, как другие.",
+  "Picked by speed and memory.": "Выбирается по скорости и памяти.",
+  "Nothing from this phone runs on it.": "С этого телефона на нём ничего не запускается.",
+  "Stranger {id}": "Чужое устройство {id}",
+  "Score {score}/100": "Оценка {score}/100",
+  "Seen on the public mesh now: {count}": "Сейчас видно в публичной mesh-сети: {count}",
+  "Lending models: {count}": "Делятся моделями: {count}",
+  "No public devices found yet.": "Публичные устройства пока не найдены.",
+  "{device} has a model, but you set it to Never use.": "У {device} есть модель, но для него выбрано «Не использовать».",
+  "A device in your mesh has a model, but you set it to Never use.": "У устройства в вашем меше есть модель, но для него выбрано «Не использовать»."
 }

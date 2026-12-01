@@ -2650,5 +2650,20 @@
   "Only a small copy is kept with the chat.": "چیٹ کے ساتھ صرف ایک چھوٹی کاپی رکھی جاتی ہے۔",
   "Only its name and size are kept with the chat.": "چیٹ کے ساتھ صرف اس کا نام اور سائز رکھا جاتا ہے۔",
   "Only its name is kept with the chat.": "چیٹ کے ساتھ صرف اس کا نام رکھا جاتا ہے۔",
-  "Showing the start of the file.": "فائل کا شروع دکھایا جا رہا ہے۔"
+  "Showing the start of the file.": "فائل کا شروع دکھایا جا رہا ہے۔",
+  "Prefer": "ترجیح دیں",
+  "Normal": "عام",
+  "Never use": "کبھی استعمال نہ کریں",
+  "Preferred by you": "آپ کی ترجیح",
+  "Never used": "کبھی استعمال نہیں ہوتا",
+  "Picked first when it is about as fast as the others.": "جب یہ باقیوں جتنا ہی تیز ہو تو پہلے چنا جاتا ہے۔",
+  "Picked by speed and memory.": "رفتار اور میموری کے لحاظ سے چنا جاتا ہے۔",
+  "Nothing from this phone runs on it.": "اس فون کی کوئی چیز اس پر نہیں چلتی۔",
+  "Stranger {id}": "اجنبی آلہ {id}",
+  "Score {score}/100": "اسکور {score}/100",
+  "Seen on the public mesh now: {count}": "ابھی عوامی میش پر نظر آنے والے: {count}",
+  "Lending models: {count}": "ماڈل شیئر کرنے والے: {count}",
+  "No public devices found yet.": "ابھی تک کوئی عوامی آلہ نہیں ملا۔",
+  "{device} has a model, but you set it to Never use.": "{device} میں ماڈل ہے، لیکن آپ نے اسے \"کبھی استعمال نہ کریں\" پر رکھا ہے۔",
+  "A device in your mesh has a model, but you set it to Never use.": "آپ کے میش کے ایک آلے میں ماڈل ہے، لیکن آپ نے اسے \"کبھی استعمال نہ کریں\" پر رکھا ہے۔"
 }

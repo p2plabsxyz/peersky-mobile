@@ -378,13 +378,23 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(models, /subhead: \{ fontSize: 12, fontWeight: '800', letterSpacing: 0\.3, paddingBottom: 8,/)
   })
 
-  test('folds the public mesh away until it is opened, with the desktop\'s two labels', () => {
-    assert.match(settings, /const \[publicOpen, setPublicOpen\] = useState\(false\)/)
+  test('folds the public mesh away until it is opened or on, with the desktop\'s two labels, the count and its devices', () => {
+    assert.match(settings, /const \[publicOpen, setPublicOpen\] = useState\(\(\) => phoneSettings\.publicUse \|\| phoneSettings\.publicServe\)/)
     assert.match(settings, /accessibilityState=\{\{ expanded: publicOpen \}\}/)
     const open = settings.slice(settings.indexOf('{publicOpen && ('), settings.indexOf("<SettingsSection title={t('Memory')}>"))
     assert.match(open, /title=\{t\('Use public devices when mine can\\'t'\)\}/)
     assert.match(open, /title=\{t\('Run requests for others'\)\}/)
+    assert.match(open, /\{status\.publicMesh\.connected && \(/)
+    assert.match(open, /describeAIPublicMesh\(status\.publicMesh\)/)
+    assert.match(open, /status\.strangers\.map\(\(device: AIStranger\) => markableRow\(device/)
     assert.doesNotMatch(settings, /Use strangers\\' devices when mine can|Run prompts for strangers/)
+  })
+
+  test('lets each device, the person\'s own or a stranger\'s, be set to Prefer, Normal or Never use', () => {
+    assert.match(settings, /call\(RPC_AI_CONFIGURE, \{ mark: \{ id, mark \} \}\)/)
+    assert.match(settings, /options=\{aiDeviceMarkChoices\(\)\}/)
+    assert.match(settings, /selected=\{device\.mark \|\| 'normal'\}/)
+    assert.match(settings, /meshDevices\.map\(\(device: AIDevice, index: number\) => markableRow\(device/)
   })
 
   test('finds models on Hugging Face as you type, GGUF only, and downloads only one that fits', () => {

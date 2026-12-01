@@ -2650,5 +2650,20 @@
   "Only a small copy is kept with the chat.": "Con la chat viene tenuta solo una piccola copia.",
   "Only its name and size are kept with the chat.": "Con la chat vengono tenuti solo il nome e la dimensione.",
   "Only its name is kept with the chat.": "Con la chat viene tenuto solo il nome.",
-  "Showing the start of the file.": "Viene mostrato l'inizio del file."
+  "Showing the start of the file.": "Viene mostrato l'inizio del file.",
+  "Prefer": "Preferisci",
+  "Normal": "Normale",
+  "Never use": "Non usare mai",
+  "Preferred by you": "Preferito da te",
+  "Never used": "Mai usato",
+  "Picked first when it is about as fast as the others.": "Scelto per primo quando è veloce quasi quanto gli altri.",
+  "Picked by speed and memory.": "Scelto in base a velocità e memoria.",
+  "Nothing from this phone runs on it.": "Niente di questo telefono viene eseguito lì.",
+  "Stranger {id}": "Dispositivo sconosciuto {id}",
+  "Score {score}/100": "Punteggio {score}/100",
+  "Seen on the public mesh now: {count}": "Visti ora nella rete mesh pubblica: {count}",
+  "Lending models: {count}": "Prestano modelli: {count}",
+  "No public devices found yet.": "Nessun dispositivo pubblico trovato per ora.",
+  "{device} has a model, but you set it to Never use.": "{device} ha un modello, ma l’hai impostato su Non usare mai.",
+  "A device in your mesh has a model, but you set it to Never use.": "Un dispositivo della tua mesh ha un modello, ma l’hai impostato su Non usare mai."
 }

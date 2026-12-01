@@ -17,6 +17,22 @@ export type AIDevice = {
   offline?: boolean
   // The phone's meshes it shares, when the backend says.
   meshes?: string[]
+  // The person's word on it, kept on this phone only.
+  mark?: AIDeviceMark | null
+}
+
+export type AIDeviceMark = 'prefer' | 'never'
+
+// A stranger's device on the public mesh, by its key: no name. One marked
+// here that is not connected now is offline.
+export type AIStranger = {
+  id: string
+  lending: boolean
+  models: AIModelName[]
+  // Its score as it stands, 0 to 100, as this phone has it.
+  score: number | null
+  mark: AIDeviceMark | null
+  offline?: boolean
 }
 
 export type AIModel = {
@@ -82,6 +98,10 @@ export type AIStatus = {
   enabled: boolean
   meshes: AIMesh[]
   devices: AIDevice[]
+  strangers: AIStranger[]
+  // How many devices this phone sees on the public mesh now, and how many
+  // of them lend models.
+  publicMesh: { connected: boolean, seen: number, lending: number }
   models: AIModel[]
   left: AILeftMesh[]
   local: AILocal
@@ -90,7 +110,7 @@ export type AIStatus = {
   memoryReaders: { meshes: AIMesh[], devices: Array<{ id: string, name: string, online: boolean, pool: boolean }> }
 }
 
-export type AIAvailability = 'loading' | 'error' | 'off' | 'no-mesh' | 'waiting' | 'not-lending' | 'no-models' | 'ready'
+export type AIAvailability = 'loading' | 'error' | 'off' | 'no-mesh' | 'waiting' | 'not-lending' | 'never-used' | 'no-models' | 'ready'
 
 export type AIRoute = {
   mode?: string

@@ -2650,5 +2650,20 @@
   "Only a small copy is kept with the chat.": "Bij de chat wordt alleen een kleine kopie bewaard.",
   "Only its name and size are kept with the chat.": "Bij de chat worden alleen de naam en grootte bewaard.",
   "Only its name is kept with the chat.": "Bij de chat wordt alleen de naam bewaard.",
-  "Showing the start of the file.": "Het begin van het bestand wordt getoond."
+  "Showing the start of the file.": "Het begin van het bestand wordt getoond.",
+  "Prefer": "Voorkeur",
+  "Normal": "Normaal",
+  "Never use": "Nooit gebruiken",
+  "Preferred by you": "Jouw voorkeur",
+  "Never used": "Nooit gebruikt",
+  "Picked first when it is about as fast as the others.": "Wordt eerst gekozen als het ongeveer even snel is als de andere.",
+  "Picked by speed and memory.": "Wordt gekozen op snelheid en geheugen.",
+  "Nothing from this phone runs on it.": "Niets van deze telefoon draait erop.",
+  "Stranger {id}": "Onbekend apparaat {id}",
+  "Score {score}/100": "Score {score}/100",
+  "Seen on the public mesh now: {count}": "Nu gezien in de openbare mesh: {count}",
+  "Lending models: {count}": "Lenen modellen uit: {count}",
+  "No public devices found yet.": "Nog geen openbare apparaten gevonden.",
+  "{device} has a model, but you set it to Never use.": "{device} heeft een model, maar je hebt het op Nooit gebruiken gezet.",
+  "A device in your mesh has a model, but you set it to Never use.": "Een apparaat in je mesh heeft een model, maar je hebt het op Nooit gebruiken gezet."
 }

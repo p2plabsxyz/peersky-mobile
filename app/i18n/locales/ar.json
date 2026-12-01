@@ -2974,5 +2974,20 @@
   "Only a small copy is kept with the chat.": "تُحفظ نسخة صغيرة فقط مع الدردشة.",
   "Only its name and size are kept with the chat.": "يُحفظ اسمه وحجمه فقط مع الدردشة.",
   "Only its name is kept with the chat.": "يُحفظ اسمه فقط مع الدردشة.",
-  "Showing the start of the file.": "يُعرض بداية الملف."
+  "Showing the start of the file.": "يُعرض بداية الملف.",
+  "Prefer": "تفضيل",
+  "Normal": "عادي",
+  "Never use": "عدم الاستخدام أبدًا",
+  "Preferred by you": "مفضّل لديك",
+  "Never used": "لا يُستخدم أبدًا",
+  "Picked first when it is about as fast as the others.": "يُختار أولًا عندما يكون بسرعة الأجهزة الأخرى تقريبًا.",
+  "Picked by speed and memory.": "يُختار حسب السرعة والذاكرة.",
+  "Nothing from this phone runs on it.": "لا يعمل عليه شيء من هذا الهاتف.",
+  "Stranger {id}": "جهاز غريب {id}",
+  "Score {score}/100": "التقييم {score}/100",
+  "Seen on the public mesh now: {count}": "الأجهزة الظاهرة الآن في شبكة Mesh العامة: {count}",
+  "Lending models: {count}": "تُعير نماذج: {count}",
+  "No public devices found yet.": "لم يُعثر على أجهزة عامة بعد.",
+  "{device} has a model, but you set it to Never use.": "لدى {device} نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا».",
+  "A device in your mesh has a model, but you set it to Never use.": "أحد الأجهزة في شبكتك لديه نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا»."
 }

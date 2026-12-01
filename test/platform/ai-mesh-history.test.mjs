@@ -65,6 +65,6 @@ describe('meshes on the phone', () => {
 
   test('the left meshes are locked on disk as the joined ones are', async () => {
     const storage = await read('backend/ai/storage.mjs')
-    assert.match(storage, /AI_MESH_FILES = Object\.freeze\(\['identity', 'meshes', 'reputation', 'devices', 'left'\]\)/)
+    assert.match(storage, /AI_MESH_FILES = Object\.freeze\(\['identity', 'meshes', 'reputation', 'devices', 'left', 'marks'\]\)/)
   })
 })

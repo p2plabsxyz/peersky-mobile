@@ -2569,5 +2569,20 @@
   "Only a small copy is kept with the chat.": "チャットには小さなコピーだけが残ります。",
   "Only its name and size are kept with the chat.": "チャットには名前とサイズだけが残ります。",
   "Only its name is kept with the chat.": "チャットには名前だけが残ります。",
-  "Showing the start of the file.": "ファイルの最初の部分を表示しています。"
+  "Showing the start of the file.": "ファイルの最初の部分を表示しています。",
+  "Prefer": "優先する",
+  "Normal": "標準",
+  "Never use": "使わない",
+  "Preferred by you": "優先に設定済み",
+  "Never used": "使わない設定",
+  "Picked first when it is about as fast as the others.": "ほかとほぼ同じ速さなら、最初に選ばれます。",
+  "Picked by speed and memory.": "速さとメモリで選ばれます。",
+  "Nothing from this phone runs on it.": "そのデバイスでは、この電話からの処理は何も実行されません。",
+  "Stranger {id}": "見知らぬデバイス {id}",
+  "Score {score}/100": "スコア {score}/100",
+  "Seen on the public mesh now: {count}": "公開メッシュで今見えている数：{count}",
+  "Lending models: {count}": "モデルを貸し出し中：{count}",
+  "No public devices found yet.": "公開デバイスはまだ見つかりません。",
+  "{device} has a model, but you set it to Never use.": "{device} にはモデルがありますが、「使わない」に設定されています。",
+  "A device in your mesh has a model, but you set it to Never use.": "メッシュ内のデバイスにモデルがありますが、「使わない」に設定されています。"
 }

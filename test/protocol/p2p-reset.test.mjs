@@ -68,7 +68,7 @@ function fillPhone ({ identityPath, stores }) {
   }
   write(join(identityPath, '.peersky-transfer', 'outgoing.json'))
   write(join(identityPath, 'hyper-private', 'db', 'CURRENT'), 'x')
-  // The AI mesh's node keys, meshes and scores, each locked.
+  // The AI mesh's node keys, meshes, scores and marks, each locked.
   for (const name of AI_MESH_FILES) write(join(identityPath, AI_MESH_FOLDER, `${name}.json`), '{"peersky-sealed":1}')
 }
 
@@ -111,12 +111,12 @@ describe('Clear all P2P data and this device\'s identity', () => {
 
   // They stayed: the phone joined its meshes again as the same device after
   // a clear, from files locked with a key whose check the clear took.
-  test('takes the AI mesh\'s keys, meshes and scores', (t) => {
+  test('takes the AI mesh\'s keys, meshes, scores and marks', (t) => {
     const phone = documents(t)
     fillPhone(phone)
     const folder = join(phone.identityPath, AI_MESH_FOLDER)
     assert.ok(phone.targets.includes(folder))
-    assert.deepEqual(readdirSync(folder).sort(), ['devices.json', 'identity.json', 'left.json', 'meshes.json', 'reputation.json'])
+    assert.deepEqual(readdirSync(folder).sort(), ['devices.json', 'identity.json', 'left.json', 'marks.json', 'meshes.json', 'reputation.json'])
 
     beginP2pReset(phone.identityPath)
     assert.deepEqual(finishP2pReset(phone).failed, [])

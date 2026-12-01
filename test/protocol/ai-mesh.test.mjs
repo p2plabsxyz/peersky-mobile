@@ -1592,6 +1592,65 @@ describe('the phone in an AI mesh', () => {
     assert.equal((await client.status({})).streams, 0)
   })
 
+  it('sets a device to Never use, Prefer or Normal, says so, and plans nothing on it while it is never used', async () => {
+    const { client } = await joined()
+    const id = desktop.id
+    for (const mark of [{ id, mark: 'block' }, { id: 'nope', mark: 'never' }, { id: id.toUpperCase(), mark: 'never' }, { id }, null, 'never']) {
+      assert.equal((await client.configure({ mark })).code, 'ERR_BAD_REQUEST', JSON.stringify(mark))
+    }
+    // This phone itself cannot be marked.
+    const self = (await client.status({})).id
+    assert.equal((await client.configure({ mark: { id: self, mark: 'never' } })).code, 'ERR_BAD_REQUEST')
+
+    assert.deepEqual(await client.configure({ mark: { id, mark: 'never' } }), { ok: true, marks: [{ id, mark: 'never' }] })
+    const status = await client.status({})
+    assert.deepEqual(status.marks, [{ id, mark: 'never' }])
+    assert.equal(status.peers.find((p) => p.id === id).mark, 'never')
+    // Its model is out of reach, and a chat says why, by name.
+    assert.equal(status.models.length, 0)
+    const never = await client.chatStart({ messages: HI })
+    assert.equal(never.code, 'ERR_NO_ROUTE')
+    assert.equal(never.cause, 'never-used')
+    assert.equal(never.device, 'Studio Mac')
+    const runs = engine.runs.length
+
+    assert.deepEqual(await client.configure({ mark: { id, mark: 'prefer' } }), { ok: true, marks: [{ id, mark: 'prefer' }] })
+    const started = await client.chatStart({ messages: HI })
+    assert.equal((await readAll(client, started.streamId)).text, 'Hello, phone')
+    assert.equal(engine.runs.length, runs + 1)
+    assert.deepEqual(await client.configure({ mark: { id, mark: 'normal' } }), { ok: true, marks: [] })
+    // Off the public mesh, there is nothing to count and no stranger.
+    const after = await client.status({})
+    assert.deepEqual([after.publicMesh.connected, after.publicMesh.seen, after.publicMesh.lending], [false, 0, 0])
+    assert.deepEqual(after.strangers, [])
+  })
+
+  it('with the public mesh on, counts the devices it sees there and lists them to mark', async (t) => {
+    const stranger = new Mesh({ storage: new MemoryStorage(), name: 'Somebody', engine: new DesktopEngine([fakeModel('Open-1B')]), bootstrap: testnet.bootstrap, public: { enabled: true, serve: true } })
+    t.after(() => stranger.close())
+    await stranger.ready()
+    await stranger.public.discovery.flushed()
+    const { client } = phone()
+    await client.enable({ enabled: true, name: 'Test iPhone' })
+    await client.configure({ settings: { publicUse: true } })
+    const seen = await until(async () => {
+      const current = await client.status({})
+      return current.publicMesh?.lending === 1 ? current : null
+    }, { what: 'the stranger\'s advert' })
+    const id = stranger.public.manager.id
+    assert.equal(seen.publicMesh.connected, true)
+    assert.equal(seen.publicMesh.seen, 1)
+    assert.deepEqual(seen.strangers.map((p) => [p.id, p.scope, p.mark]), [[id, 'public', null]])
+    assert.equal(seen.peers.length, 0)
+    assert.deepEqual(await client.configure({ mark: { id, mark: 'never' } }), { ok: true, marks: [{ id, mark: 'never' }] })
+    assert.equal((await client.status({})).strangers[0].mark, 'never')
+    // Off again: nothing counted.
+    await client.configure({ settings: { publicUse: false } })
+    await until(async () => (await client.status({})).publicMesh.connected === false, { what: 'the public mesh to go' })
+    const off = await client.status({})
+    assert.deepEqual([off.publicMesh.seen, off.strangers.length, off.marks.length], [0, 0, 1])
+  })
+
   it('keeps its keys and meshes locked on disk, and finds the desktop again after a restart', async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'peersky-ai-mesh-'))
     t.after(() => rm(root, { recursive: true, force: true }))
@@ -1608,8 +1667,9 @@ describe('the phone in an AI mesh', () => {
     }, { what: 'the desktop' })
     await first.client.enable({ enabled: false })
 
-    // Every file but the left meshes', which waits for a mesh to be left.
-    const written = AI_MESH_FILES.filter((name) => name !== 'left')
+    // Every file but the left meshes' and the marks', which wait for a mesh
+    // to be left and a device to be marked.
+    const written = AI_MESH_FILES.filter((name) => name !== 'left' && name !== 'marks')
     assert.deepEqual((await readdir(folder)).sort(), written.map((name) => `${name}.json`).sort())
     const secret = b4a.toString(decodeInvite(code), 'hex')
     for (const name of written) {

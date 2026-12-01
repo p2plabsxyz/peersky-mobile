@@ -84,6 +84,12 @@ const FIRST_ROUND_TRIP_CHECK_MS = 50
 const MEMORY_STEP = 128 * 1024 * 1024
 const MESH_ID = /^[0-9a-f]{64}$/
 const MODEL_ID = /^[0-9a-f]{64}$/
+// A device's node id, the person's own or a stranger's, and what the person
+// can set it to (the SDK's markDevice; normal clears it).
+const DEVICE_ID = /^[0-9a-f]{64}$/
+const DEVICE_MARKS = new Set(['prefer', 'normal', 'never'])
+// Strangers' devices Settings lists: the SDK connects to 32 at most.
+const MAX_STRANGERS = 64
 // What the person sets in Settings > AI. The app keeps it and sends it again
 // after every start (RPC_AI_CONFIGURE). Lending to their own devices is on,
 // only while charging; strangers get nothing unless asked.
@@ -461,13 +467,21 @@ export function createAIMeshClient (options = {}) {
     } catch (error) {
       return { enabled, running: false, error: { code: errorCode(error), message: error?.message || '' }, ...empty }
     }
+    const peers = running.peers()
     return {
       enabled: true,
       running: true,
       id: running.id,
       name: running.name,
       meshes: running.meshes(),
-      peers: running.peers().filter((peer) => peer.scope === 'private'),
+      peers: peers.filter((peer) => peer.scope === 'private'),
+      // With the public mesh on: how many devices this phone sees there and
+      // how many lend, and those devices, for Prefer and Never use.
+      publicMesh: running.publicMesh(),
+      strangers: peers.filter((peer) => peer.scope === 'public').slice(0, MAX_STRANGERS),
+      // The devices the person set to Prefer or Never use, kept on this
+      // phone only.
+      marks: running.deviceMarks(),
       // The person's devices it has met that cannot be reached now.
       offline: typeof running.offline === 'function' ? running.offline() : [],
       // The meshes left, to join again without a code.
@@ -616,6 +630,16 @@ export function createAIMeshClient (options = {}) {
       const named = await running.rename(rename.id, rename.name.slice(0, 200))
       changed()
       return { id: named.id, name: named.name }
+    }
+    // Prefer, Never use or Normal for another device ({ id, mark }), kept by
+    // the SDK on this phone only.
+    if (payload.mark !== undefined) {
+      const mark = payload.mark && typeof payload.mark === 'object' ? payload.mark : {}
+      if (typeof mark.id !== 'string' || !DEVICE_ID.test(mark.id) || !DEVICE_MARKS.has(mark.mark)) throw aiError('ERR_BAD_REQUEST', 'Not a device or a choice')
+      const running = await ensureMesh()
+      const marks = await running.markDevice(mark.id, mark.mark === 'normal' ? null : mark.mark)
+      changed()
+      return { marks }
     }
     if (payload.settings !== undefined) settings = cleanSettings(payload.settings, settings)
     if (payload.device !== undefined) {
@@ -1507,9 +1531,10 @@ function waitingForRoundTrip (running, plan, { withModels = false } = {}) {
 
 // One of the person's devices has a model but lends nothing now (the SDK's
 // cause 'not-lending'): its name, and why when every such device says the
-// same (off, battery, low-power, hot, closed, memory, no-engine).
+// same (off, battery, low-power, hot, closed, memory, no-engine). Or the
+// person set it to Never use ('never-used'): its name.
 function idleDevice (plan) {
-  const idle = plan?.cause === 'not-lending' && Array.isArray(plan.idle) ? plan.idle.filter((d) => d && typeof d.name === 'string') : []
+  const idle = (plan?.cause === 'not-lending' || plan?.cause === 'never-used') && Array.isArray(plan.idle) ? plan.idle.filter((d) => d && typeof d.name === 'string') : []
   if (idle.length === 0) return {}
   const whys = [...new Set(idle.map((d) => d.why))]
   return { device: idle[0].name, ...(whys.length === 1 && typeof whys[0] === 'string' && { why: whys[0] }) }
@@ -1526,6 +1551,7 @@ function ownDevice (running) {
 function noRouteMessage ({ reason, cause }) {
   if (cause === 'latency') return 'The devices in your mesh with that model are too far away now'
   if (cause === 'not-lending') return 'A device in your mesh has a model but lends nothing now'
+  if (cause === 'never-used') return 'The devices in your mesh with a model are set to Never use'
   switch (reason) {
     case 'no-model': return 'No device in your mesh has a model yet'
     case 'unknown-model': return 'No device in your mesh has that model'

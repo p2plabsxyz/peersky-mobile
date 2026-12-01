@@ -40,7 +40,13 @@ import {
   shapeAIModelFiles,
   shapeAIModelSearch,
   describeAIWait,
-  shapeAIWaiting
+  shapeAIWaiting,
+  aiDeviceMarkChoices,
+  aiStrangerLabel,
+  describeAIDeviceMark,
+  describeAINeverUsed,
+  describeAIPublicMesh,
+  describeAIStranger
 } from '../../app/settings/ai-state.mjs'
 import { describeAgentError, describeAgentInviteError, describeAgentSaveError } from '../../app/ai/agent-words.mjs'
 
@@ -53,6 +59,8 @@ function meshCode () {
 // This phone's own part, when the backend says nothing of it.
 // Nobody to read this phone's mesh memory.
 const NO_READERS = Object.freeze({ meshes: [], devices: [] })
+// Not on the public mesh.
+const NO_PUBLIC = Object.freeze({ connected: false, seen: 0, lending: 0 })
 const EMPTY_LOCAL = Object.freeze({
   engine: false,
   budget: 0,
@@ -157,13 +165,13 @@ describe('the phone in the mesh', () => {
 describe('status', () => {
   test('a status with nothing in it still has lists to draw', () => {
     for (const raw of [{}, { ok: true }, { ok: true, meshes: 'x', peers: 7, models: null }]) {
-      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
+      assert.deepEqual(shapeAIStatus(raw), { ok: true, code: '', enabled: false, meshes: [], devices: [], strangers: [], publicMesh: NO_PUBLIC, models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
     }
-    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
-    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
+    assert.deepEqual(shapeAIStatus(null), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], strangers: [], publicMesh: NO_PUBLIC, models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
+    assert.deepEqual(shapeAIStatus('nope'), { ok: false, code: 'FAILED', enabled: false, meshes: [], devices: [], strangers: [], publicMesh: NO_PUBLIC, models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
     // The router's failure envelope.
     assert.deepEqual(shapeAIStatus({ ok: false, error: 'Locked', code: 'SEAL_KEY_MISSING' }), {
-      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS
+      ok: false, code: 'SEAL_KEY_MISSING', enabled: false, meshes: [], devices: [], strangers: [], publicMesh: NO_PUBLIC, models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS
     })
     assert.equal(shapeAIStatus({ ok: false, error: 'Unsupported command: 85' }).code, 'FAILED')
   })
@@ -194,14 +202,42 @@ describe('status', () => {
     assert.equal(status.enabled, true)
     assert.deepEqual(status.meshes, [{ id: 'f'.repeat(64), name: 'Home' }])
     assert.deepEqual(status.devices, [
-      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: '' }] },
-      { id: LAPTOP, name: '', lan: false, phone: false, lending: false, models: [] },
-      { id: PHONE, name: 'Pixel 8', lan: true, phone: true, lending: false, models: [] }
+      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: '' }], mark: null },
+      { id: LAPTOP, name: '', lan: false, phone: false, lending: false, models: [], mark: null },
+      { id: PHONE, name: 'Pixel 8', lan: true, phone: true, lending: false, models: [], mark: null }
     ])
     assert.deepEqual(status.models, [
       { id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: 'qwen3.5-0.8b:q4_0', quant: 'Q4_0', bytes: 563036064, local: false, devices: [{ id: STUDIO, name: 'Studio Mac' }] },
       { id: '3'.repeat(64), name: 'No size', alias: '', quant: '', bytes: 0, local: false, devices: [] }
     ])
+  })
+
+  test('marks, strangers and the public mesh\'s count are kept, checked', () => {
+    const AWAY = '9'.repeat(64)
+    const status = shapeAIStatus({
+      ok: true,
+      peers: [{ id: STUDIO, scope: 'private', name: 'Studio Mac', mark: 'never' }, { id: LAPTOP, scope: 'private', name: 'Laptop', mark: 'block' }],
+      offline: [{ id: PHONE, name: 'Pixel 8', mark: 'prefer' }],
+      publicMesh: { enabled: true, use: true, connected: true, seen: 7, lending: 9 },
+      strangers: [
+        { id: STRANGER, scope: 'public', name: 'Somebody', roles: { delegate: true }, trust: 0.618, models: [{ id: LLAMA, name: 'Llama' }], mark: 'prefer' },
+        { id: STRANGER, scope: 'public' },
+        { id: STUDIO, scope: 'public' },
+        { id: 'not a key!', scope: 'public' },
+        { id: LLAMA, scope: 'private' }
+      ],
+      // Marked here: a stranger not connected now, and the person's own
+      // devices, which are listed as theirs.
+      marks: [{ id: AWAY, mark: 'never' }, { id: STUDIO, mark: 'never' }, { id: PHONE, mark: 'prefer' }, { id: 'b'.repeat(64), mark: 'nope' }]
+    })
+    assert.deepEqual(status.devices.map((d) => [d.name, d.mark]), [['Studio Mac', 'never'], ['Laptop', null], ['Pixel 8', 'prefer']])
+    assert.deepEqual(status.strangers, [
+      { id: STRANGER, lending: true, models: [{ id: LLAMA, name: 'Llama', alias: '' }], score: 62, mark: 'prefer' },
+      { id: AWAY, lending: false, models: [], score: null, mark: 'never', offline: true }
+    ])
+    // Never more lending than seen.
+    assert.deepEqual(status.publicMesh, { connected: true, seen: 7, lending: 7 })
+    assert.deepEqual(shapeAIStatus({ ok: true, publicMesh: { connected: 'yes', seen: -1, lending: 1.5 } }).publicMesh, NO_PUBLIC)
   })
 
   test('names from other devices are one plain line', () => {
@@ -241,11 +277,11 @@ describe('status', () => {
 
     // The switch stays on and the screens say why.
     const failed = failedAIStart(off, 'SEAL_KEY_MISSING')
-    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
+    assert.deepEqual(failed, { ok: false, code: 'SEAL_KEY_MISSING', enabled: true, meshes: [], devices: [], strangers: [], publicMesh: NO_PUBLIC, models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
     assert.equal(aiChatAvailability(failed), 'error')
     assert.match(describeAIError(failed.code), /secure storage/)
     assert.equal(failedAIStart(off, 'not a code!').code, 'FAILED')
-    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
+    assert.deepEqual(failedAIStart(null, ''), { ok: false, code: 'FAILED', enabled: true, meshes: [], devices: [], strangers: [], publicMesh: NO_PUBLIC, models: [], left: [], local: EMPTY_LOCAL, memoryReaders: NO_READERS })
   })
 
   test('the AI app knows what it can do with it', () => {
@@ -334,6 +370,48 @@ describe('devices and models in words', () => {
     assert.equal(formatAIModelSize(4.7 * 1024 ** 3), '4.7 GB')
     assert.equal(formatAIModelSize(0), '')
     assert.equal(formatAIModelSize(undefined), '')
+  })
+})
+
+describe('Prefer, Normal and Never use', () => {
+  test('a device\'s choices, and its row says the one picked', () => {
+    assert.deepEqual(aiDeviceMarkChoices().map((c) => [c.id, c.title]), [['prefer', 'Prefer'], ['normal', 'Normal'], ['never', 'Never use']])
+    assert.ok(aiDeviceMarkChoices().every((c) => c.description.length > 0))
+    assert.equal(describeAIDeviceMark({ mark: 'prefer' }), 'Preferred by you')
+    assert.equal(describeAIDeviceMark({ mark: 'never' }), 'Never used')
+    for (const mark of [null, undefined, 'block', 'constructor']) assert.equal(describeAIDeviceMark({ mark }), '')
+  })
+
+  test('a stranger by the start of its key, what it lends and its score', () => {
+    assert.equal(aiStrangerLabel({ id: STRANGER }), `Stranger ${STRANGER.slice(0, 6)}`)
+    assert.equal(describeAIStranger({ id: STRANGER, lending: true, models: [{ id: LLAMA, name: 'Llama' }], score: 62 }), 'Llama, Score 62/100')
+    assert.equal(describeAIStranger({ id: STRANGER, lending: false, models: [{ id: LLAMA, name: 'Llama' }], score: 50 }), 'Not lending its models right now, Score 50/100')
+    assert.equal(describeAIStranger({ id: STRANGER, lending: false, models: [], score: null }), 'No models yet')
+    assert.equal(describeAIStranger({ id: STRANGER, offline: true, mark: 'never' }), 'Offline')
+  })
+
+  test('how many devices the phone sees on the public mesh, and how many lend', () => {
+    assert.equal(describeAIPublicMesh({ connected: false, seen: 3, lending: 1 }), '')
+    assert.equal(describeAIPublicMesh(null), '')
+    assert.equal(describeAIPublicMesh({ connected: true, seen: 0, lending: 0 }), 'No public devices found yet.')
+    assert.equal(describeAIPublicMesh({ connected: true, seen: 12, lending: 3 }), 'Seen on the public mesh now: 12\nLending models: 3')
+  })
+
+  test('the AI app says when its devices with models are set to Never use, not that there are none', () => {
+    const base = shapeAIStatus({ ok: true, enabled: true, meshes: [{ id: 'f'.repeat(64), name: 'Home' }], peers: [] })
+    const studio = { id: STUDIO, name: 'Studio', lending: true, models: [{ id: QWEN, name: 'Qwen', alias: '' }], mark: 'never' }
+    assert.equal(aiChatAvailability({ ...base, devices: [studio] }), 'never-used')
+    assert.equal(describeAINeverUsed({ ...base, devices: [studio] }), 'Studio has a model, but you set it to Never use.')
+    // Lending nothing comes first; marked prefer or normal, it has no models to give.
+    assert.equal(aiChatAvailability({ ...base, devices: [studio, { ...studio, id: LAPTOP, lending: false, mark: null }] }), 'not-lending')
+    assert.equal(aiChatAvailability({ ...base, devices: [{ ...studio, mark: 'prefer' }] }), 'no-models')
+  })
+
+  test('the only devices with a model set to Never use are named, not "no device has this model"', () => {
+    const never = { reason: 'no-model', cause: 'never-used', device: 'Studio' }
+    assert.equal(aiNoRouteReason(never), 'never-used')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'never-used', never), 'Studio has a model, but you set it to Never use.')
+    assert.equal(describeAIError('ERR_NO_ROUTE', 'never-used'), 'A device in your mesh has a model, but you set it to Never use.')
   })
 })
 
@@ -587,6 +665,7 @@ describe('in the language picked', () => {
       // An answer another device carried on.
       assert.equal(describeAIRecovery([{ to: STUDIO, toName: 'Studio' }], [{ id: STUDIO, name: 'Studio Mac' }]), german['Continued on {device}'].replace('{device}', 'Studio Mac'))
       assert.equal(german['Continued on {device}'], 'Auf {device} fortgesetzt')
+      assert.equal(describeAIDeviceMark({ mark: 'never' }), german['Never used'])
 
       // A split: the layers each device ran and its part of the model.
       const split = shapeAISplit({ mode: 'delegate', served: { mode: 'pipeline', devices: [{ name: 'Studio', layers: 40, modelBytes: 19.8 * 1024 ** 3 }, { name: 'Laptop', layers: 40, modelBytes: 0 }] } })

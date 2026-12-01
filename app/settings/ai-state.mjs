@@ -21,6 +21,8 @@ const MAX_MODELS = 128
 const MAX_MESHES = 16
 // Meshes this phone left, as the SDK keeps them (MAX_LEFT_MESHES).
 const MAX_LEFT = 32
+// The SDK keeps at most this many marks.
+const MAX_MARKS = 512
 const MAX_NAME = 64
 // A mesh's name, as the SDK keeps it (MESH_NAME_MAX).
 export const AI_MESH_NAME_MAX = 40
@@ -196,6 +198,7 @@ export function shapeAIStatus (raw) {
       // can still say no: lending turned off, or a laptop on battery.
       lending: peer.roles !== null && typeof peer.roles === 'object' && peer.roles.delegate === true,
       models: shapeModelNames(peer.models),
+      mark: markOf(peer),
       ...meshesOf(peer)
     })
   }
@@ -213,9 +216,37 @@ export function shapeAIStatus (raw) {
       lending: false,
       models: [],
       offline: true,
+      mark: markOf(peer),
       ...meshesOf(peer)
     })
   }
+
+  // Strangers' devices on the public mesh, by the start of their key: the
+  // ones connected now, then the ones marked here that are not.
+  const strangers = []
+  const strangerIds = new Set()
+  for (const peer of list(raw.strangers, MAX_DEVICES)) {
+    const id = cleanId(peer?.id)
+    if (!id || strangerIds.has(id) || deviceIds.has(id) || peer.scope !== 'public') continue
+    strangerIds.add(id)
+    strangers.push({
+      id,
+      lending: peer.roles !== null && typeof peer.roles === 'object' && peer.roles.delegate === true,
+      models: shapeModelNames(peer.models),
+      score: Number.isFinite(peer.trust) ? Math.round(Math.min(1, Math.max(0, peer.trust)) * 100) : null,
+      mark: markOf(peer)
+    })
+  }
+  for (const marked of list(raw.marks, MAX_MARKS)) {
+    const id = cleanId(marked?.id)
+    const mark = markOf(marked)
+    if (!id || !mark || strangerIds.has(id) || deviceIds.has(id) || strangers.length >= MAX_DEVICES) continue
+    strangerIds.add(id)
+    strangers.push({ id, lending: false, models: [], score: null, mark, offline: true })
+  }
+  const pub = raw.publicMesh && typeof raw.publicMesh === 'object' ? raw.publicMesh : {}
+  const count = (value) => (Number.isSafeInteger(value) && value > 0 ? value : 0)
+  const publicMesh = { connected: pub.connected === true, seen: count(pub.seen), lending: Math.min(count(pub.lending), count(pub.seen)) }
 
   const models = []
   const modelIds = new Set()
@@ -255,11 +286,62 @@ export function shapeAIStatus (raw) {
     })
   }
 
-  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, models, left, local: shapeAILocal(raw.local), memoryReaders: shapeMemoryReaders(raw.memoryReaders) }
+  return { ok: true, code: '', enabled: raw.enabled === true, meshes, devices, strangers, publicMesh, models, left, local: shapeAILocal(raw.local), memoryReaders: shapeMemoryReaders(raw.memoryReaders) }
 }
 
 function failedStatus (code, enabled = false) {
-  return { ok: false, code, enabled, meshes: [], devices: [], models: [], left: [], local: shapeAILocal(null), memoryReaders: shapeMemoryReaders(null) }
+  return { ok: false, code, enabled, meshes: [], devices: [], strangers: [], publicMesh: { connected: false, seen: 0, lending: 0 }, models: [], left: [], local: shapeAILocal(null), memoryReaders: shapeMemoryReaders(null) }
+}
+
+// The person's word on a device, as the SDK keeps it: 'prefer', 'never' or
+// null.
+function markOf (device) {
+  return device?.mark === 'prefer' || device?.mark === 'never' ? device.mark : null
+}
+
+/**
+ * What the person can set another device to, for its choice list: the
+ * SDK's marks, and Normal for none.
+ */
+export function aiDeviceMarkChoices () {
+  return [
+    { id: 'prefer', title: t('Prefer'), description: t('Picked first when it is about as fast as the others.') },
+    { id: 'normal', title: t('Normal'), description: t('Picked by speed and memory.') },
+    { id: 'never', title: t('Never use'), description: t('Nothing from this phone runs on it.') }
+  ]
+}
+
+/** "Preferred by you" or "Never used", for a device's row; '' for none. */
+export function describeAIDeviceMark (device) {
+  const mark = markOf(device)
+  return mark === 'prefer' ? t('Preferred by you') : mark === 'never' ? t('Never used') : ''
+}
+
+/** A stranger's device, by the start of its key. */
+export function aiStrangerLabel (device) {
+  return t('Stranger {id}', { id: typeof device?.id === 'string' ? device.id.slice(0, 6) : '' })
+}
+
+/** What a stranger's device runs, or that it lends nothing, and its score as it stands. */
+export function describeAIStranger (device) {
+  if (device?.offline === true) return t('Offline')
+  const parts = [describeAIDeviceModels(device)]
+  if (Number.isFinite(device?.score)) parts.push(t('Score {score}/100', { score: device.score }))
+  return parts.join(t(', '))
+}
+
+/**
+ * How many devices this phone sees on the public mesh now and how many of
+ * them lend models, one line each: what it is connected to, not how many
+ * the public mesh has. '' while it is not connected.
+ */
+export function describeAIPublicMesh (publicMesh) {
+  if (publicMesh?.connected !== true) return ''
+  if (!(publicMesh.seen > 0)) return t('No public devices found yet.')
+  return [
+    t('Seen on the public mesh now: {count}', { count: publicMesh.seen }),
+    t('Lending models: {count}', { count: publicMesh.lending })
+  ].join('\n')
 }
 
 // Who can read what this phone remembers while it shares (the SDK's
@@ -536,6 +618,7 @@ function shapeModelNames (models) {
  * What the AI app can do with the status it has: 'loading' until there is
  * one, then 'error', 'off', 'no-mesh', 'waiting' (no device online),
  * 'not-lending' (devices have models but none runs chats for others),
+ * 'never-used' (the devices with models are set to Never use here),
  * 'no-models', or 'ready'.
  */
 export function aiChatAvailability (status) {
@@ -547,7 +630,18 @@ export function aiChatAvailability (status) {
   if (status.meshes.length === 0) return 'no-mesh'
   if (status.devices.length === 0) return 'waiting'
   if (status.devices.some((device) => device.models?.length > 0 && device.lending === false)) return 'not-lending'
+  if (neverUsedDevice(status)) return 'never-used'
   return 'no-models'
+}
+
+function neverUsedDevice (status) {
+  return (Array.isArray(status?.devices) ? status.devices : []).find((device) => device.models?.length > 0 && device.mark === 'never')
+}
+
+/** The devices with models are set to Never use: one by name, as a chat would say it. */
+export function describeAINeverUsed (status) {
+  const device = neverUsedDevice(status)
+  return describeAIError('NO_ROUTE', 'never-used', device ? { device: aiDeviceLabel(device) } : null)
 }
 
 /** A device as people know it, or by the start of its key if it has no name. */
@@ -908,7 +1002,7 @@ export function describeAIError (code, reason = '', detail = null) {
 // The finer causes the mesh finds behind a reason (@p2plabs/peer-llm
 // lib/mesh.js) that are put into words here. 'no-head': no device that has
 // the model can lead a split, which says no more than no route at all.
-const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine', 'not-lending'])
+const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine', 'not-lending', 'never-used'])
 
 /**
  * Why a reply says there was no route: the mesh's cause when it is one of
@@ -930,6 +1024,11 @@ function describeNoRoute (reason, detail) {
       if (detail.why === 'off') return t('{device} has a model but has lending turned off.', { device })
       if (detail.why === 'battery') return t('{device} has a model but does not lend it on battery.', { device })
       return t('{device} has a model but is not lending it now.', { device })
+    }
+    // The only devices of the person's with a model are set to Never use.
+    case 'never-used': {
+      const device = deviceName('', detail?.device)
+      return device ? t('{device} has a model, but you set it to Never use.', { device }) : t('A device in your mesh has a model, but you set it to Never use.')
     }
     case 'not-enough-memory':
     case 'memory':

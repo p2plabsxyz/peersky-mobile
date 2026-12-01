@@ -2569,5 +2569,20 @@
   "Only a small copy is kept with the chat.": "Cuộc trò chuyện chỉ giữ một bản sao nhỏ.",
   "Only its name and size are kept with the chat.": "Cuộc trò chuyện chỉ giữ tên và kích thước.",
   "Only its name is kept with the chat.": "Cuộc trò chuyện chỉ giữ tên.",
-  "Showing the start of the file.": "Đang hiển thị phần đầu của tệp."
+  "Showing the start of the file.": "Đang hiển thị phần đầu của tệp.",
+  "Prefer": "Ưu tiên",
+  "Normal": "Bình thường",
+  "Never use": "Không bao giờ dùng",
+  "Preferred by you": "Bạn ưu tiên",
+  "Never used": "Đã đặt không dùng",
+  "Picked first when it is about as fast as the others.": "Được chọn trước khi nhanh gần bằng các thiết bị khác.",
+  "Picked by speed and memory.": "Được chọn theo tốc độ và bộ nhớ.",
+  "Nothing from this phone runs on it.": "Không có gì từ điện thoại này chạy trên thiết bị đó.",
+  "Stranger {id}": "Thiết bị lạ {id}",
+  "Score {score}/100": "Điểm {score}/100",
+  "Seen on the public mesh now: {count}": "Đang thấy trên mạng mesh công khai: {count}",
+  "Lending models: {count}": "Cho mượn mô hình: {count}",
+  "No public devices found yet.": "Chưa tìm thấy thiết bị công khai nào.",
+  "{device} has a model, but you set it to Never use.": "{device} có mô hình nhưng bạn đã đặt là Không bao giờ dùng.",
+  "A device in your mesh has a model, but you set it to Never use.": "Một thiết bị trong mesh của bạn có mô hình nhưng bạn đã đặt là Không bao giờ dùng."
 }

@@ -2650,5 +2650,20 @@
   "Only a small copy is kept with the chat.": "চ্যাটের সাথে শুধু একটি ছোট কপি রাখা হয়।",
   "Only its name and size are kept with the chat.": "চ্যাটের সাথে শুধু এর নাম আর আকার রাখা হয়।",
   "Only its name is kept with the chat.": "চ্যাটের সাথে শুধু এর নাম রাখা হয়।",
-  "Showing the start of the file.": "ফাইলের শুরুটা দেখানো হচ্ছে।"
+  "Showing the start of the file.": "ফাইলের শুরুটা দেখানো হচ্ছে।",
+  "Prefer": "অগ্রাধিকার দিন",
+  "Normal": "সাধারণ",
+  "Never use": "কখনো ব্যবহার করবেন না",
+  "Preferred by you": "আপনার অগ্রাধিকার",
+  "Never used": "কখনো ব্যবহার হয় না",
+  "Picked first when it is about as fast as the others.": "অন্যগুলোর মতোই দ্রুত হলে আগে বেছে নেওয়া হয়।",
+  "Picked by speed and memory.": "গতি আর মেমরি দেখে বেছে নেওয়া হয়।",
+  "Nothing from this phone runs on it.": "এই ফোনের কিছুই এতে চলে না।",
+  "Stranger {id}": "অচেনা ডিভাইস {id}",
+  "Score {score}/100": "স্কোর {score}/100",
+  "Seen on the public mesh now: {count}": "এখন পাবলিক মেশে দেখা যাচ্ছে: {count}",
+  "Lending models: {count}": "মডেল শেয়ার করছে: {count}",
+  "No public devices found yet.": "এখনো কোনো পাবলিক ডিভাইস পাওয়া যায়নি।",
+  "{device} has a model, but you set it to Never use.": "{device}-এ মডেল আছে, কিন্তু আপনি এটিকে \"কখনো ব্যবহার করবেন না\" করে রেখেছেন।",
+  "A device in your mesh has a model, but you set it to Never use.": "আপনার মেশের একটি ডিভাইসে মডেল আছে, কিন্তু আপনি এটিকে \"কখনো ব্যবহার করবেন না\" করে রেখেছেন।"
 }

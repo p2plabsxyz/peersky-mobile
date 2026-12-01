@@ -29,7 +29,7 @@ import {
 import { agentCall } from '../ai/agents-client'
 import { getAIChatHistory, getAIMemory } from '../ai/ai-memory-store'
 import { aiEnablePayload, readAISettings, readAIStatus, saveAISetting, saveAISettings, sendAIConfig } from '../ai/ai-setting'
-import type { AICallRpc, AIDevice, AILeftMesh, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus } from '../ai/ai-types'
+import type { AICallRpc, AIDevice, AILeftMesh, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus, AIStranger } from '../ai/ai-types'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { tapFeedback } from '../haptics'
 import { t } from '../i18n/i18n.mjs'
@@ -37,17 +37,22 @@ import { getRuntimeAppUrl } from '../internal-apps-registry.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { AIModels, type ModelDownload } from './AIModels'
 import { AIVoice } from './AIVoice'
-import { SettingCopy, SettingsSection, useSettingsDarkMode, useSettingsReveal } from './SettingsUI'
+import { ChoiceGroup, SettingCopy, SettingsSection, useSettingsDarkMode, useSettingsReveal } from './SettingsUI'
 import {
   AI_MESH_NAME_MAX,
   aiDeviceLabel,
+  aiDeviceMarkChoices,
+  aiStrangerLabel,
   aiMeshDevices,
   aiMeshMemoryText,
   aiMeshName,
   backendAISettings,
   describeAILeft,
   describeAIDeviceConnection,
+  describeAIDeviceMark,
   describeAIDeviceModels,
+  describeAIPublicMesh,
+  describeAIStranger,
   aiPromptsLine,
   describeAIError,
   describeAILending,
@@ -115,8 +120,11 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     if (error) reveal(bannerRef.current)
   }, [error, reveal])
   const [scanning, setScanning] = useState(false)
-  // The public mesh, folded away as on the desktop until it is opened.
-  const [publicOpen, setPublicOpen] = useState(false)
+  // The public mesh, folded away as on the desktop until it is opened, or
+  // open when it is on, with what this phone sees there.
+  const [publicOpen, setPublicOpen] = useState(() => phoneSettings.publicUse || phoneSettings.publicServe)
+  // The device whose Prefer, Normal and Never use are open under its row.
+  const [marking, setMarking] = useState<string | null>(null)
   const scanHandledRef = useRef(false)
   const mountedRef = useRef(true)
   const [permission, requestPermission] = useCameraPermissions()
@@ -421,6 +429,43 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     }
   }
 
+  // Prefer, Normal or Never use for another device, kept on this phone only.
+  async function markDevice (id: string, mark: string) {
+    setError(null)
+    setMarking(null)
+    try {
+      const reply = await call(RPC_AI_CONFIGURE, { mark: { id, mark } })
+      if (!reply?.ok) setError(describeAIError(reply?.code))
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      await refresh()
+    }
+  }
+
+  // A device's row: a tap opens its choices under it.
+  function markableRow (device: AIDevice | AIStranger, row: { icon: ComponentType<SvgProps>, title: string, description: string, detail?: string, divider: boolean }) {
+    const open = marking === device.id
+    return (
+      <View key={device.id}>
+        <AIRow
+          {...row}
+          chevron
+          online={device.offline !== true}
+          muted={device.offline === true}
+          onPress={() => setMarking(open ? null : device.id)}
+        />
+        {open && (
+          <ChoiceGroup
+            options={aiDeviceMarkChoices()}
+            selected={device.mark || 'normal'}
+            onSelect={(mark) => { void markDevice(device.id, mark) }}
+          />
+        )}
+      </View>
+    )
+  }
+
   // Back in a mesh this phone left, with the secret it kept: no code.
   async function rejoin (mesh: AILeftMesh) {
     if (busy) return
@@ -677,18 +722,13 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                       description={t('Open PeerSky on your desktop with the AI mesh turned on.')}
                     />
                     )
-                  : meshDevices.map((device: AIDevice, index: number) => (
-                    <AIRow
-                      key={device.id}
-                      divider={index > 0}
-                      icon={device.phone ? PhoneIcon : DisplayIcon}
-                      title={aiDeviceLabel(device)}
-                      description={describeAIDeviceConnection(device, { wifi: onWifi })}
-                      detail={device.phone || device.offline ? undefined : describeAIDeviceModels(device)}
-                      online={!device.offline}
-                      muted={device.offline === true}
-                    />
-                  ))}
+                  : meshDevices.map((device: AIDevice, index: number) => markableRow(device, {
+                    divider: index > 0,
+                    icon: device.phone ? PhoneIcon : DisplayIcon,
+                    title: aiDeviceLabel(device),
+                    description: describeAIDeviceConnection(device, { wifi: onWifi }),
+                    detail: [device.phone || device.offline ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined
+                  }))}
                 <AIRow
                   danger
                   divider
@@ -835,6 +875,20 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
               </View>
               )
             : null}
+          {/* With it on: how many devices this phone sees there, and each of
+              them, to prefer or never use. */}
+          {status.publicMesh.connected && (
+            <>
+              <Text style={[styles.sectionNote, isDark ? darkStyles.muted : null]}>{describeAIPublicMesh(status.publicMesh)}</Text>
+              {status.strangers.map((device: AIStranger) => markableRow(device, {
+                divider: true,
+                icon: GlobeIcon,
+                title: aiStrangerLabel(device),
+                description: describeAIStranger(device),
+                detail: describeAIDeviceMark(device) || undefined
+              }))}
+            </>
+          )}
           </>
           )}
         </SettingsSection>

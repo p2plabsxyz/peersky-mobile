@@ -30,7 +30,7 @@ describe('devices offline in the mesh', () => {
       ['Pixel', true, 'Offline'],
       ['Laptop', true, 'Offline']
     ])
-    assert.deepEqual(status.devices[1], { id: ID('c'), name: 'Pixel', lan: false, phone: true, lending: false, models: [], offline: true, meshes: [ID('a')] })
+    assert.deepEqual(status.devices[1], { id: ID('c'), name: 'Pixel', lan: false, phone: true, lending: false, models: [], offline: true, mark: null, meshes: [ID('a')] })
     assert.equal(status.devices[2].phone, false)
   })
 
@@ -41,10 +41,11 @@ describe('devices offline in the mesh', () => {
 
   test('show muted, with no green dot and no models line', async () => {
     const settings = await read('app/settings/AI.tsx')
-    assert.match(settings, /detail=\{device\.phone \|\| device\.offline \? undefined : describeAIDeviceModels\(device\)\}\s+online=\{!device\.offline\}\s+muted=\{device\.offline === true\}/)
+    assert.match(settings, /detail: \[device\.phone \|\| device\.offline \? '' : describeAIDeviceModels\(device\), describeAIDeviceMark\(device\)\]/)
+    assert.match(settings, /online=\{device\.offline !== true\}\s+muted=\{device\.offline === true\}/)
     const backend = await read('backend/ai/mesh.mjs')
     assert.match(backend, /offline: typeof running\.offline === 'function' \? running\.offline\(\) : \[\],/)
     const storage = await read('backend/ai/storage.mjs')
-    assert.match(storage, /AI_MESH_FILES = Object\.freeze\(\['identity', 'meshes', 'reputation', 'devices', 'left'\]\)/)
+    assert.match(storage, /AI_MESH_FILES = Object\.freeze\(\['identity', 'meshes', 'reputation', 'devices', 'left', 'marks'\]\)/)
   })
 })
