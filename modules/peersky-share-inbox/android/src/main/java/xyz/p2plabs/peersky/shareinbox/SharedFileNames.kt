@@ -13,9 +13,21 @@ object SharedFileNames {
   const val MAX_NAME_LENGTH = 120
   private const val MAX_EXTENSION_LENGTH = 16
   private const val RESERVED = ":*?\"<>|"
+  // Only the share that opened PeerSky can come back, so a few is plenty.
+  private const val MAX_TAKEN = 20
   private val BATCH_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
   fun isBatchId(id: String?): Boolean = id != null && BATCH_ID.matches(id)
+
+  /**
+   * The shares taken so far as stored, with `id` added last, or null when it
+   * was taken before. Only batch ids are read back, and the newest kept.
+   */
+  fun takenWith(stored: String?, id: String): String? {
+    val taken = (stored ?: "").split(',').filter { isBatchId(it) }
+    if (id in taken) return null
+    return (taken + id).takeLast(MAX_TAKEN).joinToString(",")
+  }
 
   /**
    * Nothing another app says is trusted. Only the last part of a path is

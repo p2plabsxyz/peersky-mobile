@@ -130,6 +130,18 @@ test('the app takes only plain files from a finished batch, into its own cache',
   assert.match(androidModule, /intent\.removeExtra\(EXTRA_SHARE_ID\)/)
 })
 
+// Android starts PeerSky again with the intent that first opened it: from
+// Recents, or after it ended PeerSky in the background. A share that opened
+// it came back on the send screen with files already sent. Each is taken once.
+test('an Android share is taken once, in this run or a later one', () => {
+  assert.match(androidModule, /if \(!takeOnce\(context, id!!\)\) return\n {6}pending\.add\(/)
+  assert.match(androidModule, /SharedFileNames\.takenWith\(store\.getString\(TAKEN_KEY, null\), id\) \?: return false/)
+  assert.match(androidModule, /context\.getSharedPreferences\(TAKEN_STORE, Context\.MODE_PRIVATE\)/)
+  assert.doesNotMatch(androidModule, /seen\.add/)
+  assert.match(androidNames, /val taken = \(stored \?: ""\)\.split\(','\)\.filter \{ isBatchId\(it\) \}/)
+  assert.match(androidNames, /return \(taken \+ id\)\.takeLast\(MAX_TAKEN\)/)
+})
+
 test('the module is built on both platforms', async () => {
   const config = JSON.parse(await read('modules/peersky-share-inbox/expo-module.config.json'))
   assert.deepEqual(config.platforms, ['apple', 'android'])
