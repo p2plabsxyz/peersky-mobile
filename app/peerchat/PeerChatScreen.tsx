@@ -39,6 +39,7 @@ import { buildPeerChatReport, PEERCHAT_REPORT_EMAIL } from './report.mjs'
 import {
   parsePeerChatUiState,
   PEERCHAT_UI_STATE_MAX_BYTES,
+  peerChatDraftPreview,
   peerChatRoomForTab,
   recordRecentEmoji,
   serializePeerChatUiState,
@@ -4262,6 +4263,11 @@ export function PeerChatScreen ({
 
   // One chat in the list.
   function renderRoomRow (item: PeerChatListedRoom) {
+    // Words typed and not sent show in place of the last message, as in other
+    // chat apps, until they are sent or cleared. The chat opened last has its
+    // words in the message box still, so they are read from there.
+    const draft = peerChatDraftPreview(item.roomKey === composerRoomKeyRef.current ? composer : draftsRef.current[item.roomKey])
+    const [draftBefore, draftAfter] = textAround(t('Draft: {message}'), '{message}')
     return (
       <Pressable
         accessibilityHint={t('Long press for chat options')}
@@ -4292,9 +4298,17 @@ export function PeerChatScreen ({
             {/* A room with nothing in it yet says so, as the desktop does.
                 It used to show the start of the room key, which is the
                 room's secret in an older room. */}
-            {item.lastMessage
-              ? t('{name}: {message}', { name: item.lastMessage.senderName, message: item.lastMessage.message })
-              : t('No messages yet')}
+            {draft
+              ? (
+                <>
+                  <Text style={{ color: colors.accent }}>{draftBefore}</Text>
+                  {draft}
+                  <Text style={{ color: colors.accent }}>{draftAfter}</Text>
+                </>
+                )
+              : item.lastMessage
+                ? t('{name}: {message}', { name: item.lastMessage.senderName, message: item.lastMessage.message })
+                : t('No messages yet')}
           </Text>
         </View>
         <View style={styles.roomMeta}>

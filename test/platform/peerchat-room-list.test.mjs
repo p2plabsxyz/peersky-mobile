@@ -42,3 +42,20 @@ test('a room with no messages yet says so instead of showing its key', () => {
   assert.match(screen, /\? t\('\{name\}: \{message\}', \{ name: item\.lastMessage\.senderName, message: item\.lastMessage\.message \}\)\s+: t\('No messages yet'\)/)
   assert.doesNotMatch(screen, /item\.roomKey\.slice\(0, 10\)/)
 })
+
+// A chat with words typed and not sent looked like any other in the list, so
+// they were easy to forget. It says "Draft:" now, as other chat apps do.
+test('a chat with an unsent draft shows it in place of its last message', () => {
+  const row = screen.slice(screen.indexOf('  function renderRoomRow ('), screen.indexOf('  function renderSearchResult ('))
+  // The chat opened last has its words in the message box, the rest in the
+  // drafts kept for each chat.
+  assert.match(row, /const draft = peerChatDraftPreview\(item\.roomKey === composerRoomKeyRef\.current \? composer : draftsRef\.current\[item\.roomKey\]\)/)
+  // "Draft:" where each language puts it, in the accent colour.
+  assert.match(row, /const \[draftBefore, draftAfter\] = textAround\(t\('Draft: \{message\}'\), '\{message\}'\)/)
+  assert.match(row, /<Text style=\{\{ color: colors\.accent \}\}>\{draftBefore\}<\/Text>\s+\{draft\}\s+<Text style=\{\{ color: colors\.accent \}\}>\{draftAfter\}<\/Text>/)
+  assert.ok(row.indexOf('{draft\n') < row.indexOf('item.lastMessage\n'), 'the draft comes before the last message')
+  // Mentions and unread counts still show, and a draft is not one of them.
+  assert.match(row, /item\.unreadMentions > 0 &&/)
+  assert.match(row, /item\.unreadCount > 0 &&/)
+  assert.doesNotMatch(row, /draft[^\n]*unread|unread[^\n]*draft/i)
+})

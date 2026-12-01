@@ -311,6 +311,7 @@
   "Dismiss moderation warning": "モデレーションの警告を閉じる",
   "Do I have to give a phone number or email?": "電話番号やメールアドレスは必要ですか？",
   "Does the other device show this code?": "相手のデバイスにこのコードが表示されていますか？",
+  "Draft: {message}": "下書き：{message}",
   "Explicit pictures": "露骨な画像",
   "Explicit pictures: Off": "露骨な画像：オフ",
   "Explicit pictures: On": "露骨な画像：オン",

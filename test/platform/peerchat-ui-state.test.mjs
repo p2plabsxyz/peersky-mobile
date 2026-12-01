@@ -10,6 +10,8 @@ import {
   peerChatRoomForTab,
   recordRecentEmoji,
   PEERCHAT_DRAFT_MAX_CHARACTERS,
+  PEERCHAT_DRAFT_PREVIEW_CHARACTERS,
+  peerChatDraftPreview,
   PEERCHAT_UI_STATE_MAX_BYTES,
   serializePeerChatUiState,
   setPeerChatDraft,
@@ -115,6 +117,21 @@ test('PeerChat UI state bounds persisted Unicode drafts without splitting charac
 
   assert.equal(Array.from(restored.drafts[ROOM_A]).length, PEERCHAT_DRAFT_MAX_CHARACTERS)
   assert.equal(restored.drafts[ROOM_A].endsWith('😀'), true)
+})
+
+// The chat list shows a draft after "Draft:", in one line like a last message.
+test('the chat list shows a draft by its first line with words in it', () => {
+  assert.equal(peerChatDraftPreview('See you at 5'), 'See you at 5')
+  assert.equal(peerChatDraftPreview('\n\n   first words  \nsecond line'), 'first words')
+  assert.equal(peerChatDraftPreview('one\r\ntwo'), 'one')
+  assert.equal(peerChatDraftPreview('one\u2028two'), 'one')
+  // Only spaces or nothing is no draft.
+  for (const empty of ['', '   ', '\n \t\n', null, undefined, 42, {}]) assert.equal(peerChatDraftPreview(empty), '')
+  // A long one is cut like a last message, never through a character.
+  const long = peerChatDraftPreview('😀'.repeat(PEERCHAT_DRAFT_MAX_CHARACTERS))
+  assert.equal(Array.from(long).length, PEERCHAT_DRAFT_PREVIEW_CHARACTERS)
+  assert.equal(long, '😀'.repeat(PEERCHAT_DRAFT_PREVIEW_CHARACTERS))
+  assert.equal(peerChatDraftPreview('x'.repeat(5000)).length, PEERCHAT_DRAFT_PREVIEW_CHARACTERS)
 })
 
 test('the screen puts back a chat\'s draft when it opens', async () => {
