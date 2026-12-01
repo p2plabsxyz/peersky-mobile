@@ -456,6 +456,18 @@ describe('AI Chat on a phone in the hand', () => {
     assert.match(header, /<Text numberOfLines=\{1\} style=\{\[styles\.modelName, \{ color: colors\.text \}\]\}>/)
   })
 
+  // "Picks a model for each question" sat right on the line under the
+  // header, and on two lines it touched it: the header has room above and
+  // under it, in AI Chat's own chats and an agent's.
+  test('the line under the model has room around it', async () => {
+    const agent = await read('app/ai/AgentChat.tsx')
+    for (const [file, copy, where] of [[chat, 'modelCopy', 'modelWhere'], [agent, 'agentCopy', 'agentWhere']]) {
+      assert.match(file, /\n {2}header: \{ alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 \},/)
+      assert.match(file, new RegExp(`\\n {2}${copy}: \\{ flexShrink: 1, gap: 2 \\},`))
+      assert.match(file, new RegExp(`\\n {2}${where}: \\{ fontSize: 12, fontWeight: '600', lineHeight: 16 \\},`))
+    }
+  })
+
   // "Peer to peer, explained" in Arabic, or any title with large text, was
   // cut to its first words on the first screen a person sees.
   test('a card\'s title wraps to a second line instead of being cut off', () => {

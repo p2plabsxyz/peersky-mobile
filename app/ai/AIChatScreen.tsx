@@ -2422,11 +2422,13 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.65 },
   disabled: { opacity: 0.45 },
-  header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6 },
+  // Room above and under the model's name and the line under it, which
+  // wraps to two lines in a longer language or with large text.
+  header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
   modelButton: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 8, minHeight: 44, paddingHorizontal: 6 },
-  modelCopy: { flexShrink: 1, gap: 1 },
+  modelCopy: { flexShrink: 1, gap: 2 },
   modelName: { fontSize: 16, fontWeight: '800' },
-  modelWhere: { fontSize: 12, fontWeight: '600' },
+  modelWhere: { fontSize: 12, fontWeight: '600', lineHeight: 16 },
   chevronDown: { transform: [{ rotate: '90deg' }] },
   headerAction: { alignItems: 'center', borderRadius: 22, justifyContent: 'center', minHeight: 44, minWidth: 44 },
   emptyContent: { alignItems: 'center', flexGrow: 1, gap: 12, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 32 },

@@ -789,12 +789,14 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   pressed: { opacity: 0.65 },
   disabled: { opacity: 0.45 },
-  header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6 },
+  // Room above and under the model's name and the line under it, which
+  // wraps to two lines in a longer language or with large text.
+  header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
   headerAction: { alignItems: 'center', borderRadius: 22, justifyContent: 'center', minHeight: 44, minWidth: 44 },
   agentButton: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 9, minHeight: 44, paddingHorizontal: 6 },
-  agentCopy: { flexShrink: 1, gap: 1 },
+  agentCopy: { flexShrink: 1, gap: 2 },
   agentName: { fontSize: 16, fontWeight: '800' },
-  agentWhere: { fontSize: 12, fontWeight: '600' },
+  agentWhere: { fontSize: 12, fontWeight: '600', lineHeight: 16 },
   chevronDown: { transform: [{ rotate: '90deg' }] },
   welcome: { alignItems: 'center', flexGrow: 1, gap: 12, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 24 },
   startTitle: { fontSize: 21, fontWeight: '800', textAlign: 'center' },
