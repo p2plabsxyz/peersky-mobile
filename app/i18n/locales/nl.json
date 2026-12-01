@@ -2666,5 +2666,10 @@
   "No public devices found yet.": "Nog geen openbare apparaten gevonden.",
   "{device} has a model, but you set it to Never use.": "{device} heeft een model, maar je hebt het op Nooit gebruiken gezet.",
   "A device in your mesh has a model, but you set it to Never use.": "Een apparaat in je mesh heeft een model, maar je hebt het op Nooit gebruiken gezet.",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Geen van je eigen apparaten kan dit nu beantwoorden. Een vraag met je bestanden, afbeeldingen, notities of AI-geheugen gaat nooit naar de openbare mesh."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Geen van je eigen apparaten kan dit nu beantwoorden. Een vraag met je bestanden, afbeeldingen, notities of AI-geheugen gaat nooit naar de openbare mesh.",
+  "Publish to Hyper": "Publiceren op Hyper",
+  "Site title": "Titel van de site",
+  "Give the site a title to publish it to Hyper.": "Geef de site een titel om hem op Hyper te publiceren.",
+  "Preview of the site": "Voorbeeld van de site",
+  "Anyone with the link can open it.": "Iedereen met de link kan hem openen."
 }

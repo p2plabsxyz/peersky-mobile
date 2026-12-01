@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { describe, test } from 'node:test'
+import vm from 'node:vm'
+import {
+  MAX_SITE_BYTES, PREVIEW_CSP, SITE_MAX_TOKENS, SITE_RULES, STORAGE_SHIM, asksForSite, cleanSite, siteDocument, siteFolder, siteOf,
+  sitePageTitle, siteRecord, siteStaysInPreview, siteUploads
+} from '../../app/ai/site.mjs'
+import { AI_MAX_REQUEST_TOKENS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
+import { restoreAIMessages, savedAIMessage } from '../../app/ai/ai-chats.mjs'
+import { textTokens } from '../../app/ai/attachments.mjs'
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+const fence = (lang, text) => '```' + lang + '\n' + text + '\n```'
+const page = (body, head = '') => `<!DOCTYPE html>\n<html lang="mr">\n<head><meta charset="UTF-8"><title>दैनिक सुविचार</title>${head}</head>\n<body>${body}</body>\n</html>`
+const ANSWER = 'Here is a simple site.\n\n' + fence('html', page('<h1>सुविचार</h1><script>localStorage.setItem("seen", "1")</script>')) + '\n\nSave it as index.html.'
+
+describe('a site in an AI Chat answer', () => {
+  test('is a whole page in an html block, read the same as on the desktop', () => {
+    const site = siteOf(ANSWER)
+    assert.equal(site.entry, 'index.html')
+    assert.equal(site.files.length, 1)
+    assert.equal(sitePageTitle(site), 'दैनिक सुविचार')
+  })
+
+  test('is not there for a snippet, other code, or an answer still coming', () => {
+    assert.equal(siteOf(fence('html', '<div class="card">Hi</div>')), null)
+    assert.equal(siteOf(fence('js', 'console.log(1)')), null)
+    assert.equal(siteOf('```html\n<!DOCTYPE html>\n<html><body>Still wri'), null)
+    assert.equal(siteOf('No code here.'), null)
+  })
+
+  test('keeps to plain paths of known kinds and a size', () => {
+    assert.equal(cleanSite({ entry: 'index.html', files: [{ path: '../index.html', text: 'x' }] }), null)
+    assert.equal(cleanSite({ entry: 'index.html', files: [{ path: 'index.html', text: 'x'.repeat(MAX_SITE_BYTES + 1) }] }), null)
+  })
+
+  test('previews in one page that loads nothing and goes nowhere', () => {
+    const doc = siteDocument(siteOf(ANSWER), { head: `<script>${STORAGE_SHIM}</script>` })
+    assert.ok(doc.startsWith(`<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}"><script>`))
+    assert.match(PREVIEW_CSP, /^default-src 'none';/)
+    for (const url of ['about:blank', 'about:blank#top', 'about:srcdoc', 'data:text/html;charset=utf-8,x']) assert.equal(siteStaysInPreview(url), true, url)
+    for (const url of ['https://example.com/', 'http://127.0.0.1/', 'hyper://abc/', 'file:///etc/hosts', 'peersky://p2p/', 'about:blankx', 'javascript:alert(1)', 'intent://x', undefined]) {
+      assert.equal(siteStaysInPreview(url), false, String(url))
+    }
+    // A page whose storage throws gets one of its own.
+    const window = {}
+    for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get () { throw new Error('SecurityError') }, configurable: true })
+    vm.runInNewContext(STORAGE_SHIM, { window, Map, Array, String })
+    window.localStorage.setItem('a', 1)
+    assert.equal(window.localStorage.getItem('a'), '1')
+  })
+
+  test('is published to Hyper as files in a folder of its own, by the Hyperdrive upload', () => {
+    const site = { entry: 'index.html', files: [{ path: 'index.html', text: '<!DOCTYPE html><p>नमस्कार</p>' }, { path: 'css/style.css', text: 'p{}' }, { path: 'empty.js', text: '' }] }
+    const uploads = siteUploads(site, 'Daily Suvichar', 1795000000000)
+    assert.deepEqual(uploads.map((u) => [u.folder, u.name]), [['daily-suvichar-mwm0nk74', 'index.html'], ['daily-suvichar-mwm0nk74/css', 'style.css']])
+    assert.equal(Buffer.from(uploads[0].contentBase64, 'base64').toString('utf8'), '<!DOCTYPE html><p>नमस्कार</p>')
+    // Published again, never in the same folder as before.
+    assert.notEqual(siteUploads(site, 'Daily Suvichar', 1795000000001)[0].folder, uploads[0].folder)
+    assert.match(siteFolder('दैनिक सुविचार'), /^site-[0-9a-f]{8}$/)
+    const screen = read('app/ai/AIChatScreen.tsx')
+    assert.ok(screen.includes("const reply = await call(RPC_HYPER_LIBRARY_UPLOAD, { ...upload, visibility: 'public' })"))
+  })
+
+  test('keeps the links it was published to with the chat, and only hyper:// ones', () => {
+    const answer = { role: 'assistant', content: ANSWER, status: 'done', site: { links: [{ url: 'hyper://abc/daily-suvichar-x/', title: 'Daily' }, { url: 'javascript:alert(1)' }] } }
+    const saved = savedAIMessage(answer)
+    assert.deepEqual(saved.site, { links: [{ url: 'hyper://abc/daily-suvichar-x/', title: 'Daily' }] })
+    const [restored] = restoreAIMessages([saved])
+    assert.deepEqual(restored.site, saved.site)
+    assert.ok(siteOf(restored.content))
+    assert.equal(siteRecord({ links: [{ url: 'ipfs://bafy/' }] }), null)
+    assert.equal(savedAIMessage({ role: 'assistant', content: 'Hi', status: 'done' }).site, undefined)
+  })
+
+  test('tells the model how to write one only when a site is asked for, and gives it room', () => {
+    const asked = 'can you create simple daily positive marathi suvichar site here?'
+    assert.equal(asksForSite(asked), true)
+    assert.equal(asksForSite('what is a good news site?'), false)
+    assert.ok(aiSystemText({ question: asked }).includes(SITE_RULES))
+    assert.equal(aiSystemText({ question: 'what is a good news site?' }), '')
+    // Never in voice mode, whose answer is read aloud.
+    assert.ok(!aiSystemText({ question: asked, voice: true }).includes(SITE_RULES))
+    assert.ok(!/\u2014/.test(SITE_RULES))
+    const answer = 'x'.repeat(5000)
+    const chat = [{ role: 'user', content: 'a' }, { role: 'assistant', content: answer }, { role: 'user', content: 'b' }, { role: 'assistant', content: answer }, { role: 'user', content: asked }]
+    const plain = buildAIChatMessages(chat)
+    const roomy = buildAIChatMessages(chat, { answerTokens: SITE_MAX_TOKENS })
+    assert.ok(roomy.length < plain.length)
+    assert.ok(roomy.reduce((sum, m) => sum + textTokens(m.content), 0) <= AI_MAX_REQUEST_TOKENS - (SITE_MAX_TOKENS - 2048))
+    assert.ok(read('app/ai/AIChatScreen.tsx').includes('asksForSite(question) ? { maxTokens: SITE_MAX_TOKENS } : {}'))
+  })
+
+  test('shows its preview in a WebView with nothing of the app', () => {
+    const card = read('app/ai/AISiteCard.tsx')
+    const webview = card.slice(card.indexOf('<WebView'), card.indexOf('/>', card.indexOf('<WebView')))
+    for (const prop of ['allowFileAccess={false}', 'incognito', "originWhitelist={['*']}", 'setSupportMultipleWindows={false}', 'javaScriptCanOpenWindowsAutomatically={false}', 'onShouldStartLoadWithRequest={(request) => siteStaysInPreview(request.url)}']) {
+      assert.ok(webview.includes(prop), prop)
+    }
+    // No bridge to the app: no onMessage, nothing injected.
+    assert.ok(!/onMessage|injectedJavaScript|nativeConfig/.test(webview))
+  })
+})

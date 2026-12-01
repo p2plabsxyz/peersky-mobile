@@ -2585,5 +2585,10 @@
   "No public devices found yet.": "公開デバイスはまだ見つかりません。",
   "{device} has a model, but you set it to Never use.": "{device} にはモデルがありますが、「使わない」に設定されています。",
   "A device in your mesh has a model, but you set it to Never use.": "メッシュ内のデバイスにモデルがありますが、「使わない」に設定されています。",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "いま、自分のデバイスはどれもこれに答えられません。自分のファイル、画像、メモ、AIのメモリを含む質問が公開メッシュに送られることはありません。"
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "いま、自分のデバイスはどれもこれに答えられません。自分のファイル、画像、メモ、AIのメモリを含む質問が公開メッシュに送られることはありません。",
+  "Publish to Hyper": "Hyperに公開",
+  "Site title": "サイトのタイトル",
+  "Give the site a title to publish it to Hyper.": "Hyperに公開するには、サイトにタイトルを付けてください。",
+  "Preview of the site": "サイトのプレビュー",
+  "Anyone with the link can open it.": "リンクを知っている人は誰でも開けます。"
 }

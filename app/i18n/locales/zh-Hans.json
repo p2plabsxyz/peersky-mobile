@@ -2585,5 +2585,10 @@
   "No public devices found yet.": "尚未找到公共设备。",
   "{device} has a model, but you set it to Never use.": "{device} 有模型，但你已将它设为“永不使用”。",
   "A device in your mesh has a model, but you set it to Never use.": "你的网格中有一台设备有模型，但你已将它设为“永不使用”。",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "你自己的设备现在都无法回答这个问题。带有你的文件、图片、笔记或 AI 记忆的问题绝不会发到公共 Mesh 网络。"
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "你自己的设备现在都无法回答这个问题。带有你的文件、图片、笔记或 AI 记忆的问题绝不会发到公共 Mesh 网络。",
+  "Publish to Hyper": "发布到 Hyper",
+  "Site title": "网站标题",
+  "Give the site a title to publish it to Hyper.": "给网站起个标题，才能发布到 Hyper。",
+  "Preview of the site": "网站预览",
+  "Anyone with the link can open it.": "任何拿到链接的人都能打开它。"
 }

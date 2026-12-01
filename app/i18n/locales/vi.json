@@ -2585,5 +2585,10 @@
   "No public devices found yet.": "Chưa tìm thấy thiết bị công khai nào.",
   "{device} has a model, but you set it to Never use.": "{device} có mô hình nhưng bạn đã đặt là Không bao giờ dùng.",
   "A device in your mesh has a model, but you set it to Never use.": "Một thiết bị trong mesh của bạn có mô hình nhưng bạn đã đặt là Không bao giờ dùng.",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Hiện không thiết bị nào của bạn trả lời được câu này. Câu hỏi có tệp, hình ảnh, ghi chú hoặc bộ nhớ AI của bạn không bao giờ được gửi lên mạng mesh công khai."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Hiện không thiết bị nào của bạn trả lời được câu này. Câu hỏi có tệp, hình ảnh, ghi chú hoặc bộ nhớ AI của bạn không bao giờ được gửi lên mạng mesh công khai.",
+  "Publish to Hyper": "Xuất bản lên Hyper",
+  "Site title": "Tiêu đề trang web",
+  "Give the site a title to publish it to Hyper.": "Hãy đặt tiêu đề cho trang web để xuất bản lên Hyper.",
+  "Preview of the site": "Xem trước trang web",
+  "Anyone with the link can open it.": "Bất kỳ ai có đường liên kết đều mở được."
 }

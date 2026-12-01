@@ -2990,5 +2990,10 @@
   "No public devices found yet.": "لم يُعثر على أجهزة عامة بعد.",
   "{device} has a model, but you set it to Never use.": "لدى {device} نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا».",
   "A device in your mesh has a model, but you set it to Never use.": "أحد الأجهزة في شبكتك لديه نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا».",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "لا يستطيع أي من أجهزتك أنت الإجابة عن هذا الآن. السؤال الذي فيه ملفاتك أو صورك أو ملاحظاتك أو ذاكرة الذكاء الاصطناعي لا يذهب أبدًا إلى شبكة Mesh العامة."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "لا يستطيع أي من أجهزتك أنت الإجابة عن هذا الآن. السؤال الذي فيه ملفاتك أو صورك أو ملاحظاتك أو ذاكرة الذكاء الاصطناعي لا يذهب أبدًا إلى شبكة Mesh العامة.",
+  "Publish to Hyper": "انشر على Hyper",
+  "Site title": "عنوان الموقع",
+  "Give the site a title to publish it to Hyper.": "أعطِ الموقع عنوانًا لنشره على Hyper.",
+  "Preview of the site": "معاينة الموقع",
+  "Anyone with the link can open it.": "يمكن لأي شخص لديه الرابط فتحه."
 }

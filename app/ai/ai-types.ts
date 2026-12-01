@@ -182,6 +182,8 @@ export type AIMessage = {
   memoryFrom?: string[]
   // Why it waits before it starts, while it does (describeAIWait).
   waiting?: { reason: 'memory' | 'busy' | 'silent', why?: 'memory' | 'slots' | 'loading', devices?: Array<{ name: string, why?: string }> } | null
+  // The links a site in it was published to (site.mjs siteRecord).
+  site?: { links: Array<{ url: string, title: string }> } | null
 }
 
 // A map beside an answer (backend/ai/maps.mjs): a window of width by

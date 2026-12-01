@@ -10,6 +10,7 @@ import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../bac
 import { aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
 import { cleanAttached, withThumbsWithin } from './attachments.mjs'
 import { cleanAISplit } from '../settings/ai-state.mjs'
+import { siteRecord } from './site.mjs'
 
 export const AI_CHATS_FILE = 'ai-chats.json'
 export const MAX_SAVED_CHATS = 50
@@ -92,6 +93,9 @@ export function savedAIMessage (message) {
         : { query: map.query, place: map.place, name: map.name, ...where }
     }
     if (status === 'error' && typeof message.error === 'string' && /^[A-Z0-9_]{1,64}$/.test(message.error)) out.error = message.error
+    // The links a site in it was published to (site.mjs).
+    const site = siteRecord(message.site)
+    if (site) out.site = site
   }
   return out
 }
@@ -210,6 +214,7 @@ export function restoreAIMessages (saved) {
       ...(message.split ? { split: message.split } : {}),
       error: message.error || (message.status === 'error' ? 'FAILED' : ''),
       ...(message.map ? { map: savedAIMap(message.map) } : {}),
+      ...(message.site ? { site: message.site } : {}),
       search: message.sources
         ? { step: 'done', queries: [], sources: message.sources, searched: true, reason: '', version: 0 }
         : null

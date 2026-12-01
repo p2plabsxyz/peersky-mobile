@@ -4,6 +4,7 @@
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { splitThink } from './thinking.mjs'
 import { textTokens } from './attachments.mjs'
+import { SITE_RULES, asksForSite } from './site.mjs'
 import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAISplit, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
@@ -126,8 +127,11 @@ export function buildAIChatMessages (messages, {
   maxMessages = AI_MAX_REQUEST_MESSAGES,
   maxChars = AI_MAX_REQUEST_CHARS,
   maxTokens = AI_MAX_REQUEST_TOKENS,
-  maxBytes = AI_MAX_REQUEST_BYTES
+  maxBytes = AI_MAX_REQUEST_BYTES,
+  answerTokens = 0
 } = {}) {
+  // An answer longer than most (a site's) takes its extra room from the chat.
+  const room = maxTokens - Math.max(0, answerTokens - 2048)
   const turns = []
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role !== 'user' && message?.role !== 'assistant') continue
@@ -148,7 +152,7 @@ export function buildAIChatMessages (messages, {
     const size = turns[i].content.length
     const need = textTokens(turns[i].content)
     const weight = jsonByteLength(turns[i].content) + MESSAGE_BYTES
-    if (out.length > 0 && (chars + size > maxChars || tokens + need > maxTokens || bytes + weight > maxBytes)) break
+    if (out.length > 0 && (chars + size > maxChars || tokens + need > room || bytes + weight > maxBytes)) break
     out.push(turns[i])
     chars += size
     tokens += need
@@ -1148,6 +1152,8 @@ export function aiSystemText ({ ask = '', memory = '', voice = false, question =
     // The steps from PeerSky's own help say what to tap, so the general
     // "you can't press buttons" note stays out of their way.
     action && !help ? AI_ACTIONS : '',
+    // An ask for a site: how to write one, which AI Chat then shows (site.mjs).
+    voice !== true && asksForSite(question) ? SITE_RULES : '',
     note,
     String(memory || '').trim(),
     // PeerSky's own help for a question about it (peersky-help.mjs).

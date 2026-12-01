@@ -2666,5 +2666,10 @@
   "No public devices found yet.": "Nessun dispositivo pubblico trovato per ora.",
   "{device} has a model, but you set it to Never use.": "{device} ha un modello, ma l’hai impostato su Non usare mai.",
   "A device in your mesh has a model, but you set it to Never use.": "Un dispositivo della tua mesh ha un modello, ma l’hai impostato su Non usare mai.",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Nessuno dei tuoi dispositivi può rispondere ora. Una domanda con i tuoi file, immagini, note o la memoria dell’IA non va mai sulla rete mesh pubblica."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Nessuno dei tuoi dispositivi può rispondere ora. Una domanda con i tuoi file, immagini, note o la memoria dell’IA non va mai sulla rete mesh pubblica.",
+  "Publish to Hyper": "Pubblica su Hyper",
+  "Site title": "Titolo del sito",
+  "Give the site a title to publish it to Hyper.": "Dai un titolo al sito per pubblicarlo su Hyper.",
+  "Preview of the site": "Anteprima del sito",
+  "Anyone with the link can open it.": "Chiunque abbia il link può aprirlo."
 }

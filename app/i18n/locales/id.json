@@ -2585,5 +2585,10 @@
   "No public devices found yet.": "Belum ada perangkat publik yang ditemukan.",
   "{device} has a model, but you set it to Never use.": "{device} punya model, tetapi kamu menyetelnya ke Jangan pernah pakai.",
   "A device in your mesh has a model, but you set it to Never use.": "Sebuah perangkat di mesh kamu punya model, tetapi kamu menyetelnya ke Jangan pernah pakai.",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Tidak ada perangkat Anda sendiri yang bisa menjawab ini sekarang. Pertanyaan dengan file, gambar, catatan, atau memori AI Anda tidak pernah dikirim ke mesh publik."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Tidak ada perangkat Anda sendiri yang bisa menjawab ini sekarang. Pertanyaan dengan file, gambar, catatan, atau memori AI Anda tidak pernah dikirim ke mesh publik.",
+  "Publish to Hyper": "Publikasikan ke Hyper",
+  "Site title": "Judul situs",
+  "Give the site a title to publish it to Hyper.": "Beri situs ini judul untuk memublikasikannya ke Hyper.",
+  "Preview of the site": "Pratinjau situs",
+  "Anyone with the link can open it.": "Siapa pun yang punya tautannya bisa membukanya."
 }

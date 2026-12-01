@@ -2666,5 +2666,10 @@
   "No public devices found yet.": "अजून कोणतेही सार्वजनिक डिव्हाइस सापडले नाही.",
   "{device} has a model, but you set it to Never use.": "{device} कडे मॉडेल आहे, पण तुम्ही ते \"कधीही वापरू नका\" वर ठेवले आहे.",
   "A device in your mesh has a model, but you set it to Never use.": "तुमच्या मेशमधील एका डिव्हाइसकडे मॉडेल आहे, पण तुम्ही ते \"कधीही वापरू नका\" वर ठेवले आहे.",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "तुमचे कोणतेही स्वतःचे डिव्हाइस आत्ता याचे उत्तर देऊ शकत नाही. तुमच्या फाइल, चित्रे, नोट्स किंवा AI मेमरी असलेला प्रश्न कधीही सार्वजनिक मेशवर जात नाही."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "तुमचे कोणतेही स्वतःचे डिव्हाइस आत्ता याचे उत्तर देऊ शकत नाही. तुमच्या फाइल, चित्रे, नोट्स किंवा AI मेमरी असलेला प्रश्न कधीही सार्वजनिक मेशवर जात नाही.",
+  "Publish to Hyper": "Hyper वर पब्लिश करा",
+  "Site title": "साइटचे शीर्षक",
+  "Give the site a title to publish it to Hyper.": "Hyper वर पब्लिश करण्यासाठी साइटला शीर्षक द्या.",
+  "Preview of the site": "साइटचा प्रिव्ह्यू",
+  "Anyone with the link can open it.": "लिंक असलेले कोणीही ते उघडू शकतात."
 }

@@ -2666,5 +2666,10 @@
   "No public devices found yet.": "هنوز دستگاه عمومی‌ای پیدا نشده است.",
   "{device} has a model, but you set it to Never use.": "{device} مدلی دارد، اما آن را روی «هرگز استفاده نشود» گذاشته‌اید.",
   "A device in your mesh has a model, but you set it to Never use.": "یکی از دستگاه‌های مش شما مدلی دارد، اما آن را روی «هرگز استفاده نشود» گذاشته‌اید.",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "هیچ‌کدام از دستگاه‌های خودتان الان نمی‌تواند به این پاسخ دهد. پرسشی که فایل‌ها، تصویرها، یادداشت‌ها یا حافظه هوش مصنوعی شما را دارد هرگز به شبکه مش عمومی نمی‌رود."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "هیچ‌کدام از دستگاه‌های خودتان الان نمی‌تواند به این پاسخ دهد. پرسشی که فایل‌ها، تصویرها، یادداشت‌ها یا حافظه هوش مصنوعی شما را دارد هرگز به شبکه مش عمومی نمی‌رود.",
+  "Publish to Hyper": "انتشار در Hyper",
+  "Site title": "عنوان سایت",
+  "Give the site a title to publish it to Hyper.": "برای انتشار سایت در Hyper، برایش عنوانی بنویسید.",
+  "Preview of the site": "پیش‌نمایش سایت",
+  "Anyone with the link can open it.": "هر کسی که پیوند را داشته باشد می‌تواند آن را باز کند."
 }

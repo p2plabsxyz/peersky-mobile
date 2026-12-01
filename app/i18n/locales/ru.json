@@ -2828,5 +2828,10 @@
   "No public devices found yet.": "Публичные устройства пока не найдены.",
   "{device} has a model, but you set it to Never use.": "У {device} есть модель, но для него выбрано «Не использовать».",
   "A device in your mesh has a model, but you set it to Never use.": "У устройства в вашем меше есть модель, но для него выбрано «Не использовать».",
-  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Сейчас ни одно из ваших устройств не может ответить на это. Вопрос с вашими файлами, изображениями, заметками или памятью ИИ никогда не уходит в публичную mesh-сеть."
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Сейчас ни одно из ваших устройств не может ответить на это. Вопрос с вашими файлами, изображениями, заметками или памятью ИИ никогда не уходит в публичную mesh-сеть.",
+  "Publish to Hyper": "Опубликовать в Hyper",
+  "Site title": "Название сайта",
+  "Give the site a title to publish it to Hyper.": "Дайте сайту название, чтобы опубликовать его в Hyper.",
+  "Preview of the site": "Предпросмотр сайта",
+  "Anyone with the link can open it.": "Открыть его может любой, у кого есть ссылка."
 }

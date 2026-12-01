@@ -22,7 +22,7 @@ function bytesToHex (bytes) {
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
-function bytesToBase64 (bytes) {
+export function bytesToBase64 (bytes) {
   let out = ''
   for (let i = 0; i < bytes.length; i += 3) {
     const a = bytes[i]

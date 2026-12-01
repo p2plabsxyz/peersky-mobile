@@ -329,7 +329,7 @@ describe('voice mode on a phone with little memory', () => {
     assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{\n\s+voice: true,/)
     assert.match(chat, /if \(voice\) search = false/)
     assert.match(chat, /aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,/)
-    assert.match(chat, /\.\.\.\(voice \? \{ maxTokens: AI_VOICE_MAX_TOKENS, think: false \} : \{\}\)/)
+    assert.match(chat, /\.\.\.\(voice \? \{ maxTokens: AI_VOICE_MAX_TOKENS, think: false \} : asksForSite\(question\) \? \{ maxTokens: SITE_MAX_TOKENS \} : \{\}\)/)
   })
 })
 

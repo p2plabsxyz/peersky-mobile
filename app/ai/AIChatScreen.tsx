@@ -22,7 +22,8 @@ import {
   RPC_AI_CHAT_READ,
   RPC_AI_CHAT_START,
   RPC_AI_MEDIA,
-  RPC_AI_WEB
+  RPC_AI_WEB,
+  RPC_HYPER_LIBRARY_UPLOAD
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
@@ -102,6 +103,8 @@ import { agentDrafts, useAgentRuns } from './agent-run-watch'
 import { agentDraftKey } from './agent-runs.mjs'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
+import { AISiteCard, type AISiteLink } from './AISiteCard'
+import { SITE_MAX_TOKENS, asksForSite, siteOf, siteRecord, siteUploads } from './site.mjs'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
 import { budgetFor, cleanAttached, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
@@ -312,8 +315,8 @@ export function AIChatScreen ({
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
   // call through here.
-  const rowActionsRef = useRef({ retry, toggleThinking, onOpenSettings, onOpenUrl })
-  rowActionsRef.current = { retry, toggleThinking, onOpenSettings, onOpenUrl }
+  const rowActionsRef = useRef({ retry, toggleThinking, onOpenSettings, onOpenUrl, publishSite })
+  rowActionsRef.current = { retry, toggleThinking, onOpenSettings, onOpenUrl, publishSite }
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
@@ -887,7 +890,7 @@ export function AIChatScreen ({
         memory: memory.text,
         help
       })
-      const messages = buildAIChatMessages(history) as Array<{ role: string, content: unknown }>
+      const messages = buildAIChatMessages(history, { answerTokens: asksForSite(question) ? SITE_MAX_TOKENS : 0 }) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
       // the model reads at once (the desktop's limits, attachments.mjs).
       if (files.length > 0) {
@@ -925,7 +928,7 @@ export function AIChatScreen ({
         // alone: the web search never sees it (aiAnswerNote). PeerSky's own
         // help names its apps itself.
         ...(!help && aiAnswerNote(question) ? { note: aiAnswerNote(question) } : {}),
-        ...(voice ? { maxTokens: AI_VOICE_MAX_TOKENS, think: false } : {})
+        ...(voice ? { maxTokens: AI_VOICE_MAX_TOKENS, think: false } : asksForSite(question) ? { maxTokens: SITE_MAX_TOKENS } : {})
       })
       // Files, pictures and what memory keeps stay on the person's own
       // devices (ai-chat.mjs aiChatStaysOwn).
@@ -1296,6 +1299,25 @@ export function AIChatScreen ({
         }
       ]
     )
+  }
+
+  // A site in an answer, published to Hyper with the Hyperdrive app's own
+  // upload, one file at a time, into a folder of its own (site.mjs). The
+  // link stays with the answer, and with the chat when it is kept.
+  async function publishSite (id: string, title: string) {
+    const message = messagesRef.current.find((m) => m.id === id)
+    const site = message ? siteOf(message.content) : null
+    if (!site) throw new Error(t('Upload failed.'))
+    let url = ''
+    for (const upload of siteUploads(site, title)) {
+      const reply = await call(RPC_HYPER_LIBRARY_UPLOAD, { ...upload, visibility: 'public' })
+      if (!reply?.ok) throw new Error(typeof reply?.error === 'string' && reply.error ? reply.error : t('Upload failed.'))
+      if (!url && typeof reply.folderUrl === 'string') url = reply.folderUrl
+    }
+    if (!url) throw new Error(t('Upload failed.'))
+    updateMessages((current) => current.map((m) => m.id === id ? { ...m, site: siteRecord({ links: [...(m.site?.links || []), { url, title }] }) } : m))
+    saveChat()
+    return url
   }
 
   function toggleThinking (id: string) {
@@ -1717,6 +1739,7 @@ export function AIChatScreen ({
                   where={[item.model, describeAIRoute(item.route, devices)].filter(Boolean).join(' · ')}
                   onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
                   onOpenUrl={openUrlFromRow}
+                  onPublishSite={(title) => rowActionsRef.current.publishSite(item.id, title)}
                   onRetry={() => rowActionsRef.current.retry(item.id)}
                   onToggleThinking={() => rowActionsRef.current.toggleThinking(item.id)}
                 />
@@ -2010,6 +2033,7 @@ type ChatColors = typeof lightColors
 // An answer with no web search has no sources: the same empty list every
 // time, so its Markdown is not drawn again for a new one.
 const NO_SOURCES: NonNullable<ChatMessage['search']>['sources'] = []
+const NO_LINKS: AISiteLink[] = []
 
 // Drawn again only when what it shows changed (sameAIAnswerRow): a word
 // arriving in the last answer does not draw the answers above it again.
@@ -2025,6 +2049,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   where,
   onOpenSettings,
   onOpenUrl,
+  onPublishSite,
   onRetry,
   onToggleThinking
 }: {
@@ -2043,6 +2068,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   where: string
   onOpenSettings: () => void
   onOpenUrl: (url: string) => void
+  onPublishSite: (title: string) => Promise<string>
   onRetry: () => void
   onToggleThinking: () => void
 }) {
@@ -2062,6 +2088,8 @@ const AnswerBubble = memo(function AnswerBubble ({
   const picture = message.picture || null
   const [saveNote, setSaveNote] = useState('')
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
+  // A site in a finished answer shows under it (site.mjs).
+  const site = useMemo(() => message.status === 'done' && message.finish !== 'length' ? siteOf(message.content) : null, [message.status, message.finish, message.content])
 
   return (
     <View style={styles.messageRow}>
@@ -2214,6 +2242,8 @@ const AnswerBubble = memo(function AnswerBubble ({
           </View>
         )}
       </View>
+      {/* A site in it, under the answer and above what the answer has under it. */}
+      {site && <AISiteCard colors={colors} links={(message.site?.links || NO_LINKS) as AISiteLink[]} site={site} onOpenUrl={onOpenUrl} onPublish={onPublishSite} />}
       {message.status === 'done' && message.content !== '' && <MessageActions colors={colors} text={message.content} onRetry={onRetry} />}
     </View>
   )
