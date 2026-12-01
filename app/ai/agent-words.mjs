@@ -220,7 +220,7 @@ export function agentStepMark (step) {
  */
 export function agentChatRows (messages, live) {
   const rows = messages.map((message, index) => message.role === 'user'
-    ? { key: `u${index}`, kind: 'user', content: message.content }
+    ? { key: `u${index}`, kind: 'user', content: message.content, at: index }
     : { key: `a${index}`, kind: 'answer', message, last: index === messages.length - 1 && !live })
   if (live) rows.push({ key: `a${messages.length}`, kind: 'live', live })
   return rows

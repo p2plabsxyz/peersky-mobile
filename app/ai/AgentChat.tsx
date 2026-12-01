@@ -14,7 +14,7 @@ import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { agentDrafts, agentRuns } from './agent-run-watch'
 import { agentDraftKey } from './agent-runs.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
-import { MessageActions } from './MessageActions'
+import { EditingBar, MessageActions } from './MessageActions'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
 import SoundwaveIcon from '../../assets/icons/soundwave.svg'
@@ -33,9 +33,11 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 // question, steps, words and ask are there. The message box keeps its draft.
 // Under an answer, Copy and Try again, as in AI Chat's own chats
 // (MessageActions.tsx): Try again asks for a better answer (the SDK's
-// againChat). Voice mode is AI Chat's own: the agent's steps show under its
-// circle, only its answer is read aloud, and an ask closes it, to be
-// answered by hand.
+// againChat). Under the person's own message, Copy and Edit: its words go
+// into the message box, and sent from there they run from that message,
+// what came after it gone. Voice mode is AI Chat's own: the agent's steps
+// show under its circle, only its answer is read aloud, and an ask closes
+// it, to be answered by hand.
 
 const READ_WAIT_MS = 10000
 const MAX_QUESTION = 32000
@@ -58,7 +60,7 @@ type Live = {
 }
 
 type Row =
-  | { key: string, kind: 'user', content: string }
+  | { key: string, kind: 'user', content: string, at: number }
   | { key: string, kind: 'answer', message: Extract<AgentMessage, { role: 'assistant' }>, last: boolean }
   | { key: string, kind: 'live', live: Live }
 
@@ -108,6 +110,11 @@ export function AgentChat ({
   const [ask, setAsk] = useState<AgentAsk | null>(null)
   // What was typed here before, in this chat or this agent's new chat.
   const [composer, setComposer] = useState<string>(() => agentDrafts.get(agentDraftKey(agent.id, chatId)))
+  // A message of the person's being edited in the box: where it is in the
+  // chat, and what the box held before, which it gets back after.
+  const [editing, setEditing] = useState<{ at: number, draft: string } | null>(null)
+  const editingRef = useRef(editing)
+  editingRef.current = editing
   const [note, setNote] = useState('')
   const [pick, setPick] = useState<AgentModelPick | null>(null)
   const chatIdRef = useRef<string | null>(chatId)
@@ -168,9 +175,10 @@ export function AgentChat ({
   }, [])
 
   // The message box of this chat keeps its draft while another is shown.
+  // An edit is not a draft.
   useEffect(() => {
-    agentDrafts.set(draftKeyRef.current, composer)
-  }, [composer])
+    if (!editing) agentDrafts.set(draftKeyRef.current, composer)
+  }, [composer, editing])
 
   // The model it would run on now, for the line under its name and the
   // note when only a small one, or none, can use tools.
@@ -349,10 +357,14 @@ export function AgentChat ({
     const text = composer.trim()
     if (!text || running || sendingRef.current) return
     sendingRef.current = true
+    const edit = editingRef.current
     try {
-      if (!(await start('send', text)) || !mountedRef.current) return
-      setComposer('')
-      composerRef.current?.clear()
+      if (!(await (edit ? start('again', text, { at: edit.at }) : start('send', text))) || !mountedRef.current) return
+      if (edit) endEdit()
+      else {
+        setComposer('')
+        composerRef.current?.clear()
+      }
     } finally {
       sendingRef.current = false
     }
@@ -361,6 +373,23 @@ export function AgentChat ({
   function stop () {
     const run = runRef.current
     if (run) void agentCall(call, 'stop', { runId: run.runId })
+  }
+
+  // Edit under a message of the person's: its words go into the box, a new
+  // one for each, as in AI Chat's own chats (AIChatScreen.tsx startEdit).
+  function startEdit (at: number) {
+    const message = messagesRef.current[at]
+    if (runRef.current || busyRef.current || message?.role !== 'user') return
+    setEditing({ at, draft: editingRef.current ? editingRef.current.draft : composer })
+    setComposer(message.content)
+  }
+
+  // Sent or not, the box gets back what it held.
+  function endEdit () {
+    const was = editingRef.current
+    if (!was) return
+    setEditing(null)
+    setComposer(was.draft)
   }
 
   // Voice mode asks as a typed message goes. again: the person went on
@@ -399,13 +428,15 @@ export function AgentChat ({
   const where = pick?.ok ? [pick.name, pick.local ? t('Only this device') : ''].filter(Boolean).join(' · ') : ''
   const empty = rows.length === 0 && !loading
   const canSend = composer.trim() !== '' && !running
+  const busy = running || editing !== null
   // The same from one draw to the next, so a word arriving in the answer on
   // its way draws that answer alone, not the ones above it.
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
-  const rowActionsRef = useRef({ start, onOpenUrl, messages })
-  rowActionsRef.current = { start, onOpenUrl, messages }
+  const rowActionsRef = useRef({ start, startEdit, onOpenUrl, messages })
+  rowActionsRef.current = { start, startEdit, onOpenUrl, messages }
   const goOnFromRow = useCallback(() => { void rowActionsRef.current.start('resume') }, [])
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
+  const editFromRow = useCallback((at: number) => rowActionsRef.current.startEdit(at), [])
   const retryFromRow = useCallback((message: AnswerMessage) => {
     const at = rowActionsRef.current.messages.indexOf(message)
     if (at !== -1) void rowActionsRef.current.start('again', '', { at })
@@ -509,9 +540,10 @@ export function AgentChat ({
                 keyExtractor={(row) => row.key}
                 {...list.props}
                 renderItem={({ item }) => item.kind === 'user'
-                  ? <QuestionRow colors={colors} content={item.content} />
+                  ? <QuestionRow at={item.at} busy={running} colors={colors} content={item.content} onEdit={editFromRow} />
                   : (
                     <AnswerRow
+                      busy={busy}
                       colors={colors}
                       last={item.kind === 'answer' && item.last}
                       live={item.kind === 'live' ? item.live : null}
@@ -533,10 +565,14 @@ export function AgentChat ({
         </Text>
       )}
 
+      {editing && <EditingBar colors={colors} text={messages[editing.at]?.content || ''} onCancel={endEdit} />}
+
       <View style={[styles.composer, { borderTopColor: colors.border }]}>
         <TextInput
+          key={editing ? `edit-${editing.at}` : 'message'}
           ref={composerRef}
           accessibilityLabel={t('Message')}
+          autoFocus={editing !== null}
           autoComplete='off'
           importantForAutofill='no'
           maxLength={MAX_QUESTION}
@@ -559,7 +595,7 @@ export function AgentChat ({
               <View style={styles.stopGlyph} />
             </Pressable>
             )
-          : composer.trim() === ''
+          : composer.trim() === '' && !editing
             ? (
               <Pressable
                 accessibilityLabel={t('Voice mode')}
@@ -612,13 +648,14 @@ export function AgentChat ({
   )
 }
 
-// The person's own message.
-const QuestionRow = memo(function QuestionRow ({ colors, content }: { colors: AIChatColors, content: string }) {
+// The person's own message, at `at` in the chat, with Copy and Edit.
+const QuestionRow = memo(function QuestionRow ({ at, busy, colors, content, onEdit }: { at: number, busy: boolean, colors: AIChatColors, content: string, onEdit: (at: number) => void }) {
   return (
     <View style={[styles.messageRow, styles.messageRowSelf]}>
       <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
         <Text selectable style={[styles.messageText, { color: colors.text }]}>{content}</Text>
       </View>
+      <MessageActions busy={busy} colors={colors} text={content} onEdit={() => onEdit(at)} />
     </View>
   )
 })
@@ -629,6 +666,7 @@ const QuestionRow = memo(function QuestionRow ({ colors, content }: { colors: AI
 // screen through functions that never change (rowActionsRef), so the words
 // arriving in the answer on its way draw that answer alone.
 const AnswerRow = memo(function AnswerRow ({
+  busy,
   colors,
   last,
   live,
@@ -638,6 +676,8 @@ const AnswerRow = memo(function AnswerRow ({
   onOpenUrl,
   onRetry
 }: {
+  // A run is on its way, or a message is edited: Try again waits.
+  busy: boolean
   colors: AIChatColors
   last: boolean
   live: Live | null
@@ -714,7 +754,7 @@ const AnswerRow = memo(function AnswerRow ({
           </View>
         )}
       </View>
-      {message?.status === 'done' && content !== '' && <MessageActions colors={colors} text={content} onRetry={() => onRetry(message)} />}
+      {message?.status === 'done' && content !== '' && <MessageActions busy={busy} colors={colors} text={content} onRetry={() => onRetry(message)} />}
     </View>
   )
 })

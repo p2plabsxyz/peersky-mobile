@@ -96,7 +96,7 @@ import { AI_TEXT_ROOM } from './text-room.mjs'
 import { agentStockWords, newAgentDraft } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentSummary } from './agents-client'
 import { AgentChat } from './AgentChat'
-import { MessageActions } from './MessageActions'
+import { EditingBar, MessageActions } from './MessageActions'
 import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
 import { AgentInviteSheet, AgentsSection } from './AgentList'
 import { agentDrafts, useAgentRuns } from './agent-run-watch'
@@ -264,6 +264,11 @@ export function AIChatScreen ({
   const [incognito, setIncognito] = useState<boolean>(initial.incognito)
   const [status, setStatus] = useState<AIStatus | null>(null)
   const [composer, setComposer] = useState('')
+  // A question of the person's being edited in the message box, and what
+  // the box held before, which it gets back after.
+  const [editing, setEditing] = useState<{ id: string, draft: string } | null>(null)
+  const editingRef = useRef(editing)
+  editingRef.current = editing
   const [pickerVisible, setPickerVisible] = useState(false)
   const [historyVisible, setHistoryVisible] = useState(false)
   const [history, setHistory] = useState<ChatSummary[] | null>(null)
@@ -315,8 +320,8 @@ export function AIChatScreen ({
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
   // call through here.
-  const rowActionsRef = useRef({ retry, toggleThinking, onOpenSettings, onOpenUrl, publishSite })
-  rowActionsRef.current = { retry, toggleThinking, onOpenSettings, onOpenUrl, publishSite }
+  const rowActionsRef = useRef({ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite })
+  rowActionsRef.current = { retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite }
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
@@ -1068,6 +1073,10 @@ export function AIChatScreen ({
 
   async function send () {
     const question = composer.trim()
+    if (editingRef.current) {
+      if (sendEdit(editingRef.current.id, question)) endEdit()
+      return
+    }
     const files = attachmentsRef.current
     if (files.length === 0) {
       if (sendQuestion(question, webSearch)) clearComposer()
@@ -1173,14 +1182,10 @@ export function AIChatScreen ({
     onPendingQuestionHandled?.(pendingQuestion.id)
   })
 
-  // Ask an answer's question again, in its place: Try again under an answer,
-  // or under the last one when it failed or was stopped. What it replaces
-  // leaves memory.
-  function retry (answerId: string) {
-    if (runRef.current || models.length === 0) return
-    const index = messagesRef.current.findIndex((message) => message.id === answerId)
-    if (index < 0) return
-    const replaced = messagesRef.current.slice(Math.max(0, index - 1))
+  // The exchanges from the message at `from` on leave memory: Try again or
+  // an edit replaces them.
+  function forgetFrom (from: number) {
+    const replaced = messagesRef.current.slice(Math.max(0, from))
     const words = replaced.flatMap((message, at) => {
       const next = replaced[at + 1]
       return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && next.content.trim()
@@ -1188,6 +1193,16 @@ export function AIChatScreen ({
         : []
     })
     if (words.length > 0) void getAIMemory().removeWords(chatIdRef.current, words)
+  }
+
+  // Ask an answer's question again, in its place: Try again under an answer,
+  // or under the last one when it failed or was stopped. What it replaces
+  // leaves memory.
+  function retry (answerId: string) {
+    if (runRef.current || models.length === 0) return
+    const index = messagesRef.current.findIndex((message) => message.id === answerId)
+    if (index < 0) return
+    forgetFrom(index - 1)
     const history = messagesRef.current.slice(0, index)
     const asked = history[history.length - 1]
     const files = asked ? filesRef.current.get(asked.id) || [] : []
@@ -1195,6 +1210,45 @@ export function AIChatScreen ({
     updateMessages((current) => [...current.slice(0, index), answer])
     list.follow()
     void ask(history, answer.id, selectedModel?.id, webSearch, files)
+  }
+
+  // Edit under a question: its words go into the message box, to send from
+  // there. What the box held comes back after. The box is a new one for
+  // each (its key): iOS sizes a box to words it is given only when it is
+  // made, and nothing typed in the old box can come back into the new one.
+  function startEdit (id: string) {
+    const message = messagesRef.current.find((m) => m.id === id)
+    if (runRef.current || message?.role !== 'user') return
+    setEditing({ id, draft: editingRef.current ? editingRef.current.draft : composer })
+    setComposer(message.content)
+  }
+
+  // The edited question asked from where it is, in place of it and all
+  // after it, which leave memory. Its files go with it, as with Try again.
+  function sendEdit (id: string, question: string) {
+    if (runRef.current || models.length === 0) return false
+    const index = messagesRef.current.findIndex((message) => message.id === id)
+    const asked = messagesRef.current[index]
+    const files = filesRef.current.get(id) || []
+    if (asked?.role !== 'user' || (!question && files.length === 0)) return false
+    forgetFrom(index)
+    const { ask: _ask, ...kept } = asked as AIMessage & { ask?: boolean }
+    const history = [...messagesRef.current.slice(0, index), { ...kept, content: question } as AIMessage]
+    const answer = createAIAnswerMessage() as AIMessage
+    updateMessages(() => [...history, answer])
+    list.follow()
+    savedAtRef.current = Date.now()
+    saveChat()
+    void ask(history, answer.id, selectedModel?.id, webSearch, files)
+    return true
+  }
+
+  // Edit is over, sent or not: the box gets back what it held.
+  function endEdit () {
+    const was = editingRef.current
+    if (!was) return
+    setEditing(null)
+    setComposer(was.draft)
   }
 
   function stop () {
@@ -1213,6 +1267,7 @@ export function AIChatScreen ({
   // kept nowhere and reads no memory.
   function resetChat ({ incognito: hidden = false, messages: next = [] as AIMessage[], id = '', model = '' } = {}) {
     stop()
+    endEdit()
     chatIdRef.current = id || createAIChatId({ incognito: hidden })
     setIncognito(hidden)
     modelIdRef.current = model || readAISettings().model
@@ -1570,9 +1625,10 @@ export function AIChatScreen ({
     )
   }
 
-  const canSend = (composer.trim() !== '' || attachments.length > 0) && models.length > 0 && !answering
+  // An edited question may be its files alone, as it was.
+  const canSend = (composer.trim() !== '' || (editing ? (filesRef.current.get(editing.id) || []).length > 0 : attachments.length > 0)) && models.length > 0 && !answering
   // With nothing typed, the button beside the box opens voice mode.
-  const offerVoice = composer.trim() === '' && attachments.length === 0 && !answering
+  const offerVoice = !editing && composer.trim() === '' && attachments.length === 0 && !answering
   const modelTitle = selectedModel ? aiModelLabel(selectedModel) : t('Automatic')
   const modelPlace = selectedModel ? describeAIModelDevices(selectedModel) : models.length > 0 ? t('Picks a model for each question') : ''
   const notice = notReady ? describeNotice(availability, status) : ''
@@ -1693,7 +1749,7 @@ export function AIChatScreen ({
             ref={listRef}
             contentContainerStyle={styles.messageList}
             data={messages}
-            extraData={{ devices, openThinking, icons, lastId: lastMessage?.id, clock }}
+            extraData={{ devices, openThinking, icons, lastId: lastMessage?.id, clock, answering, editing }}
             // Oldest first, read from the end: it follows an answer as it
             // comes only while it is at its end. Upside down it could not
             // hold still while the answer under it grew.
@@ -1724,10 +1780,12 @@ export function AIChatScreen ({
                       <Text selectable style={[styles.messageText, { color: colors.text }]}>{item.content}</Text>
                     </View>
                   )}
+                  {item.content !== '' && <MessageActions busy={answering} colors={colors} text={item.content} onEdit={() => rowActionsRef.current.startEdit(item.id)} />}
                 </View>
                 )
               : (
                 <AnswerBubble
+                  busy={answering || editing !== null}
                   colors={colors}
                   icons={icons}
                   isLast={item.id === lastMessage?.id}
@@ -1762,7 +1820,8 @@ export function AIChatScreen ({
         </Pressable>
       )}
 
-      {attachments.length > 0 && (
+      {/* Files in the box wait for the next message, not for an edit. */}
+      {attachments.length > 0 && !editing && (
         <ScrollView horizontal contentContainerStyle={styles.chips} keyboardShouldPersistTaps='handled' showsHorizontalScrollIndicator={false} style={[styles.chipsRow, { borderTopColor: colors.border }]}>
           {attachments.map((file) => (
             <FilePreview key={file.id} colors={colors} file={shownAttachment(file)} onOpen={setOpenedFile} onRemove={() => removeAttachment(file.id)} />
@@ -1772,6 +1831,8 @@ export function AIChatScreen ({
       {fileNote !== '' && (
         <Text style={[styles.fileNote, { color: colors.muted, borderTopColor: colors.border }]}>{fileNote}</Text>
       )}
+
+      {editing && <EditingBar colors={colors} text={messages.find((message) => message.id === editing.id)?.content || ''} onCancel={endEdit} />}
 
       <View ref={composerTargetRef} collapsable={false} style={[styles.composer, { borderTopColor: colors.border }]}>
         <Pressable
@@ -1794,16 +1855,18 @@ export function AIChatScreen ({
         <Pressable
           accessibilityLabel={t('Attach')}
           accessibilityRole='button'
-          disabled={answering || attachments.length >= MAX_ATTACHMENTS}
+          disabled={answering || editing !== null || attachments.length >= MAX_ATTACHMENTS}
           hitSlop={4}
-          style={({ pressed }) => [styles.webButton, { borderColor: colors.border }, answering ? styles.disabled : null, pressed ? styles.pressed : null]}
+          style={({ pressed }) => [styles.webButton, { borderColor: colors.border }, answering || editing ? styles.disabled : null, pressed ? styles.pressed : null]}
           onPress={() => setAttachVisible(true)}
         >
           <PaperclipIcon width={19} height={19} color={colors.muted} />
         </Pressable>
         <TextInput
+          key={editing ? `edit-${editing.id}` : 'message'}
           ref={composerRef}
           accessibilityLabel={t('Message')}
+          autoFocus={editing !== null}
           // A message box, never a login: Android otherwise offers saved
           // passwords over the keyboard.
           autoComplete='off'
@@ -2038,6 +2101,7 @@ const NO_LINKS: AISiteLink[] = []
 // Drawn again only when what it shows changed (sameAIAnswerRow): a word
 // arriving in the last answer does not draw the answers above it again.
 const AnswerBubble = memo(function AnswerBubble ({
+  busy,
   colors,
   icons,
   isLast,
@@ -2053,6 +2117,8 @@ const AnswerBubble = memo(function AnswerBubble ({
   onRetry,
   onToggleThinking
 }: {
+  // An answer is on its way, or a question is edited: Try again waits.
+  busy: boolean
   colors: ChatColors
   icons: ReadonlyMap<string, string | null>
   isLast: boolean
@@ -2244,7 +2310,7 @@ const AnswerBubble = memo(function AnswerBubble ({
       </View>
       {/* A site in it, under the answer and above what the answer has under it. */}
       {site && <AISiteCard colors={colors} links={(message.site?.links || NO_LINKS) as AISiteLink[]} site={site} onOpenUrl={onOpenUrl} onPublish={onPublishSite} />}
-      {message.status === 'done' && message.content !== '' && <MessageActions colors={colors} text={message.content} onRetry={onRetry} />}
+      {message.status === 'done' && message.content !== '' && <MessageActions busy={busy} colors={colors} text={message.content} onRetry={onRetry} />}
     </View>
   )
 }, sameAIAnswerRow)

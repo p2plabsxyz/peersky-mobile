@@ -399,6 +399,8 @@ describe('the agent\'s chat screen', () => {
     assert.equal(stopped[1].key, agentChatRows([asked], live)[1].key)
     // The next question's answer gets a row of its own.
     assert.deepEqual(agentChatRows([asked, kept, { role: 'user', content: 'More' }], live).map((row) => row.key), ['u0', 'a1', 'u2', 'a3'])
+    // A message of the person's knows where it is in the chat, for Edit.
+    assert.deepEqual(agentChatRows([asked, kept, { role: 'user', content: 'More' }], null).filter((row) => row.kind === 'user').map((row) => row.at), [0, 2])
   })
 
   test('what a run does between steps is one line that the next step takes over', async () => {
@@ -430,21 +432,57 @@ describe('the agent\'s chat screen', () => {
     const screen = await read('app/ai/AIChatScreen.tsx')
     const actions = await read('app/ai/MessageActions.tsx')
     // One row, the same under AI Chat's own answers and an agent's.
-    assert.match(screen, /\{message\.status === 'done' && message\.content !== '' && <MessageActions colors=\{colors\} text=\{message\.content\} onRetry=\{onRetry\} \/>\}/)
-    assert.match(chat, /\{message\?\.status === 'done' && content !== '' && <MessageActions colors=\{colors\} text=\{content\} onRetry=\{\(\) => onRetry\(message\)\} \/>\}/)
+    assert.match(screen, /\{message\.status === 'done' && message\.content !== '' && <MessageActions busy=\{busy\} colors=\{colors\} text=\{message\.content\} onRetry=\{onRetry\} \/>\}/)
+    assert.match(chat, /\{message\?\.status === 'done' && content !== '' && <MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onRetry=\{\(\) => onRetry\(message\)\} \/>\}/)
     assert.match(actions, /Clipboard\.setString\(text\)/)
     assert.match(actions, /accessibilityLabel=\{copied \? t\('Copied'\) : t\('Copy'\)\}/)
-    assert.match(actions, /accessibilityLabel=\{t\('Try again'\)\}/)
+    assert.match(actions, /accessibilityLabel=\{onEdit \? t\('Edit'\) : t\('Try again'\)\}/)
     // Try again in an agent chat asks the backend again, by where the answer is.
     assert.match(chat, /const at = rowActionsRef\.current\.messages\.indexOf\(message\)\n\s+if \(at !== -1\) void rowActionsRef\.current\.start\('again', '', \{ at \}\)/)
     // In AI Chat's own chats what it replaces leaves memory.
     assert.match(screen, /if \(words\.length > 0\) void getAIMemory\(\)\.removeWords\(chatIdRef\.current, words\)/)
     // Voice mode, as AI Chat's own: offered while the box is empty, its
     // answer read through the tap, and an ask closes it without stopping the run.
-    assert.match(chat, /: composer\.trim\(\) === ''\n\s+\? \(\n\s+<Pressable\n\s+accessibilityLabel=\{t\('Voice mode'\)\}/)
+    assert.match(chat, /: composer\.trim\(\) === '' && !editing\n\s+\? \(\n\s+<Pressable\n\s+accessibilityLabel=\{t\('Voice mode'\)\}/)
     assert.match(chat, /<VoiceMode\n\s+visible=\{voiceVisible\}/)
     assert.match(chat, /if \(voice\?\.runId === runId && view\.ask\) \{\n\s+voice\.tap\.end\(\{ answer: '' \}\)\n\s+voiceTapRef\.current = null\n\s+setVoiceVisible\(false\)/)
     assert.match(chat, /if \(!text\.startsWith\(voice\.said\)\) voice\.tap\.restart\(\)/)
+  })
+
+  test('Edit under the person\'s message puts its words in the box, and sent they ask from there, in both chats', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    const actions = await read('app/ai/MessageActions.tsx')
+    // One control for both, which waits while an answer comes.
+    assert.match(actions, /accessibilityState=\{\{ disabled: busy \}\}\n\s+disabled=\{busy\}/)
+    assert.match(actions, /export function EditingBar \(\{ colors, text, onCancel \}/)
+    assert.match(screen, /\{item\.content !== '' && <MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=\{\(\) => rowActionsRef\.current\.startEdit\(item\.id\)\} \/>\}/)
+    assert.match(chat, /<QuestionRow at=\{item\.at\} busy=\{running\} colors=\{colors\} content=\{item\.content\} onEdit=\{editFromRow\} \/>/)
+    assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=\{\(\) => onEdit\(at\)\} \/>/)
+    // Try again waits while a message is edited, so the one edited stays there.
+    assert.match(screen, /busy=\{answering \|\| editing !== null\}/)
+    assert.match(chat, /const busy = running \|\| editing !== null/)
+    // AI Chat's own: the edited question takes its place with the files it
+    // had, and what it replaces leaves memory, as with Try again.
+    assert.match(screen, /forgetFrom\(index\)\n\s+const \{ ask: _ask, \.\.\.kept \} = asked/)
+    assert.match(screen, /forgetFrom\(index - 1\)\n\s+const history = messagesRef\.current\.slice\(0, index\)/)
+    assert.match(screen, /void ask\(history, answer\.id, selectedModel\?\.id, webSearch, files\)\n\s+return true/)
+    assert.match(screen, /if \(editingRef\.current\) \{\n\s+if \(sendEdit\(editingRef\.current\.id, question\)\) endEdit\(\)/)
+    // The box gets back what it held. It is a new box for an edit and after
+    // it, which iOS sizes to its words.
+    for (const file of [screen, chat]) {
+      assert.match(file, /setEditing\(null\)\n\s+setComposer\(was\.draft\)\n\s+\}/)
+      assert.match(file, /<TextInput\n\s+key=\{editing \? `edit-\$\{editing\.(id|at)\}` : 'message'\}\n\s+ref=\{composerRef\}\n\s+accessibilityLabel=\{t\('Message'\)\}\n\s+autoFocus=\{editing !== null\}/)
+    }
+    // Not voice mode, nor the files waiting for the next message, while editing.
+    assert.match(screen, /const offerVoice = !editing && /)
+    assert.match(screen, /\{attachments\.length > 0 && !editing && \(/)
+    assert.match(screen, /stop\(\)\n\s+endEdit\(\)/)
+    // An agent's: asked again from where it is with its new words, and an
+    // edit is never kept as the chat's draft.
+    assert.match(chat, /start\('again', text, \{ at: edit\.at \}\)/)
+    assert.match(chat, /if \(!editing\) agentDrafts\.set\(draftKeyRef\.current, composer\)/)
+    assert.match(chat, /: composer\.trim\(\) === '' && !editing\n/)
   })
 
   test('words arriving draw the answer on its way alone, about once a frame', async () => {
@@ -454,7 +492,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /const QuestionRow = memo\(function QuestionRow \(/)
     assert.match(chat, /const AnswerRow = memo\(function AnswerRow \(\{/)
     assert.match(chat, /const markdownColors = useMemo\(\(\) => \(\{ text: colors\.text,[^\n]+\}\), \[colors\]\)/)
-    assert.match(chat, /rowActionsRef\.current = \{ start, onOpenUrl, messages \}/)
+    assert.match(chat, /rowActionsRef\.current = \{ start, startEdit, onOpenUrl, messages \}/)
     assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)
     assert.match(chat, /message=\{item\.kind === 'answer' \? item\.message : null\}\s+onGoOn=\{goOnFromRow\}\s+onOpenUrl=\{openUrlFromRow\}/)
     // No function made anew at each draw goes to a row.
@@ -484,9 +522,9 @@ describe('the agent\'s chat screen', () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const send = chat.slice(chat.indexOf('async function send ()'), chat.indexOf('function stop ()'))
     // Emptied only after the send was taken, never before it.
-    assert.match(send, /if \(!\(await start\('send', text\)\) \|\| !mountedRef\.current\) return\n\s+setComposer\(''\)\n\s+composerRef\.current\?\.clear\(\)/)
+    assert.match(send, /if \(!\(await \(edit \? start\('again', text, \{ at: edit\.at \}\) : start\('send', text\)\)\) \|\| !mountedRef\.current\) return\n\s+if \(edit\) endEdit\(\)\n\s+else \{\n\s+setComposer\(''\)\n\s+composerRef\.current\?\.clear\(\)/)
     assert.equal((send.match(/setComposer\(/g) || []).length, 1)
-    assert.ok(send.indexOf("await start('send', text)") < send.indexOf("setComposer('')"))
+    assert.ok(send.indexOf("start('send', text)") < send.indexOf("setComposer('')"))
     // One send at a time while the first is on its way.
     assert.match(send, /if \(!text \|\| running \|\| sendingRef\.current\) return/)
   })
@@ -515,7 +553,7 @@ describe('the agent\'s chat screen', () => {
   test('each chat\'s message box keeps its own draft, a new chat\'s too', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     assert.match(chat, /const \[composer, setComposer\] = useState<string>\(\(\) => agentDrafts\.get\(agentDraftKey\(agent\.id, chatId\)\)\)/)
-    assert.match(chat, /useEffect\(\(\) => \{\n\s+agentDrafts\.set\(draftKeyRef\.current, composer\)\n\s+\}, \[composer\]\)/)
+    assert.match(chat, /useEffect\(\(\) => \{\n\s+if \(!editing\) agentDrafts\.set\(draftKeyRef\.current, composer\)\n\s+\}, \[composer, editing\]\)/)
     // Sent, the new chat's draft goes, and the box keeps the chat's own from then on.
     assert.match(chat, /const key = agentDraftKey\(agent\.id, reply\.chatId\)\n\s+if \(op === 'send' && !voice\) agentDrafts\.delete\(draftKeyRef\.current\)\n\s+else if \(key !== draftKeyRef\.current\) \{\n\s+agentDrafts\.set\(key, agentDrafts\.get\(draftKeyRef\.current\)\)\n\s+agentDrafts\.delete\(draftKeyRef\.current\)\n\s+\}\n\s+draftKeyRef\.current = key/)
     const screen = await read('app/ai/AIChatScreen.tsx')

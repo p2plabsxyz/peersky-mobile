@@ -561,7 +561,7 @@ describe('AI Chat on a phone in the hand', () => {
     const focus = chat.slice(chat.indexOf('if (focusRequest <= focusHandled'), chat.indexOf('}, [focusRequest, status])'))
     assert.match(focus, /setTimeout\(\(\) => \{ if \(mountedRef\.current\) composerRef\.current\?\.focus\(\) \}, 350\)/)
     assert.doesNotMatch(focus, /clearTimeout/)
-    assert.match(chat, /<TextInput\n\s+ref=\{composerRef\}\n\s+accessibilityLabel=\{t\('Message'\)\}/)
+    assert.match(chat, /<TextInput\n\s+key=\{[^\n]+\}\n\s+ref=\{composerRef\}\n\s+accessibilityLabel=\{t\('Message'\)\}/)
   })
 })
 
@@ -652,7 +652,7 @@ describe('a word arriving draws only what it changed', () => {
     assert.match(chat, /\n\}, sameAIAnswerRow\)\n/)
     // A change of language still draws every answer again.
     assert.match(chat, /onToggleThinking: \(\) => void\n\}\) \{\n\s+\/\/ A new language draws it again, though nothing it shows changed\.\n\s+useT\(\)\n/)
-    assert.match(chat, /rowActionsRef\.current = \{ retry, toggleThinking, onOpenSettings, onOpenUrl, publishSite \}/)
+    assert.match(chat, /rowActionsRef\.current = \{ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite \}/)
     assert.match(chat, /onRetry=\{\(\) => rowActionsRef\.current\.retry\(item\.id\)\}/)
     assert.match(chat, /onToggleThinking=\{\(\) => rowActionsRef\.current\.toggleThinking\(item\.id\)\}/)
     assert.match(chat, /onOpenSettings=\{\(\) => rowActionsRef\.current\.onOpenSettings\(\)\}/)
