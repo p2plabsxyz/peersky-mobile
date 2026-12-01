@@ -2584,5 +2584,6 @@
   "Lending models: {count}": "Meminjamkan model: {count}",
   "No public devices found yet.": "Belum ada perangkat publik yang ditemukan.",
   "{device} has a model, but you set it to Never use.": "{device} punya model, tetapi kamu menyetelnya ke Jangan pernah pakai.",
-  "A device in your mesh has a model, but you set it to Never use.": "Sebuah perangkat di mesh kamu punya model, tetapi kamu menyetelnya ke Jangan pernah pakai."
+  "A device in your mesh has a model, but you set it to Never use.": "Sebuah perangkat di mesh kamu punya model, tetapi kamu menyetelnya ke Jangan pernah pakai.",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Tidak ada perangkat Anda sendiri yang bisa menjawab ini sekarang. Pertanyaan dengan file, gambar, catatan, atau memori AI Anda tidak pernah dikirim ke mesh publik."
 }

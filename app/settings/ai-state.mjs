@@ -1002,7 +1002,7 @@ export function describeAIError (code, reason = '', detail = null) {
 // The finer causes the mesh finds behind a reason (@p2plabs/peer-llm
 // lib/mesh.js) that are put into words here. 'no-head': no device that has
 // the model can lead a split, which says no more than no route at all.
-const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine', 'not-lending', 'never-used'])
+const NO_ROUTE_CAUSES = new Set(['memory', 'latency', 'stage-latency', 'no-lenders', 'no-head', 'engine', 'not-lending', 'never-used', 'own-only'])
 
 /**
  * Why a reply says there was no route: the mesh's cause when it is one of
@@ -1030,6 +1030,9 @@ function describeNoRoute (reason, detail) {
       const device = deviceName('', detail?.device)
       return device ? t('{device} has a model, but you set it to Never use.', { device }) : t('A device in your mesh has a model, but you set it to Never use.')
     }
+    // It stays on the person's own devices, and only a stranger's could run it.
+    case 'own-only':
+      return t('None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.')
     case 'not-enough-memory':
     case 'memory':
       return t('Your devices do not have enough memory for this model.')

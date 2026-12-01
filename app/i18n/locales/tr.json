@@ -2665,5 +2665,6 @@
   "Lending models: {count}": "Model ödünç verenler: {count}",
   "No public devices found yet.": "Henüz herkese açık cihaz bulunamadı.",
   "{device} has a model, but you set it to Never use.": "{device} cihazında model var ama onu Asla kullanma olarak ayarladın.",
-  "A device in your mesh has a model, but you set it to Never use.": "Mesh'indeki bir cihazda model var ama onu Asla kullanma olarak ayarladın."
+  "A device in your mesh has a model, but you set it to Never use.": "Mesh'indeki bir cihazda model var ama onu Asla kullanma olarak ayarladın.",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Kendi cihazlarınızdan hiçbiri şu anda bunu yanıtlayamıyor. Dosyalarınızı, resimlerinizi, notlarınızı veya yapay zekâ belleğinizi içeren bir soru herkese açık mesh ağına asla gitmez."
 }

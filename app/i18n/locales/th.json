@@ -2584,5 +2584,6 @@
   "Lending models: {count}": "ให้ยืมโมเดล: {count}",
   "No public devices found yet.": "ยังไม่พบอุปกรณ์สาธารณะ",
   "{device} has a model, but you set it to Never use.": "{device} มีโมเดล แต่คุณตั้งไว้ว่า \"ไม่ใช้เลย\"",
-  "A device in your mesh has a model, but you set it to Never use.": "อุปกรณ์หนึ่งในเมชของคุณมีโมเดล แต่คุณตั้งไว้ว่า \"ไม่ใช้เลย\""
+  "A device in your mesh has a model, but you set it to Never use.": "อุปกรณ์หนึ่งในเมชของคุณมีโมเดล แต่คุณตั้งไว้ว่า \"ไม่ใช้เลย\"",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "ตอนนี้ไม่มีอุปกรณ์ของคุณเครื่องไหนตอบเรื่องนี้ได้ คำถามที่มีไฟล์ รูปภาพ โน้ต หรือความจำของ AI ของคุณจะไม่ถูกส่งไปยังเครือข่ายเมชสาธารณะเลย"
 }

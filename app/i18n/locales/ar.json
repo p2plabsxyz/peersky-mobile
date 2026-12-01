@@ -2989,5 +2989,6 @@
   "Lending models: {count}": "تُعير نماذج: {count}",
   "No public devices found yet.": "لم يُعثر على أجهزة عامة بعد.",
   "{device} has a model, but you set it to Never use.": "لدى {device} نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا».",
-  "A device in your mesh has a model, but you set it to Never use.": "أحد الأجهزة في شبكتك لديه نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا»."
+  "A device in your mesh has a model, but you set it to Never use.": "أحد الأجهزة في شبكتك لديه نموذج، لكنك ضبطته على «عدم الاستخدام أبدًا».",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "لا يستطيع أي من أجهزتك أنت الإجابة عن هذا الآن. السؤال الذي فيه ملفاتك أو صورك أو ملاحظاتك أو ذاكرة الذكاء الاصطناعي لا يذهب أبدًا إلى شبكة Mesh العامة."
 }

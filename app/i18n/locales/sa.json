@@ -2746,5 +2746,6 @@
   "Lending models: {count}": "प्रतिरूपाणि वितरन्ति: {count}",
   "No public devices found yet.": "अद्यापि सार्वजनिकम् उपकरणं न लब्धम्।",
   "{device} has a model, but you set it to Never use.": "{device} इत्यस्य प्रतिरूपम् अस्ति, किन्तु त्वया तत् “कदापि मा उपयुङ्क्ष्व” इति स्थापितम्।",
-  "A device in your mesh has a model, but you set it to Never use.": "तव मेश्-मध्ये एकस्य उपकरणस्य प्रतिरूपम् अस्ति, किन्तु त्वया तत् “कदापि मा उपयुङ्क्ष्व” इति स्थापितम्।"
+  "A device in your mesh has a model, but you set it to Never use.": "तव मेश्-मध्ये एकस्य उपकरणस्य प्रतिरूपम् अस्ति, किन्तु त्वया तत् “कदापि मा उपयुङ्क्ष्व” इति स्थापितम्।",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "भवतः स्वकीयेषु उपकरणेषु किमपि अधुना अस्य उत्तरं दातुं न शक्नोति। भवतः सञ्चिकाः, चित्राणि, टिप्पण्यः AI-स्मृतिः वा यस्मिन् प्रश्ने सन्ति सः सार्वजनिक-मेश-जालं प्रति कदापि न गच्छति।"
 }

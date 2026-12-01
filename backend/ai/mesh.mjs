@@ -1552,6 +1552,7 @@ function noRouteMessage ({ reason, cause }) {
   if (cause === 'latency') return 'The devices in your mesh with that model are too far away now'
   if (cause === 'not-lending') return 'A device in your mesh has a model but lends nothing now'
   if (cause === 'never-used') return 'The devices in your mesh with a model are set to Never use'
+  if (cause === 'own-only') return 'This stays on your own devices, and none of them can run it now'
   switch (reason) {
     case 'no-model': return 'No device in your mesh has a model yet'
     case 'unknown-model': return 'No device in your mesh has that model'

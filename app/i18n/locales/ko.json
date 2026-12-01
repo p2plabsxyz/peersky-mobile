@@ -2584,5 +2584,6 @@
   "Lending models: {count}": "모델을 빌려주는 기기: {count}",
   "No public devices found yet.": "아직 찾은 공개 기기가 없어요.",
   "{device} has a model, but you set it to Never use.": "{device}에 모델이 있지만 '사용 안 함'으로 설정했어요.",
-  "A device in your mesh has a model, but you set it to Never use.": "메시의 한 기기에 모델이 있지만 '사용 안 함'으로 설정했어요."
+  "A device in your mesh has a model, but you set it to Never use.": "메시의 한 기기에 모델이 있지만 '사용 안 함'으로 설정했어요.",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "지금은 내 기기 중 어느 것도 여기에 답할 수 없어요. 내 파일, 사진, 메모나 AI 메모리가 담긴 질문은 공개 메시로 절대 가지 않아요."
 }

@@ -2584,5 +2584,6 @@
   "Lending models: {count}": "モデルを貸し出し中：{count}",
   "No public devices found yet.": "公開デバイスはまだ見つかりません。",
   "{device} has a model, but you set it to Never use.": "{device} にはモデルがありますが、「使わない」に設定されています。",
-  "A device in your mesh has a model, but you set it to Never use.": "メッシュ内のデバイスにモデルがありますが、「使わない」に設定されています。"
+  "A device in your mesh has a model, but you set it to Never use.": "メッシュ内のデバイスにモデルがありますが、「使わない」に設定されています。",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "いま、自分のデバイスはどれもこれに答えられません。自分のファイル、画像、メモ、AIのメモリを含む質問が公開メッシュに送られることはありません。"
 }

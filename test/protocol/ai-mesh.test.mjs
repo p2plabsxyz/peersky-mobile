@@ -1642,6 +1642,12 @@ describe('the phone in an AI mesh', () => {
     assert.equal(seen.publicMesh.seen, 1)
     assert.deepEqual(seen.strangers.map((p) => [p.id, p.scope, p.mark]), [[id, 'public', null]])
     assert.equal(seen.peers.length, 0)
+    // A chat that stays on the phone's own devices, which only the stranger
+    // could run: the reply says so, and nothing went there.
+    const kept = await client.chatStart({ messages: HI, private: true })
+    assert.deepEqual([kept.code, kept.reason, kept.cause], ['ERR_NO_ROUTE', 'no-model', 'own-only'])
+    assert.equal(kept.error, 'This stays on your own devices, and none of them can run it now')
+    assert.equal(stranger.engine.runs.length, 0)
     assert.deepEqual(await client.configure({ mark: { id, mark: 'never' } }), { ok: true, marks: [{ id, mark: 'never' }] })
     assert.equal((await client.status({})).strangers[0].mark, 'never')
     // Off again: nothing counted.

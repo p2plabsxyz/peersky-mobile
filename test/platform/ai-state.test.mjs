@@ -413,6 +413,14 @@ describe('Prefer, Normal and Never use', () => {
     assert.equal(describeAIError('ERR_NO_ROUTE', 'never-used', never), 'Studio has a model, but you set it to Never use.')
     assert.equal(describeAIError('ERR_NO_ROUTE', 'never-used'), 'A device in your mesh has a model, but you set it to Never use.')
   })
+
+  test('a chat kept to the person\'s own devices that only a stranger\'s could run says so, not memory', () => {
+    for (const reply of [{ reason: 'not-enough-memory', cause: 'own-only' }, { reason: 'no-model', cause: 'own-only' }]) {
+      assert.equal(aiNoRouteReason(reply), 'own-only')
+      assert.equal(describeAIError('ERR_NO_ROUTE', aiNoRouteReason(reply), reply), 'None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.')
+    }
+    assert.equal(describeAIError('ERR_NO_ROUTE', aiNoRouteReason({ reason: 'not-enough-memory', cause: 'memory' })), 'Your devices do not have enough memory for this model.')
+  })
 })
 
 describe('where an answer ran', () => {

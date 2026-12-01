@@ -2584,5 +2584,6 @@
   "Lending models: {count}": "Cho mượn mô hình: {count}",
   "No public devices found yet.": "Chưa tìm thấy thiết bị công khai nào.",
   "{device} has a model, but you set it to Never use.": "{device} có mô hình nhưng bạn đã đặt là Không bao giờ dùng.",
-  "A device in your mesh has a model, but you set it to Never use.": "Một thiết bị trong mesh của bạn có mô hình nhưng bạn đã đặt là Không bao giờ dùng."
+  "A device in your mesh has a model, but you set it to Never use.": "Một thiết bị trong mesh của bạn có mô hình nhưng bạn đã đặt là Không bao giờ dùng.",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Hiện không thiết bị nào của bạn trả lời được câu này. Câu hỏi có tệp, hình ảnh, ghi chú hoặc bộ nhớ AI của bạn không bao giờ được gửi lên mạng mesh công khai."
 }

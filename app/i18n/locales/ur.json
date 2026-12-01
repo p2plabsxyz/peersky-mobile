@@ -2665,5 +2665,6 @@
   "Lending models: {count}": "ماڈل شیئر کرنے والے: {count}",
   "No public devices found yet.": "ابھی تک کوئی عوامی آلہ نہیں ملا۔",
   "{device} has a model, but you set it to Never use.": "{device} میں ماڈل ہے، لیکن آپ نے اسے \"کبھی استعمال نہ کریں\" پر رکھا ہے۔",
-  "A device in your mesh has a model, but you set it to Never use.": "آپ کے میش کے ایک آلے میں ماڈل ہے، لیکن آپ نے اسے \"کبھی استعمال نہ کریں\" پر رکھا ہے۔"
+  "A device in your mesh has a model, but you set it to Never use.": "آپ کے میش کے ایک آلے میں ماڈل ہے، لیکن آپ نے اسے \"کبھی استعمال نہ کریں\" پر رکھا ہے۔",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "آپ کے اپنے آلات میں سے کوئی بھی ابھی اس کا جواب نہیں دے سکتا۔ آپ کی فائلوں، تصویروں، نوٹس یا AI کی یادداشت والا سوال کبھی عوامی میش پر نہیں جاتا۔"
 }

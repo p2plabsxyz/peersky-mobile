@@ -2665,5 +2665,6 @@
   "Lending models: {count}": "Lenen modellen uit: {count}",
   "No public devices found yet.": "Nog geen openbare apparaten gevonden.",
   "{device} has a model, but you set it to Never use.": "{device} heeft een model, maar je hebt het op Nooit gebruiken gezet.",
-  "A device in your mesh has a model, but you set it to Never use.": "Een apparaat in je mesh heeft een model, maar je hebt het op Nooit gebruiken gezet."
+  "A device in your mesh has a model, but you set it to Never use.": "Een apparaat in je mesh heeft een model, maar je hebt het op Nooit gebruiken gezet.",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Geen van je eigen apparaten kan dit nu beantwoorden. Een vraag met je bestanden, afbeeldingen, notities of AI-geheugen gaat nooit naar de openbare mesh."
 }

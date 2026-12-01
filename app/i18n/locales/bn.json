@@ -2665,5 +2665,6 @@
   "Lending models: {count}": "মডেল শেয়ার করছে: {count}",
   "No public devices found yet.": "এখনো কোনো পাবলিক ডিভাইস পাওয়া যায়নি।",
   "{device} has a model, but you set it to Never use.": "{device}-এ মডেল আছে, কিন্তু আপনি এটিকে \"কখনো ব্যবহার করবেন না\" করে রেখেছেন।",
-  "A device in your mesh has a model, but you set it to Never use.": "আপনার মেশের একটি ডিভাইসে মডেল আছে, কিন্তু আপনি এটিকে \"কখনো ব্যবহার করবেন না\" করে রেখেছেন।"
+  "A device in your mesh has a model, but you set it to Never use.": "আপনার মেশের একটি ডিভাইসে মডেল আছে, কিন্তু আপনি এটিকে \"কখনো ব্যবহার করবেন না\" করে রেখেছেন।",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "আপনার নিজের কোনো ডিভাইস এখন এর উত্তর দিতে পারছে না। আপনার ফাইল, ছবি, নোট বা AI মেমরি থাকা প্রশ্ন কখনও পাবলিক মেশে যায় না।"
 }

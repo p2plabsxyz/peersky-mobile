@@ -2584,5 +2584,6 @@
   "Lending models: {count}": "共享模型：{count}",
   "No public devices found yet.": "尚未找到公共裝置。",
   "{device} has a model, but you set it to Never use.": "{device} 有模型，但你已將它設為「永不使用」。",
-  "A device in your mesh has a model, but you set it to Never use.": "你的網格中有一台裝置有模型，但你已將它設為「永不使用」。"
+  "A device in your mesh has a model, but you set it to Never use.": "你的網格中有一台裝置有模型，但你已將它設為「永不使用」。",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "你自己的裝置現在都無法回答這個問題。帶有你的檔案、圖片、筆記或 AI 記憶的問題絕不會傳到公共 Mesh 網路。"
 }

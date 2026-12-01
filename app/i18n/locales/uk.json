@@ -2827,5 +2827,6 @@
   "Lending models: {count}": "Діляться моделями: {count}",
   "No public devices found yet.": "Публічних пристроїв поки не знайдено.",
   "{device} has a model, but you set it to Never use.": "{device} має модель, але для нього вибрано «Не використовувати».",
-  "A device in your mesh has a model, but you set it to Never use.": "Пристрій у вашому меші має модель, але для нього вибрано «Не використовувати»."
+  "A device in your mesh has a model, but you set it to Never use.": "Пристрій у вашому меші має модель, але для нього вибрано «Не використовувати».",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Зараз жоден із ваших пристроїв не може на це відповісти. Запитання з вашими файлами, зображеннями, нотатками чи пам’яттю ШІ ніколи не йде в публічну mesh-мережу."
 }

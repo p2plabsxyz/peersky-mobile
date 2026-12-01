@@ -2665,5 +2665,6 @@
   "Lending models: {count}": "Prestan modelos: {count}",
   "No public devices found yet.": "Aún no se encontraron dispositivos públicos.",
   "{device} has a model, but you set it to Never use.": "{device} tiene un modelo, pero lo marcaste como No usar nunca.",
-  "A device in your mesh has a model, but you set it to Never use.": "Un dispositivo de tu mesh tiene un modelo, pero lo marcaste como No usar nunca."
+  "A device in your mesh has a model, but you set it to Never use.": "Un dispositivo de tu mesh tiene un modelo, pero lo marcaste como No usar nunca.",
+  "None of your own devices can answer this now. A question with your files, pictures, notes or AI memory never goes to the public mesh.": "Ninguno de tus propios dispositivos puede responder a esto ahora. Una pregunta con tus archivos, imágenes, notas o memoria de IA nunca va a la red mesh pública."
 }
