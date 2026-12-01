@@ -22,8 +22,7 @@ import {
   RPC_AI_CHAT_READ,
   RPC_AI_CHAT_START,
   RPC_AI_MEDIA,
-  RPC_AI_WEB,
-  RPC_HYPER_LIBRARY_UPLOAD
+  RPC_AI_WEB
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
@@ -104,7 +103,7 @@ import { agentDraftKey } from './agent-runs.mjs'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
 import { AISiteCard, type AISiteLink } from './AISiteCard'
-import { SITE_MAX_TOKENS, asksForSite, siteOf, siteRecord, siteUploads } from './site.mjs'
+import { SITE_MAX_TOKENS, asksForSite, publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
 import { budgetFor, cleanAttached, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
@@ -1357,19 +1356,13 @@ export function AIChatScreen ({
   }
 
   // A site in an answer, published to Hyper with the Hyperdrive app's own
-  // upload, one file at a time, into a folder of its own (site.mjs). The
-  // link stays with the answer, and with the chat when it is kept.
+  // upload, into a folder of its own (site.mjs). The link stays with the
+  // answer, and with the chat when it is kept.
   async function publishSite (id: string, title: string) {
     const message = messagesRef.current.find((m) => m.id === id)
     const site = message ? siteOf(message.content) : null
     if (!site) throw new Error(t('Upload failed.'))
-    let url = ''
-    for (const upload of siteUploads(site, title)) {
-      const reply = await call(RPC_HYPER_LIBRARY_UPLOAD, { ...upload, visibility: 'public' })
-      if (!reply?.ok) throw new Error(typeof reply?.error === 'string' && reply.error ? reply.error : t('Upload failed.'))
-      if (!url && typeof reply.folderUrl === 'string') url = reply.folderUrl
-    }
-    if (!url) throw new Error(t('Upload failed.'))
+    const url = await publishSiteToHyper(call, site, title)
     updateMessages((current) => current.map((m) => m.id === id ? { ...m, site: siteRecord({ links: [...(m.site?.links || []), { url, title }] }) } : m))
     saveChat()
     return url

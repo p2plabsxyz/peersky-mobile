@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import b4a from 'b4a'
 import { aiError, cleanMessages, cleanWait, errorCode, readWait } from './chat.mjs'
 import { AGENT_CHAT_ID, AGENT_ID, cleanStepView, createAgentStore, MAX_CHAT_MESSAGES, MAX_DROPPED_CHARS, MAX_DROPPED_FILES, newAgentChatId } from './agent-store.mjs'
+import { AGENT_SITE_RULES, SITE_MAX_TOKENS, asksForSite, siteRecord } from './site-rules.mjs'
 
 // AI Chat's agents (docs/ai-mesh.md, Agents): a helper the person makes,
 // which keeps its instructions and can use tools. The loop is the SDK's
@@ -391,7 +392,7 @@ export function createAgents ({
     }
   }
 
-  function startRun ({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom = [], again = false }) {
+  function startRun ({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom = [], again = false, site = false }) {
     const run = {
       id: hex(16),
       agentId: agent.id,
@@ -424,7 +425,7 @@ export function createAgents ({
     for (const step of Array.isArray(options.resume?.steps) ? options.resume.steps : []) setStep(run, sdk, step)
     runs.set(run.id, run)
     startCollecting()
-    run.settled = pump(run, { mesh, sdk, agent, chat, options, locale, again }).catch((error) => {
+    run.settled = pump(run, { mesh, sdk, agent, chat, options, locale, again, site }).catch((error) => {
       logger.warn('[AI agents] A run ended badly:', error?.message || error)
     })
     return run
@@ -456,7 +457,7 @@ export function createAgents ({
     })
   }
 
-  async function pump (run, { mesh, sdk, agent, chat, options, locale, again = false }) {
+  async function pump (run, { mesh, sdk, agent, chat, options, locale, again = false, site = false }) {
     // "Don't ask" only for a note an agent made, never one of the person's
     // own that has the same name, and never in a message asked again.
     let current = agent
@@ -476,7 +477,8 @@ export function createAgents ({
         contextLength,
         signal: run.controller.signal,
         // Thinking off, as the SDK measured agents: as right, twice as fast.
-        body: { chat_template_kwargs: { enable_thinking: false } }
+        // A site has room for all of it, as in AI Chat's own chats.
+        body: { chat_template_kwargs: { enable_thinking: false }, ...(site && { max_tokens: SITE_MAX_TOKENS }) }
       })
       for (;;) {
         const { value, done } = await events.next()
@@ -676,10 +678,14 @@ export function createAgents ({
     // says whose memory it was, as the answer it stopped on did.
     const fresh = !(resume && saved && !saved.done)
     const stoppedOn = chat?.messages?.[chat.messages.length - 1]
-    const told = fresh ? await recall(agent, plan ? plan.question : resume ? lastQuestion(chat.messages) : text, id) : { lines: [], devices: devicesOf({ devices: stoppedOn?.role === 'assistant' ? stoppedOn.memoryFrom : [] }) }
+    const asked = plan ? plan.question : resume ? lastQuestion(chat.messages) : text
+    const told = fresh ? await recall(agent, asked, id) : { lines: [], devices: devicesOf({ devices: stoppedOn?.role === 'assistant' ? stoppedOn.memoryFrom : [] }) }
+    // Asked for a site: how to write one, which AI Chat shows under the
+    // answer (site-rules.mjs). Not out loud, where the answer is spoken.
+    const site = payload.voice !== true && asksForSite(asked)
     const system = {
       role: 'system',
-      content: sdk.agentSystem(agent, { knowledge: await knowledgeOf(agent), memory: agent.memory ? await store.memory(agent.id) : [], remembered: told.lines, date: new Date(now()), voice: payload.voice === true })
+      content: sdk.agentSystem(agent, { knowledge: await knowledgeOf(agent), memory: agent.memory ? await store.memory(agent.id) : [], remembered: told.lines, date: new Date(now()), voice: payload.voice === true }) + (site ? `\n\n${AGENT_SITE_RULES}` : '')
     }
     const options = { model: picked.model, local: picked.local }
     if (resume && saved && !saved.done) {
@@ -714,7 +720,7 @@ export function createAgents ({
       options.messages = fitHistory(system, prior, { role: 'user', content: question })
       await store.dropRun(chat.id)
     }
-    const run = startRun({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom: told.devices, again })
+    const run = startRun({ mesh, sdk, agent, chat, picked, options, locale, memoryFrom: told.devices, again, site })
     return { runId: run.id, chatId: chat.id, model: run.model }
   }
 
@@ -886,6 +892,22 @@ export function createAgents ({
     },
 
     send: (payload) => begin(payload),
+
+    // The links a site in an answer was published to (app/ai/site.mjs),
+    // kept with that answer, as AI Chat keeps them with its own chats.
+    async site (payload) {
+      await ready()
+      const agent = await agentFor(payload.agentId)
+      const id = chatId(payload.chatId)
+      const site = siteRecord(payload.site)
+      if (!site || !Number.isSafeInteger(payload.at) || payload.at < 0 || payload.at >= MAX_CHAT_MESSAGES) throw aiError('ERR_BAD_REQUEST', 'Not a site')
+      const chat = await store.chat(agent.id, id)
+      if (!chat) throw aiError('ERR_NOT_FOUND', 'That chat is gone')
+      const answer = chat.messages[payload.at]
+      if (answer?.role !== 'assistant' || answer.status !== 'done') throw aiError('ERR_BAD_REQUEST', 'Not an answer')
+      await store.saveChat({ ...chat, messages: chat.messages.map((message, at) => at === payload.at ? { ...message, site } : message) })
+      return { site }
+    },
 
     resume: (payload) => begin(payload, { resume: true }),
 

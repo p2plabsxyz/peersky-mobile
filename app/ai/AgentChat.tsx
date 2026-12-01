@@ -9,12 +9,14 @@ import { agentCall, type AgentAsk, type AgentMessage, type AgentModelPick, type 
 import { AI_READ_PACE_MS } from './ai-chat.mjs'
 import type { AIChatColors } from './ai-colors'
 import { AIMarkdown } from './AIMarkdown'
+import { AISiteCard } from './AISiteCard'
 import type { AICallRpc } from './ai-types'
 import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { agentDrafts, agentRuns } from './agent-run-watch'
 import { agentDraftKey } from './agent-runs.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
 import { EditingBar, MessageActions } from './MessageActions'
+import { publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
 import SoundwaveIcon from '../../assets/icons/soundwave.svg'
@@ -37,7 +39,8 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 // into the message box, and sent from there they run from that message,
 // what came after it gone. Voice mode is AI Chat's own: the agent's steps
 // show under its circle, only its answer is read aloud, and an ask closes
-// it, to be answered by hand.
+// it, to be answered by hand. A site in an answer shows with AI Chat's own
+// card (AISiteCard.tsx), and the links it was published to stay with it.
 
 const READ_WAIT_MS = 10000
 const MAX_QUESTION = 32000
@@ -45,6 +48,7 @@ const MAX_READ_FAILURES = 3
 const NO_STEPS: AgentStep[] = []
 const NO_SOURCES: Array<{ n: number, url: string, title: string }> = []
 const NO_DEVICES: string[] = []
+const NO_LINKS: Array<{ url: string, title: string }> = []
 
 // The run this screen reads, and what it shows of it so far.
 type Live = {
@@ -384,6 +388,20 @@ export function AgentChat ({
     setComposer(message.content)
   }
 
+  // A site in an answer, published to Hyper as from AI Chat's own chats
+  // (site.mjs). The backend keeps the link with the answer.
+  async function publishSite (message: AnswerMessage, title: string) {
+    const at = messagesRef.current.indexOf(message)
+    const site = siteOf(message.content)
+    const id = chatIdRef.current
+    if (at === -1 || !site || !id) throw new Error(t('Upload failed.'))
+    const url = await publishSiteToHyper(call, site, title)
+    const kept = siteRecord({ links: [...(message.site?.links || []), { url, title }] })
+    void agentCall(call, 'site', { agentId: agent.id, chatId: id, at, site: kept })
+    if (mountedRef.current) setMessages((current) => current.map((m) => m === message ? { ...message, site: kept } : m))
+    return url
+  }
+
   // Sent or not, the box gets back what it held.
   function endEdit () {
     const was = editingRef.current
@@ -432,11 +450,12 @@ export function AgentChat ({
   // The same from one draw to the next, so a word arriving in the answer on
   // its way draws that answer alone, not the ones above it.
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
-  const rowActionsRef = useRef({ start, startEdit, onOpenUrl, messages })
-  rowActionsRef.current = { start, startEdit, onOpenUrl, messages }
+  const rowActionsRef = useRef({ start, startEdit, publishSite, onOpenUrl, messages })
+  rowActionsRef.current = { start, startEdit, publishSite, onOpenUrl, messages }
   const goOnFromRow = useCallback(() => { void rowActionsRef.current.start('resume') }, [])
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const editFromRow = useCallback((at: number) => rowActionsRef.current.startEdit(at), [])
+  const publishFromRow = useCallback((message: AnswerMessage, title: string) => rowActionsRef.current.publishSite(message, title), [])
   const retryFromRow = useCallback((message: AnswerMessage) => {
     const at = rowActionsRef.current.messages.indexOf(message)
     if (at !== -1) void rowActionsRef.current.start('again', '', { at })
@@ -551,6 +570,7 @@ export function AgentChat ({
                       message={item.kind === 'answer' ? item.message : null}
                       onGoOn={goOnFromRow}
                       onOpenUrl={openUrlFromRow}
+                      onPublishSite={publishFromRow}
                       onRetry={retryFromRow}
                     />
                     )}
@@ -674,6 +694,7 @@ const AnswerRow = memo(function AnswerRow ({
   message,
   onGoOn,
   onOpenUrl,
+  onPublishSite,
   onRetry
 }: {
   // A run is on its way, or a message is edited: Try again waits.
@@ -685,6 +706,7 @@ const AnswerRow = memo(function AnswerRow ({
   message: AnswerMessage | null
   onGoOn: () => void
   onOpenUrl: (url: string) => void
+  onPublishSite: (message: AnswerMessage, title: string) => Promise<string>
   onRetry: (message: AnswerMessage) => void
 }) {
   // A new language draws it again, though nothing it was given changed.
@@ -699,6 +721,8 @@ const AnswerRow = memo(function AnswerRow ({
   const waiting = live ? describeAIWait(live.waiting, { model }) as string : ''
   // On the step list's next line, which the next step takes over.
   const working = live ? agentWorkingLine(steps, { text: content, wait: waiting }) as string : ''
+  // A site in a finished answer shows under it, as in AI Chat's own (site.mjs).
+  const site = useMemo(() => message?.status === 'done' && message.finish !== 'length' ? siteOf(message.content) : null, [message])
   return (
     <View style={styles.messageRow}>
       {(model !== '' || device !== '') && (
@@ -754,6 +778,7 @@ const AnswerRow = memo(function AnswerRow ({
           </View>
         )}
       </View>
+      {site && message && <AISiteCard colors={colors} links={message.site?.links || NO_LINKS} site={site} onOpenUrl={onOpenUrl} onPublish={(title) => onPublishSite(message, title)} />}
       {message?.status === 'done' && content !== '' && <MessageActions busy={busy} colors={colors} text={content} onRetry={() => onRetry(message)} />}
     </View>
   )

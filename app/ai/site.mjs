@@ -1,10 +1,11 @@
 // A site in an answer: a whole page a model wrote in an ```html block, with
 // the CSS and JavaScript files it named beside it. AI Chat shows it under
-// the answer (AISiteCard.tsx) with a preview and Publish to Hyper. The site
-// is read from the answer each time, so a chat kept and opened again shows
-// it as it was. All but the phone's own part at the end is PeerSky
-// Desktop's site.js (src/pages/p2p/ai-chat/ there), so a site reads the
-// same on both.
+// the answer (AISiteCard.tsx) with a preview and Publish to Hyper, in its
+// own chats and in an agent's. The site is read from the answer each time,
+// so a chat kept and opened again shows it as it was. All but the phone's
+// own part at the end is PeerSky Desktop's site.js (src/pages/p2p/ai-chat/
+// there), with what the model is told in backend/ai/site-rules.mjs, so a
+// site reads the same on both.
 //
 // What a model writes is checked as anything from outside: a file's name is
 // a plain path inside the site, of a few kinds of text, and a site has a
@@ -12,6 +13,11 @@
 
 import { parseBlocks } from './markdown.mjs'
 import { bytesToBase64 } from '../privacy/sealed-text.mjs'
+import { RPC_HYPER_LIBRARY_UPLOAD } from '../../backend/rpc/commands.mjs'
+import { t } from '../i18n/i18n.mjs'
+
+// The backend's too, for an agent's chats.
+export { SITE_MAX_TOKENS, SITE_RULES, asksForSite, siteRecord } from '../../backend/ai/site-rules.mjs'
 
 export const MAX_SITE_FILES = 20
 export const MAX_SITE_BYTES = 512 * 1024
@@ -222,25 +228,6 @@ export function siteFolder (title) {
   return text ? `site-${(hash >>> 0).toString(16).padStart(8, '0')}` : 'site'
 }
 
-// Whether a message asks for a site or a web page to be made.
-const SITE_WORDS = /\b(?:web\s?sites?|web\s?pages?|landing\s?pages?|home\s?pages?|html\s?(?:pages?|files?)|sites?)\b|sitio web|página web|site web|site internet|webseite|sito web|website|веб-?сайт|сайт|वेबसाइट|वेब पेज|ウェブサイト|ホームページ|网站|網站|网页|웹사이트|موقع|وب‌?سایت|trang web|web sitesi|situs web|เว็บไซต์/i
-const MAKE_WORDS = /\b(?:create|make|build|design|code|write|generate|set ?up|develop|crea|cria|haz|faz|fais|fait|erstell|bau|maak|zrób|stwórz|tạo|oluştur|buat)|созда|сдела|बना|作|做|만들|أنشئ|بساز|สร้าง/i
-export function asksForSite (text) {
-  const words = typeof text === 'string' ? text.slice(0, 2000) : ''
-  return SITE_WORDS.test(words) && MAKE_WORDS.test(words)
-}
-
-// How long an answer with a site may be. The 4B's Marathi site took all of
-// the usual 2,048 tokens and was cut off before its end.
-export const SITE_MAX_TOKENS = 4096
-
-// What the model is told when a site is asked for. AI Chat shows the site
-// under the answer, so the model needs only to write it whole, in one page
-// where it can.
-export const SITE_RULES = 'When you make a site or web page, AI Chat shows it under your answer with a live preview and a button to publish it to Hyper. So never say you cannot make, host or show a site. ' +
-  'Write the whole site in one ```html code block: a complete index.html with its CSS in a <style> tag and its JavaScript in a <script> tag. Only when it truly needs more files, give each its own code block with its file name on the line before it, such as style.css or script.js. ' +
-  'Load nothing from other sites: no CDN, web fonts or pictures from the web. Use emoji, CSS and inline SVG for pictures. Write every part in full, with no placeholders.'
-
 // PeerPad's (src/pages/p2p/peerpad/share.js on the desktop): the preview's
 // storage throws in a page with no origin of its own, so a page that keeps
 // things in localStorage gets a store that lasts until it is drawn again.
@@ -287,13 +274,15 @@ export function siteStaysInPreview (url) {
   return typeof url === 'string' && /^(?:about:(?:blank|srcdoc)(?:#|$)|data:text\/html[;,])/i.test(url)
 }
 
-// What a chat keeps of a message's site: the links it was published to.
-const MAX_LINKS = 6
-const LINK = /^hyper:\/\/[^\s"<>]{1,400}$/
-export function siteRecord (value) {
-  const links = (Array.isArray(value?.links) ? value.links : [])
-    .filter((l) => typeof l?.url === 'string' && LINK.test(l.url))
-    .slice(-MAX_LINKS)
-    .map((l) => ({ url: l.url, title: typeof l.title === 'string' ? l.title.slice(0, 120) : '' }))
-  return links.length ? { links } : null
+// Publishes a site to Hyper, its files one at a time (siteUploads), from
+// AI Chat's own chats and agents' alike. Resolves with the site's link.
+export async function publishSiteToHyper (call, site, title) {
+  let url = ''
+  for (const upload of siteUploads(site, title)) {
+    const reply = await call(RPC_HYPER_LIBRARY_UPLOAD, { ...upload, visibility: 'public' })
+    if (!reply?.ok) throw new Error(typeof reply?.error === 'string' && reply.error ? reply.error : t('Upload failed.'))
+    if (!url && typeof reply.folderUrl === 'string') url = reply.folderUrl
+  }
+  if (!url) throw new Error(t('Upload failed.'))
+  return url
 }

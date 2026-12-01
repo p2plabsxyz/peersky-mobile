@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import b4a from 'b4a'
 import { CHAT_SEAL, readSealedJson, waitForChatSealKey, writeSealedJson } from '../hyper/sealed-file.mjs'
 import { AGENT_CHATS_FILE, AGENT_DROPPED_FILE, AGENT_MEMORY_FILE, AGENT_RUNS_FILE, AGENTS_FILE } from './agent-files.mjs'
+import { siteRecord } from './site-rules.mjs'
 
 // What AI Chat's agents keep on this phone (agent-files.mjs names the
 // files): the agents, their chats as the screen shows them, where each run
@@ -107,6 +108,9 @@ function cleanMessage (message) {
   if (out.status === 'error' && typeof message.error === 'string' && CODE.test(message.error)) out.error = message.error
   // Cut off, as when the app was closed, not stopped by the person.
   if (out.status === 'stopped' && message.cut === true) out.cut = true
+  // The links a site in it was published to.
+  const site = siteRecord(message.site)
+  if (site) out.site = site
   return out
 }
 

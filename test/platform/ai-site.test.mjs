@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import vm from 'node:vm'
 import {
-  MAX_SITE_BYTES, PREVIEW_CSP, SITE_MAX_TOKENS, SITE_RULES, STORAGE_SHIM, asksForSite, cleanSite, siteDocument, siteFolder, siteOf,
+  MAX_SITE_BYTES, PREVIEW_CSP, SITE_MAX_TOKENS, SITE_RULES, STORAGE_SHIM, asksForSite, cleanSite, publishSiteToHyper, siteDocument, siteFolder, siteOf,
   sitePageTitle, siteRecord, siteStaysInPreview, siteUploads
 } from '../../app/ai/site.mjs'
+import { RPC_HYPER_LIBRARY_UPLOAD } from '../../backend/rpc/commands.mjs'
 import { AI_MAX_REQUEST_TOKENS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
 import { restoreAIMessages, savedAIMessage } from '../../app/ai/ai-chats.mjs'
 import { textTokens } from '../../app/ai/attachments.mjs'
@@ -51,7 +52,7 @@ describe('a site in an AI Chat answer', () => {
     assert.equal(window.localStorage.getItem('a'), '1')
   })
 
-  test('is published to Hyper as files in a folder of its own, by the Hyperdrive upload', () => {
+  test('is published to Hyper as files in a folder of its own, by the Hyperdrive upload', async () => {
     const site = { entry: 'index.html', files: [{ path: 'index.html', text: '<!DOCTYPE html><p>नमस्कार</p>' }, { path: 'css/style.css', text: 'p{}' }, { path: 'empty.js', text: '' }] }
     const uploads = siteUploads(site, 'Daily Suvichar', 1795000000000)
     assert.deepEqual(uploads.map((u) => [u.folder, u.name]), [['daily-suvichar-mwm0nk74', 'index.html'], ['daily-suvichar-mwm0nk74/css', 'style.css']])
@@ -59,8 +60,25 @@ describe('a site in an AI Chat answer', () => {
     // Published again, never in the same folder as before.
     assert.notEqual(siteUploads(site, 'Daily Suvichar', 1795000000001)[0].folder, uploads[0].folder)
     assert.match(siteFolder('दैनिक सुविचार'), /^site-[0-9a-f]{8}$/)
-    const screen = read('app/ai/AIChatScreen.tsx')
-    assert.ok(screen.includes("const reply = await call(RPC_HYPER_LIBRARY_UPLOAD, { ...upload, visibility: 'public' })"))
+    // From AI Chat's own chats and agents' alike: each file public, the
+    // folder's link back, and an upload that fails says why.
+    const sent = []
+    const call = async (command, args) => {
+      sent.push([command, args.folder.replace(/-[0-9a-z]+(\/|$)/, '-t$1'), args.name, args.visibility])
+      return { ok: true, folderUrl: `hyper://abc/${args.folder.split('/')[0]}/` }
+    }
+    assert.match(await publishSiteToHyper(call, site, 'Daily Suvichar'), /^hyper:\/\/abc\/daily-suvichar-[0-9a-z]+\/$/)
+    assert.deepEqual(sent, [[RPC_HYPER_LIBRARY_UPLOAD, 'daily-suvichar-t', 'index.html', 'public'], [RPC_HYPER_LIBRARY_UPLOAD, 'daily-suvichar-t/css', 'style.css', 'public']])
+    await assert.rejects(publishSiteToHyper(async () => ({ ok: false, error: 'No space left' }), site, 'Daily'), /No space left/)
+    await assert.rejects(publishSiteToHyper(async () => ({ ok: true }), site, 'Daily'), /Upload failed/)
+    for (const screen of ['app/ai/AIChatScreen.tsx', 'app/ai/AgentChat.tsx']) assert.ok(read(screen).includes('await publishSiteToHyper(call, site, title)'), screen)
+  })
+
+  test('shows under an agent\'s answer with the same card, and its links stay with the agent\'s chat', () => {
+    const chat = read('app/ai/AgentChat.tsx')
+    assert.ok(chat.includes("const site = useMemo(() => message?.status === 'done' && message.finish !== 'length' ? siteOf(message.content) : null, [message])"))
+    assert.ok(chat.includes('{site && message && <AISiteCard colors={colors} links={message.site?.links || NO_LINKS} site={site} onOpenUrl={onOpenUrl} onPublish={(title) => onPublishSite(message, title)} />}'))
+    assert.ok(chat.includes("void agentCall(call, 'site', { agentId: agent.id, chatId: id, at, site: kept })"))
   })
 
   test('keeps the links it was published to with the chat, and only hyper:// ones', () => {

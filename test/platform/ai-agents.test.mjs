@@ -492,7 +492,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /const QuestionRow = memo\(function QuestionRow \(/)
     assert.match(chat, /const AnswerRow = memo\(function AnswerRow \(\{/)
     assert.match(chat, /const markdownColors = useMemo\(\(\) => \(\{ text: colors\.text,[^\n]+\}\), \[colors\]\)/)
-    assert.match(chat, /rowActionsRef\.current = \{ start, startEdit, onOpenUrl, messages \}/)
+    assert.match(chat, /rowActionsRef\.current = \{ start, startEdit, publishSite, onOpenUrl, messages \}/)
     assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)
     assert.match(chat, /message=\{item\.kind === 'answer' \? item\.message : null\}\s+onGoOn=\{goOnFromRow\}\s+onOpenUrl=\{openUrlFromRow\}/)
     // No function made anew at each draw goes to a row.

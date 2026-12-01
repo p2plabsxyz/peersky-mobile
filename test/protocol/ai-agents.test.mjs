@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import createTestnet from 'hyperdht/testnet.js'
 import { AGAIN_NOTE, DEFAULT_AGENTS, encodeAgentInvite, MemoryStorage, Mesh, normalizeAgent } from '@p2plabs/peer-llm'
-import { AGENT_FILES } from '../../backend/ai/agent-files.mjs'
+import { AGENT_CHATS_FILE, AGENT_FILES } from '../../backend/ai/agent-files.mjs'
 import { createAgentNotes } from '../../backend/ai/agent-notes.mjs'
 import { closeOpenCalls, fitHistory, MAX_LIVE_RUNS, memoryLine } from '../../backend/ai/agents.mjs'
 import { createAIMeshClient, runAIAgent } from '../../backend/ai/mesh.mjs'
@@ -15,6 +15,7 @@ import { P2P_IDENTITY_ENTRIES } from '../../backend/hyper/p2p-reset.mjs'
 import { PRIVATE_APP_FILES, PRIVATE_BACKEND_FILES, readPrivateAppFile, sealChatFilesAtRest, writePrivateAppFile } from '../../backend/hyper/private-app-files.mjs'
 import { isChatSealedFile, resetChatSealKey, setChatSealKey } from '../../backend/hyper/sealed-file.mjs'
 import { RPC_AI_AGENT, RPC_APP_AI_AGENT } from '../../backend/rpc/commands.mjs'
+import { AGENT_SITE_RULES, SITE_MAX_TOKENS, SITE_RULES } from '../../backend/ai/site-rules.mjs'
 
 // AI Chat's agents as the RPC handler runs them (backend/ai/agents.mjs),
 // against a real Mesh: a desktop on a local hyperdht testnet whose engine is
@@ -1163,6 +1164,43 @@ describe('agents on the phone', () => {
       }
       const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })
       assert.deepEqual(kept.chat.messages.map((m) => m.content), ['Hi', 'Hello.'])
+    })
+  })
+
+  describe('a site in an answer', () => {
+    const SITE = '```html\n<!DOCTYPE html><html><body><h1>Bakery</h1></body></html>\n```'
+
+    it('is asked for with the rules AI Chat gives and room for all of it, not out loud, and its links stay with the answer', async () => {
+      const device = await phone()
+      const agent = await made(device, { tools: {} })
+      engine.runs.length = 0
+      engine.turns = [say(SITE), say('Bread and cakes.')]
+      const first = await send(device, agent, 'Make a simple site for my bakery')
+      await send(device, agent, 'What should it sell?', { chatId: first.chatId })
+      engine.turns = [say('A page.')]
+      await start(device, { op: 'send', agentId: agent.id, chatId: first.chatId, text: 'Build a landing page too', voice: true }).then((r) => follow(device, r.runId))
+      const [site, plain, spoken] = engine.runs.map((run) => run.body)
+      assert.ok(site.messages[0].content.endsWith(`\n\n${AGENT_SITE_RULES}`))
+      assert.equal(site.max_tokens, SITE_MAX_TOKENS)
+      for (const body of [plain, spoken]) {
+        assert.ok(!body.messages[0].content.includes(SITE_RULES))
+        assert.equal(body.max_tokens, 2048)
+      }
+      // Published: the link is kept with that answer, a hyper:// one, and
+      // nothing else is.
+      const link = { url: 'hyper://abc/bakery-x/', title: 'Bakery' }
+      for (const payload of [{ at: 0 }, { at: 9 }, { at: -1 }, { at: '1' }, { at: 1, site: { links: [{ url: 'https://example.com/' }] } }, { at: 1, site: { links: [{ url: 'ipfs://bafy/' }] } }, { at: 1, chatId: 'Nope!' }]) {
+        const reply = await device.agent({ op: 'site', agentId: agent.id, chatId: first.chatId, site: { links: [link] }, ...payload })
+        assert.equal(reply.ok, false, JSON.stringify(payload))
+      }
+      assert.deepEqual(await device.agent({ op: 'site', agentId: agent.id, chatId: first.chatId, at: 1, site: { links: [link, { url: 'javascript:alert(1)' }] } }), { ok: true, site: { links: [link] } })
+      const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })
+      assert.deepEqual(kept.chat.messages.map((m) => m.site || null), [null, { links: [link] }, null, null, null, null])
+      // An answer that comes later keeps it there, and the file is sealed.
+      engine.turns = [say('Yes.')]
+      await send(device, agent, 'Thanks', { chatId: first.chatId })
+      assert.deepEqual((await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })).chat.messages[1].site, { links: [link] })
+      assert.ok(!(await readFile(join(device.dir, AGENT_CHATS_FILE))).toString('latin1').includes('hyper://abc'))
     })
   })
 

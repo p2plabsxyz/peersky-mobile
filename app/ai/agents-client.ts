@@ -92,6 +92,8 @@ export type AgentMessage =
     error?: string
     // Cut off, as when PeerSky was closed, not stopped by the person.
     cut?: boolean
+    // The links a site in it was published to (site.mjs siteRecord).
+    site?: { links: Array<{ url: string, title: string }> } | null
   }
 
 export type AgentRunView = {
