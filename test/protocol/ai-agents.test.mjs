@@ -235,7 +235,7 @@ describe('where agents are kept', () => {
 
   it('are left out of backups and transfers, as the chats are', async () => {
     const backup = await readFile(new URL('../../backend/backup/phone-backup.mjs', import.meta.url), 'utf8')
-    assert.doesNotMatch(backup, /ai-chats\.json/)
+    assert.doesNotMatch(backup, /ai-chats\.json|ai-drafts\.json/)
     for (const name of AGENT_FILES) assert.equal(backup.includes(name), false, name)
     const sync = await readFile(new URL('../../backend/hyper/device-sync.mjs', import.meta.url), 'utf8')
     for (const name of AGENT_FILES) assert.equal(sync.includes(name), false, name)

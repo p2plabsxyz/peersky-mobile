@@ -55,10 +55,12 @@ export const P2P_IDENTITY_ENTRIES = Object.freeze([
   'ai-mesh',
   // What AI Chat and P2PMD remembered of the prompts and answers, when
   // memory is on (app/ai/ai-memory.mjs), as the desktop clears its llm.json,
-  // AI Chat's past chats (app/ai/ai-chats.mjs), and which notes AI wrote
-  // from memory (app/ai/p2pmd-ai.ts).
+  // AI Chat's past chats (app/ai/ai-chats.mjs), what is typed in its chats
+  // and agents' and not sent (app/ai/chat-drafts.mjs), and which notes AI
+  // wrote from memory (app/ai/p2pmd-ai.ts).
   'ai-memory.json',
   'ai-chats.json',
+  'ai-drafts.json',
   'p2pmd-ai-notes.json',
   // AI Chat's agents, their chats, where their runs got to, what they
   // remember and the files dropped on them (ai/agent-files.mjs). The two

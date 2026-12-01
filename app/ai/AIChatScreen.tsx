@@ -98,8 +98,8 @@ import { AgentChat } from './AgentChat'
 import { EditingBar, MessageActions } from './MessageActions'
 import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
 import { AgentInviteSheet, AgentsSection } from './AgentList'
-import { agentDrafts, useAgentRuns } from './agent-run-watch'
-import { agentDraftKey } from './agent-runs.mjs'
+import { chatDrafts, loadChatDrafts, useAgentRuns } from './agent-run-watch'
+import { agentDraftKey, aiChatDraftKey } from './chat-drafts.mjs'
 import { AIFirstModels } from './AIFirstModels'
 import { MapCard, SourceCards } from './AISources'
 import { AISiteCard, type AISiteLink } from './AISiteCard'
@@ -262,7 +262,11 @@ export function AIChatScreen ({
   const chatIdRef = useRef<string>(initial.chatId || createAIChatId({ incognito: initial.incognito }))
   const [incognito, setIncognito] = useState<boolean>(initial.incognito)
   const [status, setStatus] = useState<AIStatus | null>(null)
-  const [composer, setComposer] = useState('')
+  // The message box keeps each chat's draft, past a restart too
+  // (chat-drafts.mjs): none in an incognito chat, or with memory off, which
+  // keep nothing of a chat.
+  const draftKeyOf = (id: string, started: boolean) => isAIMemoryOn() && !isIncognitoChat(id) ? aiChatDraftKey(id, { started }) : ''
+  const [composer, setComposer] = useState(() => chatDrafts.get(draftKeyOf(chatIdRef.current, initial.messages.length > 0)))
   // A question of the person's being edited in the message box, and what
   // the box held before, which it gets back after.
   const [editing, setEditing] = useState<{ id: string, draft: string } | null>(null)
@@ -491,7 +495,7 @@ export function AIChatScreen ({
           onPress: () => {
             void (async () => {
               await agentCall(call, 'chat-delete', { agentId, chatId })
-              agentDrafts.delete(agentDraftKey(agentId, chatId))
+              chatDrafts.delete(agentDraftKey(agentId, chatId))
               if (agentViews.get(conversationKey)?.chatId === chatId) openAgent(agentId, null)
               await refreshAgents()
             })()
@@ -584,6 +588,20 @@ export function AIChatScreen ({
 
   // Leaving the app's screen stops an answer still coming: nothing would be
   // reading it, and the device answering is freed for the next one.
+  // The chat's draft as the box changes; an edit is no draft. Drafts kept
+  // before a restart come once their file is read.
+  const draftKey = draftKeyOf(chatIdRef.current, messages.length > 0)
+  const draftKeyRef = useRef(draftKey)
+  draftKeyRef.current = draftKey
+  useEffect(() => {
+    if (draftKey && !editing) chatDrafts.set(draftKey, composer)
+  }, [composer, draftKey, editing])
+  useEffect(() => {
+    void loadChatDrafts().then(() => {
+      if (mountedRef.current && !editingRef.current) setComposer((typed) => typed || chatDrafts.get(draftKeyRef.current))
+    })
+  }, [])
+
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -1068,6 +1086,8 @@ export function AIChatScreen ({
     sentAtRef.current = Date.now()
     setComposer('')
     composerRef.current?.clear()
+    // Sent: no draft any more, a new chat's included.
+    chatDrafts.delete(draftKeyRef.current)
   }
 
   async function send () {
@@ -1264,11 +1284,15 @@ export function AIChatScreen ({
 
   // A chat of its own: a new id, nothing on screen. An incognito one is
   // kept nowhere and reads no memory.
-  function resetChat ({ incognito: hidden = false, messages: next = [] as AIMessage[], id = '', model = '' } = {}) {
+  // keepBox: the box keeps what is in it, as the ghost turns on or off.
+  function resetChat ({ incognito: hidden = false, messages: next = [] as AIMessage[], id = '', model = '', keepBox = false } = {}) {
     stop()
     endEdit()
     chatIdRef.current = id || createAIChatId({ incognito: hidden })
     setIncognito(hidden)
+    // The box shows the chat's own draft. Where none is kept, it keeps its words.
+    const key = draftKeyOf(chatIdRef.current, next.length > 0)
+    if (key && !keepBox) setComposer(chatDrafts.get(key))
     modelIdRef.current = model || readAISettings().model
     pickedRef.current = Boolean(model)
     setModelId(modelIdRef.current)
@@ -1299,7 +1323,9 @@ export function AIChatScreen ({
   // The ghost: a new chat that is not saved and reads no memory, and back.
   function toggleIncognito () {
     if (messagesRef.current.length > 0) return
-    resetChat({ incognito: !incognito })
+    // Into incognito, what is typed is no draft kept any more.
+    if (!incognito) chatDrafts.delete(draftKeyRef.current)
+    resetChat({ incognito: !incognito, keepBox: true })
   }
 
   async function openHistory () {
@@ -1346,6 +1372,7 @@ export function AIChatScreen ({
             void (async () => {
               await getAIChatHistory().remove(chat.id)
               await getAIMemory().removeSession('ai-chat', chat.id)
+              chatDrafts.delete(aiChatDraftKey(chat.id, { started: true }))
               if (chat.id === chatIdRef.current) resetChat()
               if (mountedRef.current) setHistory((list) => (list || []).filter((item) => item.id !== chat.id))
             })()
@@ -1541,7 +1568,7 @@ export function AIChatScreen ({
         }}
         onDeleted={(id) => {
           setEditor(null)
-          agentDrafts.forget(id)
+          chatDrafts.forget(id)
           if (agentView?.agentId === id) leaveAgent()
           void refreshAgents()
         }}

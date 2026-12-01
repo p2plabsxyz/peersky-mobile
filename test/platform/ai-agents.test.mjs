@@ -27,7 +27,8 @@ import {
   newAgentDraft
 } from '../../app/ai/agent-words.mjs'
 import { MAX_DROPPED_FILES } from '../../backend/ai/agent-store.mjs'
-import { AGENT_RUN_PACE_MS, agentDraftKey, createAgentDrafts, createAgentRuns } from '../../app/ai/agent-runs.mjs'
+import { AGENT_RUN_PACE_MS, createAgentRuns } from '../../app/ai/agent-runs.mjs'
+import { AI_DRAFTS_FILE, agentDraftKey, aiChatDraftKey, createChatDrafts, parseChatDrafts } from '../../app/ai/chat-drafts.mjs'
 import { addAIMemory, aiMemoryContext, aiMemoryFromDevices, aiMemoryLines, aiMemoryPick, aiMemoryWithDevices, parseAIMemory, removeAIMemoryAgent, serializeAIMemory } from '../../app/ai/ai-memory.mjs'
 
 // The app's side of AI Chat's agents: the words for a step and an ask, what
@@ -481,7 +482,7 @@ describe('the agent\'s chat screen', () => {
     // An agent's: asked again from where it is with its new words, and an
     // edit is never kept as the chat's draft.
     assert.match(chat, /start\('again', text, \{ at: edit\.at \}\)/)
-    assert.match(chat, /if \(!editing\) agentDrafts\.set\(draftKeyRef\.current, composer\)/)
+    assert.match(chat, /if \(!editing\) chatDrafts\.set\(draftKeyRef\.current, composer\)/)
     assert.match(chat, /: composer\.trim\(\) === '' && !editing\n/)
   })
 
@@ -552,15 +553,15 @@ describe('the agent\'s chat screen', () => {
 
   test('each chat\'s message box keeps its own draft, a new chat\'s too', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
-    assert.match(chat, /const \[composer, setComposer\] = useState<string>\(\(\) => agentDrafts\.get\(agentDraftKey\(agent\.id, chatId\)\)\)/)
-    assert.match(chat, /useEffect\(\(\) => \{\n\s+if \(!editing\) agentDrafts\.set\(draftKeyRef\.current, composer\)\n\s+\}, \[composer, editing\]\)/)
+    assert.match(chat, /const \[composer, setComposer\] = useState<string>\(\(\) => chatDrafts\.get\(agentDraftKey\(agent\.id, chatId\)\)\)/)
+    assert.match(chat, /useEffect\(\(\) => \{\n\s+if \(!editing\) chatDrafts\.set\(draftKeyRef\.current, composer\)\n\s+\}, \[composer, editing\]\)/)
     // Sent, the new chat's draft goes, and the box keeps the chat's own from then on.
-    assert.match(chat, /const key = agentDraftKey\(agent\.id, reply\.chatId\)\n\s+if \(op === 'send' && !voice\) agentDrafts\.delete\(draftKeyRef\.current\)\n\s+else if \(key !== draftKeyRef\.current\) \{\n\s+agentDrafts\.set\(key, agentDrafts\.get\(draftKeyRef\.current\)\)\n\s+agentDrafts\.delete\(draftKeyRef\.current\)\n\s+\}\n\s+draftKeyRef\.current = key/)
+    assert.match(chat, /const key = agentDraftKey\(agent\.id, reply\.chatId\)\n\s+if \(op === 'send' && !voice\) chatDrafts\.delete\(draftKeyRef\.current\)\n\s+else if \(key !== draftKeyRef\.current\) \{\n\s+chatDrafts\.set\(key, chatDrafts\.get\(draftKeyRef\.current\)\)\n\s+chatDrafts\.delete\(draftKeyRef\.current\)\n\s+\}\n\s+draftKeyRef\.current = key/)
     const screen = await read('app/ai/AIChatScreen.tsx')
-    assert.match(screen, /agentDrafts\.delete\(agentDraftKey\(agentId, chatId\)\)/)
-    assert.match(screen, /agentDrafts\.forget\(id\)/)
+    assert.match(screen, /chatDrafts\.delete\(agentDraftKey\(agentId, chatId\)\)/)
+    assert.match(screen, /chatDrafts\.forget\(id\)/)
 
-    const drafts = createAgentDrafts({ max: 3, chars: 10 })
+    const drafts = createChatDrafts({ max: 3, chars: 10 })
     drafts.set(agentDraftKey('reader'), 'a new one')
     drafts.set(agentDraftKey('reader', 'c1'), 'first')
     drafts.set(agentDraftKey('other', 'c2'), 'second')
@@ -576,6 +577,47 @@ describe('the agent\'s chat screen', () => {
     drafts.forget('x')
     assert.equal(drafts.get('x:1') + drafts.get('x:2'), '')
     assert.equal(drafts.get('other:c2'), 'second')
+  })
+
+  // "i hope all drafts in ai-chat stay even after restart": they were kept
+  // in memory alone, and a restart or a force quit lost them.
+  test('drafts last past a restart in a locked file, bounded, and go when sent, deleted or cleared', async () => {
+    let changes = 0
+    const before = createChatDrafts({ onChange: () => { changes += 1 } })
+    before.set(aiChatDraftKey('c1', { started: true }), 'half a question')
+    before.set(aiChatDraftKey('c2'), 'a new chat')
+    before.set(agentDraftKey('researcher', 'k1'), 'for the agent')
+    before.set(agentDraftKey('researcher', 'k1'), 'for the agent')
+    assert.equal(changes, 3)
+    // After a restart: what the file kept comes back under what was typed since.
+    const after = createChatDrafts()
+    after.set('ai/new', 'typed since')
+    after.restore(before.serialize())
+    assert.deepEqual(['ai/c1', 'ai/new', 'researcher:k1'].map((key) => after.get(key)), ['half a question', 'typed since', 'for the agent'])
+    // Only drafts of a chat come back from the file.
+    assert.deepEqual(parseChatDrafts('{"v":1,"drafts":{"ai/x":"ok","__proto__":"x","../etc":"x","a:b":5,"ai/y":"   ","ai/a b":"x"}}'), { 'ai/x': 'ok' })
+    for (const bad of ['not json', null, '[]', '{"drafts":[]}']) assert.deepEqual(parseChatDrafts(bad), {})
+    // Bounded in count and in all their text together: the oldest go first.
+    const small = createChatDrafts({ chars: 100, total: 150 })
+    for (const n of [1, 2, 3]) small.set(`ai/c${n}`, 'x'.repeat(60))
+    assert.deepEqual([1, 2, 3].map((n) => small.get(`ai/c${n}`).length), [0, 60, 60])
+    small.clear()
+    assert.deepEqual(JSON.parse(small.serialize()), { v: 1, drafts: {} })
+
+    // Kept in a private file the chat key locks, read before it is written.
+    assert.equal(AI_DRAFTS_FILE, 'ai-drafts.json')
+    const watch = await read('app/ai/agent-run-watch.ts')
+    assert.match(watch, /await loadChatDrafts\(\)\n\s+if \(!changed\) return/)
+    assert.match(watch, /AppState\.addEventListener\('change', \(state\) => \{\n\s+if \(state !== 'active'\) void saveChatDrafts\(\)/)
+    // AI Chat's own: none in an incognito chat or with memory off; sent,
+    // deleted or memory cleared, it goes.
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    assert.match(screen, /const draftKeyOf = \(id: string, started: boolean\) => isAIMemoryOn\(\) && !isIncognitoChat\(id\) \? aiChatDraftKey\(id, \{ started \}\) : ''/)
+    assert.match(screen, /composerRef\.current\?\.clear\(\)\n\s+\/\/ Sent: no draft any more, a new chat's included\.\n\s+chatDrafts\.delete\(draftKeyRef\.current\)/)
+    assert.match(screen, /chatDrafts\.delete\(aiChatDraftKey\(chat\.id, \{ started: true \}\)\)/)
+    assert.match(screen, /if \(draftKey && !editing\) chatDrafts\.set\(draftKey, composer\)/)
+    const settings = await read('app/settings/AI.tsx')
+    assert.match(settings, /void getAIChatHistory\(\)\.clear\(\)\n\s+chatDrafts\.clear\(\)/)
   })
 
   test('a run goes on while another chat is shown, says when it waits for the person, and when it is done', async () => {

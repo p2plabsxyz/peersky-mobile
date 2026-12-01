@@ -10,6 +10,7 @@ import Corestore from 'corestore'
 import Hyperdrive from 'hyperdrive'
 
 import { createArchiveReader, createArchiveWriter } from '../../backend/backup/backup-archive.mjs'
+import { P2P_IDENTITY_ENTRIES } from '../../backend/hyper/p2p-reset.mjs'
 import { readPrivateAppFile, sealChatFilesAtRest, writePrivateAppFile } from '../../backend/hyper/private-app-files.mjs'
 import {
   getChatSealKeyState,
@@ -483,6 +484,19 @@ describe('the app\'s own files with chats and notes', () => {
     const read = await readPrivateAppFile({ name: 'ai-chats.json' }, { documentsPath })
     assert.equal(read.ok, true)
     assert.equal(read.text, chats)
+  })
+
+  // What is typed in AI Chat's chats and agents' and not sent: locked as the
+  // chats are, and gone with Clear all P2P data.
+  it('keep the drafts of AI Chat\'s chats locked, and clear them with the rest', async (t) => {
+    setChatSealKey(CHAT_KEY)
+    const documentsPath = await tempDir(t, 'documents-drafts')
+    const drafts = JSON.stringify({ v: 1, drafts: { 'ai/new': 'half a question' } })
+    assert.deepEqual(await writePrivateAppFile({ name: 'ai-drafts.json', text: drafts }, { documentsPath }), { ok: true })
+    assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-drafts.json')), true)
+    assert.equal(readFileSync(path.join(documentsPath, 'ai-drafts.json'), 'utf8').includes('half a question'), false)
+    assert.equal((await readPrivateAppFile({ name: 'ai-drafts.json' }, { documentsPath })).text, drafts)
+    assert.ok(P2P_IDENTITY_ENTRIES.includes('ai-drafts.json'))
   })
 
   it('wait for the unlock rather than read or write without the key', async (t) => {

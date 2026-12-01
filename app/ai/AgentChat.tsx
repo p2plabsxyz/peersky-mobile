@@ -12,8 +12,8 @@ import { AIMarkdown } from './AIMarkdown'
 import { AISiteCard } from './AISiteCard'
 import type { AICallRpc } from './ai-types'
 import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
-import { agentDrafts, agentRuns } from './agent-run-watch'
-import { agentDraftKey } from './agent-runs.mjs'
+import { agentRuns, chatDrafts, loadChatDrafts } from './agent-run-watch'
+import { agentDraftKey } from './chat-drafts.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
 import { EditingBar, MessageActions } from './MessageActions'
 import { publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
@@ -113,7 +113,7 @@ export function AgentChat ({
   const [live, setLive] = useState<Live | null>(null)
   const [ask, setAsk] = useState<AgentAsk | null>(null)
   // What was typed here before, in this chat or this agent's new chat.
-  const [composer, setComposer] = useState<string>(() => agentDrafts.get(agentDraftKey(agent.id, chatId)))
+  const [composer, setComposer] = useState<string>(() => chatDrafts.get(agentDraftKey(agent.id, chatId)))
   // A message of the person's being edited in the box: where it is in the
   // chat, and what the box held before, which it gets back after.
   const [editing, setEditing] = useState<{ at: number, draft: string } | null>(null)
@@ -178,11 +178,16 @@ export function AgentChat ({
     // Once for the chat the screen opened on: it is drawn again for another.
   }, [])
 
-  // The message box of this chat keeps its draft while another is shown.
-  // An edit is not a draft.
+  // The message box of this chat keeps its draft while another is shown,
+  // and past a restart. An edit is not a draft.
   useEffect(() => {
-    if (!editing) agentDrafts.set(draftKeyRef.current, composer)
+    if (!editing) chatDrafts.set(draftKeyRef.current, composer)
   }, [composer, editing])
+  useEffect(() => {
+    void loadChatDrafts().then(() => {
+      if (mountedRef.current && !editingRef.current) setComposer((typed) => typed || chatDrafts.get(draftKeyRef.current))
+    })
+  }, [])
 
   // The model it would run on now, for the line under its name and the
   // note when only a small one, or none, can use tools.
@@ -319,10 +324,10 @@ export function AgentChat ({
       // was typed for it is no draft any more, and a draft goes with its chat.
       agentRuns.watch((payload: object) => agentCall(callRef.current, 'read', payload), { runId: reply.runId, agentId: agent.id, chatId: reply.chatId })
       const key = agentDraftKey(agent.id, reply.chatId)
-      if (op === 'send' && !voice) agentDrafts.delete(draftKeyRef.current)
+      if (op === 'send' && !voice) chatDrafts.delete(draftKeyRef.current)
       else if (key !== draftKeyRef.current) {
-        agentDrafts.set(key, agentDrafts.get(draftKeyRef.current))
-        agentDrafts.delete(draftKeyRef.current)
+        chatDrafts.set(key, chatDrafts.get(draftKeyRef.current))
+        chatDrafts.delete(draftKeyRef.current)
       }
       draftKeyRef.current = key
       if (voice) voiceTapRef.current = { runId: reply.runId, tap: voice, said: '' }
