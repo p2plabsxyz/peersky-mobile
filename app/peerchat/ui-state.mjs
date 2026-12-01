@@ -3,6 +3,7 @@ export const PEERCHAT_DRAFT_MAX_CHARACTERS = 64 * 1024
 // One unsent message per chat. There used to be one for the whole app, so
 // opening another chat threw away what you had typed in the last one.
 export const PEERCHAT_MAX_DRAFTS = 30
+export const PEERCHAT_DRAFT_PREVIEW_CHARACTERS = 120
 // Same depth as desktop, so a phone and a laptop remember about as much.
 export const PEERCHAT_RECENT_EMOJI_MAX = 24
 // As many as the browser keeps tabs.
@@ -94,6 +95,20 @@ export function setPeerChatDraft (drafts, roomKey, text) {
   const draft = normalizeDraft(text)
   if (!key) return Object.fromEntries(rest)
   return normalizeDrafts(Object.fromEntries(draft ? [[key, draft], ...rest] : rest))
+}
+
+/**
+ * What the chat list shows of a chat's unsent text after "Draft:": its first
+ * line with words in it, about as long as a last message there. Only spaces
+ * is no draft.
+ */
+export function peerChatDraftPreview (text) {
+  if (typeof text !== 'string') return ''
+  const line = /\S[^\r\n\u2028\u2029]*/.exec(text)?.[0] || ''
+  // Cut before splitting into characters, so a long draft is not split whole
+  // on every draw of the list.
+  return Array.from(line.slice(0, 2 * PEERCHAT_DRAFT_PREVIEW_CHARACTERS))
+    .slice(0, PEERCHAT_DRAFT_PREVIEW_CHARACTERS).join('').trimEnd()
 }
 
 /**

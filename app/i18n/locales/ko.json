@@ -300,6 +300,7 @@
   "Dismiss moderation warning": "차단 경고 닫기",
   "Do I have to give a phone number or email?": "전화번호나 이메일을 알려 줘야 하나요?",
   "Does the other device show this code?": "다른 기기에 이 코드가 표시되나요?",
+  "Draft: {message}": "임시 저장: {message}",
   "Explicit pictures": "선정적인 사진",
   "Explicit pictures: Off": "선정적인 사진: 꺼짐",
   "Explicit pictures: On": "선정적인 사진: 켜짐",

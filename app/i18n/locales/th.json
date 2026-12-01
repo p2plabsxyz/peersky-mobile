@@ -300,6 +300,7 @@
   "Dismiss moderation warning": "ปิดคำเตือนการกลั่นกรองเนื้อหา",
   "Do I have to give a phone number or email?": "ต้องให้เบอร์โทรศัพท์หรืออีเมลไหม",
   "Does the other device show this code?": "อุปกรณ์อีกเครื่องแสดงรหัสนี้หรือไม่",
+  "Draft: {message}": "ฉบับร่าง: {message}",
   "Explicit pictures": "ภาพโจ่งแจ้ง",
   "Explicit pictures: Off": "ภาพโจ่งแจ้ง: ปิด",
   "Explicit pictures: On": "ภาพโจ่งแจ้ง: เปิด",
