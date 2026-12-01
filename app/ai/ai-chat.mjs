@@ -1195,6 +1195,8 @@ export const AI_SUGGESTIONS = Object.freeze([
   { title: msg('Turn notes into a table'), prompt: msg('Turn this into a table: Alice 30 Paris, Bob 25 Berlin, Chen 35 Tokyo.') },
   { title: msg('Kinder words'), prompt: msg('Rewrite this to sound kinder: "You missed the deadline again."') },
   { title: msg('Write a function'), prompt: msg('Write a JavaScript function that removes duplicate items from an array, and explain it.') },
+  // Shows the site it makes under the answer (site.mjs), in every language.
+  { title: msg('Make a website'), prompt: msg('Make a simple one-page website for a neighborhood bake sale.') },
   // Personal asks: the model asks what it needs first (ask), in any language.
   { title: msg('Plan a trip'), prompt: msg('Plan a weekend trip for me.'), ask: true },
   { title: msg('Pick a gift'), prompt: msg('Help me pick a gift.'), ask: true },

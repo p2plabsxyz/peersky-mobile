@@ -7,9 +7,10 @@ import {
   sitePageTitle, siteRecord, siteStaysInPreview, siteUploads
 } from '../../app/ai/site.mjs'
 import { RPC_HYPER_LIBRARY_UPLOAD } from '../../backend/rpc/commands.mjs'
-import { AI_MAX_REQUEST_TOKENS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
+import { AI_MAX_REQUEST_TOKENS, AI_SUGGESTIONS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
 import { restoreAIMessages, savedAIMessage } from '../../app/ai/ai-chats.mjs'
 import { textTokens } from '../../app/ai/attachments.mjs'
+import { LANGUAGES } from '../../app/i18n/languages.mjs'
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 const fence = (lang, text) => '```' + lang + '\n' + text + '\n```'
@@ -108,6 +109,23 @@ describe('a site in an AI Chat answer', () => {
     assert.ok(roomy.length < plain.length)
     assert.ok(roomy.reduce((sum, m) => sum + textTokens(m.content), 0) <= AI_MAX_REQUEST_TOKENS - (SITE_MAX_TOKENS - 2048))
     assert.ok(read('app/ai/AIChatScreen.tsx').includes('asksForSite(question) ? { maxTokens: SITE_MAX_TOKENS } : {}'))
+  })
+
+  // The start card that asks for a site gets the site rules in every
+  // language: "Створи сайт", "Crie um site" and "ویب سائٹ بناؤ" did not.
+  test('is asked for by a start card, in every language the phone speaks', () => {
+    const card = AI_SUGGESTIONS.find((item) => item.title === 'Make a website')
+    assert.equal(card.prompt, 'Make a simple one-page website for a neighborhood bake sale.')
+    assert.equal(asksForSite(card.prompt), true)
+    for (const { code } of LANGUAGES) {
+      if (code === 'en') continue
+      const catalog = JSON.parse(read(`app/i18n/locales/${code}.json`))
+      assert.equal(asksForSite(catalog[card.prompt]), true, code)
+    }
+    for (const asked of ['Створи сайт для кав\'ярні', 'Crie um site para a minha loja', 'میری دکان کے لیے ویب سائٹ بناؤ', 'আমার দোকানের জন্য একটা ওয়েবসাইট বানাও', 'माझ्या दुकानासाठी वेबसाइट बनव', 'Zrób stronę internetową dla sklepu']) {
+      assert.equal(asksForSite(asked), true, asked)
+    }
+    for (const asked of ['Який сайт новин найкращий?', 'Qual é o melhor site de notícias?', 'Plan a weekend trip for me.']) assert.equal(asksForSite(asked), false, asked)
   })
 
   test('shows its preview in a WebView with nothing of the app', () => {

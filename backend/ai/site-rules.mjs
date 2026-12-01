@@ -3,9 +3,10 @@
 // site) and an agent's (agents.mjs, agent-store.mjs) alike. PeerSky
 // Desktop has the same in its AI Chat's site.js.
 
-// Whether a message asks for a site or a web page to be made.
-const SITE_WORDS = /\b(?:web\s?sites?|web\s?pages?|landing\s?pages?|home\s?pages?|html\s?(?:pages?|files?)|sites?)\b|sitio web|página web|site web|site internet|webseite|sito web|website|веб-?сайт|сайт|वेबसाइट|वेब पेज|ウェブサイト|ホームページ|网站|網站|网页|웹사이트|موقع|وب‌?سایت|trang web|web sitesi|situs web|เว็บไซต์/i
-const MAKE_WORDS = /\b(?:create|make|build|design|code|write|generate|set ?up|develop|crea|cria|haz|faz|fais|fait|erstell|bau|maak|zrób|stwórz|tạo|oluştur|buat)|созда|сдела|बना|作|做|만들|أنشئ|بساز|สร้าง/i
+// Whether a message asks for a site or a web page to be made, in the
+// languages the phone speaks and the start card for one says it in.
+const SITE_WORDS = /\b(?:web\s?sites?|web\s?pages?|landing\s?pages?|home\s?pages?|html\s?(?:pages?|files?)|sites?)\b|sitio web|página web|site web|site internet|webseite|sito web|website|witryn|stron\S* internetow|веб-?сайт|сайт|वेबसाइट|वेब पेज|जालस्थान|ওয়েবসাইট|ওয়েব পেজ|ウェブサイト|ホームページ|网站|網站|网页|웹사이트|موقع|وب‌?سایت|ویب ?سائٹ|trang web|web sitesi|situs web|เว็บไซต์/i
+const MAKE_WORDS = /\b(?:create|make|build|design|code|write|generate|set ?up|develop|crea|cria|crie|haz|faz|faça|fais|fait|crée|erstell|bau|maak|zrób|stwórz|tạo|oluştur|buat)|созда|сдела|створ|зроб|बना|बनव|रचय|বানা|তৈরি|作|做|만들|أنشئ|بساز|بناؤ|بنائ|สร้าง/i
 export function asksForSite (text) {
   const words = typeof text === 'string' ? text.slice(0, 2000) : ''
   return SITE_WORDS.test(words) && MAKE_WORDS.test(words)
