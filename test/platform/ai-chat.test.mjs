@@ -763,7 +763,7 @@ describe('an answer\'s Markdown, as it comes', () => {
 })
 
 describe('the new chat, the Thinking line and what is beside an answer', () => {
-  test('the new chat offers four things to ask, says where chats go, and the VPN line only with the web', () => {
+  test('the new chat offers four things to ask, says where chats go, and that a VPN app hides the IP address', () => {
     const picked = pickAISuggestions(4, () => 0.5)
     assert.equal(picked.length, 4)
     assert.equal(new Set(picked.map((item) => item.prompt)).size, 4)
@@ -773,10 +773,11 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     assert.equal(aiStartTitle({ incognito: true, web: true }), 'Incognito chat')
     assert.match(aiTrustLine({ web: true }), /DuckDuckGo/)
     assert.match(aiTrustLine({ web: true }), /A VPN app hides your IP address from them\./)
-    // Short: where chats stay, and one line more with the web.
-    assert.equal(aiTrustLine({ web: false }), 'Chats stay on your devices.')
-    assert.ok(aiTrustLine({ web: true }).length < 140)
-    assert.doesNotMatch(aiTrustLine({ web: false }), /VPN|DuckDuckGo/)
+    // Short, and a VPN is named whatever the switches are.
+    assert.equal(aiTrustLine({ web: false }), 'Chats stay on your devices. A VPN app hides your IP address from the sites and devices you reach.')
+    for (const web of [true, false]) assert.ok(aiTrustLine({ web }).length < 140)
+    assert.doesNotMatch(aiTrustLine({ web: false }), /DuckDuckGo/)
+    for (const options of [{ incognito: true }, { publicMesh: true }, { incognito: true, web: true }]) assert.match(aiTrustLine(options), /VPN app hides your IP address/)
     assert.match(aiTrustLine({ incognito: true }), /Nothing in this chat is saved/)
     assert.match(aiTrustLine({ publicMesh: true }), /public mesh is on/)
   })

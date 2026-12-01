@@ -1222,14 +1222,15 @@ export function aiStartTitle ({ incognito = false, web = false } = {}) {
 }
 
 /**
- * Where chats go, in a line or two, true for how AI Chat is set up now.
- * With web search on, it says what goes to DuckDuckGo, and that a VPN app
- * hides the phone's IP address.
+ * Where chats go, in a line or two, true for how AI Chat is set up now,
+ * and that a VPN app hides the phone's IP address: with web search on,
+ * from DuckDuckGo and the pages it reads, and otherwise from the sites
+ * and devices the phone reaches.
  */
 export function aiTrustLine ({ incognito = false, web = false, publicMesh = false } = {}) {
   const lines = [incognito ? t('Nothing in this chat is saved, and memory is neither read nor written.') : t('Chats stay on your devices.')]
   if (publicMesh) lines.push(t('The public mesh is on, so questions may go to other people\'s devices.'))
-  if (web) lines.push(t('Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.'))
+  lines.push(web ? t('Web search asks DuckDuckGo and reads the pages it finds. A VPN app hides your IP address from them.') : t('A VPN app hides your IP address from the sites and devices you reach.'))
   return lines.join(' ')
 }
 
