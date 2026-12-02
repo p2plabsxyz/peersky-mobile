@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
+import { normalizeAgent } from '@p2plabs/peer-llm'
+import { agentEmojiEntries, emojiName, findAgentEmoji } from '../../app/ai/agent-emoji.mjs'
+import { createPeerChatEmojiEntries } from '../../app/peerchat/emoji-search.mjs'
 
 // Long words in AI Chat and agent chats: Read more on a long message of the
-// person's and the message box full screen, as PeerSky Desktop has them
-// (ai-chat msg-actions.js).
+// person's, the message box full screen, and the emoji picker for an
+// agent's picture. As PeerSky Desktop has them (ai-chat msg-actions.js,
+// emoji-picker.js).
 
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
 const strings = JSON.parse(await read('app/i18n/strings.json')).strings
@@ -63,5 +67,39 @@ describe('AI Chat long words', () => {
     const screen = await read('app/ai/AIChatScreen.tsx')
     assert.equal((screen.match(/onChangeText=\{typeInBox\}/g) || []).length, 2)
     for (const key of ['Full screen', 'Exit full screen', 'Send', 'Message']) assert.ok(strings.includes(key), key)
+  })
+
+  // His words: "In agent, type emoji is just showing text, it should give emoji popup right?"
+  test('the agent editor\'s emoji field has a picker with every emoji PeerChat has, found by its words', async () => {
+    const raw = JSON.parse(await read('assets/peerchat/emojilib-emoji-en-US.json'))
+    let reads = 0
+    const entries = agentEmojiEntries(() => { reads++; return raw })
+    assert.equal(agentEmojiEntries(() => { reads++; return raw }), entries)
+    assert.equal(reads, 1)
+    assert.ok(entries.length > 1800)
+    // Each one is a picture an agent may have.
+    for (const { emoji } of entries) assert.equal(normalizeAgent({ name: 'A', picture: emoji, instructions: 'x' }).picture, emoji, emoji)
+    // A word a name starts with comes first: the cats before "education".
+    const cats = findAgentEmoji(entries, 'cat').slice(0, 9).map((entry) => entry.emoji)
+    assert.deepEqual(cats, ['😺', '😸', '😹', '😻', '😼', '😽', '🙀', '😿', '😾'])
+    assert.equal(findAgentEmoji(entries, ''), entries)
+    assert.deepEqual(findAgentEmoji(entries, 'zzzzzz'), [])
+    const few = createPeerChatEmojiEntries({ '🎓': ['graduation_cap', 'education'], '🐈': ['cat'] })
+    assert.deepEqual(findAgentEmoji(few, ' CAT ').map((entry) => entry.emoji), ['🐈', '🎓'])
+    assert.equal(emojiName({ emoji: '😺', keywords: ['grinning_cat'] }), 'grinning cat')
+    assert.equal(emojiName({ emoji: '😺', keywords: [] }), '😺')
+
+    const editor = await read('app/ai/AgentEditor.tsx')
+    assert.match(editor, /accessibilityLabel=\{t\('Choose emoji'\)\}/)
+    assert.match(editor, /setEmojiQuery\(''\)\n\s+setPicker\('emoji'\)/)
+    assert.match(editor, /agentEmojiEntries\(\(\) => require\('\.\.\/\.\.\/assets\/peerchat\/emojilib-emoji-en-US\.json'\)\)/)
+    // A pick is the picture, as if typed; typing still sets it as before.
+    assert.match(editor, /function pickEmoji \(value: string\) \{\n\s+setEmoji\(value\)\n\s+change\(\{ picture: value \}\)\n\s+setPicker\(''\)\n\s+\}/)
+    assert.match(editor, /if \(value\.trim\(\)\) change\(\{ picture: value\.trim\(\) \}\)/)
+    assert.match(editor, /onRequestClose=\{\(\) => \(picker \? setPicker\(''\) :/)
+    // Its search is typed in over the keyboard, not under it.
+    assert.match(editor, /\{picker === 'emoji' && \(\n\s+<KeyboardAvoidingView behavior='padding' style=\{styles\.overlay\}>/)
+    assert.match(editor, /\n {2}emojiSheet: \{ flexShrink: 1, height: '75%' \},\n/)
+    for (const key of ['Choose emoji', 'Search emoji, e.g. cat', 'No emoji found', 'Close', 'Or type an emoji']) assert.ok(strings.includes(key), key)
   })
 })

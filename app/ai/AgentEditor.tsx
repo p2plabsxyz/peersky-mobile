@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
   Clipboard,
+  FlatList,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -45,7 +46,9 @@ import type { AICallRpc } from './ai-types'
 import { AgentPicture } from './AgentParts'
 import { getAIMemory } from './ai-memory-store'
 import { pickFiles } from './attachments-read'
+import { agentEmojiEntries, emojiName, findAgentEmoji } from './agent-emoji.mjs'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
+import SmileIcon from '../../assets/icons/bootstrap/emoji-smile.svg'
 import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
 import FolderIcon from '../../assets/icons/bootstrap/folder.svg'
 import LinkIcon from '../../assets/icons/bootstrap/link-45deg.svg'
@@ -70,7 +73,7 @@ export type AgentEditorTarget =
 
 type Draft = Agent
 type ToolModel = { name: string, label: string, local: boolean }
-type Picker = '' | 'note' | 'drive' | 'link'
+type Picker = '' | 'note' | 'drive' | 'link' | 'emoji'
 
 const ICON_APPS: Record<string, RuntimeTab> = { 'ai-chat': 'ai', p2pmd: 'p2pmd', hyperdrive: 'hyper', peerchat: 'peerchat', peertunes: 'peertunes' }
 const SWITCH_TRACK = { false: '#bac3d2', true: '#7eb2ee' }
@@ -108,6 +111,7 @@ export function AgentEditor ({
   const [link, setLink] = useState('')
   const [invite, setInvite] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [emojiQuery, setEmojiQuery] = useState('')
   // The text of files dropped on it since the editor opened, by name.
   const filesRef = useRef(new Map<string, string>())
   const scrollRef = useRef<ScrollView>(null)
@@ -174,6 +178,13 @@ export function AgentEditor ({
   function pickPicture (picture: string) {
     setEmoji('')
     change({ picture })
+  }
+
+  // An emoji from the picker, as if it were typed.
+  function pickEmoji (value: string) {
+    setEmoji(value)
+    change({ picture: value })
+    setPicker('')
   }
 
   function addKnows (item: AgentKnows) {
@@ -288,6 +299,10 @@ export function AgentEditor ({
   }
 
   const isNew = target?.mode !== 'edit'
+  // Read once the picker first opens.
+  const foundEmoji = useMemo(() => picker === 'emoji'
+    ? findAgentEmoji(agentEmojiEntries(() => require('../../assets/peerchat/emojilib-emoji-en-US.json')), emojiQuery) as Array<{ emoji: string, keywords: string[] }>
+    : [], [picker, emojiQuery])
   const input = [styles.input, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]
   const drives = picker === 'drive'
     ? (loadHyperdriveRecents<{ url?: string, name?: string, type?: string }>().map(agentDriveItem).filter(Boolean) as Array<Extract<AgentKnows, { kind: 'drive' }>>)
@@ -385,21 +400,35 @@ export function AgentEditor ({
                     )
                   })}
                 </View>
-                <TextInput
-                  accessibilityLabel={t('Or type an emoji')}
-                  autoCapitalize='none'
-                  autoCorrect={false}
-                  maxLength={32}
-                  placeholder={t('Or type an emoji')}
-                  placeholderTextColor={colors.muted}
-                  style={[...input, styles.emojiInput]}
-                  value={emoji}
-                  onChangeText={(value) => {
-                    setEmoji(value)
-                    // What is typed is the picture, once there is something.
-                    if (value.trim()) change({ picture: value.trim() })
-                  }}
-                />
+                <View style={styles.emojiRow}>
+                  <TextInput
+                    accessibilityLabel={t('Or type an emoji')}
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                    maxLength={32}
+                    placeholder={t('Or type an emoji')}
+                    placeholderTextColor={colors.muted}
+                    style={[...input, styles.emojiInput]}
+                    value={emoji}
+                    onChangeText={(value) => {
+                      setEmoji(value)
+                      // What is typed is the picture, once there is something.
+                      if (value.trim()) change({ picture: value.trim() })
+                    }}
+                  />
+                  {/* Every emoji PeerChat has, found by its words. */}
+                  <Pressable
+                    accessibilityLabel={t('Choose emoji')}
+                    accessibilityRole='button'
+                    style={({ pressed }) => [styles.emojiButton, { backgroundColor: colors.input, borderColor: colors.border }, pressed ? styles.pressed : null]}
+                    onPress={() => {
+                      setEmojiQuery('')
+                      setPicker('emoji')
+                    }}
+                  >
+                    <SmileIcon width={20} height={20} color={colors.accent} />
+                  </Pressable>
+                </View>
               </Field>
 
               <Field label={t('Instructions')} colors={colors}>
@@ -675,6 +704,57 @@ export function AgentEditor ({
           </View>
         )}
 
+        {/* Over the keyboard while its search is typed in. */}
+        {picker === 'emoji' && (
+          <KeyboardAvoidingView behavior='padding' style={styles.overlay}>
+            <Pressable accessibilityLabel={t('Close')} accessibilityRole='button' style={styles.backdrop} onPress={() => setPicker('')} />
+            <View style={[styles.sheet, styles.emojiSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 14 }]}>
+              <View style={styles.sheetHeader}>
+                <Text accessibilityRole='header' style={[styles.sheetTitle, { color: colors.text }]}>{t('Choose emoji')}</Text>
+                <Pressable accessibilityRole='button' hitSlop={10} onPress={() => setPicker('')}>
+                  <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
+                </Pressable>
+              </View>
+              <TextInput
+                accessibilityLabel={t('Search emoji, e.g. cat')}
+                autoCapitalize='none'
+                autoCorrect={false}
+                maxLength={64}
+                placeholder={t('Search emoji, e.g. cat')}
+                placeholderTextColor={colors.muted}
+                style={[...input, styles.emojiSearch]}
+                value={emojiQuery}
+                onChangeText={setEmojiQuery}
+              />
+              <FlatList
+                data={foundEmoji}
+                initialNumToRender={64}
+                keyboardShouldPersistTaps='handled'
+                keyExtractor={(item) => item.emoji}
+                ListEmptyComponent={<Text style={[styles.hint, styles.sheetEmpty, { color: colors.muted }]}>{t('No emoji found')}</Text>}
+                maxToRenderPerBatch={64}
+                numColumns={8}
+                renderItem={({ item }) => {
+                  const selected = draft?.picture === item.emoji
+                  return (
+                    <Pressable
+                      accessibilityLabel={emojiName(item)}
+                      accessibilityRole='button'
+                      accessibilityState={{ selected }}
+                      style={({ pressed }) => [styles.emojiCell, selected ? { backgroundColor: colors.accentSoft } : null, pressed ? styles.pressed : null]}
+                      onPress={() => pickEmoji(item.emoji)}
+                    >
+                      <Text allowFontScaling={false} style={styles.emojiCellText}>{item.emoji}</Text>
+                    </Pressable>
+                  )
+                }}
+                style={styles.emojiGrid}
+                windowSize={5}
+              />
+            </View>
+          </KeyboardAvoidingView>
+        )}
+
         {/* The invite, to copy or hand to another app. */}
         {invite !== null && (
           <View style={styles.overlay}>
@@ -776,7 +856,14 @@ const styles = StyleSheet.create({
   pictures: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   pictureChoice: { alignItems: 'center', borderRadius: 12, borderWidth: 1.5, height: 46, justifyContent: 'center', width: 46 },
   pictureEmoji: { fontSize: 24 },
-  emojiInput: { maxWidth: 260 },
+  emojiInput: { flex: 1, maxWidth: 260 },
+  emojiRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  emojiButton: { alignItems: 'center', borderRadius: 12, borderWidth: 1, height: 46, justifyContent: 'center', width: 46 },
+  emojiSheet: { flexShrink: 1, height: '75%' },
+  emojiSearch: { minHeight: 42, paddingVertical: 8 },
+  emojiGrid: { flex: 1 },
+  emojiCell: { alignItems: 'center', borderRadius: 10, flex: 1, height: 44, justifyContent: 'center' },
+  emojiCellText: { fontSize: 24 },
   iconImage: { borderRadius: 7, height: 30, width: 30 },
   knows: { alignItems: 'center', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, minHeight: 46, paddingLeft: 12, paddingRight: 4 },
   knowsCopy: { flex: 1, gap: 1 },
