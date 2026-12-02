@@ -67,6 +67,7 @@ import { splitThink } from '../../app/ai/thinking.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown, tableColumnWidths } from '../../app/ai/markdown.mjs'
 import { describeAIError, describeAIRecovery } from '../../app/settings/ai-state.mjs'
 import { aiMemoryAbout } from '../../app/ai/ai-memory.mjs'
+import { restoreAIMessages, savedAIMessage } from '../../app/ai/ai-chats.mjs'
 
 const user = (content) => createAIUserMessage(content)
 const answer = (content, status = 'done') => ({ ...createAIAnswerMessage(), content, status })
@@ -1083,6 +1084,17 @@ describe('what AI Chat says about privacy', () => {
     const filed = [{ role: 'user', content: 'Sum this up', files: [{ name: 'contract.pdf', size: 1000 }] }, { role: 'assistant', content: 'It says...' }, { role: 'user', content: 'And the end date?' }]
     assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: filed }), true)
     assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: [{ role: 'user', content: 'Hi', files: [] }, { role: 'assistant', content: 'Hello' }] }), false)
+    // So does one whose answer was given with memory: it says what memory
+    // said, and the next question sends it along, memory or not.
+    const remembered = [{ role: 'user', content: "What is my dog's name?" }, { role: 'assistant', content: 'Your dog is Biscuit.', own: true }, { role: 'user', content: 'Write a poem about autumn.' }]
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: remembered }), true)
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: [{ role: 'assistant', content: 'Your dog is Biscuit.', memoryFrom: ['Studio'] }] }), true)
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '', history: [{ role: 'user', content: 'x', own: true }, { role: 'assistant', content: 'y', own: false, memoryFrom: [] }] }), false)
+    // Kept with the chat, and read back when it opens again.
+    const kept = restoreAIMessages(remembered.map(savedAIMessage))
+    assert.equal(kept[1].own, true)
+    assert.equal(aiChatStaysOwn({ history: kept }), true)
+    assert.equal(savedAIMessage({ role: 'assistant', content: 'Hello', status: 'done' }).own, undefined)
     // None of their own devices can answer, and the public mesh is on: the
     // question goes again without memory, which never goes to a stranger.
     const none = { ok: false, code: 'ERR_NO_ROUTE', reason: 'no-model' }
@@ -1094,13 +1106,15 @@ describe('what AI Chat says about privacy', () => {
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: false }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, files: 1 }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, history: filed }), false)
+    assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, history: remembered }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory, publicMesh: true, fromMemory: true }), false)
     assert.equal(aiRetryWithoutMemory(none, { memory: '', publicMesh: true }), false)
     assert.equal(aiRetryWithoutMemory({ ok: false, code: 'ERR_BUSY' }, { memory, publicMesh: true }), false)
     assert.equal(aiRetryWithoutMemory({ ok: true, streamId: 'x' }, { memory, publicMesh: true }), false)
     assert.equal(aiRetryWithoutMemory(null, { memory, publicMesh: true }), false)
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
-    assert.match(chat, /let reply = await start\(context, aiChatStaysOwn\(\{ files: files\.length, memory: memory\.text, history \}\)\)/)
+    assert.match(chat, /const staysOwn = aiChatStaysOwn\(\{ files: files\.length, memory: memory\.text, history \}\)\n\s+let reply = await start\(context, staysOwn\)/)
+    assert.match(chat, /\} else if \(staysOwn\) \{\n.*\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === answerId \? \{ \.\.\.message, own: true \} : message\)\)/)
     assert.match(chat, /\.\.\.\(own \? \{ private: true \} : \{\}\),/)
     assert.match(chat, /if \(!run\.stopped && aiRetryWithoutMemory\(reply, \{ files: files\.length, memory: memory\.text, fromMemory, publicMesh: status\?\.local\?\.settings\?\.publicUse === true, history \}\)\) \{/)
     assert.match(chat, /reply = await start\(aiSystemText\(\{ ask: askMode, voice, question, publicMesh: true, memory: '', help \}\), false\)/)

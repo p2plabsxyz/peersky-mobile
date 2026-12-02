@@ -96,6 +96,8 @@ export function savedAIMessage (message) {
     // The links a site in it was published to (site.mjs).
     const site = siteRecord(message.site)
     if (site) out.site = site
+    // It stayed on the person's own devices (ai-chat.mjs aiChatStaysOwn).
+    if (message.own === true) out.own = true
   }
   return out
 }
@@ -215,6 +217,7 @@ export function restoreAIMessages (saved) {
       error: message.error || (message.status === 'error' ? 'FAILED' : ''),
       ...(message.map ? { map: savedAIMap(message.map) } : {}),
       ...(message.site ? { site: message.site } : {}),
+      ...(message.own ? { own: true } : {}),
       search: message.sources
         ? { step: 'done', queries: [], sources: message.sources, searched: true, reason: '', version: 0 }
         : null

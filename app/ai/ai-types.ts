@@ -180,6 +180,8 @@ export type AIMessage = {
   generate?: '' | 'image' | 'audio'
   // The person's other devices whose memory went with the question.
   memoryFrom?: string[]
+  // It stayed on the person's own devices, and so does the rest of its chat.
+  own?: boolean
   // Why it waits before it starts, while it does (describeAIWait).
   waiting?: { reason: 'memory' | 'busy' | 'silent', why?: 'memory' | 'slots' | 'loading', devices?: Array<{ name: string, why?: string }> } | null
   // The links a site in it was published to (site.mjs siteRecord).

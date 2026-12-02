@@ -1106,17 +1106,20 @@ export function aiAsksAction (question) {
 /**
  * Whether a chat stays on the person's own devices whatever the public
  * mesh's switch says: it carries a file or picture, or lines from memory.
- * A chat that went with files before stays too: its answers are about
- * them, and they go along with each question after. The backend then never
- * plans it on a stranger's device (chatStart).
- * @param {{ files?: number, memory?: string, history?: Array<{ role?: string, files?: unknown[] }> }} carries
+ * A chat that went with files or memory before stays too: its answers are
+ * about them ("your dog is Biscuit"), and they go along with each question
+ * after. The backend then never plans it on a stranger's device (chatStart).
+ * @param {{ files?: number, memory?: string, history?: Array<{ role?: string, files?: unknown[], own?: boolean }> }} carries
  */
 export function aiChatStaysOwn ({ files = 0, memory = '', history = [] } = {}) {
-  return files > 0 || hadFiles(history) || (typeof memory === 'string' && memory.trim() !== '')
+  return files > 0 || keptOwn(history) || (typeof memory === 'string' && memory.trim() !== '')
 }
 
-function hadFiles (history) {
-  return Array.isArray(history) && history.some((message) => message?.role === 'user' && Array.isArray(message.files) && message.files.length > 0)
+// A question with files, or an answer that stayed on the person's own
+// devices (own) or was given another device's memory.
+function keptOwn (history) {
+  return Array.isArray(history) && history.some((message) => (message?.role === 'user' && Array.isArray(message.files) && message.files.length > 0) ||
+    (message?.role === 'assistant' && (message.own === true || (Array.isArray(message.memoryFrom) && message.memoryFrom.length > 0))))
 }
 
 /**
@@ -1130,7 +1133,7 @@ function hadFiles (history) {
  */
 export function aiRetryWithoutMemory (reply, { files = 0, memory = '', fromMemory = false, publicMesh = false, history = [] } = {}) {
   if (reply?.ok !== false || String(reply.code || '').replace(/^ERR_/, '') !== 'NO_ROUTE') return false
-  return publicMesh === true && files === 0 && !hadFiles(history) && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
+  return publicMesh === true && files === 0 && !keptOwn(history) && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
 }
 
 /**

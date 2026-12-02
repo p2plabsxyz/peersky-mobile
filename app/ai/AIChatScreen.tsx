@@ -954,7 +954,8 @@ export function AIChatScreen ({
       })
       // Files, pictures and what memory keeps stay on the person's own
       // devices (ai-chat.mjs aiChatStaysOwn).
-      let reply = await start(context, aiChatStaysOwn({ files: files.length, memory: memory.text, history }))
+      const staysOwn = aiChatStaysOwn({ files: files.length, memory: memory.text, history })
+      let reply = await start(context, staysOwn)
       // None of their own devices can answer, and "Use public devices when
       // mine can't" is on: the question goes again without what memory
       // keeps, which never goes to a stranger's device. Not one with files,
@@ -962,6 +963,9 @@ export function AIChatScreen ({
       if (!run.stopped && aiRetryWithoutMemory(reply, { files: files.length, memory: memory.text, fromMemory, publicMesh: status?.local?.settings?.publicUse === true, history })) {
         updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, memoryFrom: undefined } : message))
         reply = await start(aiSystemText({ ask: askMode, voice, question, publicMesh: true, memory: '', help }), false)
+      } else if (staysOwn) {
+        // The rest of the chat stays too: this answer tells of what it was given.
+        updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, own: true } : message))
       }
       if (run.stopped) {
         // Stopped before the backend said which stream it made.
