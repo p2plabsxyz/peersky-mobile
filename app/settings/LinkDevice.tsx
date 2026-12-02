@@ -377,7 +377,7 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
           danger
           icon={TrashIcon}
           title={t('Remove my data from this phone')}
-          description={t('When you move to a new phone or give this one away.')}
+          description={t('When you link to a new phone or give this one away.')}
           onPress={removeData}
         />
       </SettingsSection>

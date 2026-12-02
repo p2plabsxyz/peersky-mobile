@@ -29,7 +29,7 @@ A phone backup restored somewhere, or a phone-to-phone transfer, carries the Hyp
 
 ## One phone per identity
 
-Two phones holding the same identity write the same chat feeds and split them. After moving to a new phone, remove your data from the old one. The sheet says so once a send is done.
+Two phones holding the same identity write the same chat feeds and split them. After you link a new phone, remove your data from the old one (Link Device, Remove my data from this phone). The sheet says so once a send is done.
 
 ## P2PMD notes on your phone and desktops
 

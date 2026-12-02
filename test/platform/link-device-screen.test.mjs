@@ -130,6 +130,11 @@ test('Link Device is laid out like a sync screen, not a debug page', async () =>
     'Remove my data from this phone'
   ])
   assert.match(main, /title=\{Platform\.OS === 'ios' \? \(Platform\.isPad \? 'iPad' : 'iPhone'\) : t\('Android phone'\)\}\s*trailing=\{t\('This device'\)\}/)
+  // The old phone's data goes once a new one is linked, not moved to.
+  assert.match(main, /title=\{t\('Remove my data from this phone'\)\}\s*description=\{t\('When you link to a new phone or give this one away\.'\)\}/)
+  const questions = await read('app/peerchat/questions.mjs')
+  assert.match(questions, /Linking a new phone is a deliberate step: remove the identity from the old one first\./)
+  assert.doesNotMatch(questions, /Moving to a new phone/)
   // The old page showed the key file's location and a hyper:// text field.
   assert.doesNotMatch(screen, /Identity key file location/)
   assert.doesNotMatch(screen, /placeholder='hyper:\/\/\.\.\.'/)
