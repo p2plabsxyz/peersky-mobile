@@ -124,7 +124,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   // The public mesh, folded away as on the desktop until it is opened, or
   // open when it is on, with what this phone sees there.
   const [publicOpen, setPublicOpen] = useState(() => phoneSettings.publicUse || phoneSettings.publicServe)
-  // The device whose Prefer, Normal and Never use are open under its row.
+  // The device whose Prefer, Auto and Never use are open under its row.
   const [marking, setMarking] = useState<string | null>(null)
   const scanHandledRef = useRef(false)
   const mountedRef = useRef(true)
@@ -431,7 +431,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     }
   }
 
-  // Prefer, Normal or Never use for another device, kept on this phone only.
+  // Prefer, Auto or Never use for another device, kept on this phone only.
   async function markDevice (id: string, mark: string) {
     setError(null)
     setMarking(null)

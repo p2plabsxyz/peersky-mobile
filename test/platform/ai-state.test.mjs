@@ -378,9 +378,9 @@ describe('devices and models in words', () => {
   })
 })
 
-describe('Prefer, Normal and Never use', () => {
+describe('Prefer, Auto and Never use', () => {
   test('a device\'s choices, and its row says the one picked', () => {
-    assert.deepEqual(aiDeviceMarkChoices().map((c) => [c.id, c.title]), [['prefer', 'Prefer'], ['normal', 'Normal'], ['never', 'Never use']])
+    assert.deepEqual(aiDeviceMarkChoices().map((c) => [c.id, c.title]), [['prefer', 'Prefer'], ['normal', 'Auto'], ['never', 'Never use']])
     assert.ok(aiDeviceMarkChoices().every((c) => c.description.length > 0))
     assert.equal(describeAIDeviceMark({ mark: 'prefer' }), 'Preferred by you')
     assert.equal(describeAIDeviceMark({ mark: 'never' }), 'Never used')

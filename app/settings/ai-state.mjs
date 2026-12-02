@@ -320,12 +320,12 @@ function markOf (device) {
 
 /**
  * What the person can set another device to, for its choice list: the
- * SDK's marks, and Normal for none.
+ * SDK's marks, and Auto for none (its id stays 'normal').
  */
 export function aiDeviceMarkChoices () {
   return [
     { id: 'prefer', title: t('Prefer'), description: t('Picked first when it is about as fast as the others.') },
-    { id: 'normal', title: t('Normal'), description: t('Picked by speed and memory.') },
+    { id: 'normal', title: t('Auto'), description: t('Picked by speed and memory.') },
     { id: 'never', title: t('Never use'), description: t('Nothing from this phone runs on it.') }
   ]
 }

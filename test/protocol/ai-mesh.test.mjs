@@ -1592,7 +1592,7 @@ describe('the phone in an AI mesh', () => {
     assert.equal((await client.status({})).streams, 0)
   })
 
-  it('sets a device to Never use, Prefer or Normal, says so, and plans nothing on it while it is never used', async () => {
+  it('sets a device to Never use, Prefer or Auto, says so, and plans nothing on it while it is never used', async () => {
     const { client } = await joined()
     const id = desktop.id
     for (const mark of [{ id, mark: 'block' }, { id: 'nope', mark: 'never' }, { id: id.toUpperCase(), mark: 'never' }, { id }, null, 'never']) {

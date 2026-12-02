@@ -390,7 +390,7 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.doesNotMatch(settings, /Use strangers\\' devices when mine can|Run prompts for strangers/)
   })
 
-  test('lets each device, the person\'s own or a stranger\'s, be set to Prefer, Normal or Never use', () => {
+  test('lets each device, the person\'s own or a stranger\'s, be set to Prefer, Auto or Never use', () => {
     assert.match(settings, /call\(RPC_AI_CONFIGURE, \{ mark: \{ id, mark \} \}\)/)
     assert.match(settings, /options=\{aiDeviceMarkChoices\(\)\}/)
     assert.match(settings, /selected=\{device\.mark \|\| 'normal'\}/)

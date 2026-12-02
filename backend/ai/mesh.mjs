@@ -632,7 +632,7 @@ export function createAIMeshClient (options = {}) {
       changed()
       return { id: named.id, name: named.name }
     }
-    // Prefer, Never use or Normal for another device ({ id, mark }), kept by
+    // Prefer, Never use or Auto for another device ({ id, mark }), kept by
     // the SDK on this phone only.
     if (payload.mark !== undefined) {
       const mark = payload.mark && typeof payload.mark === 'object' ? payload.mark : {}
