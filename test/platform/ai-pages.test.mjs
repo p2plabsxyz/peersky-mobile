@@ -343,7 +343,7 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     // Each line says who said it, and what to do comes after them: given
     // as "user: My dog...", a small model took "my" for itself.
     assert.match(all, /The person you are talking with told you this about themselves in earlier chats in PeerSky, newest first:\n- The person said: "I work as a nurse/)
-    assert.ok(all.endsWith('\nTheir question is about themselves. Answer it from what they said, starting with "You".'))
+    assert.ok(all.endsWith('\nTheir question is about themselves. Tell them what they said about it, in one full sentence that starts with "Your" or "You".'))
     assert.doesNotMatch(all, /user:|\[ai-chat/)
     assert.ok(all.indexOf('I work as a nurse') < all.indexOf('I am allergic to peanuts') && all.indexOf('I am allergic to peanuts') < all.indexOf('My dog is called Biscuit'))
     assert.doesNotMatch(all, /assistant:|haiku|IP address|beagle-hound/)

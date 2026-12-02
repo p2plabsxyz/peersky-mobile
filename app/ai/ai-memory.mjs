@@ -304,9 +304,11 @@ export function aiMemoryContextWith (entries, question) {
   // after the lines. Given as "user: My dog is called Biscuit", with the
   // ask before them, Qwen3.5 0.8B took "my" for itself and answered that it
   // is a model with no dog (20 of 36 answers right; 26 of 36 this way).
+  // Told to start with "You", it said "You." or "You, Pixel." in 10 of 48
+  // answers; told this way, 2 of 48 (Qwen3.5 4B: 36 of 36 both ways).
   if (me) {
     return {
-      text: '\n\nThe person you are talking with told you this about themselves in earlier chats in PeerSky, newest first' + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n') + '\nTheir question is about themselves. Answer it from what they said, starting with "You".',
+      text: '\n\nThe person you are talking with told you this about themselves in earlier chats in PeerSky, newest first' + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n') + '\nTheir question is about themselves. Tell them what they said about it, in one full sentence that starts with "Your" or "You".',
       devices
     }
   }
