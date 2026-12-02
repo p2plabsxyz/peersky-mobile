@@ -135,7 +135,7 @@ export function AgentChat ({
   const draftKeyRef = useRef(agentDraftKey(agent.id, chatId))
   // As in the plain chat: only the person's own scrolling leaves the end
   // (ListFollow.tsx).
-  const { listRef, away, list } = useListFollow<Row>()
+  const { listRef, away, list } = useListFollow<Row>(live !== null)
   const madeRef = useRef(new Set<string>())
   const [voiceVisible, setVoiceVisible] = useState(false)
   // The answer voice mode reads aloud: its run, and the words it was given.

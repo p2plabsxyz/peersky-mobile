@@ -13,6 +13,20 @@ export const FOLLOW_SLACK = 48
 // How near its end the person's own scrolling has to bring it.
 export const AT_END = 4
 
+// While an answer is written, the list follows it to this many points short
+// of its end: the room under the answer's last line (its bubble's padding,
+// its row's and the list's). A new line is drawn there, out of sight under
+// the message box, and shows once the list has moved to it. Followed to the
+// very end, each new line first grew the bubble over that room for a frame
+// before the list moved, so the strip above the message box blinked between
+// the bubble's colour and the page's with every line.
+export const WRITING_LEAD = 29
+
+// Once the answer is written, the list goes to its very end again this much
+// later too: Android can take the scroll before it has laid out the answer's
+// last row (Copy, Try again), and the list stopped short of it.
+export const SETTLE_MS = 150
+
 /** How much of the list is below what shows, from a scroll event. */
 export function listGap ({ contentOffset, contentSize, layoutMeasurement } = {}) {
   const y = Number(contentOffset?.y) || 0
@@ -54,20 +68,32 @@ export const RELEASE_MS = 120
  * scroll up. A scroll made in code ends with onMomentumScrollEnd too, and
  * is never answered with another scroll: a list that never rests takes
  * every tap meant for the buttons in it.
- * @param {{ scrollToEnd: () => void, onAway: (away: boolean) => void,
- *   later?: typeof setTimeout, cancel?: typeof clearTimeout }} io
+ * @param {{ scrollToEnd: () => void, scrollTo: (y: number) => void,
+ *   onAway: (away: boolean) => void, later?: typeof setTimeout,
+ *   cancel?: typeof clearTimeout }} io
  *   onAway: the list let go of its end, or took hold again.
  */
-export function createListFollow ({ scrollToEnd, onAway, later = setTimeout, cancel = clearTimeout }) {
+export function createListFollow ({ scrollToEnd, scrollTo, onAway, later = setTimeout, cancel = clearTimeout }) {
   let follow = true
   let touching = false
   let lastY = 0
   let release = null
+  let settle = null
+  // How far short of its end it follows (WRITING_LEAD while an answer is
+  // written), and the sizes that tell where that is.
+  let lead = 0
+  let contentHeight = 0
+  let viewHeight = 0
   const stopRelease = () => {
     if (release) cancel(release)
     release = null
   }
-  const keepAtEnd = () => { if (mayScrollToEnd({ follow, touching })) scrollToEnd() }
+  const toEnd = () => {
+    const y = contentHeight - viewHeight - lead
+    if (lead > 0 && viewHeight > 0 && y > 0) scrollTo(y)
+    else scrollToEnd()
+  }
+  const keepAtEnd = () => { if (mayScrollToEnd({ follow, touching })) toEnd() }
   const setFollow = (on) => {
     if (follow === on) return
     follow = on
@@ -88,8 +114,14 @@ export function createListFollow ({ scrollToEnd, onAway, later = setTimeout, can
     // For the FlatList, as they are.
     props: Object.freeze({
       scrollEventThrottle: 32,
-      onContentSizeChange: keepAtEnd,
-      onLayout: keepAtEnd,
+      onContentSizeChange: (width, height) => {
+        contentHeight = Number(height) || 0
+        keepAtEnd()
+      },
+      onLayout: (event) => {
+        viewHeight = Number(event?.nativeEvent?.layout?.height) || 0
+        keepAtEnd()
+      },
       onScrollBeginDrag: touch,
       onScrollEndDrag: () => {
         stopRelease()
@@ -109,8 +141,22 @@ export function createListFollow ({ scrollToEnd, onAway, later = setTimeout, can
     // Go to the latest.
     toEnd: () => {
       setFollow(true)
-      scrollToEnd()
+      toEnd()
     },
-    stop: stopRelease
+    // An answer is being written (WRITING_LEAD), or not (0): once it is
+    // done, the list goes on to its very end, if it follows.
+    setLead: (points) => {
+      const was = lead
+      lead = Math.max(0, Number(points) || 0)
+      if (lead === was) return
+      keepAtEnd()
+      if (settle) cancel(settle)
+      settle = lead === 0 ? later(() => { settle = null; keepAtEnd() }, SETTLE_MS) : null
+    },
+    stop: () => {
+      stopRelease()
+      if (settle) cancel(settle)
+      settle = null
+    }
   }
 }

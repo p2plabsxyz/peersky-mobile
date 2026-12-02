@@ -349,7 +349,7 @@ export function AIChatScreen ({
   // The list follows an answer as it comes only while it is at its end.
   // Scrolled up to read, it stays where it is, and a button leads back
   // (ListFollow.tsx).
-  const { listRef, away, list } = useListFollow<AIMessage>()
+  const { listRef, away, list } = useListFollow<AIMessage>(answering)
   const savedAtRef = useRef(0)
 
   // The parent builds a new onCallRpc on every render, so effects read it

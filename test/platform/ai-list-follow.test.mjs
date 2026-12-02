@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
-import { AT_END, FOLLOW_SLACK, RELEASE_MS, createListFollow, followAfterListScroll, listGap, mayScrollToEnd } from '../../app/ai/list-follow.mjs'
+import { AT_END, FOLLOW_SLACK, RELEASE_MS, SETTLE_MS, WRITING_LEAD, createListFollow, followAfterListScroll, listGap, mayScrollToEnd } from '../../app/ai/list-follow.mjs'
 
 describe('AI Chat: the list follows an answer only while it is at its end', () => {
   test('a scroll up by the person lets go at once, even a few points from the end', () => {
@@ -46,8 +47,9 @@ describe('AI Chat: the list follows an answer only while it is at its end', () =
 // A list as the FlatList drives it: its events by hand, its scroll to the
 // end counted, and the release timer run when the test says.
 function driven ({ height = 600 } = {}) {
-  const seen = { ends: 0, away: [] }
+  const seen = { ends: 0, tos: [], away: [] }
   let timer = null
+  let waited = 0
   let content = 2000
   let y = 0
   const list = createListFollow({
@@ -56,13 +58,19 @@ function driven ({ height = 600 } = {}) {
       y = content - height
       list.props.onScroll(at())
     },
+    scrollTo: (to) => {
+      seen.tos.push(to)
+      y = to
+      list.props.onScroll(at())
+    },
     onAway: (away) => seen.away.push(away),
-    later: (fn) => { timer = fn; return 1 },
+    later: (fn, ms) => { timer = fn; waited = ms; return 1 },
     cancel: () => { timer = null }
   })
   const at = () => ({ nativeEvent: { contentOffset: { y }, contentSize: { height: content }, layoutMeasurement: { height } } })
   // Laid out: at its end.
-  list.props.onLayout()
+  list.props.onContentSizeChange(390, content)
+  list.props.onLayout({ nativeEvent: { layout: { height } } })
   return {
     list,
     seen,
@@ -70,7 +78,7 @@ function driven ({ height = 600 } = {}) {
     // Words, a step or a status arriving make the list taller.
     grow (by) {
       content += by
-      list.props.onContentSizeChange()
+      list.props.onContentSizeChange(390, content)
     },
     // The person's finger moves the list to a place.
     drag (to) {
@@ -82,7 +90,9 @@ function driven ({ height = 600 } = {}) {
       timer = null
       fn?.()
     },
-    get end () { return content - height }
+    get end () { return content - height },
+    get waited () { return waited },
+    get waiting () { return timer !== null }
   }
 }
 
@@ -131,6 +141,63 @@ describe('AI Chat and agent chats: one way to follow an answer down', () => {
     chat.list.toEnd()
     assert.equal(chat.y, chat.end)
     assert.deepEqual(chat.seen.away, [true, false, true, false])
+  })
+
+  // His words: "On phone, when the ai is giving response, the bottom status
+  // background flickers.. it should be smooth."
+  test('while an answer is written it follows a little short of its end, so each new line is drawn out of sight first', () => {
+    const chat = driven()
+    chat.list.setLead(WRITING_LEAD)
+    // The room under the answer's last line: its bubble's 9, its row's 12, the list's 8.
+    assert.equal(WRITING_LEAD, 9 + 12 + 8)
+    assert.equal(chat.y, chat.end - WRITING_LEAD)
+    for (let i = 0; i < 5; i++) {
+      chat.grow(21)
+      assert.equal(chat.y, chat.end - WRITING_LEAD)
+    }
+    // That is still its end for the person: nothing lets go, and Go to the latest is not offered.
+    assert.deepEqual(chat.seen.away, [])
+    // Scrolled up meanwhile, it stays; Go to the latest goes back to the same place.
+    chat.list.props.onScrollBeginDrag()
+    chat.drag(300)
+    chat.list.props.onScrollEndDrag()
+    chat.release()
+    chat.grow(21)
+    assert.equal(chat.y, 300)
+    chat.list.toEnd()
+    assert.equal(chat.y, chat.end - WRITING_LEAD)
+    // Written: on to the very end, where Copy and Try again are, and once
+    // more a moment later, when Android has laid that row out.
+    const ends = chat.seen.ends
+    chat.list.setLead(0)
+    assert.equal(chat.seen.ends, ends + 1)
+    assert.equal(chat.y, chat.end)
+    assert.deepEqual(chat.seen.away, [true, false])
+    assert.equal(chat.waited, SETTLE_MS)
+    chat.grow(40)
+    chat.release()
+    assert.equal(chat.y, chat.end)
+    // Gone from the screen first: nothing is left waiting.
+    const gone = driven()
+    gone.list.setLead(WRITING_LEAD)
+    gone.list.setLead(0)
+    assert.equal(gone.waiting, true)
+    gone.list.stop()
+    assert.equal(gone.waiting, false)
+    // A list shorter than the screen has no end to fall short of.
+    const short = driven()
+    short.grow(-1600)
+    short.list.setLead(WRITING_LEAD)
+    assert.deepEqual(short.seen.tos, [])
+  })
+
+  test('both chats follow an answer on its way short of its end, and the list moves without animation', async () => {
+    const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
+    const hook = await read('app/ai/ListFollow.tsx')
+    assert.match(hook, /useEffect\(\(\) => list\.setLead\(writing \? WRITING_LEAD : 0\), \[list, writing\]\)/)
+    assert.match(hook, /scroll\.scrollTo\(\{ y, animated: false \}\)/)
+    assert.match(await read('app/ai/AIChatScreen.tsx'), /useListFollow<AIMessage>\(answering\)/)
+    assert.match(await read('app/ai/AgentChat.tsx'), /useListFollow<Row>\(live !== null\)/)
   })
 
   test('its own scroll to the end is never answered with another one', () => {

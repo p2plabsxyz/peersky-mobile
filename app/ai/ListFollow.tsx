@@ -3,16 +3,17 @@ import { type FlatList, Pressable, StyleSheet } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
 import type { AIChatColors } from './ai-colors'
-import { createListFollow } from './list-follow.mjs'
+import { createListFollow, WRITING_LEAD } from './list-follow.mjs'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 
 // A chat's message list that follows an answer down as it comes only while
 // it is at its end, and Go to the latest (list-follow.mjs). AI Chat's own
-// chats and agent chats both use it.
+// chats and agent chats both use it. writing: an answer is on its way, so
+// the list follows it a little short of its end (WRITING_LEAD).
 
-type ScrollView = { scrollToEnd?: (options: { animated: boolean }) => void }
+type ScrollView = { scrollToEnd?: (options: { animated: boolean }) => void, scrollTo?: (options: { y: number, animated: boolean }) => void }
 
-export function useListFollow<T> () {
+export function useListFollow<T> (writing: boolean) {
   const listRef = useRef<FlatList<T>>(null)
   const [away, setAway] = useState(false)
   const list = useMemo(() => createListFollow({
@@ -24,9 +25,15 @@ export function useListFollow<T> () {
       if (typeof scroll?.scrollToEnd === 'function') scroll.scrollToEnd({ animated: false })
       else listRef.current?.scrollToEnd({ animated: false })
     },
+    scrollTo: (y) => {
+      const scroll = listRef.current?.getNativeScrollRef() as unknown as ScrollView | null | undefined
+      if (typeof scroll?.scrollTo === 'function') scroll.scrollTo({ y, animated: false })
+      else listRef.current?.scrollToOffset({ offset: y, animated: false })
+    },
     onAway: setAway
   }), [])
   useEffect(() => list.stop, [list])
+  useEffect(() => list.setLead(writing ? WRITING_LEAD : 0), [list, writing])
   return { listRef, away, list }
 }
 

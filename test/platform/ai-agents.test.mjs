@@ -374,7 +374,7 @@ describe('the agent\'s chat screen', () => {
     // One follower for both chats (ListFollow.tsx, list-follow.mjs): its
     // own scroll to the end is never answered with another, so the list
     // rests and Go on can be tapped (test/platform/ai-list-follow.test.mjs).
-    assert.match(chat, /const \{ listRef, away, list \} = useListFollow<Row>\(\)/)
+    assert.match(chat, /const \{ listRef, away, list \} = useListFollow<Row>\(live !== null\)/)
     assert.match(list, /\{\.\.\.list\.props\}/)
     assert.doesNotMatch(chat, /onMomentumScrollEnd|onScrollBeginDrag|touchingRef|releaseRef|scrollToEnd/)
     assert.match(chat, /\{away && <ToLatest colors=\{colors\} onPress=\{list\.toEnd\} \/>\}/)

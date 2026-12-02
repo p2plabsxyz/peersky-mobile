@@ -488,7 +488,7 @@ describe('AI Chat on a phone in the hand', () => {
     // or it glides from their swipe, and a scroll made in code is never
     // answered with another (list-follow.mjs createListFollow, the same
     // follower agent chats use; test/platform/ai-list-follow.test.mjs).
-    assert.match(chat, /const \{ listRef, away, list \} = useListFollow<AIMessage>\(\)/)
+    assert.match(chat, /const \{ listRef, away, list \} = useListFollow<AIMessage>\(answering\)/)
     assert.match(list, /\{\.\.\.list\.props\}/)
     assert.doesNotMatch(chat, /onMomentumScrollEnd|onScrollBeginDrag|touchingRef|releaseRef/)
     // The end is the scroll view's own, not FlatList's guess from its cells.
