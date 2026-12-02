@@ -2846,5 +2846,6 @@
   "No device has that name or model.": "Нет устройства с таким именем или моделью.",
   "Matching devices: {count}": "Подходящие устройства: {count}",
   "Show more": "Показать ещё",
-  "Showing {shown} of {count}": "Показано {shown} из {count}"
+  "Showing {shown} of {count}": "Показано {shown} из {count}",
+  "It shows again if it connects.": "Оно появится снова, если подключится."
 }

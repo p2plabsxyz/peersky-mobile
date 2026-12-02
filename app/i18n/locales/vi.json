@@ -2603,5 +2603,6 @@
   "No device has that name or model.": "Không có thiết bị nào có tên hoặc mô hình đó.",
   "Matching devices: {count}": "Thiết bị khớp: {count}",
   "Show more": "Hiện thêm",
-  "Showing {shown} of {count}": "Đang hiện {shown} trên {count}"
+  "Showing {shown} of {count}": "Đang hiện {shown} trên {count}",
+  "It shows again if it connects.": "Thiết bị sẽ hiện lại nếu kết nối."
 }

@@ -2684,5 +2684,6 @@
   "No device has that name or model.": "Aucun appareil n’a ce nom ou ce modèle.",
   "Matching devices: {count}": "Appareils correspondants : {count}",
   "Show more": "Afficher plus",
-  "Showing {shown} of {count}": "{shown} sur {count} affichés"
+  "Showing {shown} of {count}": "{shown} sur {count} affichés",
+  "It shows again if it connects.": "Il réapparaît s’il se connecte."
 }

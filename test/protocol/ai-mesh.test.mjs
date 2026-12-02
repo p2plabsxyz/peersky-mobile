@@ -1625,6 +1625,38 @@ describe('the phone in an AI mesh', () => {
     assert.deepEqual(after.strangers, [])
   })
 
+  it('lists a renamed device once, and takes an offline one off its list when asked', async (t) => {
+    const { client } = await joined()
+    const laptop = new Mesh({ storage: new MemoryStorage(), name: 'MacBook', app: 'peer-llm-cli', bootstrap: testnet.bootstrap })
+    t.after(() => laptop.close())
+    await laptop.ready()
+    await laptop.join(code)
+    await laptop.private.swarm.flush()
+    await until(async () => (await client.status({})).peers.some((p) => p.id === laptop.id), { what: 'the laptop' })
+    // Renamed: the same device, by its new name, and nothing offline.
+    await laptop.configure({ name: 'Work MacBook' })
+    const renamed = await until(async () => {
+      const current = await client.status({})
+      return current.peers.find((p) => p.id === laptop.id)?.name === 'Work MacBook' ? current : null
+    }, { what: 'the new name' })
+    assert.deepEqual(renamed.offline, [])
+    assert.equal(renamed.peers.find((p) => p.id === laptop.id).app, 'peer-llm-cli')
+    // Connected now: it stays. Anything not a device id is refused.
+    assert.deepEqual(await client.configure({ forget: { id: laptop.id } }), { ok: true, forgotten: false })
+    for (const forget of [{ id: 'nope' }, { id: laptop.id.toUpperCase() }, {}, null, laptop.id]) {
+      assert.equal((await client.configure({ forget })).code, 'ERR_BAD_REQUEST', JSON.stringify(forget))
+    }
+    await laptop.close()
+    const away = await until(async () => {
+      const current = await client.status({})
+      return current.offline.some((d) => d.id === laptop.id) ? current : null
+    }, { what: 'the laptop offline' })
+    assert.deepEqual(away.offline.map((d) => [d.name, d.app]), [['Work MacBook', 'peer-llm-cli']])
+    // Gone for good: off the list.
+    assert.deepEqual(await client.configure({ forget: { id: laptop.id } }), { ok: true, forgotten: true })
+    assert.deepEqual((await client.status({})).offline, [])
+  })
+
   it('with the public mesh on, counts the devices it sees there and lists them to mark', async (t) => {
     const stranger = new Mesh({ storage: new MemoryStorage(), name: 'Somebody', engine: new DesktopEngine([fakeModel('Open-1B')]), bootstrap: testnet.bootstrap, public: { enabled: true, serve: true } })
     t.after(() => stranger.close())

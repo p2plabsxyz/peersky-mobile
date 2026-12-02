@@ -2684,5 +2684,6 @@
   "No device has that name or model.": "Bu ada veya modele sahip cihaz yok.",
   "Matching devices: {count}": "Eşleşen cihazlar: {count}",
   "Show more": "Daha fazla göster",
-  "Showing {shown} of {count}": "{count} cihazdan {shown} tanesi gösteriliyor"
+  "Showing {shown} of {count}": "{count} cihazdan {shown} tanesi gösteriliyor",
+  "It shows again if it connects.": "Bağlanırsa yeniden görünür."
 }

@@ -2603,5 +2603,6 @@
   "No device has that name or model.": "Tidak ada perangkat dengan nama atau model itu.",
   "Matching devices: {count}": "Perangkat yang cocok: {count}",
   "Show more": "Tampilkan lebih banyak",
-  "Showing {shown} of {count}": "Menampilkan {shown} dari {count}"
+  "Showing {shown} of {count}": "Menampilkan {shown} dari {count}",
+  "It shows again if it connects.": "Perangkat ini muncul lagi jika terhubung."
 }

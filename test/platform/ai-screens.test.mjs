@@ -396,6 +396,11 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(settings, /options=\{aiDeviceMarkChoices\(\)\}/)
     assert.match(settings, /selected=\{device\.mark \|\| 'normal'\}/)
     assert.match(settings, /const view = listView\(mesh\.id, meshDevices, aiDeviceLabel\)/)
+    // An offline device of the person's: Remove from list, under its choices.
+    assert.match(settings, /forget: device\.offline === true/)
+    assert.match(settings, /\{open && row\.forget === true && \(\n\s+<AIRow\n\s+danger[\s\S]*?title=\{t\('Remove from list'\)\}[\s\S]*?onPress=\{\(\) => \{ void forgetDevice\(device\.id\) \}\}/)
+    assert.match(settings, /call\(RPC_AI_CONFIGURE, \{ forget: \{ id \} \}\)/)
+    assert.match(settings, /device\.peerLlm \? 'peer-llm' : ''/)
     assert.match(settings, /\{listSearch\(mesh\.id, view\)\}\n\s+\{view\.rows\.map\(\(device: AIDevice, index: number\) => markableRow\(device[\s\S]*?\{listMore\(mesh\.id, view\)\}/)
   })
 

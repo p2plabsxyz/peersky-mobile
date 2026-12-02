@@ -192,7 +192,7 @@ describe('status', () => {
       meshes: [{ id: 'f'.repeat(64), name: 'Home', joinedAt: 1, linked: false }, { id: 'f'.repeat(64) }, { name: 'no id' }],
       peers: [
         { id: STUDIO, scope: 'private', name: 'Studio Mac', app: 'peersky-desktop/1.1.0', lan: true, rtt: 4, roles: { delegate: true, stage: true }, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0' }] },
-        { id: LAPTOP, scope: 'private', name: '', lan: false, roles: null, models: [] },
+        { id: LAPTOP, scope: 'private', name: '', app: 'peer-llm-cli', lan: false, roles: null, models: [] },
         { id: PHONE, scope: 'private', name: 'Pixel 8', app: 'peersky-mobile/1.1.0', lan: true, roles: { delegate: false, stage: false } },
         { id: STRANGER, scope: 'public', name: 'Somebody', models: [{ id: LLAMA, name: 'Llama' }] },
         { id: STUDIO, scope: 'private', name: 'Twice' },
@@ -211,9 +211,9 @@ describe('status', () => {
     assert.equal(status.enabled, true)
     assert.deepEqual(status.meshes, [{ id: 'f'.repeat(64), name: 'Home' }])
     assert.deepEqual(status.devices, [
-      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: '' }], mark: null },
-      { id: LAPTOP, name: '', lan: false, phone: false, lending: false, models: [], mark: null },
-      { id: PHONE, name: 'Pixel 8', lan: true, phone: true, lending: false, models: [], mark: null }
+      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, peerLlm: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: '' }], mark: null },
+      { id: LAPTOP, name: '', lan: false, phone: false, peerLlm: true, lending: false, models: [], mark: null },
+      { id: PHONE, name: 'Pixel 8', lan: true, phone: true, peerLlm: false, lending: false, models: [], mark: null }
     ])
     assert.deepEqual(status.models, [
       { id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: 'qwen3.5-0.8b:q4_0', quant: 'Q4_0', bytes: 563036064, local: false, devices: [{ id: STUDIO, name: 'Studio Mac' }] },

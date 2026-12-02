@@ -2846,5 +2846,6 @@
   "No device has that name or model.": "Żadne urządzenie nie ma takiej nazwy ani modelu.",
   "Matching devices: {count}": "Pasujące urządzenia: {count}",
   "Show more": "Pokaż więcej",
-  "Showing {shown} of {count}": "Pokazano {shown} z {count}"
+  "Showing {shown} of {count}": "Pokazano {shown} z {count}",
+  "It shows again if it connects.": "Pojawi się znowu, gdy się połączy."
 }

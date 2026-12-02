@@ -642,6 +642,17 @@ export function createAIMeshClient (options = {}) {
       changed()
       return { marks }
     }
+    // An offline device of the person's off this phone's list ({ id }): one
+    // that made new keys never comes back under its old id. It shows again
+    // if it connects. The SDK keeps the list on this phone only.
+    if (payload.forget !== undefined) {
+      const forget = payload.forget && typeof payload.forget === 'object' ? payload.forget : {}
+      if (typeof forget.id !== 'string' || !DEVICE_ID.test(forget.id)) throw aiError('ERR_BAD_REQUEST', 'Not a device')
+      const running = await ensureMesh()
+      const forgotten = await running.forgetDevice(forget.id)
+      changed()
+      return { forgotten }
+    }
     if (payload.settings !== undefined) settings = cleanSettings(payload.settings, settings)
     if (payload.device !== undefined) {
       device = cleanDeviceState(payload.device && typeof payload.device === 'object' ? payload.device : {}, device)

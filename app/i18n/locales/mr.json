@@ -2684,5 +2684,6 @@
   "No device has that name or model.": "या नावाचे किंवा मॉडेलचे कोणतेही डिव्हाइस नाही.",
   "Matching devices: {count}": "जुळणारी डिव्हाइसेस: {count}",
   "Show more": "आणखी दाखवा",
-  "Showing {shown} of {count}": "{count} पैकी {shown} दाखवत आहे"
+  "Showing {shown} of {count}": "{count} पैकी {shown} दाखवत आहे",
+  "It shows again if it connects.": "ते पुन्हा जोडले गेल्यास पुन्हा दिसेल."
 }

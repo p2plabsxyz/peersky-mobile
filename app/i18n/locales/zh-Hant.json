@@ -2603,5 +2603,6 @@
   "No device has that name or model.": "沒有裝置叫這個名字或有這個模型。",
   "Matching devices: {count}": "符合的裝置：{count}",
   "Show more": "顯示更多",
-  "Showing {shown} of {count}": "顯示 {shown}/{count}"
+  "Showing {shown} of {count}": "顯示 {shown}/{count}",
+  "It shows again if it connects.": "它連線後會再次顯示。"
 }

@@ -699,6 +699,7 @@
     "It matches",
     "It may have done this already before PeerSky closed. Do it again?",
     "It never runs on another device.",
+    "It shows again if it connects.",
     "It shows on web and hyper:// pages, when the page has something for it to do. Everything here is also in the menu.",
     "It stays under Left meshes, so you can join it again without a code.",
     "It stopped after {n} steps",

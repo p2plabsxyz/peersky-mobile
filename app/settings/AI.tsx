@@ -453,8 +453,24 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     }
   }
 
-  // A device's row: a tap opens its choices under it.
-  function markableRow (device: AIDevice | AIStranger, row: { icon: ComponentType<SvgProps>, title: string, description: string, detail?: string, divider: boolean }) {
+  // An offline device off this phone's list, as one that made new keys never
+  // comes back. It shows again if it connects.
+  async function forgetDevice (id: string) {
+    setError(null)
+    setMarking(null)
+    try {
+      const reply = await call(RPC_AI_CONFIGURE, { forget: { id } })
+      if (!reply?.ok) setError(describeAIError(reply?.code))
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      await refresh()
+    }
+  }
+
+  // A device's row: a tap opens its choices under it, and for an offline
+  // device of the person's, Remove from list.
+  function markableRow (device: AIDevice | AIStranger, row: { icon: ComponentType<SvgProps>, title: string, description: string, detail?: string, divider: boolean, forget?: boolean }) {
     const open = marking === device.id
     return (
       <View key={device.id}>
@@ -470,6 +486,16 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
             options={aiDeviceMarkChoices()}
             selected={device.mark || 'normal'}
             onSelect={(mark) => { void markDevice(device.id, mark) }}
+          />
+        )}
+        {open && row.forget === true && (
+          <AIRow
+            danger
+            divider
+            icon={TrashIcon}
+            title={t('Remove from list')}
+            description={t('It shows again if it connects.')}
+            onPress={() => { void forgetDevice(device.id) }}
           />
         )}
       </View>
@@ -793,7 +819,8 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                         icon: device.phone ? PhoneIcon : DisplayIcon,
                         title: aiDeviceLabel(device),
                         description: describeAIDeviceConnection(device, { wifi: onWifi }),
-                        detail: [device.phone || device.offline ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined
+                        detail: [device.peerLlm ? 'peer-llm' : '', device.phone || device.offline ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined,
+                        forget: device.offline === true
                       }))}
                       {listMore(mesh.id, view)}
                     </>

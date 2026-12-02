@@ -2684,5 +2684,6 @@
   "No device has that name or model.": "Geen apparaat heeft die naam of dat model.",
   "Matching devices: {count}": "Passende apparaten: {count}",
   "Show more": "Meer tonen",
-  "Showing {shown} of {count}": "{shown} van {count} getoond"
+  "Showing {shown} of {count}": "{shown} van {count} getoond",
+  "It shows again if it connects.": "Het verschijnt weer als het verbinding maakt."
 }

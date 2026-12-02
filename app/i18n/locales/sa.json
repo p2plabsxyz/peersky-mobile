@@ -2765,5 +2765,6 @@
   "No device has that name or model.": "अनेन नाम्ना प्रतिरूपेण वा किमपि उपकरणं नास्ति।",
   "Matching devices: {count}": "अनुरूपाणि उपकरणानि: {count}",
   "Show more": "अधिकं दर्शयतु",
-  "Showing {shown} of {count}": "{count} मध्ये {shown} दर्शितानि"
+  "Showing {shown} of {count}": "{count} मध्ये {shown} दर्शितानि",
+  "It shows again if it connects.": "यदि तत् पुनः सम्बध्यते तर्हि पुनः दृश्यते।"
 }

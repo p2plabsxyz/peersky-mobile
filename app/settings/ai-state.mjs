@@ -221,6 +221,7 @@ export function shapeAIStatus (raw) {
       lan: peer.lan === true,
       // Phones say so in the app they run (backend/ai/), and run no models.
       phone: typeof peer.app === 'string' && peer.app.startsWith('peersky-mobile'),
+      peerLlm: isPeerLlm(peer.app),
       // Whether it runs chats for the other devices. A computer with models
       // can still say no: lending turned off, or a laptop on battery.
       lending: peer.roles !== null && typeof peer.roles === 'object' && peer.roles.delegate === true,
@@ -240,6 +241,7 @@ export function shapeAIStatus (raw) {
       name: cleanText(peer.name, MAX_NAME),
       lan: false,
       phone: typeof peer.app === 'string' && peer.app.startsWith('peersky-mobile'),
+      peerLlm: isPeerLlm(peer.app),
       lending: false,
       models: [],
       offline: true,
@@ -410,6 +412,13 @@ export function aiMeshMemoryText (status, { on = false } = {}) {
   const more = pooled.length === 1 ? t('{name} has it on now.', { name: pooled[0] }) : t('{names} have it on now.', { names: pooled.join(t(', ')) })
   // Two sentences, as each language puts them side by side.
   return t('{text} {more}', { text, more })
+}
+
+// A device that runs peer-llm itself, the command in a terminal or an app on
+// the SDK with no name of its own: on a computer that also runs PeerSky it
+// is a device of its own, with the computer's name too.
+function isPeerLlm (app) {
+  return typeof app === 'string' && /^peer-llm(?:[-/]|$)/.test(app)
 }
 
 // Which of the phone's meshes a device shares, when the backend says.

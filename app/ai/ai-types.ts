@@ -9,6 +9,8 @@ export type AIDevice = {
   lan: boolean
   // A phone, which uses the mesh and runs no models of its own.
   phone: boolean
+  // It runs peer-llm itself, such as the command in a terminal.
+  peerLlm: boolean
   // Runs chats for the other devices. A computer with models may not:
   // lending turned off, or a laptop on battery.
   lending: boolean

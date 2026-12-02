@@ -2603,5 +2603,6 @@
   "No device has that name or model.": "ไม่มีอุปกรณ์ที่มีชื่อหรือโมเดลนี้",
   "Matching devices: {count}": "อุปกรณ์ที่ตรงกัน: {count}",
   "Show more": "แสดงเพิ่ม",
-  "Showing {shown} of {count}": "แสดง {shown} จาก {count}"
+  "Showing {shown} of {count}": "แสดง {shown} จาก {count}",
+  "It shows again if it connects.": "จะแสดงอีกครั้งเมื่อเชื่อมต่อ"
 }

@@ -2603,5 +2603,6 @@
   "No device has that name or model.": "그 이름이나 모델을 가진 기기가 없어요.",
   "Matching devices: {count}": "일치하는 기기: {count}",
   "Show more": "더 보기",
-  "Showing {shown} of {count}": "{count}개 중 {shown}개 표시"
+  "Showing {shown} of {count}": "{count}개 중 {shown}개 표시",
+  "It shows again if it connects.": "다시 연결되면 다시 보여요."
 }

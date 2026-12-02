@@ -2684,5 +2684,6 @@
   "No device has that name or model.": "هیچ دستگاهی این نام یا مدل را ندارد.",
   "Matching devices: {count}": "دستگاه‌های مطابق: {count}",
   "Show more": "نمایش بیشتر",
-  "Showing {shown} of {count}": "نمایش {shown} از {count}"
+  "Showing {shown} of {count}": "نمایش {shown} از {count}",
+  "It shows again if it connects.": "اگر دوباره وصل شود، دوباره نمایش داده می‌شود."
 }

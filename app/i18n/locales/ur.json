@@ -2684,5 +2684,6 @@
   "No device has that name or model.": "اس نام یا ماڈل کا کوئی آلہ نہیں۔",
   "Matching devices: {count}": "ملتے جلتے آلات: {count}",
   "Show more": "مزید دکھائیں",
-  "Showing {shown} of {count}": "{count} میں سے {shown} دکھائے جا رہے ہیں"
+  "Showing {shown} of {count}": "{count} میں سے {shown} دکھائے جا رہے ہیں",
+  "It shows again if it connects.": "اگر یہ جڑ گیا تو دوبارہ نظر آئے گا۔"
 }

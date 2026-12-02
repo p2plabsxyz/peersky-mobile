@@ -3008,5 +3008,6 @@
   "No device has that name or model.": "لا يوجد جهاز بهذا الاسم أو النموذج.",
   "Matching devices: {count}": "الأجهزة المطابقة: {count}",
   "Show more": "عرض المزيد",
-  "Showing {shown} of {count}": "المعروض {shown} من {count}"
+  "Showing {shown} of {count}": "المعروض {shown} من {count}",
+  "It shows again if it connects.": "سيظهر مجددًا إذا اتصل."
 }
