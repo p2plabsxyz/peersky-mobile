@@ -95,7 +95,7 @@ import { AI_TEXT_ROOM } from './text-room.mjs'
 import { agentStockWords, newAgentDraft } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentSummary } from './agents-client'
 import { AgentChat } from './AgentChat'
-import { EditingBar, MessageActions, QuestionText } from './MessageActions'
+import { EditingBar, FullScreenButton, FullScreenEditor, MessageActions, QuestionText, useTallWords } from './MessageActions'
 import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
 import { AgentInviteSheet, AgentsSection } from './AgentList'
 import { chatDrafts, loadChatDrafts, useAgentRuns } from './agent-run-watch'
@@ -267,6 +267,9 @@ export function AIChatScreen ({
   // keep nothing of a chat.
   const draftKeyOf = (id: string, started: boolean) => isAIMemoryOn() && !isIncognitoChat(id) ? aiChatDraftKey(id, { started }) : ''
   const [composer, setComposer] = useState(() => chatDrafts.get(draftKeyOf(chatIdRef.current, initial.messages.length > 0)))
+  // The message box full screen, and whether its words fill the small one.
+  const [fullScreen, setFullScreen] = useState(false)
+  const tallWords = useTallWords()
   // A question of the person's being edited in the message box, and what
   // the box held before, which it gets back after.
   const [editing, setEditing] = useState<{ id: string, draft: string } | null>(null)
@@ -1653,6 +1656,20 @@ export function AIChatScreen ({
   const canSend = (composer.trim() !== '' || (editing ? (filesRef.current.get(editing.id) || []).length > 0 : attachments.length > 0)) && models.length > 0 && !answering
   // With nothing typed, the button beside the box opens voice mode.
   const offerVoice = !editing && composer.trim() === '' && attachments.length === 0 && !answering
+  // Full screen by the box once its words fill it, and while a message is edited.
+  const offerFullScreen = tallWords.tall || editing !== null
+  const placeholder = incognito
+    ? (webSearch ? t('Search or chat, incognito') : t('Message, incognito'))
+    : (webSearch ? t('Search or chat') : t('Message'))
+  // Words typed in the box, small or full screen. What the keyboard puts
+  // back just after a send is not kept.
+  const typeInBox = (text: string) => {
+    if (text !== '' && Date.now() - sentAtRef.current < SENT_ECHO_MS) {
+      composerRef.current?.clear()
+      return
+    }
+    setComposer(text)
+  }
   const modelTitle = selectedModel ? aiModelLabel(selectedModel) : t('Automatic')
   const modelPlace = selectedModel ? describeAIModelDevices(selectedModel) : models.length > 0 ? t('Picks a model for each question') : ''
   const notice = notReady ? describeNotice(availability, status) : ''
@@ -1886,32 +1903,28 @@ export function AIChatScreen ({
         >
           <PaperclipIcon width={19} height={19} color={colors.muted} />
         </Pressable>
-        <TextInput
-          key={editing ? `edit-${editing.id}` : 'message'}
-          ref={composerRef}
-          accessibilityLabel={t('Message')}
-          autoFocus={editing !== null}
-          // A message box, never a login: Android otherwise offers saved
-          // passwords over the keyboard.
-          autoComplete='off'
-          importantForAutofill='no'
-          maxLength={AI_MAX_PROMPT_CHARS}
-          multiline
-          placeholder={incognito
-            ? (webSearch ? t('Search or chat, incognito') : t('Message, incognito'))
-            : (webSearch ? t('Search or chat') : t('Message'))}
-          placeholderTextColor={colors.muted}
-          style={[styles.composerInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
-          textContentType='none'
-          value={composer}
-          onChangeText={(text) => {
-            if (text !== '' && Date.now() - sentAtRef.current < SENT_ECHO_MS) {
-              composerRef.current?.clear()
-              return
-            }
-            setComposer(text)
-          }}
-        />
+        <View style={styles.composerBox}>
+          <TextInput
+            key={editing ? `edit-${editing.id}` : 'message'}
+            ref={composerRef}
+            accessibilityLabel={t('Message')}
+            autoFocus={editing !== null}
+            // A message box, never a login: Android otherwise offers saved
+            // passwords over the keyboard.
+            autoComplete='off'
+            importantForAutofill='no'
+            maxLength={AI_MAX_PROMPT_CHARS}
+            multiline
+            placeholder={placeholder}
+            placeholderTextColor={colors.muted}
+            style={[styles.composerInput, offerFullScreen ? styles.composerInputRoomy : null, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
+            textContentType='none'
+            value={composer}
+            onChangeText={typeInBox}
+            onContentSizeChange={tallWords.onContentSizeChange}
+          />
+          {offerFullScreen && <FullScreenButton colors={colors} onPress={() => setFullScreen(true)} />}
+        </View>
         {answering
           ? (
             <Pressable
@@ -1955,6 +1968,26 @@ export function AIChatScreen ({
             </Pressable>
               )}
       </View>
+
+      <FullScreenEditor
+        visible={fullScreen}
+        colors={colors}
+        value={composer}
+        placeholder={placeholder}
+        maxLength={AI_MAX_PROMPT_CHARS}
+        editing={editing ? messages.find((message) => message.id === editing.id)?.content || '' : null}
+        canSend={canSend}
+        onChangeText={typeInBox}
+        onSend={() => {
+          setFullScreen(false)
+          void send()
+        }}
+        onCancelEdit={() => {
+          setFullScreen(false)
+          endEdit()
+        }}
+        onClose={() => setFullScreen(false)}
+      />
 
       <FileView
         colors={colors}
@@ -2501,7 +2534,9 @@ const styles = StyleSheet.create({
   noticeText: { flex: 1, fontSize: 13, lineHeight: 18 },
   noticeAction: { fontSize: 13, fontWeight: '800' },
   composer: { alignItems: 'flex-end', borderTopWidth: 1, flexDirection: 'row', gap: 8, padding: 10 },
-  composerInput: { borderRadius: 18, borderWidth: 1, flex: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
+  composerBox: { flex: 1 },
+  composerInput: { borderRadius: 18, borderWidth: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
+  composerInputRoomy: { paddingRight: 36 },
   sendButton: { alignItems: 'center', borderRadius: 21, height: 42, justifyContent: 'center', width: 42 },
   webButton: { alignItems: 'center', borderRadius: 21, borderWidth: 1, height: 42, justifyContent: 'center', width: 42 },
   stopGlyph: { backgroundColor: '#ffffff', borderRadius: 3, height: 14, width: 14 },

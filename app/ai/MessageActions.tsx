@@ -1,16 +1,32 @@
-import { memo, useEffect, useState } from 'react'
-import { Clipboard, Pressable, StyleSheet, Text, View } from 'react-native'
+import { memo, useCallback, useEffect, useState } from 'react'
+import {
+  Clipboard,
+  KeyboardAvoidingView,
+  Modal,
+  type NativeSyntheticEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  type TextInputContentSizeChangeEventData,
+  View
+} from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
+import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { createOpenedMessages, isLongMessage } from '../peerchat/read-more.mjs'
 import type { AIChatColors } from './ai-colors'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import CopyIcon from '../../assets/icons/bootstrap/copy.svg'
+import FullScreenIcon from '../../assets/icons/bootstrap/fullscreen.svg'
+import FullScreenExitIcon from '../../assets/icons/bootstrap/fullscreen-exit.svg'
 import EditIcon from '../../assets/icons/bootstrap/pencil.svg'
 import RetryIcon from '../../assets/icons/bootstrap/arrow-clockwise.svg'
 import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
+import SendIcon from '../../assets/icons/peerchat/send.svg'
 
 // What a message has under it, in AI Chat's own chats (AIChatScreen.tsx)
 // and an agent's (AgentChat.tsx) alike: Copy, then Edit under the person's
@@ -107,6 +123,119 @@ export const QuestionText = memo(function QuestionText ({ id, text, colors }: { 
   )
 })
 
+// Words this tall in the message box, about three lines, offer Full screen.
+export const TALL_WORDS = 64
+
+/** Whether the message box's words fill it, from its content size. */
+export function useTallWords () {
+  const [tall, setTall] = useState(false)
+  const onContentSizeChange = useCallback((event: NativeSyntheticEvent<TextInputContentSizeChangeEventData>) => {
+    setTall(event.nativeEvent.contentSize.height > TALL_WORDS)
+  }, [])
+  return { tall, onContentSizeChange }
+}
+
+// On the message box's corner once its words fill it, or while a message
+// is edited in it: the box full screen.
+export function FullScreenButton ({ colors, onPress }: { colors: Pick<AIChatColors, 'muted'>, onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityLabel={t('Full screen')}
+      accessibilityRole='button'
+      hitSlop={8}
+      style={({ pressed }) => [styles.fullScreenButton, pressed ? styles.pressed : null]}
+      onPress={onPress}
+    >
+      <FullScreenIcon width={14} height={14} color={colors.muted} />
+    </Pressable>
+  )
+}
+
+/**
+ * The message box full screen, for long words: the same words, in a box as
+ * big as the screen, with Send. Exit full screen, or Back, gives the small
+ * box back with the words in it. While a message is edited its bar is here
+ * too, with Cancel (EditingBar).
+ */
+export function FullScreenEditor ({
+  visible,
+  colors,
+  value,
+  placeholder,
+  maxLength,
+  editing,
+  canSend,
+  onChangeText,
+  onSend,
+  onCancelEdit,
+  onClose
+}: {
+  visible: boolean
+  colors: AIChatColors
+  value: string
+  placeholder: string
+  maxLength: number
+  // The words of the message edited, or null.
+  editing: string | null
+  canSend: boolean
+  onChangeText: (text: string) => void
+  onSend: () => void
+  onCancelEdit: () => void
+  onClose: () => void
+}) {
+  const insets = useSafeAreaInsets()
+  return (
+    <Modal
+      supportedOrientations={MODAL_ORIENTATIONS}
+      animationType='slide'
+      onRequestClose={onClose}
+      statusBarTranslucent
+      transparent
+      visible={visible}
+    >
+      <KeyboardAvoidingView behavior='padding' style={[styles.full, { backgroundColor: colors.background, paddingBottom: insets.bottom, paddingTop: insets.top }]}>
+        <View style={[styles.fullHeader, { borderBottomColor: colors.border, paddingLeft: Math.max(insets.left, 6), paddingRight: Math.max(insets.right, 10) }]}>
+          <Pressable
+            accessibilityLabel={t('Exit full screen')}
+            accessibilityRole='button'
+            hitSlop={6}
+            style={({ pressed }) => [styles.fullClose, pressed ? styles.pressed : null]}
+            onPress={onClose}
+          >
+            <FullScreenExitIcon width={18} height={18} color={colors.muted} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={t('Send')}
+            accessibilityRole='button'
+            accessibilityState={{ disabled: !canSend }}
+            disabled={!canSend}
+            style={({ pressed }) => [styles.fullSend, { backgroundColor: colors.accent }, canSend ? null : styles.disabled, pressed ? styles.pressed : null]}
+            onPress={onSend}
+          >
+            <SendIcon width={18} height={18} color='#ffffff' />
+          </Pressable>
+        </View>
+        {editing !== null && <EditingBar colors={colors} text={editing} onCancel={onCancelEdit} />}
+        <TextInput
+          accessibilityLabel={t('Message')}
+          autoComplete='off'
+          autoFocus
+          importantForAutofill='no'
+          maxLength={maxLength}
+          multiline
+          placeholder={placeholder}
+          placeholderTextColor={colors.muted}
+          style={[styles.fullInput, { color: colors.text, paddingLeft: Math.max(insets.left, 16), paddingRight: Math.max(insets.right, 16) }]}
+          textAlignVertical='top'
+          textContentType='none'
+          value={value}
+          onChangeText={onChangeText}
+        />
+      </KeyboardAvoidingView>
+    </Modal>
+  )
+}
+
 // Above the message box while a message of the person's is edited in it:
 // the words it had, and Cancel, which gives the box back as it was.
 export function EditingBar ({ colors, text, onCancel }: { colors: AIChatColors, text: string, onCancel: () => void }) {
@@ -144,5 +273,11 @@ const styles = StyleSheet.create({
   // As PeerChat folds a long message: about nine lines of it.
   folded: { maxHeight: 190, overflow: 'hidden' },
   readMore: { alignSelf: 'flex-start', justifyContent: 'center', marginTop: 4, minHeight: 24 },
-  readMoreText: { fontSize: 13, fontWeight: '700', opacity: 0.85, textDecorationLine: 'underline' }
+  readMoreText: { fontSize: 13, fontWeight: '700', opacity: 0.85, textDecorationLine: 'underline' },
+  fullScreenButton: { alignItems: 'center', height: 28, justifyContent: 'center', position: 'absolute', right: 6, top: 6, width: 28 },
+  full: { flex: 1 },
+  fullHeader: { alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', justifyContent: 'space-between', minHeight: 54 },
+  fullClose: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
+  fullSend: { alignItems: 'center', borderRadius: 19, height: 38, justifyContent: 'center', width: 38 },
+  fullInput: { flex: 1, fontSize: 16, lineHeight: 23, paddingBottom: 16, paddingTop: 14 }
 })

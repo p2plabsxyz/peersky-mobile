@@ -15,7 +15,7 @@ import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { agentRuns, chatDrafts, loadChatDrafts } from './agent-run-watch'
 import { agentDraftKey } from './chat-drafts.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
-import { EditingBar, MessageActions, QuestionText } from './MessageActions'
+import { EditingBar, FullScreenButton, FullScreenEditor, MessageActions, QuestionText, useTallWords } from './MessageActions'
 import { publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
@@ -114,6 +114,9 @@ export function AgentChat ({
   const [ask, setAsk] = useState<AgentAsk | null>(null)
   // What was typed here before, in this chat or this agent's new chat.
   const [composer, setComposer] = useState<string>(() => chatDrafts.get(agentDraftKey(agent.id, chatId)))
+  // The message box full screen, and whether its words fill the small one.
+  const [fullScreen, setFullScreen] = useState(false)
+  const tallWords = useTallWords()
   // A message of the person's being edited in the box: where it is in the
   // chat, and what the box held before, which it gets back after.
   const [editing, setEditing] = useState<{ at: number, draft: string } | null>(null)
@@ -451,6 +454,9 @@ export function AgentChat ({
   const where = pick?.ok ? [pick.name, pick.local ? t('Only this device') : ''].filter(Boolean).join(' · ') : ''
   const empty = rows.length === 0 && !loading
   const canSend = composer.trim() !== '' && !running
+  // Full screen by the box once its words fill it, and while a message is edited.
+  const offerFullScreen = tallWords.tall || editing !== null
+  const placeholder = t('Message {name}', { name: agent.name })
   const busy = running || editing !== null
   // The same from one draw to the next, so a word arriving in the answer on
   // its way draws that answer alone, not the ones above it.
@@ -593,22 +599,26 @@ export function AgentChat ({
       {editing && <EditingBar colors={colors} text={messages[editing.at]?.content || ''} onCancel={endEdit} />}
 
       <View style={[styles.composer, { borderTopColor: colors.border }]}>
-        <TextInput
-          key={editing ? `edit-${editing.at}` : 'message'}
-          ref={composerRef}
-          accessibilityLabel={t('Message')}
-          autoFocus={editing !== null}
-          autoComplete='off'
-          importantForAutofill='no'
-          maxLength={MAX_QUESTION}
-          multiline
-          placeholder={t('Message {name}', { name: agent.name })}
-          placeholderTextColor={colors.muted}
-          style={[styles.composerInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
-          textContentType='none'
-          value={composer}
-          onChangeText={setComposer}
-        />
+        <View style={styles.composerBox}>
+          <TextInput
+            key={editing ? `edit-${editing.at}` : 'message'}
+            ref={composerRef}
+            accessibilityLabel={t('Message')}
+            autoFocus={editing !== null}
+            autoComplete='off'
+            importantForAutofill='no'
+            maxLength={MAX_QUESTION}
+            multiline
+            placeholder={placeholder}
+            placeholderTextColor={colors.muted}
+            style={[styles.composerInput, offerFullScreen ? styles.composerInputRoomy : null, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
+            textContentType='none'
+            value={composer}
+            onChangeText={setComposer}
+            onContentSizeChange={tallWords.onContentSizeChange}
+          />
+          {offerFullScreen && <FullScreenButton colors={colors} onPress={() => setFullScreen(true)} />}
+        </View>
         {running
           ? (
             <Pressable
@@ -646,6 +656,26 @@ export function AgentChat ({
             </Pressable>
             )}
       </View>
+
+      <FullScreenEditor
+        visible={fullScreen}
+        colors={colors}
+        value={composer}
+        placeholder={placeholder}
+        maxLength={MAX_QUESTION}
+        editing={editing ? messages[editing.at]?.content || '' : null}
+        canSend={canSend}
+        onChangeText={setComposer}
+        onSend={() => {
+          setFullScreen(false)
+          void send()
+        }}
+        onCancelEdit={() => {
+          setFullScreen(false)
+          endEdit()
+        }}
+        onClose={() => setFullScreen(false)}
+      />
 
       <AgentAskSheet ask={ask} agentName={agent.name} picture={agent.picture} colors={colors} onAnswer={answer} />
 
@@ -828,7 +858,9 @@ const styles = StyleSheet.create({
   errorBlock: { gap: 6 },
   notice: { borderTopWidth: 1, fontSize: 13, lineHeight: 18, paddingHorizontal: 14, paddingVertical: 9 },
   composer: { alignItems: 'flex-end', borderTopWidth: 1, flexDirection: 'row', gap: 8, padding: 10 },
-  composerInput: { borderRadius: 18, borderWidth: 1, flex: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
+  composerBox: { flex: 1 },
+  composerInput: { borderRadius: 18, borderWidth: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
+  composerInputRoomy: { paddingRight: 36 },
   sendButton: { alignItems: 'center', borderRadius: 21, height: 42, justifyContent: 'center', width: 42 },
   stopGlyph: { backgroundColor: '#ffffff', borderRadius: 3, height: 14, width: 14 },
 })

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
 // Long words in AI Chat and agent chats: Read more on a long message of the
-// person's, as PeerSky Desktop has it (ai-chat msg-actions.js).
+// person's and the message box full screen, as PeerSky Desktop has them
+// (ai-chat msg-actions.js).
 
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
 const strings = JSON.parse(await read('app/i18n/strings.json')).strings
@@ -34,5 +35,33 @@ describe('AI Chat long words', () => {
     assert.match(screen, /<MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=/)
     assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=/)
     for (const key of ['Read more', 'Show less']) assert.ok(strings.includes(key), key)
+  })
+
+  // His words: "Expand input box option when i edit the ai-chat message.. both on desktop and phone!"
+  test('the message box offers Full screen while a message is edited and once its words fill it, in both chats', async () => {
+    const actions = await read('app/ai/MessageActions.tsx')
+    assert.match(actions, /export const TALL_WORDS = 64/)
+    assert.match(actions, /setTall\(event\.nativeEvent\.contentSize\.height > TALL_WORDS\)/)
+    // Full screen and back, with Send, and the edit's own Cancel there too.
+    assert.match(actions, /accessibilityLabel=\{t\('Full screen'\)\}/)
+    assert.match(actions, /accessibilityLabel=\{t\('Exit full screen'\)\}/)
+    assert.match(actions, /onRequestClose=\{onClose\}/)
+    assert.match(actions, /\{editing !== null && <EditingBar colors=\{colors\} text=\{editing\} onCancel=\{onCancelEdit\} \/>\}/)
+    assert.match(actions, /autoFocus\n\s+importantForAutofill='no'\n\s+maxLength=\{maxLength\}\n\s+multiline/)
+    for (const name of ['AIChatScreen', 'AgentChat']) {
+      const code = await read(`app/ai/${name}.tsx`)
+      assert.match(code, /const offerFullScreen = tallWords\.tall \|\| editing !== null/, name)
+      assert.match(code, /onContentSizeChange=\{tallWords\.onContentSizeChange\}/, name)
+      assert.match(code, /\{offerFullScreen && <FullScreenButton colors=\{colors\} onPress=\{\(\) => setFullScreen\(true\)\} \/>\}/, name)
+      // The same words as the small box: one draft, one send.
+      assert.match(code, /<FullScreenEditor\n\s+visible=\{fullScreen\}\n\s+colors=\{colors\}\n\s+value=\{composer\}\n\s+placeholder=\{placeholder\}/, name)
+      assert.match(code, /onSend=\{\(\) => \{\n\s+setFullScreen\(false\)\n\s+void send\(\)\n\s+\}\}/, name)
+      assert.match(code, /onCancelEdit=\{\(\) => \{\n\s+setFullScreen\(false\)\n\s+endEdit\(\)\n\s+\}\}/, name)
+      assert.match(code, /\n {2}composerInputRoomy: \{ paddingRight: 36 \},\n/, name)
+    }
+    // What the keyboard puts back just after a send is not kept, in either box.
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    assert.equal((screen.match(/onChangeText=\{typeInBox\}/g) || []).length, 2)
+    for (const key of ['Full screen', 'Exit full screen', 'Send', 'Message']) assert.ok(strings.includes(key), key)
   })
 })
