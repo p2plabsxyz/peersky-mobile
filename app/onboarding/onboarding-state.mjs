@@ -15,9 +15,9 @@ import { WELCOME_FILE_NAME } from '../welcome-state.mjs'
  */
 export const ONBOARDING_FILE_NAME = 'onboarding-arrows.json'
 
-// 'home-ai' is the home screen's AI search bar on its own. AI is off on a
-// new phone, so the bar first shows once AI is turned on, after the home
-// screen's arrows were seen.
+// 'home-ai' is the home screen's AI search bar on its own, after the home
+// screen's arrows were seen. AI is on for a new phone; turned off, the bar
+// waits until AI is on again.
 export const ONBOARDING_SCREENS = Object.freeze(['home', 'home-ai', 'ai-chat'])
 
 // Files an earlier PeerSky writes on its first day, and a new install has

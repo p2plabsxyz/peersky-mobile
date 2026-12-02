@@ -800,9 +800,13 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
             />
           </View>
           <View style={[styles.switchRow, styles.rowDivider, isDark ? darkStyles.rowDivider : null]}>
+            {/* Off to start with, as on the desktop, which warns the
+                same way while it is off. */}
             <SettingCopy
               title={t('Only while charging')}
-              description={t('Running a model uses the battery fast.')}
+              description={phoneSettings.lend && !phoneSettings.onlyCharging
+                ? `\u26A0\uFE0F ${t('Lends on battery too, which may drain your battery.')}`
+                : t('Running a model uses the battery fast.')}
             />
             <Switch
               accessibilityLabel={t('Only while charging')}

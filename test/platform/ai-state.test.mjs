@@ -5,8 +5,13 @@ import { describe, test } from 'node:test'
 import z32 from 'z32'
 
 import { registerCatalogs, setLanguage } from '../../app/i18n/i18n.mjs'
+import { AI_MESH_FOLDER } from '../../backend/ai/storage.mjs'
 import {
   AI_DEFAULT_DEVICE_NAME,
+  AI_MESH_FOLDER_NAME,
+  AI_OFF_FILE_NAME,
+  AI_ON_FILE_NAME,
+  aiSettingFromMarkers,
   aiMeshMemoryText,
   aiPromptsLine,
   aiChatAvailability,
@@ -67,7 +72,7 @@ const EMPTY_LOCAL = Object.freeze({
   models: [],
   lending: false,
   reason: '',
-  settings: { lend: true, onlyCharging: true, publicUse: false, publicServe: false }
+  settings: { lend: true, onlyCharging: false, publicUse: false, publicServe: false }
 })
 const STUDIO = 'a'.repeat(64)
 const LAPTOP = 'b'.repeat(64)
@@ -689,9 +694,34 @@ describe('in the language picked', () => {
   })
 })
 
+describe('AI on or off on this phone', () => {
+  test('is on for a new install, and for one updated from a PeerSky without AI', () => {
+    assert.deepEqual(aiSettingFromMarkers({}), { on: true, save: 'on' })
+    assert.deepEqual(aiSettingFromMarkers({ on: false, off: false, ranBefore: false }), { on: true, save: 'on' })
+  })
+
+  test('stays as the person set it, and off where AI ran and was turned off before ai-off existed', () => {
+    assert.deepEqual(aiSettingFromMarkers({ on: true }), { on: true, save: null })
+    assert.deepEqual(aiSettingFromMarkers({ on: true, ranBefore: true }), { on: true, save: null })
+    assert.deepEqual(aiSettingFromMarkers({ off: true }), { on: false, save: null })
+    assert.deepEqual(aiSettingFromMarkers({ off: true, ranBefore: false }), { on: false, save: null })
+    assert.deepEqual(aiSettingFromMarkers({ ranBefore: true }), { on: false, save: 'off' })
+  })
+
+  test('reads the markers and the folder the backend writes', () => {
+    assert.equal(AI_MESH_FOLDER_NAME, AI_MESH_FOLDER)
+    assert.notEqual(AI_ON_FILE_NAME, AI_OFF_FILE_NAME)
+    const setting = readFileSync(new URL('../../app/ai/ai-setting.ts', import.meta.url), 'utf8')
+    assert.match(setting, /aiSettingFromMarkers\(\{\s+on: aiOnFile\(\)\.exists === true,\s+off: aiOffFile\(\)\.exists === true,\s+ranBefore: new Directory\(Paths\.document, AI_MESH_FOLDER_NAME\)\.exists === true\s+\}\)/)
+    // Turned off or on, the other marker goes: one answer from then on.
+    assert.match(setting, /const \[kept, dropped\] = on \? \[aiOnFile\(\), aiOffFile\(\)\] : \[aiOffFile\(\), aiOnFile\(\)\]/)
+    assert.match(setting, /export function saveAISetting \(on: boolean\) \{\s+try \{\s+writeAIMarker\(on\)/)
+  })
+})
+
 describe('Settings > Local AI keeps', () => {
-  test('memory on and the globe on for a new install, and Automatic for new chats', () => {
-    assert.deepEqual(parseAISettings(''), { lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: true, shareMemory: false, web: true, model: '' })
+  test('memory on, the globe on and lending on battery too for a new install, and Automatic for new chats', () => {
+    assert.deepEqual(parseAISettings(''), { lend: true, onlyCharging: false, publicUse: false, publicServe: false, memory: true, shareMemory: false, web: true, model: '' })
     assert.equal(DEFAULT_AI_PHONE_SETTINGS.memory, true)
     assert.equal(parseAISettings('{not json').memory, true)
   })
@@ -699,6 +729,8 @@ describe('Settings > Local AI keeps', () => {
   test('the person\'s own choice, memory off included', () => {
     const saved = parseAISettings(JSON.stringify({ lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, web: false, model: 'a'.repeat(64) }))
     assert.deepEqual(saved, { lend: false, onlyCharging: false, publicUse: true, publicServe: false, memory: false, shareMemory: false, web: false, model: 'a'.repeat(64) })
+    // Only while charging, saved on, stays on.
+    assert.equal(parseAISettings(JSON.stringify({ lend: true, onlyCharging: true })).onlyCharging, true)
     // A file from before memory was on to start with says off, and stays off.
     assert.equal(parseAISettings(JSON.stringify({ lend: true, onlyCharging: true, publicUse: false, publicServe: false, memory: false })).memory, false)
     // Only a model id: anything else is Automatic.

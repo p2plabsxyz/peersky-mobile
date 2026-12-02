@@ -179,7 +179,7 @@ describe('home screen widgets', () => {
     assert.deepEqual(toLocalAIWidgetState(true), { on: true })
     assert.deepEqual(toLocalAIWidgetState(false), { on: false })
     assert.deepEqual(toLocalAIWidgetState(undefined), { on: false })
-    // Off until the app has written: AI is off on a new install.
+    // Off until the app has written, as before PeerSky first opens.
     assert.match(store, /static func localAIOn\(\) -> Bool \{\s+decode\(LocalAI\.self, forKey: localAIKey\)\?\.on \?\? false/)
 
     const widget = await read('targets/widgets/LocalAIWidget.swift')

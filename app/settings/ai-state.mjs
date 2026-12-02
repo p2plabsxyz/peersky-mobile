@@ -32,22 +32,28 @@ const MAX_MODEL_NAME = 128
 // keeps names to 64 characters.
 export const AI_DEFAULT_DEVICE_NAME = 'Phone'
 
-// The marker in Documents that says AI is on (app/ai/ai-setting.ts). The
-// backend forgets it at every start, so the app keeps it and tells it again.
+// The markers in Documents that say AI is on or off (app/ai/ai-setting.ts).
+// The backend forgets it at every start, so the app keeps it and tells it
+// again.
 export const AI_ON_FILE_NAME = 'ai-on'
+export const AI_OFF_FILE_NAME = 'ai-off'
+// Where the backend keeps the AI mesh's files once AI has run
+// (AI_MESH_FOLDER in backend/ai/storage.mjs).
+export const AI_MESH_FOLDER_NAME = 'ai-mesh'
 // The rest of Settings > AI, kept the same way: lending, the public mesh and
 // memory, as JSON in Documents.
 export const AI_SETTINGS_FILE_NAME = 'ai-settings.json'
 
-// Lending to the person's own devices is on, only while charging. Strangers
-// get nothing unless the person asks. Prompts and answers are remembered on
+// Lending to the person's own devices is on, on battery too unless the
+// person asks for only while charging. Strangers get nothing unless the
+// person asks. Prompts and answers are remembered on
 // this phone, locked, as AI Chat's past chats need, until the person turns
 // it off: a file saved with memory off keeps it off. model: the model AI
 // Chat starts new chats with, '' for Automatic. web: AI Chat's globe, on
 // until it is turned off, and on again when a question needs the web.
 export const DEFAULT_AI_PHONE_SETTINGS = Object.freeze({
   lend: true,
-  onlyCharging: true,
+  onlyCharging: false,
   publicUse: false,
   publicServe: false,
   memory: true,
@@ -64,6 +70,19 @@ const MiB = 1024 * 1024
 const DEVICE_MEMORY_STEP = 256 * MiB
 const MODEL_ID = /^[0-9a-f]{64}$/
 const LEND_REASONS = new Set(['off', 'no-engine', 'no-model', 'background', 'hot', 'low-power', 'battery'])
+
+/**
+ * Whether AI is on, from the markers in Documents: ai-on, written when it is
+ * turned on, and ai-off, when it is turned off. AI is on by default, so a
+ * phone with neither has it on, unless AI ran on it before (its ai-mesh
+ * folder is there): it was turned off then, before ai-off was written.
+ * save: the marker to write, so the answer holds from then on.
+ */
+export function aiSettingFromMarkers ({ on = false, off = false, ranBefore = false } = {}) {
+  if (on) return { on: true, save: null }
+  if (off) return { on: false, save: null }
+  return ranBefore ? { on: false, save: 'off' } : { on: true, save: 'on' }
+}
 
 /** The settings file's text as settings, each one checked. */
 export function parseAISettings (text) {
@@ -453,7 +472,7 @@ export function shapeAILocal (raw) {
     reason: LEND_REASONS.has(local.reason) ? local.reason : '',
     settings: {
       lend: settings.lend !== false,
-      onlyCharging: settings.onlyCharging !== false,
+      onlyCharging: settings.onlyCharging === true,
       publicUse: settings.publicUse === true,
       publicServe: settings.publicServe === true
     }

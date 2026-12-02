@@ -92,10 +92,11 @@ const DEVICE_MARKS = new Set(['prefer', 'normal', 'never'])
 const MAX_STRANGERS = 64
 // What the person sets in Settings > AI. The app keeps it and sends it again
 // after every start (RPC_AI_CONFIGURE). Lending to their own devices is on,
-// only while charging; strangers get nothing unless asked.
+// on battery too unless asked for only while charging; strangers get
+// nothing unless asked.
 export const DEFAULT_AI_SETTINGS = Object.freeze({
   lend: true,
-  onlyCharging: true,
+  onlyCharging: false,
   publicUse: false,
   publicServe: false,
   // Share memory with my meshes: what this phone remembers of chats with AI,

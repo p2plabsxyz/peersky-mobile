@@ -659,13 +659,16 @@ describe('a computer using the phone\'s model', () => {
     assert.equal(text, 'Hello from the phone')
   })
 
-  it('lends nothing on battery unless the person allows it, nor when lending is off, and tells the desktop why', async () => {
+  it('lends on battery unless the person asks for only while charging, nor when lending is off, and tells the desktop why', async () => {
     const { client } = await phone({ charging: false })
     let status = await client.status({})
-    assert.deepEqual([status.local.lending, status.local.reason], [false, 'battery'])
+    assert.deepEqual([status.local.lending, status.local.reason], [true, ''])
     const me = status.id
-    await until(() => computer.peers().some((entry) => entry.id === me), { what: 'the phone in the mesh' })
-    assert.equal(computer.peers().find((entry) => entry.id === me).roles?.delegate, false)
+    await until(() => computer.peers().find((entry) => entry.id === me)?.roles?.delegate === true, { what: 'the phone lending on battery to start with' })
+
+    const charging = await client.configure({ settings: { onlyCharging: true } })
+    assert.deepEqual([charging.lending, charging.reason], [false, 'battery'])
+    await until(() => computer.peers().find((entry) => entry.id === me)?.roles?.delegate === false, { what: 'the phone to stop lending on battery' })
     // The desktop can say "Not lending: on battery".
     await until(() => computer.peers().find((entry) => entry.id === me)?.why === 'battery', { what: 'the desktop to hear the phone is on battery' })
 

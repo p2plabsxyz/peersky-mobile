@@ -116,7 +116,7 @@ PeerTunes is a music player for your own songs, with a wheel: circle it to scrol
 ## AI Chat: get a model
 
 1. Tap the menu button (three dots) at the bottom, then "Settings", then "Local AI".
-2. Turn on "Use AI".
+2. Check that "Use AI" is on. It is unless you turned it off.
 3. Under "Models on this phone", tap "Download" next to a recommended model, or use "Search Hugging Face".
 4. Open AI Chat with the robot on the home screen or the "Search or chat with local AI" box.
 
@@ -165,7 +165,7 @@ To add an agent someone sent you: "Add from an invite" in the same list, paste t
 The AI mesh lets this phone use the models on your computers, connected directly and encrypted. A phone joins a mesh a computer made.
 
 1. On the computer, in PeerSky's Settings, "AI / LLMs", create a mesh and click "Add a device": it shows a QR code.
-2. On the phone: Settings, "Local AI", turn on "Use AI", then "Join your mesh", and tap "Scan code", or "Paste code" and then "Join".
+2. On the phone: Settings, "Local AI", with "Use AI" on, "Join your mesh", and tap "Scan code", or "Paste code" and then "Join".
 3. The mesh's devices show under its name, with "Rename" and "Leave mesh".
 
 "Lend this phone" and "Only while charging" decide whether your other devices can use this phone's model. "Public mesh" is off unless you turn it on.

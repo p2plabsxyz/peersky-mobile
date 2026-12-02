@@ -1,13 +1,16 @@
 import Constants from 'expo-constants'
-import { File, Paths } from 'expo-file-system'
+import { Directory, File, Paths } from 'expo-file-system'
 import { AppState } from 'react-native'
 
 import { RPC_AI_CONFIGURE, RPC_AI_ENABLE, RPC_AI_STATUS } from '../../backend/rpc/commands.mjs'
 import {
+  AI_MESH_FOLDER_NAME,
+  AI_OFF_FILE_NAME,
   AI_ON_FILE_NAME,
   AI_SETTINGS_FILE_NAME,
   aiDeviceChanged,
   aiDeviceName,
+  aiSettingFromMarkers,
   aiStatusStep,
   backendAISettings,
   cleanCode,
@@ -24,16 +27,34 @@ import { type AIDeviceState, readAIDeviceState } from './device-state'
 const DEVICE_CHECK_MS = 20 * 1000
 
 // Whether AI is on is the app's to keep: the backend forgets it at every
-// start and hears it again from here (backend/ai/README.md). A marker file,
-// like the welcome screens' (welcome-state.mjs): there means on.
+// start and hears it again from here (backend/ai/README.md). Marker files,
+// like the welcome screens' (welcome-state.mjs): ai-on or ai-off. AI is on
+// by default; a phone with neither gets one at its first read
+// (aiSettingFromMarkers).
 
 function aiOnFile () {
   return new File(Paths.document, AI_ON_FILE_NAME)
 }
 
+function aiOffFile () {
+  return new File(Paths.document, AI_OFF_FILE_NAME)
+}
+
+function writeAIMarker (on: boolean) {
+  const [kept, dropped] = on ? [aiOnFile(), aiOffFile()] : [aiOffFile(), aiOnFile()]
+  kept.create({ overwrite: true })
+  if (dropped.exists) dropped.delete()
+}
+
 export function isAISettingOn () {
   try {
-    return aiOnFile().exists === true
+    const { on, save } = aiSettingFromMarkers({
+      on: aiOnFile().exists === true,
+      off: aiOffFile().exists === true,
+      ranBefore: new Directory(Paths.document, AI_MESH_FOLDER_NAME).exists === true
+    })
+    if (save) writeAIMarker(on)
+    return on
   } catch {
     return false
   }
@@ -44,9 +65,7 @@ const settingListeners = new Set<() => void>()
 
 export function saveAISetting (on: boolean) {
   try {
-    const file = aiOnFile()
-    if (on) file.create({ overwrite: true })
-    else if (file.exists) file.delete()
+    writeAIMarker(on)
   } catch {}
   for (const listener of settingListeners) listener()
 }

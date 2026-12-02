@@ -116,8 +116,7 @@ export function parseBrowserPreferences (serialized) {
 /**
  * With AI off, DuckDuckGo's AI answers go too: DuckDuckGo moves to its search
  * without AI, and back when AI is on again, if it was AI off that moved it.
- * AI is off until it is turned on, so a new phone searches without AI. An
- * engine the person picks is left as it is: picking one sets searchEngineAI
+ * An engine the person picks is left as it is: picking one sets searchEngineAI
  * to whether AI is on then. searchEngineAI says what the engine was last set
  * for: '' never, 'on', 'off', or 'moved' (off, and moved from DuckDuckGo).
  * Returns the preferences to change, {} for none.
