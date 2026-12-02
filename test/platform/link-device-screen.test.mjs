@@ -211,13 +211,19 @@ test('what the camera sees decides the direction', async () => {
   // A code meant for the other way is asked about, as he asked, and nothing
   // happens before a yes: Receive here with a pairing code would send from
   // this phone, Send from here with a transfer would receive.
-  assert.match(handle, /if \(direction === 'receive'\) \{\s*askSwitch\('send', \(\) => confirmSend\(code, toDesktop\)\)\s*return\s*\}/)
+  assert.match(handle, /if \(direction === 'receive'\) \{\s*askSwitch\('send', \(\) => confirmSend\(code, toDesktop\), toDesktop\)\s*return\s*\}/)
   assert.match(handle, /if \(direction === 'send'\) \{\s*askSwitch\('receive', \(\) => \{\s*codeTaken\(\)\s*void receive\(url\)\s*\}\)\s*return\s*\}/)
   const ask = screen.slice(screen.indexOf('function askSwitch'), screen.indexOf('async function receive ('))
   assert.match(ask, /t\('Looks like you want to send from this device'\)/)
   assert.match(ask, /t\('Looks like you want to receive on this device'\)/)
   assert.match(ask, /\{ text: t\('Cancel'\), style: 'cancel' \}/)
   assert.match(ask, /text: t\('Switch'\),\s*onPress: \(\) => \{\s*setDirection\(to\)\s*setError\(null\)\s*then\(\)/)
+  // He scanned the desktop's code on Receive here, switched, sent, and his
+  // chats never came: a phone sending gives the desktop its pages and
+  // bookmarks, and a desktop's chats reach a phone only the other way. The
+  // question for a desktop's code says so before anything is sent.
+  assert.match(ask, /function askSwitch \(to: 'receive' \| 'send', then: \(\) => void, toDesktop = false\)/)
+  assert.match(ask, /\? toDesktop\s*\? t\('That is the desktop\\'s code for receiving\. Switch to Send from here to send it this phone\\'s open pages and bookmarks\? To get your chats and files from the desktop on this phone, choose Send from here on the desktop and scan this phone\\'s code instead\.'\)\s*: t\('That is the other device\\'s code for receiving\. Switch to Send from here to send to it\?'\)/)
 
   // This phone's own code pasted back is not a reason to switch.
   assert.ok(handle.indexOf("setCodeError(t('That is your own code'))") > -1)
@@ -225,6 +231,13 @@ test('what the camera sees decides the direction', async () => {
   // One that is not a code at all says so right above Scan code and Paste code.
   assert.match(handle, /if \(result\.kind === 'invalid'\) \{\s*setCodeError\(result\.error \|\| t\('This code is not valid\.'\)\)/)
   assert.match(screen, /\{wantsCode && !midway && codeError && <Banner kind='error' text=\{codeError\} onDismiss=\{\(\) => setCodeError\(null\)\} \/>\}\s*\{wantsCode && !midway && \(\s*<View style=\{styles\.buttonRow\}>/)
+})
+
+test('PeerChat\'s name form says how a desktop\'s name and chats come to this phone', async () => {
+  const chat = await read('app/peerchat/PeerChatScreen.tsx')
+  const form = chat.slice(chat.indexOf('  if (isInitialized && !profile?.username) {'), chat.indexOf("{t('Name')}"))
+  // Right under the title, before a name made here becomes a second person.
+  assert.match(form, /t\('Using PeerChat on PeerSky Desktop\? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone\\'s code\.'\)/)
 })
 
 test('sending to a desktop says what it gets and shows a link to paste there', async () => {

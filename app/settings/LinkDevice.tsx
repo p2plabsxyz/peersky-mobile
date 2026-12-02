@@ -707,7 +707,7 @@ function SyncSheet ({
       const code = result.code
       const toDesktop = result.deviceType === 'desktop'
       if (direction === 'receive') {
-        askSwitch('send', () => confirmSend(code, toDesktop))
+        askSwitch('send', () => confirmSend(code, toDesktop), toDesktop)
         return
       }
       confirmSend(code, toDesktop)
@@ -726,11 +726,17 @@ function SyncSheet ({
     }
   }
 
-  function askSwitch (to: 'receive' | 'send', then: () => void) {
+  // A desktop's code on Receive here is the one way round that brings
+  // nothing back: the desktop takes this phone's pages and bookmarks, and its
+  // own chats and files reach a phone only when the desktop sends. So that
+  // is said before switching.
+  function askSwitch (to: 'receive' | 'send', then: () => void, toDesktop = false) {
     Alert.alert(
       to === 'send' ? t('Looks like you want to send from this device') : t('Looks like you want to receive on this device'),
       to === 'send'
-        ? t('That is the other device\'s code for receiving. Switch to Send from here to send to it?')
+        ? toDesktop
+          ? t('That is the desktop\'s code for receiving. Switch to Send from here to send it this phone\'s open pages and bookmarks? To get your chats and files from the desktop on this phone, choose Send from here on the desktop and scan this phone\'s code instead.')
+          : t('That is the other device\'s code for receiving. Switch to Send from here to send to it?')
         : t('That code is something the other device is sending. Switch to Receive here to get it?'),
       [
         { text: t('Cancel'), style: 'cancel' },

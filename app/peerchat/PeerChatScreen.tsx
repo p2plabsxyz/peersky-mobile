@@ -3017,6 +3017,9 @@ export function PeerChatScreen ({
           <Image source={PEERCHAT_ICON} style={styles.onboardingLogo} />
           <Text style={[styles.onboardingTitle, { color: colors.text }]}>{t('Set up your profile')}</Text>
           <Text style={[styles.onboardingHelper, { color: colors.muted }]}>{t('Choose the name other peers will see in rooms and direct messages.')}</Text>
+          {/* PeerChat comes to a phone only when a desktop sends to it, not
+              when the phone sends: a name made here would be a second person. */}
+          <Text style={[styles.onboardingHelper, { color: colors.muted }]}>{t('Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone\'s code.')}</Text>
           <View style={styles.onboardingFields}>
             <Text style={[styles.onboardingLabel, { color: colors.text }]}>{t('Name')}</Text>
             <TextInput
