@@ -95,7 +95,7 @@ import { AI_TEXT_ROOM } from './text-room.mjs'
 import { agentStockWords, newAgentDraft } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentSummary } from './agents-client'
 import { AgentChat } from './AgentChat'
-import { EditingBar, MessageActions } from './MessageActions'
+import { EditingBar, MessageActions, QuestionText } from './MessageActions'
 import { AgentEditor, type AgentEditorTarget } from './AgentEditor'
 import { AgentInviteSheet, AgentsSection } from './AgentList'
 import { chatDrafts, loadChatDrafts, useAgentRuns } from './agent-run-watch'
@@ -1801,7 +1801,7 @@ export function AIChatScreen ({
                   )}
                   {item.content !== '' && (
                     <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
-                      <Text selectable style={[styles.messageText, { color: colors.text }]}>{item.content}</Text>
+                      <QuestionText id={item.id} text={item.content} colors={colors} />
                     </View>
                   )}
                   {item.content !== '' && <MessageActions busy={answering} colors={colors} text={item.content} onEdit={() => rowActionsRef.current.startEdit(item.id)} />}
@@ -2484,9 +2484,8 @@ const styles = StyleSheet.create({
   answerBubbleWide: { width: '92%', maxWidth: '92%' },
   answerBubbleWaiting: { maxWidth: '92%' },
   // The room under a text of a chat row, so its last line is never lost
-  // (text-room.mjs): the question, the thinking and the notes, as the
-  // answer's own blocks have it.
-  messageText: { fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM },
+  // (text-room.mjs): the thinking and the notes, as the answer's own blocks
+  // and the question (MessageActions.tsx) have it.
   where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4 },
   thinkingToggle: { alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 24 },
   thinkingLabel: { flexShrink: 1, fontSize: 13, fontWeight: '700' },

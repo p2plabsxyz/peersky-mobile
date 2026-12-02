@@ -3,6 +3,7 @@ import { Clipboard, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
+import { createOpenedMessages, isLongMessage } from '../peerchat/read-more.mjs'
 import type { AIChatColors } from './ai-colors'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
@@ -71,6 +72,41 @@ export const MessageActions = memo(function MessageActions ({
   )
 })
 
+// Long messages of the person's opened with Read more, by id, while the app
+// runs, so they stay open when the chat is drawn or opened again.
+const openedQuestions = createOpenedMessages()
+
+/**
+ * The words of the person's own message in its bubble. A long one shows its
+ * first lines and Read more, by PeerChat's rule (peerchat/read-more.mjs).
+ * Answers never fold: they are what was asked for, read as they come. Copy
+ * and Edit take the whole text, whatever shows.
+ */
+export const QuestionText = memo(function QuestionText ({ id, text, colors }: { id: string, text: string, colors: Pick<AIChatColors, 'text'> }) {
+  // A new language draws it again.
+  useT()
+  const long = isLongMessage(text)
+  const [opened, setOpened] = useState(() => openedQuestions.has(id))
+  return (
+    <>
+      <View style={long && !opened ? styles.folded : null}>
+        <Text selectable style={[styles.questionText, { color: colors.text }]}>{text}</Text>
+      </View>
+      {long && (
+        <Pressable
+          accessibilityRole='button'
+          accessibilityState={{ expanded: opened }}
+          hitSlop={8}
+          style={({ pressed }) => [styles.readMore, pressed ? styles.pressed : null]}
+          onPress={() => setOpened(openedQuestions.toggle(id))}
+        >
+          <Text style={[styles.readMoreText, { color: colors.text }]}>{opened ? t('Show less') : t('Read more')}</Text>
+        </Pressable>
+      )}
+    </>
+  )
+})
+
 // Above the message box while a message of the person's is edited in it:
 // the words it had, and Cancel, which gives the box back as it was.
 export function EditingBar ({ colors, text, onCancel }: { colors: AIChatColors, text: string, onCancel: () => void }) {
@@ -102,5 +138,11 @@ const styles = StyleSheet.create({
   editing: { alignItems: 'center', borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingLeft: 14, paddingRight: 8, paddingVertical: 6 },
   editingCopy: { flex: 1, gap: 1 },
   editingTitle: { fontSize: 13, fontWeight: '700', paddingBottom: AI_TEXT_ROOM },
-  editingText: { fontSize: 13, paddingBottom: AI_TEXT_ROOM }
+  editingText: { fontSize: 13, paddingBottom: AI_TEXT_ROOM },
+  // The room under it so its last line is never lost (text-room.mjs).
+  questionText: { fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM },
+  // As PeerChat folds a long message: about nine lines of it.
+  folded: { maxHeight: 190, overflow: 'hidden' },
+  readMore: { alignSelf: 'flex-start', justifyContent: 'center', marginTop: 4, minHeight: 24 },
+  readMoreText: { fontSize: 13, fontWeight: '700', opacity: 0.85, textDecorationLine: 'underline' }
 })

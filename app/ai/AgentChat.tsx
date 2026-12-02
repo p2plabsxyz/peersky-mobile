@@ -15,7 +15,7 @@ import { AgentAskSheet, AgentPicture, AgentSteps } from './AgentParts'
 import { agentRuns, chatDrafts, loadChatDrafts } from './agent-run-watch'
 import { agentDraftKey } from './chat-drafts.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
-import { EditingBar, MessageActions } from './MessageActions'
+import { EditingBar, MessageActions, QuestionText } from './MessageActions'
 import { publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
@@ -564,7 +564,7 @@ export function AgentChat ({
                 keyExtractor={(row) => row.key}
                 {...list.props}
                 renderItem={({ item }) => item.kind === 'user'
-                  ? <QuestionRow at={item.at} busy={running} colors={colors} content={item.content} onEdit={editFromRow} />
+                  ? <QuestionRow at={item.at} busy={running} chatId={chatId} colors={colors} content={item.content} onEdit={editFromRow} />
                   : (
                     <AnswerRow
                       busy={busy}
@@ -674,11 +674,11 @@ export function AgentChat ({
 }
 
 // The person's own message, at `at` in the chat, with Copy and Edit.
-const QuestionRow = memo(function QuestionRow ({ at, busy, colors, content, onEdit }: { at: number, busy: boolean, colors: AIChatColors, content: string, onEdit: (at: number) => void }) {
+const QuestionRow = memo(function QuestionRow ({ at, busy, chatId, colors, content, onEdit }: { at: number, busy: boolean, chatId: string | null, colors: AIChatColors, content: string, onEdit: (at: number) => void }) {
   return (
     <View style={[styles.messageRow, styles.messageRowSelf]}>
       <View style={[styles.bubble, { backgroundColor: colors.selfBubble }]}>
-        <Text selectable style={[styles.messageText, { color: colors.text }]}>{content}</Text>
+        <QuestionText id={`${chatId || ''}:${at}`} text={content} colors={colors} />
       </View>
       <MessageActions busy={busy} colors={colors} text={content} onEdit={() => onEdit(at)} />
     </View>
@@ -816,7 +816,6 @@ const styles = StyleSheet.create({
   messageRowSelf: { alignItems: 'flex-end' },
   bubble: { borderRadius: 15, maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 9 },
   answerBubble: { gap: 8, maxWidth: '92%', minWidth: 120, width: '92%' },
-  messageText: { fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM },
   where: { fontSize: 11, fontWeight: '700', marginBottom: 4, marginHorizontal: 4, paddingBottom: AI_TEXT_ROOM },
   // Each text of an answer has room under it, so iOS never drops its last
   // line far down a long chat (text-room.mjs).

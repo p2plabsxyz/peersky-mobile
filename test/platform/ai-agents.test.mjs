@@ -458,7 +458,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(actions, /accessibilityState=\{\{ disabled: busy \}\}\n\s+disabled=\{busy\}/)
     assert.match(actions, /export function EditingBar \(\{ colors, text, onCancel \}/)
     assert.match(screen, /\{item\.content !== '' && <MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=\{\(\) => rowActionsRef\.current\.startEdit\(item\.id\)\} \/>\}/)
-    assert.match(chat, /<QuestionRow at=\{item\.at\} busy=\{running\} colors=\{colors\} content=\{item\.content\} onEdit=\{editFromRow\} \/>/)
+    assert.match(chat, /<QuestionRow at=\{item\.at\} busy=\{running\} chatId=\{chatId\} colors=\{colors\} content=\{item\.content\} onEdit=\{editFromRow\} \/>/)
     assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=\{\(\) => onEdit\(at\)\} \/>/)
     // Try again waits while a message is edited, so the one edited stays there.
     assert.match(screen, /busy=\{answering \|\| editing !== null\}/)
@@ -504,7 +504,9 @@ describe('the agent\'s chat screen', () => {
     // The run is read at the plain chat's pace, not as fast as the phone can.
     assert.match(chat, /const early = AI_READ_PACE_MS - \(Date\.now\(\) - readAt\)\n\s+if \(early > 0\) await delay\(early\)/)
     // Each text of an answer has room under it (text-room.mjs).
-    for (const style of ['messageText', 'note', 'where']) assert.match(chat, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
+    for (const style of ['note', 'where']) assert.match(chat, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
+    // The question's own words are QuestionText's (MessageActions.tsx).
+    assert.match(await read('app/ai/MessageActions.tsx'), /\n {2}questionText: \{[^\n]*paddingBottom: AI_TEXT_ROOM/)
     const parts = await read('app/ai/AgentParts.tsx')
     for (const style of ['stepText', 'askText', 'askAddress']) assert.match(parts, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
   })

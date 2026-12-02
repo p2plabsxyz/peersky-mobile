@@ -102,7 +102,8 @@ test('every text of an answer that is a box of its own has the room', async () =
   assert.match(markdown, /\n {2}cell: \{ fontSize: 14, lineHeight: 19, paddingBottom: 6 \+ AI_TEXT_ROOM, paddingHorizontal: 8, paddingTop: 6 \},\n/)
   // The question, the thinking and the notes of a chat row too.
   const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
-  assert.match(chat, /\n {2}messageText: \{ fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM \},\n/)
+  const actions = await readFile(new URL('../../app/ai/MessageActions.tsx', import.meta.url), 'utf8')
+  assert.match(actions, /\n {2}questionText: \{ fontSize: 15, lineHeight: 21, paddingBottom: AI_TEXT_ROOM \},\n/)
   assert.match(chat, /\n {2}reasoningText: \{[^}\n]*paddingBottom: AI_TEXT_ROOM,[^}\n]*\},\n/)
   assert.match(chat, /\n {2}note: \{ fontSize: 13, lineHeight: 18, paddingBottom: AI_TEXT_ROOM \},\n/)
 })
