@@ -212,7 +212,7 @@ test('what the camera sees decides the direction', async () => {
   // happens before a yes: Receive here with a pairing code would send from
   // this phone, Send from here with a transfer would receive.
   assert.match(handle, /if \(direction === 'receive'\) \{\s*askSwitch\('send', \(\) => confirmSend\(code, toDesktop\)\)\s*return\s*\}/)
-  assert.match(handle, /if \(direction === 'send'\) \{\s*askSwitch\('receive', \(\) => \{\s*setReceiveScan\(true\)\s*void receive\(url\)\s*\}\)\s*return\s*\}/)
+  assert.match(handle, /if \(direction === 'send'\) \{\s*askSwitch\('receive', \(\) => \{\s*codeTaken\(\)\s*void receive\(url\)\s*\}\)\s*return\s*\}/)
   const ask = screen.slice(screen.indexOf('function askSwitch'), screen.indexOf('async function receive ('))
   assert.match(ask, /t\('Looks like you want to send from this device'\)/)
   assert.match(ask, /t\('Looks like you want to receive on this device'\)/)
@@ -321,7 +321,7 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   // does not change while it asks: step 1 still showed as the one to do now
   // behind it. The list moves on, and gets a frame to draw, before asking.
   const toStepTwo = screen.slice(screen.indexOf('async function toReceiveStepTwo ()'), screen.indexOf('async function openScanner ()'))
-  assert.match(toStepTwo, /if \(direction !== 'receive' \|\| receiveScan\) return\s+setReceiveScan\(true\)\s+await new Promise<void>\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\)\)/)
+  assert.match(toStepTwo, /if \(direction !== 'receive' \|\| receiveScan\) return\s+codeTaken\(\)\s+await new Promise<void>\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\)\)/)
   const scanner = screen.slice(screen.indexOf('async function openScanner ()'), screen.indexOf('async function pasteCode ()'))
   assert.ok(scanner.indexOf('await toReceiveStepTwo()') > -1 && scanner.indexOf('await toReceiveStepTwo()') < scanner.indexOf('requestPermission()'))
   const paste = screen.slice(screen.indexOf('async function pasteCode ()'), screen.indexOf('async function handleCode'))
@@ -332,16 +332,29 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   // the first step turns green then, not only once the second is done. A new
   // code shows under the first step again.
   const copy = screen.slice(screen.indexOf('  function copyCode ()'), screen.indexOf('  function copyLink ()'))
-  assert.match(copy, /setCopied\(true\)\s*setReceiveScan\(true\)/)
+  assert.match(copy, /setCopied\(true\)\s*codeTaken\(\)/)
   const renew = screen.slice(screen.indexOf('// The code works for 15 minutes'), screen.indexOf('// While a transfer is out'))
-  assert.match(renew, /setPairingRenewed\(true\)\s*setCopied\(false\)[\s\S]*?setReceiveScan\(false\)/)
+  assert.match(renew, /setPairingRenewed\(true\)\s*setCopied\(false\)[\s\S]*?setReceiveScan\(false\)\s*setCodeShownAgain\(false\)/)
+  // A code given away stays given away for as long as it works: the backend
+  // keeps that beside the code, so closing the sheet, leaving Link Device or
+  // a restart shows the first step done again.
+  const taken = screen.slice(screen.indexOf('  function codeTaken ()'), screen.indexOf('  async function toReceiveStepTwo ()'))
+  assert.match(taken, /setReceiveScan\(true\)\s*if \(pairingNonce\) void call\(RPC_IDENTITY_GET_KEY, \{ taken: pairingNonce \}\)/)
+  const opened = screen.slice(screen.indexOf('    void (async () => {'), screen.indexOf('// The code works for 15 minutes'))
+  assert.match(opened, /setPairingNonce\(String\(response\.nonce \|\| ''\)\)[\s\S]*?if \(response\.taken === true\) setReceiveScan\(true\)/)
+  assert.doesNotMatch(screen, /setReceiveScan\(true\)\s*void receive\(url\)/)
+  // The done first step opens again with a tap, to copy or show the code,
+  // while the other device's code is still to come.
+  assert.match(screen, /reopen=\{receiveStep === 2 \? \{ step: 1, open: codeShownAgain, onToggle: \(\) => setCodeShownAgain\(\(open\) => !open\) \} : undefined\}/)
 
   const steps = screen.slice(screen.indexOf('function Steps ('), screen.indexOf('function Working ('))
   assert.match(steps, /const state = step < current \? 'done' : step === current \? 'current' : 'waiting'/)
   assert.match(steps, /state === 'done'\s*\? <CheckIcon width=\{14\} height=\{14\} color='#ffffff' \/>/)
   assert.match(steps, /state === 'done' \? styles\.stepMarkDone : null/)
-  // Only the step to do now says what to do.
-  assert.match(steps, /\{state === 'current' && <View style=\{styles\.stepBody\}>\{renderStep\(step\)\}<\/View>\}/)
+  // The step to do now says what to do, and a done one opened again shows it.
+  assert.match(steps, /const toggle = state === 'done' && reopen\?\.step === step \? reopen : null/)
+  assert.match(steps, /\{\(state === 'current' \|\| toggle\?\.open\) && <View style=\{styles\.stepBody\}>\{renderStep\(step\)\}<\/View>\}/)
+  assert.match(steps, /accessibilityRole=\{toggle \? 'button' : 'header'\}\s*accessibilityState=\{toggle \? \{ expanded: toggle\.open \} : undefined\}\s*onPress=\{toggle\?\.onToggle\}/)
   // Read out with where it is.
   assert.match(steps, /t\('Done: \{title\}', \{ title \}\)/)
   assert.match(steps, /t\('Now: \{title\}', \{ title \}\)/)

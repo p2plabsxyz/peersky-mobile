@@ -15,6 +15,7 @@ import {
   getLivePairingNonce,
   getOrCreatePairingNonce,
   getOrCreatePairingNonceRecord,
+  markPairingNonceTaken,
   PAIRING_NONCE_FILE,
   PAIRING_NONCE_TTL_MS
 } from '../../backend/backup/pairing-nonce.mjs'
@@ -101,7 +102,42 @@ test('the key RPC hands the screen the code and when it expires', async () => {
   const router = await readFile(new URL('../../backend/rpc/router.mjs', import.meta.url), 'utf8')
   const handler = router.slice(router.indexOf('req.command === RPC_IDENTITY_GET_KEY'), router.indexOf('req.command === RPC_IDENTITY_RESTORE_FROM_HYPER'))
   assert.match(handler, /const pairing = getOrCreatePairingNonceRecord\(identityStoragePath\)/)
-  assert.match(handler, /nonce: pairing\.nonce,\s*expiresAt: pairing\.expiresAt/)
+  assert.match(handler, /nonce: pairing\.nonce,\s*expiresAt: pairing\.expiresAt,\s*taken: pairing\.taken === true/)
+  // Marked before it is read, so the answer already says so.
+  assert.ok(handler.indexOf('markPairingNonceTaken(identityStoragePath, taken)') < handler.indexOf('getOrCreatePairingNonceRecord(identityStoragePath)'))
+})
+
+test('a code given to the other device stays given while it works, and only that code', async () => {
+  const dir = await storage()
+  try {
+    const shownAt = Date.now()
+    const shown = getOrCreatePairingNonceRecord(dir, shownAt)
+    assert.equal(shown.taken, false)
+    // Anything but the code showing now is not marked.
+    assert.equal(markPairingNonceTaken(dir, 'ab'.repeat(16), shownAt), false)
+    assert.equal(markPairingNonceTaken(dir, { nonce: shown.nonce }, shownAt), false)
+    assert.equal(markPairingNonceTaken(dir, shown.nonce.toUpperCase(), shownAt), false)
+    assert.equal(getOrCreatePairingNonceRecord(dir, shownAt).taken, false)
+
+    assert.equal(markPairingNonceTaken(dir, shown.nonce, shownAt + 1000), true)
+    // On disk, so a restart says so too, and reading it changes nothing else.
+    const read = getOrCreatePairingNonceRecord(dir, shownAt + 60 * 1000)
+    assert.deepEqual(read, { ...shown, taken: true })
+    assert.equal(getLivePairingNonce(dir, shownAt + 60 * 1000), shown.nonce)
+    assert.equal(markPairingNonceTaken(dir, shown.nonce, shownAt + 2000), true)
+
+    // Run out: too late to mark, and the new code starts over.
+    assert.equal(markPairingNonceTaken(dir, shown.nonce, shown.expiresAt), false)
+    const renewed = getOrCreatePairingNonceRecord(dir, shown.expiresAt)
+    assert.notEqual(renewed.nonce, shown.nonce)
+    assert.equal(renewed.taken, false)
+
+    // Used by a restore and cleared: nothing is left to mark.
+    clearPairingNonce(dir)
+    assert.equal(markPairingNonceTaken(dir, renewed.nonce, shown.expiresAt + 1000), false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test('the nonce cannot outlive the transfer it protects', async () => {
@@ -241,7 +277,7 @@ test('the device key is loaded once, not on every render', async () => {
   // never changes, so the code loads when the sheet opens and not otherwise.
   assert.match(screen, /onCallRpcRef\.current = onCallRpc/)
   assert.match(screen, /const call = useCallback<CallRpc>\(\(command, data = \{\}\) => onCallRpcRef\.current\(command, data\), \[\]\)/)
-  const effect = screen.slice(screen.indexOf('call(RPC_IDENTITY_GET_KEY)') - 600, screen.indexOf('call(RPC_IDENTITY_GET_KEY)') + 600)
+  const effect = screen.slice(screen.indexOf('call(RPC_IDENTITY_GET_KEY)') - 600, screen.indexOf('call(RPC_IDENTITY_GET_KEY)') + 800)
   assert.match(effect, /\}, \[call, visible\]\)/)
   assert.doesNotMatch(screen, /\}, \[onCallRpc\]\)/)
 })
