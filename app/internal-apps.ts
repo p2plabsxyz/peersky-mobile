@@ -16,7 +16,7 @@ const INTERNAL_APP_ICONS: Partial<Record<RuntimeTab, ImageSourcePropType>> = {
   p2pmd: require('../assets/images/p2pmd.png'),
   peerchat: require('../assets/images/peerchat.png'),
   peertunes: require('../assets/images/peertunes.png'),
-  // PeerSky's robot (assets/icons/bootstrap/robot.svg) on the same tile.
+  // AI Chat's logo (assets/icons/ai-chat.svg) on the same tile.
   ai: require('../assets/images/ai.png')
 }
 

@@ -14,7 +14,7 @@ import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 import EditIcon from '../../assets/icons/bootstrap/sliders.svg'
 import PlusIcon from '../../assets/icons/bootstrap/plus-lg.svg'
-import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
+import RobotIcon from '../../assets/icons/robot.svg'
 import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 
 // The Agents part of AI Chat's list of chats: New agent, Add from an

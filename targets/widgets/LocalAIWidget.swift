@@ -128,7 +128,7 @@ private struct LocalAIBar: View {
   }
 }
 
-/// The app's own robot (assets/icons/bootstrap/robot.svg), the one on the
+/// The app's own robot (assets/icons/robot.svg), the one on the
 /// start page's bar and in Settings, copied into Assets.xcassets. Drawn as a
 /// template in the grey of the bar's words, with no colors of its own.
 private struct RobotIcon: View {

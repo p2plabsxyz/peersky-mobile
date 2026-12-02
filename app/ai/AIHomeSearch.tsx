@@ -4,7 +4,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { t } from '../i18n/i18n.mjs'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
 import { dimWhenPressed, ICON_RIPPLE, ROUND_PRESS } from '../press-feedback'
-import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
+import RobotIcon from '../../assets/icons/robot.svg'
 import SendIcon from '../../assets/icons/peerchat/send.svg'
 import { AI_MAX_PROMPT_CHARS } from './ai-chat.mjs'
 

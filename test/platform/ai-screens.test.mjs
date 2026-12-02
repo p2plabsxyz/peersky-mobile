@@ -588,7 +588,7 @@ describe('the home screen\'s search bar', () => {
   // No colored logo and no blue line: the plain robot of Settings, a light
   // bar and a soft shadow, in light and dark.
   test('a light bar with the plain robot, a soft shadow and no line around it', () => {
-    assert.match(homeSearch, /import RobotIcon from '\.\.\/\.\.\/assets\/icons\/bootstrap\/robot\.svg'/)
+    assert.match(homeSearch, /import RobotIcon from '\.\.\/\.\.\/assets\/icons\/robot\.svg'/)
     assert.match(homeSearch, /<RobotIcon width=\{22\} height=\{22\} color=\{palette\.mutedText\} \/>/)
     assert.doesNotMatch(homeSearch, /AIChatLogo|ai-chat\.svg/)
     assert.doesNotMatch(homeSearch, /borderWidth|borderColor/)

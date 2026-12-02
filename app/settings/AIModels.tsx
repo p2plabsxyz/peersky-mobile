@@ -14,7 +14,7 @@ import {
   shapeAIModelFiles,
   shapeAIModelSearch
 } from './ai-state.mjs'
-import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
+import RobotIcon from '../../assets/icons/robot.svg'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'

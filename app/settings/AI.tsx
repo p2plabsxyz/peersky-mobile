@@ -74,7 +74,7 @@ import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
 import ListIcon from '../../assets/icons/bootstrap/list-ul.svg'
 import PhoneIcon from '../../assets/icons/bootstrap/phone.svg'
 import QrScanIcon from '../../assets/icons/bootstrap/qr-code-scan.svg'
-import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
+import RobotIcon from '../../assets/icons/robot.svg'
 import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 
 export type AISettingsProps = {

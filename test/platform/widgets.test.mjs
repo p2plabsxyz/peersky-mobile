@@ -162,7 +162,7 @@ describe('home screen widgets', () => {
     // The app's plain robot, copied unchanged and tinted like a symbol: no
     // colored logo.
     const copy = await readFile(new URL('RobotIcon.imageset/robot.svg', assets))
-    assert.ok(copy.equals(await readFile(new URL('../../assets/icons/bootstrap/robot.svg', import.meta.url))))
+    assert.ok(copy.equals(await readFile(new URL('../../assets/icons/robot.svg', import.meta.url))))
     const contents = JSON.parse(await readFile(new URL('RobotIcon.imageset/Contents.json', assets), 'utf8'))
     assert.equal(contents.properties['template-rendering-intent'], 'template')
     assert.match(widget, /Image\("RobotIcon"\)\n\s+\.renderingMode\(\.template\)/)
