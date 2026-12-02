@@ -114,7 +114,7 @@ export function aiPointsBack (question) {
 // The words of a question or an exchange that can say what it is about.
 function topicWords (text) {
   const out = new Map()
-  for (const [word, info] of words(text)) {
+  for (const [word, info] of words(text, true)) {
     if (ASK_WORDS.has(word)) continue
     const stem = word.length > 4 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
     // A name: capitalized inside a sentence, or with a digit in it (P2PMD).
@@ -469,7 +469,7 @@ export function aiMemoryAbout (question) {
   const out = []
   // "on my Studio" names a device, not what it is about.
   const text = String(question || '').slice(0, 4000).replace(/\b(?:on|from) my \S+/gi, ' ')
-  for (const [word, info] of words(text)) {
+  for (const [word, info] of words(text, true)) {
     if (ASK_WORDS.has(word) || PAST_WORDS.has(word)) continue
     out.push(info.raw)
     if (out.length === 2) break
@@ -600,6 +600,18 @@ export function removeAIMemorySession (entries, appId, sessionId) {
 const COMMON_WORDS = new Set(('about above after again against also among another because been before being below between both cannot could does doing down during each every from further have having here hers herself himself into itself just like more most much must myself never only other ought ours over same shall should some such than that their theirs them themselves then there these they this those through under until upon very want were what when where which while whom will with within without would your yours yourself note notes please thanks thank write make made using used want need know think good great well also really still even just maybe sure okay answer question today tomorrow yesterday time thing things something anything everything nothing people person ').split(' ').filter(Boolean))
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu
 const MIN_WORD = 4
+// What memory picks for a question counts words of three letters too
+// ("dog", "cat", "car"): "/recall dog" found nothing. These do not: they
+// say nothing of what a chat is about.
+const SHORT_COMMON = new Set(('the and for are but not you all any can had her was one our out day get has him his how its let may new now old see two way who why did got use say she too yes yet off own per via etc ago bit lot few far put set try ask end top big add fix fun bad odd saw met nor hey bye thx lol yep nah wow omg hmm huh umm yay ugh aww pls plz').split(' '))
+
+// Whether a word, lower case, can say what a question or a chat is about:
+// four letters or more and not too common, or three letters with none of
+// them a digit.
+function topical (word) {
+  if (word.length > 3) return !COMMON_WORDS.has(word) && !/^\d+$/.test(word)
+  return word.length === 3 && /^\p{L}+$/u.test(word) && !SHORT_COMMON.has(word)
+}
 // What a note and the new memory must share to call it news: this many
 // distinctive words. Once memory holds enough to tell, a word most of it
 // says is not distinctive.
@@ -621,7 +633,8 @@ function endsSentence (value, start, at) {
 }
 
 // Each word once, lower case, with the note's own spelling of it and where
-// it first comes. A capital only at the start of a line or a sentence is
+// it first comes. short: words of three letters count too (topical), and
+// "dog's" is "dog", as memory picks for a question. A capital only at the start of a line or a sentence is
 // not the word's own ("Cheese or crackers" is about cheese), one in the
 // middle of a sentence is ("Kyoto").
 //
@@ -629,7 +642,7 @@ function endsSentence (value, start, at) {
 // for again from each word. Looked for from each word, a long line cost its
 // length for every word on it: seconds for a note of 120,000 characters on
 // one line, on the app's only thread.
-function words (text) {
+function words (text, short = false) {
   const out = new Map()
   const value = String(text || '').slice(0, MAX_NEWS_CHARS)
   // Where the line of the words now starts, where the next one does, and
@@ -647,9 +660,9 @@ function words (text) {
     }
     const first = !wordBefore
     if (!/^\d+$/.test(match[0])) wordBefore = true
-    const raw = match[0].replace(/['’-]+$/, '')
+    const raw = (short === true ? match[0].replace(/['’]s$/i, '') : match[0]).replace(/['’-]+$/, '')
     const word = raw.toLowerCase()
-    if (word.length < MIN_WORD || COMMON_WORDS.has(word) || /^\d+$/.test(word)) continue
+    if (short === true ? !topical(word) : word.length < MIN_WORD || COMMON_WORDS.has(word) || /^\d+$/.test(word)) continue
     const opening = (first && LIST_MARKS.test(value.slice(lineStart, at))) || endsSentence(value, lineStart, at)
     const spelled = raw === word || opening ? word : raw
     const known = out.get(word)

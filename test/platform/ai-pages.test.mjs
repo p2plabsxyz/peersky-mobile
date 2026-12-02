@@ -485,6 +485,28 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.deepEqual(JSON.parse(files.get('ai-memory.json')).entries, [])
   })
 
+  // "/recall dog" found nothing: only words of four letters or more counted.
+  test('a short word people type ("dog", "cat", "car") is found, and never a filler one', () => {
+    let entries = []
+    const add = (prompt, answer, minute) => { entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: `s${minute}`, prompt, answer }, at(minute)) }
+    add('My dog is called Biscuit and he loves the beach.', 'Biscuit sounds lovely!', 1)
+    add('Fix my car battery that keeps dying', 'Check the alternator and the terminals.', 2)
+    add('My son plays the sax in a jazz band', 'That sounds fun.', 3)
+    add('Plan a day trip to Kyoto', 'Start at Fushimi Inari.', 4)
+    const asked = (question) => aiMemoryPick(entries, question).filter((item) => item.role === 'user').map((item) => item.text)
+    assert.deepEqual(asked('dog'), ['My dog is called Biscuit and he loves the beach.'])
+    assert.deepEqual(asked("my dog's vet is closed"), ['My dog is called Biscuit and he loves the beach.'])
+    assert.deepEqual(asked('car'), ['Fix my car battery that keeps dying'])
+    assert.deepEqual(asked('sax'), ['My son plays the sax in a jazz band'])
+    assert.match(aiMemoryContextFor(entries, 'Any tips for the beach with my dog?'), /Biscuit/)
+    // Three letters that say nothing of a topic, or with a digit, are not words of one.
+    for (const question of ['hey', 'what day is it today?', 'fix the bug in my code', 'give me a fun fact', 'how old are you?', 'add 2 and 3']) {
+      assert.deepEqual(asked(question), [], question)
+    }
+    assert.equal(aiWantsMemory('hey'), false)
+    assert.equal(aiWantsMemory('dog'), true)
+  })
+
   // Mesh memory: what this phone gives another of the person's devices that
   // asks what it remembers, and what AI Chat makes of what theirs send.
   test('another device gets what the same question here would get, and the newest for an empty one', () => {
