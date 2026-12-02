@@ -386,7 +386,8 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(open, /title=\{t\('Run requests for others'\)\}/)
     assert.match(open, /\{status\.publicMesh\.connected && \(/)
     assert.match(open, /describeAIPublicMesh\(status\.publicMesh\)/)
-    assert.match(open, /status\.strangers\.map\(\(device: AIStranger\) => markableRow\(device/)
+    assert.match(open, /\{listSearch\('public', strangers\)\}\n\s+\{strangers\.rows\.map\(\(device: AIStranger\) => markableRow\(device[\s\S]*?\{listMore\('public', strangers\)\}/)
+    assert.match(settings, /const strangers = listView\('public', status\?\.strangers \?\? \[\], aiStrangerLabel\)/)
     assert.doesNotMatch(settings, /Use strangers\\' devices when mine can|Run prompts for strangers/)
   })
 
@@ -394,7 +395,8 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(settings, /call\(RPC_AI_CONFIGURE, \{ mark: \{ id, mark \} \}\)/)
     assert.match(settings, /options=\{aiDeviceMarkChoices\(\)\}/)
     assert.match(settings, /selected=\{device\.mark \|\| 'normal'\}/)
-    assert.match(settings, /meshDevices\.map\(\(device: AIDevice, index: number\) => markableRow\(device/)
+    assert.match(settings, /const view = listView\(mesh\.id, meshDevices, aiDeviceLabel\)/)
+    assert.match(settings, /\{listSearch\(mesh\.id, view\)\}\n\s+\{view\.rows\.map\(\(device: AIDevice, index: number\) => markableRow\(device[\s\S]*?\{listMore\(mesh\.id, view\)\}/)
   })
 
   test('finds models on Hugging Face as you type, GGUF only, and downloads only one that fits', () => {

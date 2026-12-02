@@ -2679,5 +2679,10 @@
   "Make a website": "Web sitesi yap",
   "Make a simple one-page website for a neighborhood bake sale.": "Mahalledeki kek satışı için tek sayfalık basit bir web sitesi oluştur.",
   "A VPN app hides your IP address from the sites and devices you reach.": "Bir VPN uygulaması IP adresinizi bağlandığınız sitelerden ve cihazlardan gizler.",
-  "Lends on battery too, which may drain your battery.": "Pildeyken de ödünç verir, bu da pilinizi tüketebilir."
+  "Lends on battery too, which may drain your battery.": "Pildeyken de ödünç verir, bu da pilinizi tüketebilir.",
+  "Search by name or model": "Ada veya modele göre ara",
+  "No device has that name or model.": "Bu ada veya modele sahip cihaz yok.",
+  "Matching devices: {count}": "Eşleşen cihazlar: {count}",
+  "Show more": "Daha fazla göster",
+  "Showing {shown} of {count}": "{count} cihazdan {shown} tanesi gösteriliyor"
 }

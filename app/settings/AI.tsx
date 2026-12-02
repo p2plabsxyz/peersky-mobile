@@ -30,7 +30,7 @@ import { chatDrafts } from '../ai/agent-run-watch'
 import { agentCall } from '../ai/agents-client'
 import { getAIChatHistory, getAIMemory } from '../ai/ai-memory-store'
 import { aiEnablePayload, readAISettings, readAIStatus, saveAISetting, saveAISettings, sendAIConfig } from '../ai/ai-setting'
-import type { AICallRpc, AIDevice, AILeftMesh, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus, AIStranger } from '../ai/ai-types'
+import type { AICallRpc, AIDevice, AILeftMesh, AIListView, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus, AIStranger } from '../ai/ai-types'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { tapFeedback } from '../haptics'
 import { t } from '../i18n/i18n.mjs'
@@ -40,8 +40,10 @@ import { AIModels, type ModelDownload } from './AIModels'
 import { AIVoice } from './AIVoice'
 import { ChoiceGroup, SettingCopy, SettingsSection, useSettingsDarkMode, useSettingsReveal } from './SettingsUI'
 import {
+  AI_LIST_LONG,
   AI_MESH_NAME_MAX,
   aiDeviceLabel,
+  aiListView,
   aiDeviceMarkChoices,
   aiStrangerLabel,
   aiMeshDevices,
@@ -49,6 +51,8 @@ import {
   aiMeshName,
   backendAISettings,
   describeAILeft,
+  describeAIListFound,
+  describeAIListShown,
   describeAIDeviceConnection,
   describeAIDeviceMark,
   describeAIDeviceModels,
@@ -67,6 +71,7 @@ import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import DisplayIcon from '../../assets/icons/bootstrap/display.svg'
 import GlobeIcon from '../../assets/icons/bootstrap/globe.svg'
 import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
+import ListIcon from '../../assets/icons/bootstrap/list-ul.svg'
 import PhoneIcon from '../../assets/icons/bootstrap/phone.svg'
 import QrScanIcon from '../../assets/icons/bootstrap/qr-code-scan.svg'
 import RobotIcon from '../../assets/icons/bootstrap/robot.svg'
@@ -126,6 +131,9 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const [publicOpen, setPublicOpen] = useState(() => phoneSettings.publicUse || phoneSettings.publicServe)
   // The device whose Prefer, Auto and Never use are open under its row.
   const [marking, setMarking] = useState<string | null>(null)
+  // What is typed in each long device list's search, and how many of its
+  // rows show: by mesh id, and 'public' for the strangers' devices.
+  const [lists, setLists] = useState<Record<string, { query: string, shown: number }>>({})
   const scanHandledRef = useRef(false)
   const mountedRef = useRef(true)
   const [permission, requestPermission] = useCameraPermissions()
@@ -468,6 +476,57 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
     )
   }
 
+  // A device list as searched and shown now.
+  function listView<T extends { id: string }> (key: string, devices: T[], name: (device: T) => string): AIListView<T> {
+    return aiListView(devices, { ...lists[key], name }) as AIListView<T>
+  }
+
+  function setList (key: string, query: string, shown: number) {
+    setLists((all) => ({ ...all, [key]: { query, shown } }))
+  }
+
+  // A long list's search box, above its rows, and what it found.
+  function listSearch (key: string, view: AIListView<unknown>) {
+    if (!view.long) return null
+    const found = describeAIListFound(view)
+    return (
+      <View style={styles.listSearch}>
+        <TextInput
+          accessibilityLabel={t('Search by name or model')}
+          autoCapitalize='none'
+          autoComplete='off'
+          autoCorrect={false}
+          clearButtonMode='while-editing'
+          importantForAutofill='no'
+          maxLength={64}
+          placeholder={t('Search by name or model')}
+          placeholderTextColor={isDark ? '#7b8494' : '#6f7484'}
+          returnKeyType='search'
+          style={[styles.search, isDark ? darkStyles.search : null]}
+          textContentType='none'
+          value={lists[key]?.query ?? ''}
+          onChangeText={(query) => setList(key, query, AI_LIST_LONG)}
+        />
+        {found !== '' && <Text accessibilityLiveRegion='polite' style={[styles.listFound, isDark ? darkStyles.muted : null]}>{found}</Text>}
+      </View>
+    )
+  }
+
+  // Under a long list with rows not shown yet: as many again.
+  function listMore (key: string, view: AIListView<unknown>) {
+    if (!view.long || view.more <= 0) return null
+    return (
+      <AIRow
+        accent
+        divider
+        icon={ListIcon}
+        title={t('Show more')}
+        description={describeAIListShown(view)}
+        onPress={() => setList(key, lists[key]?.query ?? '', view.rows.length + AI_LIST_LONG)}
+      />
+    )
+  }
+
   // Back in a mesh this phone left, with the secret it kept: no code.
   async function rejoin (mesh: AILeftMesh) {
     if (busy) return
@@ -536,6 +595,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const meshes = status?.meshes ?? []
   const leftMeshes = status?.left ?? []
   const devices = status?.devices ?? []
+  const strangers = listView('public', status?.strangers ?? [], aiStrangerLabel)
   const local = status?.local
   const phoneModels = (local?.models ?? []) as AIPhoneModel[]
   const lendingNote = local ? describeAILending(local) : ''
@@ -675,6 +735,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
           {/* Each mesh: its name on this phone, its devices, and Leave. */}
           {meshes.map((mesh, meshIndex) => {
             const meshDevices = aiMeshDevices(devices, mesh.id) as AIDevice[]
+            const view = listView(mesh.id, meshDevices, aiDeviceLabel)
             const editing = renaming?.id === mesh.id
             return (
               <View key={mesh.id} style={meshIndex > 0 || joinOpen ? [styles.meshBlock, isDark ? darkStyles.rowDivider : null] : null}>
@@ -724,13 +785,19 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                       description={t('Open PeerSky on your desktop with the AI mesh turned on.')}
                     />
                     )
-                  : meshDevices.map((device: AIDevice, index: number) => markableRow(device, {
-                    divider: index > 0,
-                    icon: device.phone ? PhoneIcon : DisplayIcon,
-                    title: aiDeviceLabel(device),
-                    description: describeAIDeviceConnection(device, { wifi: onWifi }),
-                    detail: [device.phone || device.offline ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined
-                  }))}
+                  : (
+                    <>
+                      {listSearch(mesh.id, view)}
+                      {view.rows.map((device: AIDevice, index: number) => markableRow(device, {
+                        divider: index > 0 || view.long,
+                        icon: device.phone ? PhoneIcon : DisplayIcon,
+                        title: aiDeviceLabel(device),
+                        description: describeAIDeviceConnection(device, { wifi: onWifi }),
+                        detail: [device.phone || device.offline ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined
+                      }))}
+                      {listMore(mesh.id, view)}
+                    </>
+                    )}
                 <AIRow
                   danger
                   divider
@@ -886,13 +953,15 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
           {status.publicMesh.connected && (
             <>
               <Text style={[styles.sectionNote, isDark ? darkStyles.muted : null]}>{describeAIPublicMesh(status.publicMesh)}</Text>
-              {status.strangers.map((device: AIStranger) => markableRow(device, {
+              {listSearch('public', strangers)}
+              {strangers.rows.map((device: AIStranger) => markableRow(device, {
                 divider: true,
                 icon: GlobeIcon,
                 title: aiStrangerLabel(device),
                 description: describeAIStranger(device),
                 detail: describeAIDeviceMark(device) || undefined
               }))}
+              {listMore('public', strangers)}
             </>
           )}
           </>
@@ -1157,6 +1226,27 @@ const styles = StyleSheet.create({
   joining: {
     marginTop: 4
   },
+  listSearch: {
+    paddingBottom: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10
+  },
+  search: {
+    backgroundColor: '#f7f9fc',
+    borderColor: '#c3cddb',
+    borderRadius: 10,
+    borderWidth: 1,
+    color: '#1f2a44',
+    fontSize: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10
+  },
+  listFound: {
+    color: '#687086',
+    fontSize: 12,
+    paddingHorizontal: 4,
+    paddingTop: 6
+  },
   sectionNote: {
     color: '#687086',
     fontSize: 12,
@@ -1380,5 +1470,10 @@ const darkStyles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: BROWSER_PALETTES.dark.surface,
     borderColor: BROWSER_PALETTES.dark.border
+  },
+  search: {
+    backgroundColor: BROWSER_PALETTES.dark.button,
+    borderColor: '#52525b',
+    color: BROWSER_PALETTES.dark.text
   }
 })

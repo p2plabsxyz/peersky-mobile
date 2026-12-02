@@ -2841,5 +2841,10 @@
   "Make a website": "Створити сайт",
   "Make a simple one-page website for a neighborhood bake sale.": "Створи простий односторінковий сайт для продажу випічки в нашому районі.",
   "A VPN app hides your IP address from the sites and devices you reach.": "VPN-застосунок приховує вашу IP-адресу від сайтів і пристроїв, до яких ви підключаєтеся.",
-  "Lends on battery too, which may drain your battery.": "Ділиться й від батареї, що може розрядити вашу батарею."
+  "Lends on battery too, which may drain your battery.": "Ділиться й від батареї, що може розрядити вашу батарею.",
+  "Search by name or model": "Пошук за ім'ям або моделлю",
+  "No device has that name or model.": "Немає пристрою з таким ім'ям або моделлю.",
+  "Matching devices: {count}": "Відповідні пристрої: {count}",
+  "Show more": "Показати більше",
+  "Showing {shown} of {count}": "Показано {shown} з {count}"
 }

@@ -2598,5 +2598,10 @@
   "Make a website": "Tạo trang web",
   "Make a simple one-page website for a neighborhood bake sale.": "Tạo một trang web đơn giản một trang cho buổi bán bánh của khu phố.",
   "A VPN app hides your IP address from the sites and devices you reach.": "Ứng dụng VPN giấu địa chỉ IP của bạn khỏi các trang và thiết bị mà bạn kết nối tới.",
-  "Lends on battery too, which may drain your battery.": "Cho mượn cả khi dùng pin, có thể làm hao hết pin của bạn."
+  "Lends on battery too, which may drain your battery.": "Cho mượn cả khi dùng pin, có thể làm hao hết pin của bạn.",
+  "Search by name or model": "Tìm theo tên hoặc mô hình",
+  "No device has that name or model.": "Không có thiết bị nào có tên hoặc mô hình đó.",
+  "Matching devices: {count}": "Thiết bị khớp: {count}",
+  "Show more": "Hiện thêm",
+  "Showing {shown} of {count}": "Đang hiện {shown} trên {count}"
 }

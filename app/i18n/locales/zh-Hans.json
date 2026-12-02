@@ -2598,5 +2598,10 @@
   "Make a website": "做个网站",
   "Make a simple one-page website for a neighborhood bake sale.": "为社区的烘焙义卖做一个简单的单页网站。",
   "A VPN app hides your IP address from the sites and devices you reach.": "VPN 应用可以向你连接的网站和设备隐藏你的 IP 地址。",
-  "Lends on battery too, which may drain your battery.": "用电池时也会共享，可能会耗尽你的电量。"
+  "Lends on battery too, which may drain your battery.": "用电池时也会共享，可能会耗尽你的电量。",
+  "Search by name or model": "按名字或模型搜索",
+  "No device has that name or model.": "没有设备叫这个名字或有这个模型。",
+  "Matching devices: {count}": "匹配的设备：{count}",
+  "Show more": "显示更多",
+  "Showing {shown} of {count}": "显示 {shown}/{count}"
 }

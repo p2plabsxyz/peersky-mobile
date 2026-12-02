@@ -2679,5 +2679,10 @@
   "Make a website": "वेबसाइट बनाओ",
   "Make a simple one-page website for a neighborhood bake sale.": "मोहल्ले की केक बिक्री के लिए एक पेज की आसान वेबसाइट बनाओ।",
   "A VPN app hides your IP address from the sites and devices you reach.": "VPN ऐप आपका IP एड्रेस उन साइटों और डिवाइसों से छिपाता है जिनसे आप जुड़ते हैं।",
-  "Lends on battery too, which may drain your battery.": "बैटरी पर भी साझा करता है, जिससे आपकी बैटरी खत्म हो सकती है।"
+  "Lends on battery too, which may drain your battery.": "बैटरी पर भी साझा करता है, जिससे आपकी बैटरी खत्म हो सकती है।",
+  "Search by name or model": "नाम या मॉडल से खोजें",
+  "No device has that name or model.": "किसी डिवाइस का यह नाम या मॉडल नहीं है।",
+  "Matching devices: {count}": "मिलते डिवाइस: {count}",
+  "Show more": "और दिखाएँ",
+  "Showing {shown} of {count}": "{count} में से {shown} दिख रहे हैं"
 }

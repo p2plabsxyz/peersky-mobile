@@ -16,7 +16,15 @@ const CODE_FILLER = /[\s\u00ad\u200b-\u200d\u2060]+/g
 // long is something else on the clipboard.
 const MAX_CODE_INPUT = 1024
 
-const MAX_DEVICES = 64
+// The person's devices listed at most: as many as the SDK keeps met
+// (MAX_KNOWN_DEVICES), and some connected now. A long list shows a few at a
+// time (aiListView).
+const MAX_DEVICES = 320
+// Strangers' devices listed at most: the 32 the SDK connects to and the 512
+// marks it keeps.
+const MAX_STRANGERS = 544
+// Devices named for one model, or in the memory pool.
+const MAX_NAMED = 64
 const MAX_MODELS = 128
 const MAX_MESHES = 16
 // Meshes this phone left, as the SDK keeps them (MAX_LEFT_MESHES).
@@ -244,7 +252,7 @@ export function shapeAIStatus (raw) {
   // ones connected now, then the ones marked here that are not.
   const strangers = []
   const strangerIds = new Set()
-  for (const peer of list(raw.strangers, MAX_DEVICES)) {
+  for (const peer of list(raw.strangers, MAX_STRANGERS)) {
     const id = cleanId(peer?.id)
     if (!id || strangerIds.has(id) || deviceIds.has(id) || peer.scope !== 'public') continue
     strangerIds.add(id)
@@ -259,7 +267,7 @@ export function shapeAIStatus (raw) {
   for (const marked of list(raw.marks, MAX_MARKS)) {
     const id = cleanId(marked?.id)
     const mark = markOf(marked)
-    if (!id || !mark || strangerIds.has(id) || deviceIds.has(id) || strangers.length >= MAX_DEVICES) continue
+    if (!id || !mark || strangerIds.has(id) || deviceIds.has(id) || strangers.length >= MAX_STRANGERS) continue
     strangerIds.add(id)
     strangers.push({ id, lending: false, models: [], score: null, mark, offline: true })
   }
@@ -274,7 +282,7 @@ export function shapeAIStatus (raw) {
     if (!id || modelIds.has(id)) continue
     modelIds.add(id)
     const peers = []
-    for (const peer of list(model.peers, MAX_DEVICES)) {
+    for (const peer of list(model.peers, MAX_NAMED)) {
       const peerId = cleanId(peer?.id)
       if (!peerId || (peer.scope && peer.scope !== 'private')) continue
       peers.push({ id: peerId, name: cleanText(peer.name, MAX_NAME) })
@@ -373,7 +381,7 @@ function shapeMemoryReaders (raw) {
     if (id && !meshes.some((m) => m.id === id)) meshes.push({ id, name: cleanText(mesh.name, AI_MESH_NAME_MAX) })
   }
   const devices = []
-  for (const device of list(raw?.devices, MAX_DEVICES)) {
+  for (const device of list(raw?.devices, MAX_NAMED)) {
     const id = key(device?.id)
     if (id && !devices.some((d) => d.id === id)) devices.push({ id, name: cleanText(device.name, MAX_NAME), online: device.online !== false, pool: device.pool === true })
   }
@@ -421,6 +429,53 @@ export function aiMeshName (mesh, index = 0, count = 1) {
  */
 export function aiMeshDevices (devices, meshId) {
   return (Array.isArray(devices) ? devices : []).filter((device) => !Array.isArray(device?.meshes) || device.meshes.includes(meshId))
+}
+
+// A device list longer than this gets a search box, and shows this many
+// rows, and as many more at each Show more. Eight rows fill most of a
+// phone's screen under a mesh's name; most people have a few devices, and
+// their lists look as before.
+export const AI_LIST_LONG = 8
+
+// Text as a search compares it: no accents, no case.
+function searchable (text) {
+  return String(text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+/**
+ * The rows of a device list as searched now: a mesh's devices, or the
+ * strangers' ones. A list of AI_LIST_LONG devices or fewer shows whole, as
+ * before. A longer one is long: its search finds devices by name or by a
+ * model they have, every word typed in one or the other, and it shows
+ * `shown` rows. It stays long while something is typed, so the box does
+ * not go from under the typing. name(device): the name its row shows.
+ */
+export function aiListView (devices, { query = '', shown = AI_LIST_LONG, name = aiDeviceLabel } = {}) {
+  const all = Array.isArray(devices) ? devices : []
+  const words = searchable(query).split(/\s+/).filter(Boolean).slice(0, 8)
+  if (all.length <= AI_LIST_LONG && words.length === 0) return { rows: all, long: false, query: false, total: all.length, found: all.length, more: 0 }
+  const found = words.length === 0
+    ? all
+    : all.filter((device) => {
+      const models = Array.isArray(device?.models) ? device.models : []
+      const texts = [name(device), ...models.flatMap((model) => [model?.name, model?.alias])].filter(Boolean).map(searchable)
+      return words.every((word) => texts.some((text) => text.includes(word)))
+    })
+  const count = Number.isSafeInteger(shown) && shown > AI_LIST_LONG ? shown : AI_LIST_LONG
+  const rows = found.slice(0, count)
+  return { rows, long: true, query: words.length > 0, total: all.length, found: found.length, more: found.length - rows.length }
+}
+
+/** Under a long list's search box, while something is typed. */
+export function describeAIListFound (view) {
+  if (!view?.query) return ''
+  return view.found === 0 ? t('No device has that name or model.') : t('Matching devices: {count}', { count: view.found })
+}
+
+/** Under Show more: how many of the devices are shown. */
+export function describeAIListShown (view) {
+  if (!view?.long || !(view.more > 0)) return ''
+  return t('Showing {shown} of {count}', { shown: view.rows.length, count: view.found })
 }
 
 /** When a mesh was left, in the phone's own date format. */

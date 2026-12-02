@@ -47,6 +47,10 @@ import {
   describeAIWait,
   shapeAIWaiting,
   aiDeviceMarkChoices,
+  AI_LIST_LONG,
+  aiListView,
+  describeAIListFound,
+  describeAIListShown,
   aiStrangerLabel,
   describeAIDeviceMark,
   describeAINeverUsed,
@@ -375,6 +379,66 @@ describe('devices and models in words', () => {
     assert.equal(formatAIModelSize(4.7 * 1024 ** 3), '4.7 GB')
     assert.equal(formatAIModelSize(0), '')
     assert.equal(formatAIModelSize(undefined), '')
+  })
+})
+
+describe('a long device list', () => {
+  const device = (i, models = []) => ({ id: String(i).padStart(64, 'a'), name: `Desk ${String(i).padStart(2, '0')}`, models })
+
+  test('a short one shows whole, a long one a few rows and a search by name or model', () => {
+    assert.equal(AI_LIST_LONG, 8)
+    const few = Array.from({ length: AI_LIST_LONG }, (_, i) => device(i))
+    assert.deepEqual(aiListView(few), { rows: few, long: false, query: false, total: 8, found: 8, more: 0 })
+    assert.deepEqual(aiListView(null).rows, [])
+    const many = Array.from({ length: 30 }, (_, i) => device(i, i % 3 === 0 ? [{ id: 'q', name: 'Qwen3.5-4B-Q4_K_M', alias: 'qwen3.5-4b:q4_k_m' }] : [{ id: 'l', name: 'Llama-3.2-1B', alias: '' }]))
+    many[4] = { ...many[4], name: 'Café Mac' }
+    let view = aiListView(many)
+    assert.deepEqual({ ...view, rows: view.rows.length }, { rows: 8, long: true, query: false, total: 30, found: 30, more: 22 })
+    assert.deepEqual(view.rows, many.slice(0, 8))
+    assert.equal(describeAIListShown(view), 'Showing 8 of 30')
+    assert.equal(describeAIListFound(view), '')
+    // Show more: as many again, until all show.
+    view = aiListView(many, { shown: 16 })
+    assert.equal(view.rows.length, 16)
+    assert.equal(describeAIListShown(view), 'Showing 16 of 30')
+    view = aiListView(many, { shown: 64 })
+    assert.equal(view.more, 0)
+    assert.equal(describeAIListShown(view), '')
+    for (const shown of [0, -3, 2.5, '20', NaN]) assert.equal(aiListView(many, { shown }).rows.length, AI_LIST_LONG, String(shown))
+    // By a model's name or alias, or the name, any case, no accents; every
+    // word typed is found in one of them.
+    view = aiListView(many, { query: 'QWEN' })
+    assert.deepEqual([view.found, view.rows.length, view.more], [10, 8, 2])
+    assert.equal(describeAIListFound(view), 'Matching devices: 10')
+    assert.equal(aiListView(many, { query: 'q4_k_m' }).found, 10)
+    assert.deepEqual(aiListView(many, { query: ' desk  07 ' }).rows, [many[7]])
+    assert.deepEqual(aiListView(many, { query: 'desk 09 qwen' }).rows, [many[9]])
+    assert.equal(aiListView(many, { query: 'desk 10 qwen' }).found, 0)
+    assert.deepEqual(aiListView(many, { query: 'cafe' }).rows, [many[4]])
+    assert.equal(describeAIListFound(aiListView(many, { query: 'nothing here' })), 'No device has that name or model.')
+    // Being searched, a short list keeps its box; spaces are no search.
+    assert.equal(aiListView(few, { query: 'desk 03' }).long, true)
+    assert.equal(aiListView(few, { query: '  ' }).long, false)
+    // A stranger is found by the name its row shows.
+    const strangers = Array.from({ length: 12 }, (_, i) => ({ id: (0x100000 + i).toString(16).padEnd(64, 'b'), models: [], lending: false, score: null, mark: null }))
+    assert.deepEqual(aiListView(strangers, { query: 'stranger 100005', name: aiStrangerLabel }).rows, [strangers[5]])
+    // Hundreds of devices: a few rows of them are drawn.
+    const lots = Array.from({ length: 800 }, (_, i) => device(i, [{ id: 'q', name: 'Qwen3.5-4B', alias: '' }]))
+    assert.equal(aiListView(lots, { query: 'qwen' }).rows.length, AI_LIST_LONG)
+  })
+
+  test('says what it found and shows in the language picked', () => {
+    const catalog = (code) => JSON.parse(readFileSync(new URL(`../../app/i18n/locales/${code}.json`, import.meta.url), 'utf8'))
+    registerCatalogs({ de: () => catalog('de') })
+    try {
+      setLanguage('de')
+      const many = Array.from({ length: 12 }, (_, i) => device(i))
+      assert.equal(describeAIListShown(aiListView(many)), catalog('de')['Showing {shown} of {count}'].replace('{shown}', '8').replace('{count}', '12'))
+      assert.equal(describeAIListFound(aiListView(many, { query: 'desk 1' })), catalog('de')['Matching devices: {count}'].replace('{count}', '3'))
+      assert.equal(describeAIListFound(aiListView(many, { query: 'zzz' })), catalog('de')['No device has that name or model.'])
+    } finally {
+      setLanguage('en')
+    }
   })
 })
 

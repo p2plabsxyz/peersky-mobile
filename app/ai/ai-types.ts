@@ -23,6 +23,10 @@ export type AIDevice = {
 
 export type AIDeviceMark = 'prefer' | 'never'
 
+// A device list as searched now (ai-state.mjs aiListView): the rows shown,
+// whether it is long enough for a search box, and how many more there are.
+export type AIListView<T> = { rows: T[], long: boolean, query: boolean, total: number, found: number, more: number }
+
 // A stranger's device on the public mesh, by its key: no name. One marked
 // here that is not connected now is offline.
 export type AIStranger = {

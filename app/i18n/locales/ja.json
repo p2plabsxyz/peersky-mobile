@@ -2598,5 +2598,10 @@
   "Make a website": "ウェブサイトを作る",
   "Make a simple one-page website for a neighborhood bake sale.": "近所のお菓子販売会のための、1ページだけのシンプルなウェブサイトを作って。",
   "A VPN app hides your IP address from the sites and devices you reach.": "VPNアプリは、つながる先のサイトやデバイスからあなたのIPアドレスを隠します。",
-  "Lends on battery too, which may drain your battery.": "バッテリー駆動中も貸し出すため、バッテリーが減ることがあります。"
+  "Lends on battery too, which may drain your battery.": "バッテリー駆動中も貸し出すため、バッテリーが減ることがあります。",
+  "Search by name or model": "名前またはモデルで検索",
+  "No device has that name or model.": "その名前やモデルのデバイスはありません。",
+  "Matching devices: {count}": "一致するデバイス：{count}",
+  "Show more": "さらに表示",
+  "Showing {shown} of {count}": "{count} 件中 {shown} 件を表示"
 }

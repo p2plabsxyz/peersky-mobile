@@ -2841,5 +2841,10 @@
   "Make a website": "Zrób stronę internetową",
   "Make a simple one-page website for a neighborhood bake sale.": "Zrób prostą jednostronicową witrynę na sąsiedzki kiermasz ciast.",
   "A VPN app hides your IP address from the sites and devices you reach.": "Aplikacja VPN ukrywa twój adres IP przed stronami i urządzeniami, z którymi się łączysz.",
-  "Lends on battery too, which may drain your battery.": "Udostępnia także na baterii, co może rozładować baterię."
+  "Lends on battery too, which may drain your battery.": "Udostępnia także na baterii, co może rozładować baterię.",
+  "Search by name or model": "Szukaj według nazwy lub modelu",
+  "No device has that name or model.": "Żadne urządzenie nie ma takiej nazwy ani modelu.",
+  "Matching devices: {count}": "Pasujące urządzenia: {count}",
+  "Show more": "Pokaż więcej",
+  "Showing {shown} of {count}": "Pokazano {shown} z {count}"
 }
