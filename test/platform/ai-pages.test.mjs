@@ -392,6 +392,10 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     // A question that names a thing they spoke of is the model's, from that line.
     assert.deepEqual(aiSaidOfSelf(entries, "What's my dog's name?"), [])
     assert.deepEqual(aiSaidOfSelf(entries, 'What am I allergic to?'), [])
+    // Nor one that names a thing never spoken of here: another device may
+    // have it, and the model reads theirs too. Listed, the dog was the answer.
+    assert.deepEqual(aiSaidOfSelf(entries, "What's my cat's name?"), [])
+    assert.deepEqual(aiSaidOfSelf(entries, 'Who is my sister?'), [])
     // Nor any other question, nor with nothing said, nor what another device sent.
     assert.deepEqual(aiSaidOfSelf(entries, 'What is the capital of France?'), [])
     assert.deepEqual(aiSaidOfSelf([], 'Who am I?'), [])

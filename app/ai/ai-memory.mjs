@@ -148,6 +148,9 @@ const PERSON = /\b(?:i|we|my|our|me|us)\b/i
 const SELF_THINGS = 'name|nickname|age|birthday|job|work|profession|address|home ?town|city|country|favou?rite [\\p{L}-]+(?: [\\p{L}-]+)?|allerg(?:y|ies)|hobb(?:y|ies)|pets?|dogs?|cats?|wife|husband|partner|girlfriend|boyfriend|kids?|children|son|daughter|mother|father|mom|mum|dad|brother|sister|friend'
 const ABOUT_ME = new RegExp('(?<![\\p{L}\\p{N}])(?:about (?:me|myself)|who am i|(?:do|did|can|could|would) you (?:still |even |really )?(?:know|remember|recall) (?:me(?![\\p{L}\\p{N}])|who i am|my (?:' + SELF_THINGS + ')|the (?:name|nickname|age|birthday|job)s? of my (?:' + SELF_THINGS + ")|where i (?:live|work|study|am from)|what i (?:like|love|do for|am allergic to|told you|said about myself))|what(?:'s| is| are| was| were)? my (?:own |full |first |last |middle |real |best )?(?:" + SELF_THINGS + ")(?:'s? (?:" + SELF_THINGS + "))?|who(?:'s| is| are) my (?:" + SELF_THINGS + ")|when(?:'s| is| was) my (?:birthday|anniversary)|(?:what|which)(?:'s| is| are| was| were)? the (?:name|nickname|age|birthday|job)s? of my (?:" + SELF_THINGS + ')|(?:where|(?:what|which) (?:city|town|country)) (?:does|did|do) my (?:' + SELF_THINGS + ')(?: [\\p{L}-]+)? (?:live|work|study|come from|grow up)|how old (?:is|are|was) my (?:' + SELF_THINGS + ")|when(?:'s| is| was) my (?:" + SELF_THINGS + ")'s? (?:birthday|anniversary)|where (?:do|did) i (?:live|work|study|come from|grow up)|where am i from|what am i (?:allergic to|called|named)|what do i (?:do for (?:a living|work)|like|love|prefer|hate|dislike)|how old am i)(?![\\p{L}\\p{N}])", 'iu')
 
+// A thing such a question names, as one word: "cat" of "what's my cat's name?".
+const SELF_THING = new RegExp('^(?:' + SELF_THINGS + ')$', 'iu')
+
 /** Whether a question is about the person who asks it ("what do you know about me?"). */
 export function aiAsksAboutMe (question) {
   return ABOUT_ME.test(String(question || '').slice(0, 4000).replace(/[‘’]/g, "'"))
@@ -213,9 +216,10 @@ function selfFacts (entries, question) {
  * What the person said of themselves on this phone, for a question that
  * asks for all of it ("what do you know about me?", "who am I?"): their own
  * words, newest first, at most eight, each one line. None for a question
- * that names a thing they spoke of ("what's my dog's name?"), which a model
- * answers from that line, nor for any other question. What other devices
- * sent is left out: AI Chat shows these words as its own answer.
+ * that names a thing ("what's my dog's name?", "who is my sister?"), which a
+ * model answers from what they said of it, here or on their other devices,
+ * nor for any other question. What other devices sent is left out: AI Chat
+ * shows these words as its own answer.
  */
 export function aiSaidOfSelf (entries, question) {
   const text = String(question || '').slice(0, 4000)
@@ -224,6 +228,9 @@ export function aiSaidOfSelf (entries, question) {
   if (said.length === 0) return []
   const asked = plainWords(text)
   for (const entry of said) for (const word of plainWords(entry.content)) if (asked.has(word)) return []
+  // One never spoken of here ("what's my cat's name?" with only the dog
+  // told here): another device may have it. Listed, the dog was the answer.
+  for (const word of asked) if (SELF_THING.test(word)) return []
   const seen = new Set()
   const out = []
   for (const entry of said.slice().reverse()) {
