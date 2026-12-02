@@ -105,7 +105,7 @@ import { MapCard, SourceCards } from './AISources'
 import { AISiteCard, type AISiteLink } from './AISiteCard'
 import { SITE_MAX_TOKENS, asksForSite, publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
-import { budgetFor, cleanAttached, MAX_ATTACHMENTS, messageContent, pictureRefusal, planFiles, textTokens } from './attachments.mjs'
+import { budgetFor, cleanAttached, earlierNote, KEPT_SIDE, MAX_ATTACHMENTS, messageContent, pictureRefusal, picturesAgain, planFiles, scaledSize, textTokens, THUMB_SIDE } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
 import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
@@ -788,6 +788,13 @@ export function AIChatScreen ({
     runRef.current = run
     askedAtRef.current.set(answerId, Date.now())
     setAnswering(true)
+    const back = await picturesBack(history, files, model || '')
+    files = [...files, ...back.own]
+    // Sending earlier pictures, it is about them as a question with files
+    // is, and is never searched: searched for its words, the pages found
+    // buried the picture.
+    const withFiles = files.length > 0 || back.again.length > 0
+    run.auto = !search && !withFiles
     // With memory on, the newest prompts and answers from AI Chat and P2PMD
     // go first, as PeerSky Desktop sends them (ai-memory.mjs). An incognito
     // chat neither reads nor writes memory.
@@ -917,18 +924,23 @@ export function AIChatScreen ({
       })
       const messages = buildAIChatMessages(history, { answerTokens: asksForSite(question) ? SITE_MAX_TOKENS : 0 }) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
-      // the model reads at once (the desktop's limits, attachments.mjs).
-      if (files.length > 0) {
+      // the model reads at once (the desktop's limits, attachments.mjs), then
+      // the earlier pictures that go again in what room is left. Earlier
+      // files that do not go are named to the model (earlierNote).
+      if (withFiles || back.unsent.length > 0) {
         // A question of files alone has no text of its own, so the turns
         // have no place for it yet.
         const alone = !question.trim()
         const earlier = alone ? messages : messages.slice(0, -1)
         const usedTokens = earlier.reduce((sum, message) => sum + textTokens(String(message.content)), textTokens(context))
         const planned = planFiles(files, budgetFor({ usedTokens }))
-        const turn = { role: 'user', content: messageContent(question, planned.take) }
+        const more = planFiles(back.again.map((again) => again.item), planned.rest)
+        const left = back.again.filter((again) => !more.take.includes(again.item)).map((again) => again.file)
+        const turn = { role: 'user', content: messageContent(question, [...planned.take, ...more.take], earlierNote([...back.unsent, ...left])) }
         if (alone) messages.push(turn)
         else messages[messages.length - 1] = turn
-        if (planned.left.length > 0 && mountedRef.current) setFileNote(t('Some files did not fit what the model reads at once, so they were left out.'))
+        if (mountedRef.current && (planned.left.length > 0 || left.length > 0)) setFileNote(t('Some files did not fit what the model reads at once, so they were left out.'))
+        else if (mountedRef.current && back.missed) setFileNote(t('Earlier pictures in this chat did not go again, so the answer is from what was said about them.'))
       }
       // own: the chat stays on the person's own devices, never the public
       // mesh (the backend's chatStart).
@@ -947,7 +959,7 @@ export function AIChatScreen ({
         // as a place to go does.
         ...(linked
           ? { pages: linked.pages, unread: linked.unread }
-          : files.length > 0 || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+          : withFiles || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote). PeerSky's own
@@ -993,7 +1005,7 @@ export function AIChatScreen ({
         return
       }
       run.streamId = reply.streamId
-      if (search && run.question && files.length === 0 && !linked && !help) void findMap(answerId, run.question, run.reply)
+      if (search && run.question && !withFiles && !linked && !help) void findMap(answerId, run.question, run.reply)
       // The model it was planned on, until the answer's route says.
       updateMessages((current) => setAIAnswerModel(current, answerId, reply.model) as AIMessage[])
       await readAnswer(run)
@@ -1066,6 +1078,51 @@ export function AIChatScreen ({
     }
   }
 
+  // The ids of the models on the person's devices that read pictures.
+  async function visionModels () {
+    try {
+      const reply = await call(RPC_AI_MEDIA, { op: 'picture-info' })
+      return reply?.ok && Array.isArray(reply.vision) ? reply.vision as unknown[] : []
+    } catch {
+      return []
+    }
+  }
+
+  // Pictures that go with a question again: its own once the app no longer
+  // has them (Try again or an edit after a restart), and for a follow-up
+  // the newest few of earlier questions (attachments.mjs picturesAgain),
+  // from what the app read, the copy kept with the chat (ai-chats.mjs), or
+  // the small copy it shows. unsent: earlier files that do not go, named to
+  // the model; missed: one of those pictures could not go at all.
+  async function picturesBack (history: AIMessage[], files: Attachment[], model: string) {
+    const asked = history[history.length - 1] as ChatMessage | undefined
+    const earlier = history.slice(0, -1).filter((message) => message.role === 'user') as ChatMessage[]
+    const again = picturesAgain(earlier.map((message) => message.files || [])) as Set<ChatFile>
+    const own = files.length === 0 ? (asked?.files || []).filter((file) => file.kind === 'image') : []
+    const none = { own: [] as Attachment[], again: [] as Array<{ file: ChatFile, item: Attachment }>, unsent: earlier.flatMap((message) => message.files || []), missed: again.size > 0 }
+    if (own.length === 0 && again.size === 0) return { ...none, missed: false }
+    if (pictureRefusal(await visionModels(), model)) return none
+    const read = new Map([...filesRef.current.values()].flat().map((file) => [file.id, file]))
+    const kept = [...own, ...again].some((file) => !read.get(file.id || '')?.keep) ? await getAIChatHistory().pictures(chatIdRef.current) : new Map()
+    const copy = (file: ChatFile, name: string): Attachment | null => {
+      const session = read.get(file.id || '')
+      const stored = kept.get(file.id || '')
+      const url = session?.keep || stored?.url || session?.dataUrl || file.thumb
+      if (!url) return null
+      const size = session?.keep ? scaledSize(session.width || 0, session.height || 0, KEPT_SIDE) : stored || (session?.dataUrl ? session : { width: THUMB_SIDE, height: THUMB_SIDE })
+      return { id: file.id || '', name, kind: 'image', dataUrl: url, width: size.width, height: size.height }
+    }
+    const pairs = [...again].map((file) => ({ file, item: copy(file, `${file.name} (sent earlier)`) }))
+    const going = pairs.filter((pair): pair is { file: ChatFile, item: Attachment } => pair.item !== null)
+    const sent = new Set(going.map((pair) => pair.file))
+    return {
+      own: own.map((file) => copy(file, file.name)).filter((item): item is Attachment => item !== null),
+      again: going,
+      unsent: earlier.flatMap((message) => (message.files || []).filter((file) => !sent.has(file))),
+      missed: going.length < pairs.length
+    }
+  }
+
   // The answer's id once it is asked, else ''. onAsked hears it first,
   // before the answer can come: PeerSky's own answer comes at once.
   function sendQuestion (question: string, search: boolean, files: Attachment[] = [], { askFirst = false, voice = false, onAsked }: { askFirst?: boolean, voice?: boolean, onAsked?: (answerId: string) => void } = {}) {
@@ -1084,6 +1141,11 @@ export function AIChatScreen ({
     list.follow()
     savedAtRef.current = Date.now()
     saveChat()
+    // Its pictures' copies are kept with the chat, while the chat is kept.
+    const pictures = files.filter((file) => file.kind === 'image' && file.keep)
+    if (pictures.length > 0 && isAIMemoryOn() && !isIncognitoChat(chatIdRef.current)) {
+      void getAIChatHistory().keepPictures(chatIdRef.current, pictures.map((file) => ({ id: file.id, url: file.keep, ...scaledSize(file.width || 0, file.height || 0, KEPT_SIDE) })))
+    }
     onAsked?.(answer.id)
     void ask(history, answer.id, selectedModel?.id, search, files, { voice })
     return answer.id
@@ -1111,12 +1173,7 @@ export function AIChatScreen ({
     // Pictures go only to a model that reads them: said plainly, and
     // nothing is sent.
     if (files.some((file) => file.kind === 'image')) {
-      let vision: unknown[] = []
-      try {
-        const reply = await call(RPC_AI_MEDIA, { op: 'picture-info' })
-        vision = reply?.ok && Array.isArray(reply.vision) ? reply.vision : []
-      } catch {}
-      const why = pictureRefusal(vision, selectedModel?.id || '')
+      const why = pictureRefusal(await visionModels(), selectedModel?.id || '')
       if (why) {
         setFileNote(why === 'model'
           ? t('This model reads text only, so it can\'t see pictures. Pick a model that reads pictures, or remove the picture.')

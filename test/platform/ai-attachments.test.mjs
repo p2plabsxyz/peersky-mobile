@@ -3,15 +3,21 @@ import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
 import {
+  EARLIER_PICTURES,
+  KEPT_SIDE,
   MAX_ATTACHMENTS,
+  MAX_KEPT_CHARS,
   MAX_REMOTE_BYTES,
   MAX_THUMB_CHARS,
   budgetFor,
   cleanAttached,
   decodeText,
+  earlierNote,
   fileKind,
   messageContent,
   pictureRefusal,
+  pictureTokens,
+  picturesAgain,
   planFiles,
   scaledSize,
   sizeText,
@@ -19,15 +25,24 @@ import {
   withThumbsWithin
 } from '../../app/ai/attachments.mjs'
 import {
+  AI_CHAT_PICTURES_FILE,
   aiChatTitle,
+  createAIChatHistory,
+  keepChatPictures,
+  MAX_SAVED_CHATS,
   MAX_THUMBS_CHARS,
   parseAIChats,
+  parseKeptPictures,
   restoreAIMessages,
   saveAIChat,
   savedAIMessage,
-  serializeAIChats
+  serializeAIChats,
+  serializeKeptPictures
 } from '../../app/ai/ai-chats.mjs'
-import { createAIUserMessage } from '../../app/ai/ai-chat.mjs'
+import { aiChatStaysOwn, aiRetryWithoutMemory, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
+import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
+import { PRIVATE_APP_FILES } from '../../backend/hyper/private-app-files.mjs'
+import { P2P_IDENTITY_ENTRIES } from '../../backend/hyper/p2p-reset.mjs'
 
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
 const bytes = (text) => new TextEncoder().encode(text)
@@ -79,12 +94,128 @@ describe('files in AI Chat on the phone', () => {
 
   test('the chat sends files only to its model, and says so', async () => {
     const chat = await read('app/ai/AIChatScreen.tsx')
-    assert.match(chat, /const why = pictureRefusal\(vision, selectedModel\?\.id \|\| ''\)/)
+    assert.match(chat, /const why = pictureRefusal\(await visionModels\(\), selectedModel\?\.id \|\| ''\)/)
     assert.match(chat, /t\('Files go only to the model this chat uses\.'\)/)
-    assert.match(chat, /messageContent\(question, planned\.take\)/)
+    assert.match(chat, /messageContent\(question, \[\.\.\.planned\.take, \.\.\.more\.take\], earlierNote\(\[\.\.\.back\.unsent, \.\.\.left\]\)\)/)
     // The pickers' own copies go once a file is read.
     const reader = await read('app/ai/attachments-read.ts')
     assert.match(reader, /\} finally \{\n\s+forget\(asset\.uri\)/)
+  })
+})
+
+describe('a follow-up about a picture sent earlier, on the phone', () => {
+  const jpeg = (n = 40) => 'data:image/jpeg;base64,' + 'A'.repeat(n)
+  const pic = (id, name = `${id}.jpg`) => ({ id, name, kind: 'image' })
+
+  test('sends again the newest few pictures of earlier questions, as the desktop does', () => {
+    assert.equal(EARLIER_PICTURES, 4)
+    const a = [pic('a1'), { name: 'n.pdf', kind: 'text' }, pic('a2')]
+    const b = [pic('b1')]
+    const c = [pic('c1'), pic('c2')]
+    assert.deepEqual([...picturesAgain([a, b, c])].map((f) => f.id), ['c1', 'c2', 'b1', 'a1'])
+    assert.equal(picturesAgain([[{ name: 'x.txt', kind: 'text' }], undefined]).size, 0)
+    assert.ok(4 * pictureTokens(KEPT_SIDE, 768) < budgetFor({ usedTokens: 800 }).tokens)
+    // Earlier pictures take what room the question's own files leave.
+    const own = planFiles([{ name: 'new.jpg', kind: 'image', dataUrl: jpeg(), width: 1568, height: 1176 }], budgetFor())
+    assert.ok(own.rest.tokens < budgetFor().tokens - 2000)
+    assert.ok(own.rest.bytes < MAX_REMOTE_BYTES)
+  })
+
+  test('tells the model which earlier files did not go, so it answers from what it said about them', () => {
+    assert.equal(earlierNote([]), '')
+    assert.equal(earlierNote([pic('p', 'photo.jpg')]), '[Earlier picture photo.jpg was not sent again; if asked about it, answer from what you said before]')
+    assert.equal(earlierNote([pic('a'), { name: 'notes.pdf', kind: 'text' }]), '[Earlier files a.jpg and notes.pdf were not sent again; if asked about them, answer from what you said before]')
+    assert.equal(messageContent('What colour was the car?', [], earlierNote([pic('c', 'car.jpg')])), '[Earlier picture car.jpg was not sent again; if asked about it, answer from what you said before]\n\nWhat colour was the car?')
+    const parts = messageContent('And now?', [{ name: 'car.jpg (sent earlier)', kind: 'image', dataUrl: jpeg() }])
+    assert.equal(parts[0].text, 'Pictures, in the order they come: car.jpg (sent earlier)\n\nAnd now?')
+  })
+
+  test('keeps each picture\'s copy at the size models read, by its id, never in the chat itself', async () => {
+    const files = cleanAttached([
+      { id: 'att-mx5-1', name: 'car.jpg', kind: 'image', keep: jpeg(), dataUrl: jpeg() },
+      { id: '../ai-memory.json', name: 'odd.jpg', kind: 'image' },
+      { id: 'att-mx5-2', name: 'n.txt', kind: 'text' }
+    ])
+    assert.deepEqual(files, [{ name: 'car.jpg', kind: 'image', id: 'att-mx5-1' }, { name: 'odd.jpg', kind: 'image' }, { name: 'n.txt', kind: 'text' }])
+    const reader = await read('app/ai/attachments-read.ts')
+    assert.match(reader, /const keep = await copyOf\(picture\.uri, picture\.width, picture\.height, KEPT_SIDE, MAX_KEPT_CHARS, \[0\.6, 0\.4\]\)/)
+  })
+
+  test('a chat keeps the copies a follow-up sends, the newest within one file, and checks each', () => {
+    let list = []
+    list = keepChatPictures(list, 'chat-1', [{ id: 'att-1', url: jpeg(), width: 1024, height: 683 }], 1)
+    list = keepChatPictures(list, 'chat-2', [{ id: 'att-9', url: jpeg() }], 2)
+    list = keepChatPictures(list, 'chat-1', [2, 3, 4, 5, 6].map((n) => ({ id: `att-${n}`, url: jpeg() })), 3)
+    // The question's own first, in order, then the chat's newest: what picturesAgain picks.
+    assert.deepEqual(list.filter((p) => p.chat === 'chat-1').map((p) => p.id), ['att-2', 'att-3', 'att-4', 'att-5'])
+    assert.deepEqual(list.find((p) => p.chat === 'chat-2'), { id: 'att-9', chat: 'chat-2', at: 2, url: jpeg(), width: KEPT_SIDE, height: KEPT_SIDE })
+    // Nothing but a JPEG, by a picture's id, for a chat that is kept.
+    const bad = keepChatPictures([], 'chat-3', [
+      { id: 'att-a', url: 'data:image/png;base64,AAAA' },
+      { id: 'att-b', url: 'https://example.com/a.jpg' },
+      { id: 'Bad Id', url: jpeg() },
+      { id: 'att-c', url: jpeg(MAX_KEPT_CHARS) }
+    ])
+    assert.deepEqual(bad, [])
+    assert.deepEqual(keepChatPictures([], 'incognito-x', [{ id: 'att-d', url: jpeg() }]), [])
+    // Read back as written; past one file's room the oldest go.
+    assert.deepEqual(parseKeptPictures(serializeKeptPictures(list)), list)
+    assert.deepEqual(parseKeptPictures('{"pictures":[{"id":"att-1","chat":"c","url":"javascript:1"}]}'), [])
+    const big = Array.from({ length: 12 }, (_, n) => ({ id: `att-big-${n}`, chat: `chat-${n}`, at: n + 1, url: jpeg(200 * 1024), width: 1024, height: 768 }))
+    const kept = parseKeptPictures(serializeKeptPictures(big.slice().reverse()))
+    assert.ok(kept.length < big.length && kept.length >= 8)
+    assert.equal(kept[0].id, 'att-big-11')
+    assert.ok(serializeKeptPictures(big).length <= 2 * 1024 * 1024)
+  })
+
+  test('copies go with their chat: deleted, let go for newer chats, or Clear AI memory', async () => {
+    const files = new Map()
+    const call = async (command, payload) => {
+      if (command === RPC_PRIVATE_APP_FILE_READ) return { ok: true, text: files.get(payload.name) ?? null }
+      if (command === RPC_PRIVATE_APP_FILE_WRITE) { files.set(payload.name, payload.text); return { ok: true } }
+      return { ok: false }
+    }
+    const history = createAIChatHistory(call)
+    const asked = (n) => [{ ...createAIUserMessage('what is this?'), files: [{ id: `att-${n}`, name: `p${n}.jpg`, kind: 'image' }] }]
+    await history.save({ id: 'chat-a', messages: asked(1) })
+    await history.keepPictures('chat-a', [{ id: 'att-1', url: jpeg() }])
+    await history.save({ id: 'chat-b', messages: asked(2) })
+    await history.keepPictures('chat-b', [{ id: 'att-2', url: jpeg() }])
+    assert.deepEqual([...(await history.pictures('chat-a')).keys()], ['att-1'])
+    assert.equal(createAIChatHistory(call) !== history && (await createAIChatHistory(call).pictures('chat-b')).get('att-2').url, jpeg())
+    await history.remove('chat-a')
+    assert.equal((await history.pictures('chat-a')).size, 0)
+    assert.equal(parseKeptPictures(files.get(AI_CHAT_PICTURES_FILE)).length, 1)
+    // The oldest chat let go for a newer one takes its pictures along.
+    for (let n = 0; n < MAX_SAVED_CHATS; n++) await history.save({ id: `chat-n${n}`, messages: asked(100 + n) })
+    assert.equal((await history.pictures('chat-b')).size, 0)
+    await history.keepPictures('chat-n1', [{ id: 'att-101', url: jpeg() }])
+    await history.clear()
+    assert.deepEqual(parseKeptPictures(files.get(AI_CHAT_PICTURES_FILE)), [])
+  })
+
+  test('kept like the chats: locked with the chat key, cleared with all P2P data, never backed up', async () => {
+    assert.ok(PRIVATE_APP_FILES.includes(AI_CHAT_PICTURES_FILE))
+    assert.ok(P2P_IDENTITY_ENTRIES.includes(AI_CHAT_PICTURES_FILE))
+    assert.doesNotMatch(await read('backend/backup/phone-backup.mjs'), /ai-sent-pictures/)
+    // The settings' Clear takes the chats and their pictures (history.clear).
+    assert.match(await read('app/settings/AI.tsx'), /void getAIChatHistory\(\)\.clear\(\)/)
+  })
+
+  test('a chat with a picture stays on the person\'s own devices, sent again or not, and never in memory', async () => {
+    const history = [{ role: 'user', content: 'what is this?', files: [{ id: 'att-1', name: 'car.jpg', kind: 'image' }] }, { role: 'assistant', content: 'A red car.' }]
+    assert.equal(aiChatStaysOwn({ files: 0, memory: '', history }), true)
+    assert.equal(aiRetryWithoutMemory({ ok: false, code: 'ERR_NO_ROUTE' }, { files: 0, memory: 'lines', publicMesh: true, history }), false)
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /aiChatStaysOwn\(\{ files: files\.length, memory: memory\.text, history \}\)/)
+    // Memory keeps the words asked and answered, never a file or picture.
+    assert.match(chat, /getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: chatId, prompt: question, answer: answer\.content, model: answer\.model \}\)/)
+    // Kept only while the chat is kept, and never for an incognito chat.
+    assert.match(chat, /if \(pictures\.length > 0 && isAIMemoryOn\(\) && !isIncognitoChat\(chatIdRef\.current\)\) \{/)
+    // A follow-up that sends earlier pictures is never searched.
+    assert.match(chat, /: withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :/)
+    // Pages reach no private file of the app.
+    for (const page of ['app/ai/llm-page-host.ts', 'app/ai/page-ai.mjs']) assert.doesNotMatch(await read(page), /RPC_PRIVATE_APP_FILE/)
   })
 })
 
@@ -107,7 +238,7 @@ describe('previews of the files in AI Chat on the phone', () => {
       null
     ])
     assert.deepEqual(files, [
-      { name: 'cat.jpg', kind: 'image', size: 2048, thumb: thumb() },
+      { name: 'cat.jpg', kind: 'image', size: 2048, thumb: thumb(), id: 'att-1' },
       { name: 'paper.pdf', kind: 'text', size: 9000, pages: 12 },
       { name: 'far.png', kind: 'image' },
       { name: 'big.jpg', kind: 'image' },
@@ -163,7 +294,7 @@ describe('previews of the files in AI Chat on the phone', () => {
     assert.doesNotMatch(files, /WebView|Linking|openURL/)
     // The small copy is made on the phone, and its file goes once read.
     const reader = await read('app/ai/attachments-read.ts')
-    assert.match(reader, /const thumb = await thumbOf\(picture\.uri, picture\.width, picture\.height\)/)
+    assert.match(reader, /const thumb = await copyOf\(picture\.uri, picture\.width, picture\.height, THUMB_SIDE, MAX_THUMB_CHARS, \[0\.7, 0\.5\]\)/)
     assert.match(reader, /\} finally \{\n\s+if \(saved\) forget\(saved\.uri\)/)
   })
 })

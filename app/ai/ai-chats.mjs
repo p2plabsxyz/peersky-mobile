@@ -5,14 +5,23 @@
 // the app's private files, locked with the chat key (backend/hyper/
 // private-app-files.mjs), so a locked phone shows none of it, and Clear all
 // P2P data and Clear AI memory take it with them.
+//
+// The pictures sent in them are kept beside them the same way, a copy of
+// each at the size models read (attachments.mjs KEPT_SIDE), so a follow-up
+// sends them again after the app starts again: a chat keeps the ones a
+// follow-up sends (EARLIER_PICTURES), the newest within one file's room,
+// and they go with their chat.
 
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 import { aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
-import { cleanAttached, withThumbsWithin } from './attachments.mjs'
+import { EARLIER_PICTURES, KEPT_SIDE, MAX_KEPT_CHARS, PICTURE_ID, THUMB_URL, cleanAttached, withThumbsWithin } from './attachments.mjs'
 import { cleanAISplit } from '../settings/ai-state.mjs'
 import { siteRecord } from './site.mjs'
 
 export const AI_CHATS_FILE = 'ai-chats.json'
+export const AI_CHAT_PICTURES_FILE = 'ai-sent-pictures.json'
+// Under the backend's 2 MiB for one of the app's private files.
+const MAX_PICTURES_JSON = 1800 * 1024
 export const MAX_SAVED_CHATS = 50
 // A chat keeps its newest messages, and each message this much of itself.
 export const MAX_SAVED_MESSAGES = 120
@@ -253,6 +262,46 @@ export function aiChatSummaries (chats, query = '') {
   }))
 }
 
+function cleanKeptPicture (p) {
+  if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !PICTURE_ID.test(p.id)) return null
+  if (typeof p.chat !== 'string' || !CHAT_ID.test(p.chat) || isIncognitoChat(p.chat)) return null
+  if (typeof p.url !== 'string' || p.url.length > MAX_KEPT_CHARS || !THUMB_URL.test(p.url)) return null
+  const side = (n) => (Number.isSafeInteger(n) && n > 0 && n <= KEPT_SIDE ? n : KEPT_SIDE)
+  return { id: p.id, chat: p.chat, at: Number.isSafeInteger(p.at) && p.at > 0 ? p.at : 0, url: p.url, width: side(p.width), height: side(p.height) }
+}
+
+/** The kept pictures in a file's text, each one checked, newest first. */
+export function parseKeptPictures (text) {
+  let raw = null
+  try {
+    raw = typeof text === 'string' && text ? JSON.parse(text) : null
+  } catch {}
+  return (Array.isArray(raw?.pictures) ? raw.pictures : []).map(cleanKeptPicture).filter(Boolean).sort((a, b) => b.at - a.at)
+}
+
+/** The file's text, the oldest pictures let go until it fits. */
+export function serializeKeptPictures (list) {
+  let kept = list
+  let text = JSON.stringify({ version: 1, pictures: kept })
+  while (text.length > MAX_PICTURES_JSON && kept.length > 0) {
+    kept = kept.slice(0, -1)
+    text = JSON.stringify({ version: 1, pictures: kept })
+  }
+  return text
+}
+
+/**
+ * The kept pictures with a question's own kept for its chat ({ id, url,
+ * width, height }), the ones a follow-up sends again (attachments.mjs
+ * picturesAgain): the question's first, then the chat's newest.
+ */
+export function keepChatPictures (list, chat, pictures, now = Date.now()) {
+  const added = pictures.map((p) => cleanKeptPicture({ ...p, chat, at: now })).filter(Boolean).slice(0, EARLIER_PICTURES)
+  const ids = new Set(added.map((p) => p.id))
+  const own = [...added, ...list.filter((p) => p.chat === chat && !ids.has(p.id))].slice(0, EARLIER_PICTURES)
+  return [...own, ...list.filter((p) => p.chat !== chat)].sort((a, b) => b.at - a.at)
+}
+
 /**
  * The past chats over the backend's private file calls. call(command,
  * payload) is the app's RPC. Writes go one after another; a read is kept
@@ -260,7 +309,35 @@ export function aiChatSummaries (chats, query = '') {
  */
 export function createAIChatHistory (call) {
   let chats = null
+  let pictures = null
   let task = Promise.resolve()
+
+  async function loadPictures () {
+    if (pictures) return pictures
+    const reply = await call(RPC_PRIVATE_APP_FILE_READ, { name: AI_CHAT_PICTURES_FILE })
+    if (!reply?.ok) throw new Error(reply?.error || 'Could not read the pictures')
+    pictures = parseKeptPictures(reply.text)
+    return pictures
+  }
+
+  function savePictures (next) {
+    pictures = next
+    task = task.then(async () => {
+      const reply = await call(RPC_PRIVATE_APP_FILE_WRITE, { name: AI_CHAT_PICTURES_FILE, text: serializeKeptPictures(next) })
+      if (!reply?.ok) throw new Error(reply?.error || 'Could not save the pictures')
+    }).catch((error) => {
+      pictures = null
+      console.warn('[AI chats]', error?.message || error)
+    })
+    return task
+  }
+
+  // The pictures of chats that are gone go with them.
+  async function dropPictures (ids) {
+    const list = await loadPictures()
+    const next = list.filter((p) => !ids.includes(p.chat))
+    if (next.length !== list.length) await savePictures(next)
+  }
 
   async function load () {
     if (chats) return chats
@@ -299,9 +376,13 @@ export function createAIChatHistory (call) {
     },
     async save (chat) {
       try {
-        const next = saveAIChat(await load(), chat)
+        const before = await load()
+        const next = saveAIChat(before, chat)
         chats = next
         await save(next)
+        // A chat let go for the newest takes its pictures along.
+        const gone = before.filter((old) => !next.some((kept) => kept.id === old.id)).map((old) => old.id)
+        if (gone.length > 0) await dropPictures(gone)
       } catch {}
     },
     async remove (id) {
@@ -309,11 +390,27 @@ export function createAIChatHistory (call) {
         const next = removeAIChat(await load(), id)
         chats = next
         await save(next)
+        await dropPictures([id])
       } catch {}
     },
     async clear () {
       chats = []
       await save([])
+      await savePictures([])
+    },
+    /** The copies kept of a chat's pictures, by picture id. */
+    async pictures (id) {
+      try {
+        return new Map((await loadPictures()).filter((p) => p.chat === id).map((p) => [p.id, p]))
+      } catch {
+        return new Map()
+      }
+    },
+    /** Keeps the copies of a question's pictures with its chat. */
+    async keepPictures (id, list) {
+      try {
+        await savePictures(keepChatPictures(await loadPictures(), id, list))
+      } catch {}
     }
   }
 }

@@ -2312,6 +2312,7 @@
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "PeerSky dùng micrô khi bạn nói chuyện với AI Chat ở chế độ giọng nói, khi đó lời bạn nói được chuyển thành văn bản ngay trên điện thoại này, và khi trang web bạn truy cập yêu cầu và bạn cho phép.",
   "Ready for voice mode in AI Chat": "Sẵn sàng cho chế độ giọng nói trong AI Chat",
   "Some files did not fit what the model reads at once, so they were left out.": "Một số tệp vượt quá lượng mà mô hình đọc được trong một lần, nên đã bị bỏ qua.",
+  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "Các hình ảnh trước đó trong cuộc trò chuyện này không được gửi lại, nên câu trả lời dựa trên những gì đã nói về chúng.",
   "Speaking…": "Đang nói…",
   "Speech to text": "Chuyển giọng nói thành văn bản",
   "Starting…": "Đang bắt đầu…",

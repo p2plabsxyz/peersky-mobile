@@ -2312,6 +2312,7 @@
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "你在語音模式下和 AI Chat 對話時，PeerSky 會使用麥克風，你說的話會在這支手機上轉成文字；你造訪的網站要求使用且你允許存取時，它也會使用麥克風。",
   "Ready for voice mode in AI Chat": "已可在 AI Chat 中使用語音模式",
   "Some files did not fit what the model reads at once, so they were left out.": "有些檔案超出了模型一次能讀取的量，因此沒有加入。",
+  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "此聊天中先前的圖片沒有再次傳送，因此回答依據的是先前對它們的描述。",
   "Speaking…": "正在說話…",
   "Speech to text": "語音轉文字",
   "Starting…": "正在開始…",

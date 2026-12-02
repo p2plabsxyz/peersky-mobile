@@ -19,11 +19,11 @@ import {
 // The app's own files that hold chats or notes: what was typed in each chat
 // and not sent, with the chat each tab is on, the recent notes with their
 // keys, what AI Chat and P2PMD remember when memory is on, AI Chat's past
-// chats, the drafts in AI Chat's chats and agents', and which notes AI
-// wrote from memory. The app reads
+// chats and the copies of the pictures sent in them, the drafts in AI
+// Chat's chats and agents', and which notes AI wrote from memory. The app reads
 // and writes them through here, where the chat key is (sealed-file.mjs), and
 // a file from before it is locked the first time it is read.
-export const PRIVATE_APP_FILES = Object.freeze(['peerchat-ui-state.json', 'p2pmd-room-history.json', 'ai-memory.json', 'ai-chats.json', 'ai-drafts.json', 'p2pmd-ai-notes.json'])
+export const PRIVATE_APP_FILES = Object.freeze(['peerchat-ui-state.json', 'p2pmd-room-history.json', 'ai-memory.json', 'ai-chats.json', 'ai-sent-pictures.json', 'ai-drafts.json', 'p2pmd-ai-notes.json'])
 // AI Chat's agents, their chats, where their runs got to, what they
 // remember and the files dropped on them (ai/agent-files.mjs): locked with
 // the same key, and with the rest below when a file is found plain. The

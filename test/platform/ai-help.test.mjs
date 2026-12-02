@@ -94,7 +94,7 @@ describe('PeerSky help on the phone: in the chat', () => {
   test('answers from the help with no web search and no memory, and only without files or links', () => {
     const screen = readFileSync(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
     assert.match(screen, /const help = files\.length === 0 && !linked && !fromMemory \? aiPeerskyHelp\(question/)
-    assert.match(screen, /files\.length > 0 \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\}/)
+    assert.match(screen, /withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\}/)
     assert.match(screen, /const memory = keep && !help/)
   })
 })

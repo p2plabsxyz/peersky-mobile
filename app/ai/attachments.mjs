@@ -23,6 +23,15 @@ export const MAX_REMOTE_BYTES = 3.5 * 1024 * 1024
 // Pictures go at most this many pixels on the longer side.
 export const PICTURE_SIDE = 1568
 export const MIN_PICTURE_SIDE = 448
+// A follow-up sends the pictures of earlier questions again, the newest
+// this many, as PeerSky Desktop does: at 1024 pixels a photo takes 1,000 to
+// 1,400 tokens, so four fit beside a short chat in the 8,192 most models
+// here read at once. A follow-up is most often about the last one or two.
+export const EARLIER_PICTURES = 4
+// The copy of a sent picture kept with the chat for that (ai-chats.mjs):
+// this many pixels on its longer side, and this long as a data URL.
+export const KEPT_SIDE = 1024
+export const MAX_KEPT_CHARS = 256 * 1024
 // Files held in the message box at once.
 export const MAX_ATTACHMENTS = 10
 const MIN_CUT_TOKENS = 256
@@ -293,7 +302,8 @@ export function budgetFor ({ contextTokens = 8192, usedTokens = 0, usedBytes = 0
  * Which files go with a question, within the budget: the smallest first,
  * then a text file that did not fit whole goes in part when enough room is
  * left for it to be worth reading. What goes keeps the order it was
- * attached in. { take, cut, left }.
+ * attached in. { take, cut, left, rest }: rest is the budget left, for
+ * earlier pictures.
  */
 export function planFiles (items, budget) {
   let { tokens, bytes, parts, text: chars } = budget
@@ -334,22 +344,53 @@ export function planFiles (items, budget) {
     if (chosen.has(i)) take.push(chosen.get(i))
     else left.push(item.name)
   }
-  return { take, cut, left }
+  return { take, cut, left, rest: { tokens: Math.max(0, tokens), bytes: Math.max(0, bytes), parts, text: Math.max(0, chars) } }
 }
 
 /**
  * A question's content with its files: text alone, or with pictures a list
- * of parts, the text first.
+ * of parts, the text first. note: a word on earlier files first
+ * (earlierNote).
  */
-export function messageContent (prompt, items = []) {
+export function messageContent (prompt, items = [], note = '') {
   const texts = items.filter((i) => i.kind !== 'image').map((i) => fileBlock(i.name, i.text || '', i.cut === true))
   const pictures = items.filter((i) => i.kind === 'image')
   const names = pictures.length ? `Pictures, in the order they come: ${pictures.map((p) => cleanName(p.name)).join('; ')}` : ''
   const words = String(prompt || '')
   const question = words || (pictures.length && !texts.length ? (pictures.length === 1 ? 'What is in this picture?' : 'What is in these pictures?') : '')
-  const text = [...texts, names, question].filter(Boolean).join('\n\n')
+  const text = [note, ...texts, names, question].filter(Boolean).join('\n\n')
   if (!pictures.length) return text
   return [{ type: 'text', text }, ...pictures.map((p) => ({ type: 'image_url', image_url: { url: p.dataUrl } }))]
+}
+
+/**
+ * The pictures of earlier questions that go again with a follow-up: the
+ * newest EARLIER_PICTURES, the latest question's first, each question's in
+ * the order attached. questions: each earlier question's files as the chat
+ * keeps them (cleanAttached), the oldest first. A Set of the files picked.
+ */
+export function picturesAgain (questions, count = EARLIER_PICTURES) {
+  const picked = new Set()
+  for (const files of [...questions].reverse()) {
+    for (const f of files || []) {
+      if (picked.size >= count) return picked
+      if (f?.kind === 'image') picked.add(f)
+    }
+  }
+  return picked
+}
+
+/**
+ * What the model is told of earlier files that do not go with a question,
+ * so it answers from what it said about them rather than that it cannot
+ * see them, as PeerSky Desktop tells it. '' for none.
+ * @param {Array<{ name: string, kind: string }>} files
+ */
+export function earlierNote (files) {
+  if (!files.length) return ''
+  const many = files.length > 1
+  const what = files.every((f) => f.kind === 'image') ? 'picture' : 'file'
+  return `[Earlier ${what}${many ? 's' : ''} ${nameList(files.map((f) => f.name))} ${many ? 'were' : 'was'} not sent again; if asked about ${many ? 'them' : 'it'}, answer from what you said before]`
 }
 
 /** Names in a short line: "a.pdf", "a.pdf and b.png", "a.pdf, b.png and 3 more". */
@@ -380,7 +421,9 @@ export const THUMB_SIDE = 320
 export const MAX_THUMB_CHARS = 64 * 1024
 // What the bigger view shows of a file's text.
 export const MAX_VIEW_TEXT = 30 * 1000
-const THUMB_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/
+export const THUMB_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/
+// A picture's id, as attachments-read.ts makes it: its copy is kept by it.
+export const PICTURE_ID = /^[a-z0-9-]{4,40}$/
 
 /** "12 KB", "148 MB", "1.2 GB", '' for no size. */
 export function sizeText (bytes) {
@@ -400,9 +443,9 @@ export function typeText (name, kind) {
 
 /**
  * The files a question went with, as the chat shows and keeps them: name,
- * kind, size, a PDF's pages and a picture's small copy made on the phone.
- * Anything else is left out, so a kept chat can never point a picture
- * elsewhere.
+ * kind, size, a PDF's pages, a picture's small copy made on the phone and
+ * the id its copy for follow-ups is kept by (ai-chats.mjs). Anything else is
+ * left out, so a kept chat can never point a picture elsewhere.
  */
 export function cleanAttached (list) {
   return (Array.isArray(list) ? list : []).slice(0, MAX_ATTACHMENTS).flatMap((f) => {
@@ -411,6 +454,7 @@ export function cleanAttached (list) {
     if (Number.isSafeInteger(f.size) && f.size > 0) out.size = f.size
     if (Number.isSafeInteger(f.pages) && f.pages > 0) out.pages = f.pages
     if (typeof f.thumb === 'string' && f.thumb.length <= MAX_THUMB_CHARS && THUMB_URL.test(f.thumb)) out.thumb = f.thumb
+    if (out.kind === 'image' && typeof f.id === 'string' && PICTURE_ID.test(f.id)) out.id = f.id
     return [out]
   })
 }

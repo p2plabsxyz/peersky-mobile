@@ -4,8 +4,10 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
 
 import {
+  KEPT_SIDE,
   MAX_ATTACHMENTS,
   MAX_FILE_TEXT,
+  MAX_KEPT_CHARS,
   MAX_THUMB_CHARS,
   PICTURE_SIDE,
   THUMB_SIDE,
@@ -36,6 +38,8 @@ export type Attachment = {
   height?: number
   // A picture's small copy (THUMB_SIDE), or '' when none fit.
   thumb?: string
+  // Its copy at KEPT_SIDE, kept with the chat for follow-ups, or ''.
+  keep?: string
   pages?: number
 }
 
@@ -58,15 +62,16 @@ function forget (uri: string) {
   } catch {}
 }
 
-// A picture's small copy, a JPEG at most MAX_THUMB_CHARS long, or ''.
-async function thumbOf (uri: string, width: number, height: number) {
-  const size = scaledSize(width, height, THUMB_SIDE)
-  for (const compress of [0.7, 0.5]) {
+// A picture's copy as a JPEG data URL at most `side` on its longer side
+// and `max` long, or '': its small copy, and the one kept for follow-ups.
+async function copyOf (uri: string, width: number, height: number, side: number, max: number, qualities: number[]) {
+  const size = scaledSize(width, height, side)
+  for (const compress of qualities) {
     let saved: { uri: string, base64?: string } | null = null
     try {
       saved = await (await ImageManipulator.manipulate(uri).resize(size).renderAsync()).saveAsync({ base64: true, compress, format: SaveFormat.JPEG })
       const url = `data:image/jpeg;base64,${saved.base64 || ''}`
-      if (saved.base64 && url.length <= MAX_THUMB_CHARS) return url
+      if (saved.base64 && url.length <= max) return url
     } catch {
       return ''
     } finally {
@@ -93,8 +98,9 @@ async function readPicture (uri: string, name: string, width?: number, height?: 
   }
   try {
     if (!picture.base64) throw new Error('unreadable')
-    const thumb = await thumbOf(picture.uri, picture.width, picture.height)
-    return { id: id(), name: cleanName(name), kind: 'image', size: bytes || undefined, dataUrl: `data:image/jpeg;base64,${picture.base64}`, width: picture.width, height: picture.height, thumb }
+    const thumb = await copyOf(picture.uri, picture.width, picture.height, THUMB_SIDE, MAX_THUMB_CHARS, [0.7, 0.5])
+    const keep = await copyOf(picture.uri, picture.width, picture.height, KEPT_SIDE, MAX_KEPT_CHARS, [0.6, 0.4])
+    return { id: id(), name: cleanName(name), kind: 'image', size: bytes || undefined, dataUrl: `data:image/jpeg;base64,${picture.base64}`, width: picture.width, height: picture.height, thumb, keep }
   } finally {
     forget(picture.uri)
   }

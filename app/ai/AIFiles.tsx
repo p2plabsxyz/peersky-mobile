@@ -33,7 +33,7 @@ import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
 // text the model reads of it, set as text. Nothing in a file runs here.
 
 /** A file a question went with, as the chat shows and keeps it (ai-chats.mjs). */
-export type ChatFile = { name: string, kind: 'image' | 'text', size?: number, pages?: number, thumb?: string }
+export type ChatFile = { name: string, kind: 'image' | 'text', size?: number, pages?: number, thumb?: string, id?: string }
 /** What a preview opens: what the chat keeps, and what was read while the app has it. */
 export type ShownFile = ChatFile & { read?: Attachment }
 export type OpenedFile = { file: ShownFile, from: RefObject<View | null> }

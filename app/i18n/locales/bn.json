@@ -2388,6 +2388,7 @@
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "ভয়েস মোডে AI Chat-এর সঙ্গে কথা বললে PeerSky মাইক্রোফোন ব্যবহার করে, তখন আপনার কথা এই ফোনেই টেক্সটে বদলে যায়। আপনার খোলা কোনো ওয়েবসাইট চাইলে এবং আপনি অনুমতি দিলেও PeerSky মাইক্রোফোন ব্যবহার করে।",
   "Ready for voice mode in AI Chat": "AI Chat-এ ভয়েস মোডের জন্য তৈরি",
   "Some files did not fit what the model reads at once, so they were left out.": "মডেল একবারে যতটা পড়ে, কিছু ফাইল তাতে আঁটেনি, তাই সেগুলো বাদ দেওয়া হয়েছে।",
+  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "এই চ্যাটের আগের ছবিগুলো আবার পাঠানো হয়নি, তাই উত্তরটি সেগুলো নিয়ে যা বলা হয়েছিল তার ওপর ভিত্তি করে।",
   "Speaking…": "বলছে…",
   "Speech to text": "কথা থেকে টেক্সট",
   "Starting…": "শুরু হচ্ছে…",

@@ -2388,6 +2388,7 @@
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "PeerSky mikrofonu, AI Chat ile sesli modda konuştuğunuzda ve ziyaret ettiğiniz bir web sitesi istediğinde siz de izin verirseniz kullanır. Sesli modda sözleriniz bu telefonda metne dönüştürülür.",
   "Ready for voice mode in AI Chat": "AI Chat'te sesli mod için hazır",
   "Some files did not fit what the model reads at once, so they were left out.": "Bazı dosyalar modelin tek seferde okuyabildiğine sığmadı, bu yüzden dışarıda bırakıldı.",
+  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "Bu sohbetteki önceki resimler yeniden gönderilmedi, bu yüzden yanıt onlar hakkında söylenenlere dayanıyor.",
   "Speaking…": "Konuşuyor…",
   "Speech to text": "Konuşmadan metne",
   "Starting…": "Başlatılıyor…",
