@@ -130,6 +130,11 @@ test('Link Device is laid out like a sync screen, not a debug page', async () =>
     'Remove my data from this phone'
   ])
   assert.match(main, /title=\{Platform\.OS === 'ios' \? \(Platform\.isPad \? 'iPad' : 'iPhone'\) : t\('Android phone'\)\}\s*trailing=\{t\('This device'\)\}/)
+  // The old phone's data goes once a new one is linked, not moved to.
+  assert.match(main, /title=\{t\('Remove my data from this phone'\)\}\s*description=\{t\('When you link to a new phone or give this one away\.'\)\}/)
+  const questions = await read('app/peerchat/questions.mjs')
+  assert.match(questions, /Linking a new phone is a deliberate step: remove the identity from the old one first\./)
+  assert.doesNotMatch(questions, /Moving to a new phone/)
   // The old page showed the key file's location and a hyper:// text field.
   assert.doesNotMatch(screen, /Identity key file location/)
   assert.doesNotMatch(screen, /placeholder='hyper:\/\/\.\.\.'/)
@@ -206,13 +211,19 @@ test('what the camera sees decides the direction', async () => {
   // A code meant for the other way is asked about, as he asked, and nothing
   // happens before a yes: Receive here with a pairing code would send from
   // this phone, Send from here with a transfer would receive.
-  assert.match(handle, /if \(direction === 'receive'\) \{\s*askSwitch\('send', \(\) => confirmSend\(code, toDesktop\)\)\s*return\s*\}/)
-  assert.match(handle, /if \(direction === 'send'\) \{\s*askSwitch\('receive', \(\) => \{\s*setReceiveScan\(true\)\s*void receive\(url\)\s*\}\)\s*return\s*\}/)
+  assert.match(handle, /if \(direction === 'receive'\) \{\s*askSwitch\('send', \(\) => confirmSend\(code, toDesktop\), toDesktop\)\s*return\s*\}/)
+  assert.match(handle, /if \(direction === 'send'\) \{\s*askSwitch\('receive', \(\) => \{\s*codeTaken\(\)\s*void receive\(url\)\s*\}\)\s*return\s*\}/)
   const ask = screen.slice(screen.indexOf('function askSwitch'), screen.indexOf('async function receive ('))
   assert.match(ask, /t\('Looks like you want to send from this device'\)/)
   assert.match(ask, /t\('Looks like you want to receive on this device'\)/)
   assert.match(ask, /\{ text: t\('Cancel'\), style: 'cancel' \}/)
   assert.match(ask, /text: t\('Switch'\),\s*onPress: \(\) => \{\s*setDirection\(to\)\s*setError\(null\)\s*then\(\)/)
+  // He scanned the desktop's code on Receive here, switched, sent, and his
+  // chats never came: a phone sending gives the desktop its pages and
+  // bookmarks, and a desktop's chats reach a phone only the other way. The
+  // question for a desktop's code says so before anything is sent.
+  assert.match(ask, /function askSwitch \(to: 'receive' \| 'send', then: \(\) => void, toDesktop = false\)/)
+  assert.match(ask, /\? toDesktop\s*\? t\('That is the desktop\\'s code for receiving\. Switch to Send from here to send it this phone\\'s open pages and bookmarks\? To get your chats and files from the desktop on this phone, choose Send from here on the desktop and scan this phone\\'s code instead\.'\)\s*: t\('That is the other device\\'s code for receiving\. Switch to Send from here to send to it\?'\)/)
 
   // This phone's own code pasted back is not a reason to switch.
   assert.ok(handle.indexOf("setCodeError(t('That is your own code'))") > -1)
@@ -220,6 +231,13 @@ test('what the camera sees decides the direction', async () => {
   // One that is not a code at all says so right above Scan code and Paste code.
   assert.match(handle, /if \(result\.kind === 'invalid'\) \{\s*setCodeError\(result\.error \|\| t\('This code is not valid\.'\)\)/)
   assert.match(screen, /\{wantsCode && !midway && codeError && <Banner kind='error' text=\{codeError\} onDismiss=\{\(\) => setCodeError\(null\)\} \/>\}\s*\{wantsCode && !midway && \(\s*<View style=\{styles\.buttonRow\}>/)
+})
+
+test('PeerChat\'s name form says how a desktop\'s name and chats come to this phone', async () => {
+  const chat = await read('app/peerchat/PeerChatScreen.tsx')
+  const form = chat.slice(chat.indexOf('  if (isInitialized && !profile?.username) {'), chat.indexOf("{t('Name')}"))
+  // Right under the title, before a name made here becomes a second person.
+  assert.match(form, /t\('Using PeerChat on PeerSky Desktop\? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone\\'s code\.'\)/)
 })
 
 test('sending to a desktop says what it gets and shows a link to paste there', async () => {
@@ -316,7 +334,7 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   // does not change while it asks: step 1 still showed as the one to do now
   // behind it. The list moves on, and gets a frame to draw, before asking.
   const toStepTwo = screen.slice(screen.indexOf('async function toReceiveStepTwo ()'), screen.indexOf('async function openScanner ()'))
-  assert.match(toStepTwo, /if \(direction !== 'receive' \|\| receiveScan\) return\s+setReceiveScan\(true\)\s+await new Promise<void>\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\)\)/)
+  assert.match(toStepTwo, /if \(direction !== 'receive' \|\| receiveScan\) return\s+codeTaken\(\)\s+await new Promise<void>\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\)\)/)
   const scanner = screen.slice(screen.indexOf('async function openScanner ()'), screen.indexOf('async function pasteCode ()'))
   assert.ok(scanner.indexOf('await toReceiveStepTwo()') > -1 && scanner.indexOf('await toReceiveStepTwo()') < scanner.indexOf('requestPermission()'))
   const paste = screen.slice(screen.indexOf('async function pasteCode ()'), screen.indexOf('async function handleCode'))
@@ -327,16 +345,29 @@ test('both ways are four steps, the same as on the desktop, done ones green with
   // the first step turns green then, not only once the second is done. A new
   // code shows under the first step again.
   const copy = screen.slice(screen.indexOf('  function copyCode ()'), screen.indexOf('  function copyLink ()'))
-  assert.match(copy, /setCopied\(true\)\s*setReceiveScan\(true\)/)
+  assert.match(copy, /setCopied\(true\)\s*codeTaken\(\)/)
   const renew = screen.slice(screen.indexOf('// The code works for 15 minutes'), screen.indexOf('// While a transfer is out'))
-  assert.match(renew, /setPairingRenewed\(true\)\s*setCopied\(false\)[\s\S]*?setReceiveScan\(false\)/)
+  assert.match(renew, /setPairingRenewed\(true\)\s*setCopied\(false\)[\s\S]*?setReceiveScan\(false\)\s*setCodeShownAgain\(false\)/)
+  // A code given away stays given away for as long as it works: the backend
+  // keeps that beside the code, so closing the sheet, leaving Link Device or
+  // a restart shows the first step done again.
+  const taken = screen.slice(screen.indexOf('  function codeTaken ()'), screen.indexOf('  async function toReceiveStepTwo ()'))
+  assert.match(taken, /setReceiveScan\(true\)\s*if \(pairingNonce\) void call\(RPC_IDENTITY_GET_KEY, \{ taken: pairingNonce \}\)/)
+  const opened = screen.slice(screen.indexOf('    void (async () => {'), screen.indexOf('// The code works for 15 minutes'))
+  assert.match(opened, /setPairingNonce\(String\(response\.nonce \|\| ''\)\)[\s\S]*?if \(response\.taken === true\) setReceiveScan\(true\)/)
+  assert.doesNotMatch(screen, /setReceiveScan\(true\)\s*void receive\(url\)/)
+  // The done first step opens again with a tap, to copy or show the code,
+  // while the other device's code is still to come.
+  assert.match(screen, /reopen=\{receiveStep === 2 \? \{ step: 1, open: codeShownAgain, onToggle: \(\) => setCodeShownAgain\(\(open\) => !open\) \} : undefined\}/)
 
   const steps = screen.slice(screen.indexOf('function Steps ('), screen.indexOf('function Working ('))
   assert.match(steps, /const state = step < current \? 'done' : step === current \? 'current' : 'waiting'/)
   assert.match(steps, /state === 'done'\s*\? <CheckIcon width=\{14\} height=\{14\} color='#ffffff' \/>/)
   assert.match(steps, /state === 'done' \? styles\.stepMarkDone : null/)
-  // Only the step to do now says what to do.
-  assert.match(steps, /\{state === 'current' && <View style=\{styles\.stepBody\}>\{renderStep\(step\)\}<\/View>\}/)
+  // The step to do now says what to do, and a done one opened again shows it.
+  assert.match(steps, /const toggle = state === 'done' && reopen\?\.step === step \? reopen : null/)
+  assert.match(steps, /\{\(state === 'current' \|\| toggle\?\.open\) && <View style=\{styles\.stepBody\}>\{renderStep\(step\)\}<\/View>\}/)
+  assert.match(steps, /accessibilityRole=\{toggle \? 'button' : 'header'\}\s*accessibilityState=\{toggle \? \{ expanded: toggle\.open \} : undefined\}\s*onPress=\{toggle\?\.onToggle\}/)
   // Read out with where it is.
   assert.match(steps, /t\('Done: \{title\}', \{ title \}\)/)
   assert.match(steps, /t\('Now: \{title\}', \{ title \}\)/)

@@ -38,6 +38,9 @@ export const RPC_P2PMD_IMAGE_UPLOAD = 27
 // Notes another of the person's devices left here in a Link Device transfer.
 export const RPC_P2PMD_TAKE_NOTES = 28
 
+// { taken?: nonce }: this phone's pairing code, { ok, encryptionPublicKey,
+// nonce, expiresAt, taken }. taken marks the code showing now as handed to
+// the other device, and says whether it was (backup/pairing-nonce.mjs).
 export const RPC_IDENTITY_GET_KEY = 30
 export const RPC_IDENTITY_RESTORE_FROM_HYPER = 31
 export const RPC_IDENTITY_CONFIRM_RESTORE = 32

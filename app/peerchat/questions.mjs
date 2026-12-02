@@ -51,7 +51,7 @@ export const PEERCHAT_WELCOME_QUESTIONS = [
   },
   {
     q: msg('Can I use it on my phone and my computer?'),
-    a: msg('Yes, on one phone and as many computers as you like, all at the same time. Link them with Link Device in PeerSky’s settings. Each one shows your name with a fixed label, like ada@mobile or ada@desktop1, and messages reach all of them. Rename yourself on one and the others follow, and a room you join on one shows up on the rest. Moving to a new phone is a deliberate step: remove the identity from the old one first.')
+    a: msg('Yes, on one phone and as many computers as you like, all at the same time. Link them with Link Device in PeerSky’s settings. Each one shows your name with a fixed label, like ada@mobile or ada@desktop1, and messages reach all of them. Rename yourself on one and the others follow, and a room you join on one shows up on the rest. Linking a new phone is a deliberate step: remove the identity from the old one first.')
   },
   {
     q: msg('Who makes PeerChat?'),

@@ -377,7 +377,7 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
           danger
           icon={TrashIcon}
           title={t('Remove my data from this phone')}
-          description={t('When you move to a new phone or give this one away.')}
+          description={t('When you link to a new phone or give this one away.')}
           onPress={removeData}
         />
       </SettingsSection>
@@ -452,6 +452,7 @@ function SyncSheet ({
   const isDark = useSettingsDarkMode()
   const [direction, setDirection] = useState<'receive' | 'send'>('receive')
   const [pairingCode, setPairingCode] = useState('')
+  const [pairingNonce, setPairingNonce] = useState('')
   const [pairingExpiresAt, setPairingExpiresAt] = useState(0)
   const [pairingRenewed, setPairingRenewed] = useState(false)
   const [clock, setClock] = useState(() => Date.now())
@@ -465,10 +466,12 @@ function SyncSheet ({
   const [copied, setCopied] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const [scanning, setScanning] = useState(false)
-  // Receive here moves to its second step once the person goes to scan or
-  // paste what the other device shows: this phone cannot see the other
-  // device take its code.
+  // Receive here moves to its second step once the person copies the code or
+  // goes to scan or paste what the other device shows: this phone cannot see
+  // the other device take its code. It stays there while that code works.
   const [receiveScan, setReceiveScan] = useState(false)
+  // The first step, done, opened again to show the code.
+  const [codeShownAgain, setCodeShownAgain] = useState(false)
   // The code check on screen for something that came in, and a send waiting
   // for its yes.
   const [checking, setChecking] = useState<string | null>(null)
@@ -490,9 +493,11 @@ function SyncSheet ({
     setCodeError(null)
     setCopied(false)
     setReceiveScan(false)
+    setCodeShownAgain(false)
     setChecking(null)
     setSendAsked(false)
     setPairingCode('')
+    setPairingNonce('')
     setPairingExpiresAt(0)
     setPairingRenewed(false)
 
@@ -513,7 +518,10 @@ function SyncSheet ({
         if (cancelled) return
         if (!response.ok) throw new Error(response.error || t('Unable to load this phone\'s code'))
         setPairingCode(createMobilePairingCode(response.encryptionPublicKey, response.nonce))
+        setPairingNonce(String(response.nonce || ''))
         setPairingExpiresAt(Number(response.expiresAt) || 0)
+        // The code was given to the other device before, and still works.
+        if (response.taken === true) setReceiveScan(true)
         setClock(Date.now())
       } catch (loadError) {
         if (!cancelled) setError(errorMessage(loadError))
@@ -546,12 +554,14 @@ function SyncSheet ({
             return
           }
           setPairingCode(createMobilePairingCode(response.encryptionPublicKey, response.nonce))
+          setPairingNonce(String(response.nonce || ''))
           setPairingExpiresAt(Number(response.expiresAt) || 0)
           setPairingRenewed(true)
           setCopied(false)
           // The new code shows under the first step again, for the other
           // device to take.
           setReceiveScan(false)
+          setCodeShownAgain(false)
         })
         .catch(() => { renewing = false })
     }
@@ -625,13 +635,20 @@ function SyncSheet ({
     close()
   }
 
+  // The code went to the other device: its step is done, and stays done
+  // while the code works, the sheet closed or PeerSky restarted.
+  function codeTaken () {
+    setReceiveScan(true)
+    if (pairingNonce) void call(RPC_IDENTITY_GET_KEY, { taken: pairingNonce }).catch(() => {})
+  }
+
   // Going to scan or paste the other device's link means this phone's code
   // was taken. iOS asks first, before the camera or a paste, and the screen
   // under its question does not change while it asks: the list showed step 1
   // as the step to do now behind it. So it moves on, and draws, first.
   async function toReceiveStepTwo () {
     if (direction !== 'receive' || receiveScan) return
-    setReceiveScan(true)
+    codeTaken()
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
   }
 
@@ -690,7 +707,7 @@ function SyncSheet ({
       const code = result.code
       const toDesktop = result.deviceType === 'desktop'
       if (direction === 'receive') {
-        askSwitch('send', () => confirmSend(code, toDesktop))
+        askSwitch('send', () => confirmSend(code, toDesktop), toDesktop)
         return
       }
       confirmSend(code, toDesktop)
@@ -700,7 +717,7 @@ function SyncSheet ({
       const url = result.url
       if (direction === 'send') {
         askSwitch('receive', () => {
-          setReceiveScan(true)
+          codeTaken()
           void receive(url)
         })
         return
@@ -709,11 +726,17 @@ function SyncSheet ({
     }
   }
 
-  function askSwitch (to: 'receive' | 'send', then: () => void) {
+  // A desktop's code on Receive here is the one way round that brings
+  // nothing back: the desktop takes this phone's pages and bookmarks, and its
+  // own chats and files reach a phone only when the desktop sends. So that
+  // is said before switching.
+  function askSwitch (to: 'receive' | 'send', then: () => void, toDesktop = false) {
     Alert.alert(
       to === 'send' ? t('Looks like you want to send from this device') : t('Looks like you want to receive on this device'),
       to === 'send'
-        ? t('That is the other device\'s code for receiving. Switch to Send from here to send to it?')
+        ? toDesktop
+          ? t('That is the desktop\'s code for receiving. Switch to Send from here to send it this phone\'s open pages and bookmarks? To get your chats and files from the desktop on this phone, choose Send from here on the desktop and scan this phone\'s code instead.')
+          : t('That is the other device\'s code for receiving. Switch to Send from here to send to it?')
         : t('That code is something the other device is sending. Switch to Receive here to get it?'),
       [
         { text: t('Cancel'), style: 'cancel' },
@@ -843,7 +866,7 @@ function SyncSheet ({
     Clipboard.setString(pairingCode)
     tapFeedback()
     setCopied(true)
-    setReceiveScan(true)
+    codeTaken()
   }
 
   // A desktop scans with its webcam, which is fiddly; pasting the link is the
@@ -910,6 +933,9 @@ function SyncSheet ({
           ? (
             <Steps
               current={receiveStep}
+              // The code stays while it works: its step, done, opens again to
+              // copy it or show it to scan, until the other device's code is in.
+              reopen={receiveStep === 2 ? { step: 1, open: codeShownAgain, onToggle: () => setCodeShownAgain((open) => !open) } : undefined}
               titles={[
                 t('Scan this code with the other device'),
                 t('Scan the code it shows back'),
@@ -1535,11 +1561,14 @@ function Segmented ({
 function Steps ({
   titles,
   current,
-  renderStep
+  renderStep,
+  reopen
 }: {
   titles: string[]
   current: number
   renderStep: (step: number) => ReactNode
+  // A done step a tap shows again, and hides.
+  reopen?: { step: number, open: boolean, onToggle: () => void }
 }) {
   const isDark = useSettingsDarkMode()
 
@@ -1549,21 +1578,24 @@ function Steps ({
         const step = index + 1
         const state = step < current ? 'done' : step === current ? 'current' : 'waiting'
         const last = step === titles.length
+        const toggle = state === 'done' && reopen?.step === step ? reopen : null
         return (
           <View key={step} style={styles.stepRow}>
             <View style={styles.stepRail}>
-              <View
-                style={[
-                  styles.stepMark,
-                  isDark ? darkStyles.stepMark : null,
-                  state === 'current' ? (isDark ? darkStyles.stepMarkCurrent : styles.stepMarkCurrent) : null,
-                  state === 'done' ? styles.stepMarkDone : null
-                ]}
-              >
-                {state === 'done'
-                  ? <CheckIcon width={14} height={14} color='#ffffff' />
-                  : <Text style={[styles.stepMarkText, isDark ? darkStyles.muted : null, state === 'current' ? (isDark ? darkStyles.stepMarkTextCurrent : styles.stepMarkTextCurrent) : null]}>{step}</Text>}
-              </View>
+              <Pressable accessible={false} disabled={!toggle} hitSlop={8} onPress={toggle?.onToggle}>
+                <View
+                  style={[
+                    styles.stepMark,
+                    isDark ? darkStyles.stepMark : null,
+                    state === 'current' ? (isDark ? darkStyles.stepMarkCurrent : styles.stepMarkCurrent) : null,
+                    state === 'done' ? styles.stepMarkDone : null
+                  ]}
+                >
+                  {state === 'done'
+                    ? <CheckIcon width={14} height={14} color='#ffffff' />
+                    : <Text style={[styles.stepMarkText, isDark ? darkStyles.muted : null, state === 'current' ? (isDark ? darkStyles.stepMarkTextCurrent : styles.stepMarkTextCurrent) : null]}>{step}</Text>}
+                </View>
+              </Pressable>
               {!last && <View style={[styles.stepLine, isDark ? darkStyles.stepLine : null, state === 'done' ? styles.stepLineDone : null]} />}
             </View>
             <View style={[styles.stepContent, last ? null : styles.stepContentSpaced]}>
@@ -1571,7 +1603,10 @@ function Steps ({
                 accessibilityLabel={state === 'done'
                   ? t('Done: {title}', { title })
                   : state === 'current' ? t('Now: {title}', { title }) : t('Next: {title}', { title })}
-                accessibilityRole='header'
+                accessibilityRole={toggle ? 'button' : 'header'}
+                accessibilityState={toggle ? { expanded: toggle.open } : undefined}
+                onPress={toggle?.onToggle}
+                suppressHighlighting
                 style={[
                   styles.stepTitle,
                   isDark ? darkStyles.muted : null,
@@ -1581,7 +1616,7 @@ function Steps ({
               >
                 {title}
               </Text>
-              {state === 'current' && <View style={styles.stepBody}>{renderStep(step)}</View>}
+              {(state === 'current' || toggle?.open) && <View style={styles.stepBody}>{renderStep(step)}</View>}
             </View>
           </View>
         )
