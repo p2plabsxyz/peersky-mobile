@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "وقتی خاموش است، افراد می‌توانند آن را اینجا بفرستند. تصاویری که صریح، خشن یا دلخراش به نظر می‌رسند باز هم پنهان می‌رسند، با «با این حال نشان بده».",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "خاموش. اگر روشن باشد، دستگاه‌های شما در {meshes} که این را هم روشن کرده‌اند می‌توانند بخوانند این دستگاه از گفتگوهای شما با هوش مصنوعی چه چیزهایی را به یاد دارد، و AI Chat، ایجنت‌هایش و P2PMD اینجا آنچه را آن‌ها به یاد دارند می‌خوانند.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "روی یک Wi-Fi، شبکه مش بدون اینترنت کار می‌کند، و از راه اینترنت دستگاه‌های شما در هر جای دنیا یکدیگر را پیدا می‌کنند.",
+  "Open this chat?": "این گفتگو را باز می‌کنید؟",
   "Prompts run on this device or on the devices in your mesh.": "درخواست‌ها روی این دستگاه یا دستگاه‌های شبکه مش شما اجرا می‌شوند.",
   "Refuse explicit pictures before they are sent": "رد کردن تصاویر صریح پیش از ارسال",
   "Refuse violent or graphic pictures before they are sent": "رد کردن تصاویر خشن یا دلخراش پیش از ارسال",

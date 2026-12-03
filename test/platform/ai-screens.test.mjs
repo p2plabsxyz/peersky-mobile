@@ -161,7 +161,7 @@ describe('the chat screen', () => {
   test('lists past chats in a sheet: open one to carry on, delete one with what memory kept', () => {
     assert.match(chat, /accessibilityLabel=\{t\('Past chats'\)\}/)
     assert.match(chat, /visible=\{historyVisible\}/)
-    assert.match(chat, /onPress=\{\(\) => void openChat\(chat\.id\)\}/)
+    assert.match(chat, /onPress=\{\(\) => openChat\(chat\.id\)\}/)
     assert.match(chat, /resetChat\(\{ id: chat\.id, messages: restoreAIMessages\(chat\.messages\) as AIMessage\[\], model: chat\.model \}\)/)
     // Each chat in a box of its own.
     assert.match(chat, /style=\{\[styles\.historyRow, \{ borderColor: current \? colors\.accent : colors\.border \}/)
@@ -177,7 +177,7 @@ describe('the chat screen', () => {
   // incognito) without the ask the header's New chat makes.
   test('New chat asks first for a chat kept nowhere, from the header and from the list of chats alike', () => {
     const start = chat.slice(chat.indexOf('function startNewChat'), chat.indexOf('function toggleIncognito'))
-    assert.match(start, /if \(isAIMemoryOn\(\) && !isIncognitoChat\(chatIdRef\.current\)\) \{\n\s+resetChat\(\)\n\s+return\n\s+\}\n\s+Alert\.alert\(\n\s+t\('Start a new chat\?'\)/)
+    assert.match(start, /leaveChat\(t\('Start a new chat\?'\), t\('New chat'\), \(\) => resetChat\(\)\)/)
     const plain = chat.slice(chat.indexOf('function newPlainChat'), chat.indexOf('const afterListRef'))
     assert.match(plain, /afterList\(\(\) => \{\n\s+leaveAgent\(\)\n\s+startNewChat\(\)\n\s+\}\)/)
     assert.doesNotMatch(plain, /resetChat/)
@@ -188,6 +188,16 @@ describe('the chat screen', () => {
     const after = chat.slice(chat.indexOf('function afterList'), chat.indexOf('function openEditor'))
     assert.match(after, /if \(Platform\.OS === 'ios' && historyVisible\) \{\n\s+afterListRef\.current = task\n\s+setHistoryVisible\(false\)\n\s+return\n\s+\}/)
     assert.match(chat, /onDismiss=\{listGone\}/)
+  })
+
+  // Opening a past chat dropped an incognito chat on screen without a word.
+  test('opening a past chat asks first over a chat kept nowhere, as New chat does', () => {
+    const leave = chat.slice(chat.indexOf('function leaveChat'), chat.indexOf('function startNewChat'))
+    assert.match(leave, /if \(messagesRef\.current\.length === 0 \|\| \(isAIMemoryOn\(\) && !isIncognitoChat\(chatIdRef\.current\)\)\) \{\n\s+go\(\)\n\s+return\n\s+\}\n\s+Alert\.alert\(\n\s+title,\n\s+t\('This clears the messages here\.'\),\n\s+\[\n\s+\{ text: t\('Cancel'\), style: 'cancel' \},\n\s+\{ text: button, style: 'destructive', onPress: go \}/)
+    const open = chat.slice(chat.indexOf('function openChat'), chat.indexOf('async function showChat'))
+    assert.match(open, /afterList\(\(\) => \{\n\s+\/\/ From an agent's chat, back to the plain one\.\n\s+leaveAgent\(\)\n\s+if \(id === chatIdRef\.current\) return\n\s+leaveChat\(t\('Open this chat\?'\), t\('Open'\), \(\) => \{ void showChat\(id\) \}\)\n\s+\}\)/)
+    // The chat opens only from there: Open in the ask, or no ask at all.
+    assert.doesNotMatch(open, /resetChat|getAIChatHistory/)
   })
 
   test('the ghost is only in a new, empty chat', () => {
@@ -669,7 +679,8 @@ describe('AI Chat on a phone in the hand', () => {
     assert.match(find, /map = reply\?\.ok \? shapeAIMap\(reply\.map\) : null/)
     assert.match(find, /updateMessages\([^\n]+\{ \.\.\.message, map \}[^\n]+\n\s+saveChat\(\)/)
     // Opened again, a chat asks OpenStreetMap for nothing.
-    const open = chat.slice(chat.indexOf('async function openChat'), chat.indexOf('function confirmDelete'))
+    const open = chat.slice(chat.indexOf('function openChat'), chat.indexOf('function confirmDelete ('))
+    assert.match(open, /getAIChatHistory\(\)\.get\(id\)/)
     assert.doesNotMatch(open, /findMap|RPC_AI_WEB/)
     // A map with coordinates says a maps app may open it, one without
     // promises DuckDuckGo Maps only.

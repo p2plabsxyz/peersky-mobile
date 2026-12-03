@@ -1433,21 +1433,27 @@ export function AIChatScreen ({
     updateMessages(() => next)
   }
 
-  function startNewChat () {
-    if (messagesRef.current.length === 0) return
+  // Another chat in place of the one on screen. One kept nowhere (memory
+  // off, or incognito) asks first, as its messages go with it.
+  function leaveChat (title: string, button: string, go: () => void) {
     // Kept among the past chats: nothing is lost.
-    if (isAIMemoryOn() && !isIncognitoChat(chatIdRef.current)) {
-      resetChat()
+    if (messagesRef.current.length === 0 || (isAIMemoryOn() && !isIncognitoChat(chatIdRef.current))) {
+      go()
       return
     }
     Alert.alert(
-      t('Start a new chat?'),
+      title,
       t('This clears the messages here.'),
       [
         { text: t('Cancel'), style: 'cancel' },
-        { text: t('New chat'), style: 'destructive', onPress: () => resetChat() }
+        { text: button, style: 'destructive', onPress: go }
       ]
     )
+  }
+
+  function startNewChat () {
+    if (messagesRef.current.length === 0) return
+    leaveChat(t('Start a new chat?'), t('New chat'), () => resetChat())
   }
 
   // The ghost: a new chat that is not saved and reads no memory, and back.
@@ -1479,11 +1485,18 @@ export function AIChatScreen ({
     if (mountedRef.current && historyQueryRef.current === query) setHistory(list || [])
   }
 
-  async function openChat (id: string) {
-    setHistoryVisible(false)
-    // From an agent's chat, back to the plain one.
-    leaveAgent()
-    if (id === chatIdRef.current) return
+  // A past chat in place of the one on screen, once the list has gone: an
+  // incognito chat asks first, as New chat does.
+  function openChat (id: string) {
+    afterList(() => {
+      // From an agent's chat, back to the plain one.
+      leaveAgent()
+      if (id === chatIdRef.current) return
+      leaveChat(t('Open this chat?'), t('Open'), () => { void showChat(id) })
+    })
+  }
+
+  async function showChat (id: string) {
     const chat = await getAIChatHistory().get(id)
     if (!chat || !mountedRef.current) return
     resetChat({ id: chat.id, messages: restoreAIMessages(chat.messages) as AIMessage[], model: chat.model })
@@ -1656,7 +1669,7 @@ export function AIChatScreen ({
                             <Pressable
                               accessibilityRole='button'
                               style={({ pressed }) => [styles.historyOpen, pressed ? styles.pressed : null]}
-                              onPress={() => void openChat(chat.id)}
+                              onPress={() => openChat(chat.id)}
                             >
                               <Text numberOfLines={2} style={[styles.modelRowName, { color: colors.text }]}>{chat.title || t('Untitled')}</Text>
                               <Text numberOfLines={1} style={[styles.modelRowDetail, { color: colors.muted }]}>

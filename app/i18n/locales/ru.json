@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "Если выключено, такое здесь можно отправлять. Изображения, похожие на откровенные, жестокие или шокирующие, всё равно приходят скрытыми, с кнопкой «Всё равно показать».",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Выключено. Если включить, ваши устройства в {meshes}, где это тоже включено, смогут читать, что это устройство помнит из ваших чатов с ИИ, а AI Chat, его агенты и P2PMD здесь будут читать, что помнят они.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "В одной сети Wi-Fi mesh-сеть работает без интернета, а через интернет ваши устройства находят друг друга в любой точке мира.",
+  "Open this chat?": "Открыть этот чат?",
   "Prompts run on this device or on the devices in your mesh.": "Запросы выполняются на этом устройстве или на устройствах в вашей mesh-сети.",
   "Refuse explicit pictures before they are sent": "Отклонять откровенные изображения до отправки",
   "Refuse violent or graphic pictures before they are sent": "Отклонять жестокие или шокирующие изображения до отправки",

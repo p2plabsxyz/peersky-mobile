@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "निष्क्रिये सति जनाः तानि अत्र प्रेषयितुं शक्नुवन्ति। यानि चित्राणि अश्लीलानि हिंस्राणि बीभत्सानि वा प्रतिभान्ति, तानि तथापि गोपितानि आगच्छन्ति, ‘तथापि दर्शयतु’ इत्यनेन सह।",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "निष्क्रियम्। सक्रिये सति {meshes} इत्यत्र भवतः येषु उपकरणेषु एतत् अपि सक्रियम् अस्ति, तानि पठितुं शक्नुवन्ति यत् इदम् उपकरणम् AI-सह भवतः संवादेषु किं स्मरति इति, अत्रत्यं AI Chat, तस्य प्रतिनिधयः P2PMD च तेषां स्मृतिं पठन्ति।",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "एकस्मिन् एव Wi-Fi-जाले मेश-जालम् अन्तर्जालं विना कार्यं करोति, अन्तर्जालेन च भवतः उपकरणानि विश्वे कुत्रापि परस्परं प्राप्नुवन्ति।",
+  "Open this chat?": "इमं वार्तालापम् उद्घाटयतु किम्?",
   "Prompts run on this device or on the devices in your mesh.": "सन्देशाः अस्मिन् उपकरणे भवतः मेश-जालस्य उपकरणेषु वा चलन्ति।",
   "Refuse explicit pictures before they are sent": "अश्लीलचित्राणि प्रेषणात् पूर्वम् एव निराकरोतु",
   "Refuse violent or graphic pictures before they are sent": "हिंस्राणि बीभत्सानि वा चित्राणि प्रेषणात् पूर्वम् एव निराकरोतु",

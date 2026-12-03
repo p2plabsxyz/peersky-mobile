@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "Khi tắt, mọi người có thể gửi những thứ đó ở đây. Hình ảnh có vẻ nhạy cảm, bạo lực hoặc ghê rợn vẫn đến ở dạng ẩn, kèm nút Vẫn hiện.",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Đang tắt. Khi bật, các thiết bị của bạn trong {meshes} cũng bật mục này có thể đọc những gì thiết bị này nhớ từ các cuộc trò chuyện của bạn với AI, và AI Chat, các tác nhân của nó cùng P2PMD ở đây đọc những gì chúng nhớ.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "Trên cùng Wi-Fi, mạng mesh hoạt động không cần Internet, và qua Internet các thiết bị của bạn tìm thấy nhau ở bất cứ đâu trên thế giới.",
+  "Open this chat?": "Mở cuộc trò chuyện này?",
   "Prompts run on this device or on the devices in your mesh.": "Tin nhắn được xử lý trên thiết bị này hoặc trên các thiết bị trong mạng mesh của bạn.",
   "Refuse explicit pictures before they are sent": "Từ chối hình ảnh nhạy cảm trước khi gửi",
   "Refuse violent or graphic pictures before they are sent": "Từ chối hình ảnh bạo lực hoặc ghê rợn trước khi gửi",

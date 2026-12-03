@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "बंद असल्यास लोक हे इथे पाठवू शकतात. अश्लील, हिंसक किंवा भयानक वाटणारे फोटो तरीही लपवलेले येतात, सोबत ‘तरीही दाखवा’ असते.",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "बंद. चालू केल्यावर {meshes} मधील तुमच्या ज्या डिव्हाइसेसवर हे देखील चालू आहे ती वाचू शकतात की हे डिव्हाइस AI सोबतच्या तुमच्या चॅटमधील काय लक्षात ठेवतो, आणि इथले AI Chat, त्याचे एजंट आणि P2PMD त्यांची आठवण वाचतात.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "एकाच Wi-Fi वर मेश इंटरनेटशिवाय चालते, आणि इंटरनेटवरून तुमची डिव्हाइस जगात कुठेही एकमेकांना शोधतात.",
+  "Open this chat?": "ही चॅट उघडायची?",
   "Prompts run on this device or on the devices in your mesh.": "मेसेज या डिव्हाइसवर किंवा तुमच्या मेशमधील डिव्हाइसवर चालतात.",
   "Refuse explicit pictures before they are sent": "अश्लील फोटो पाठवण्याआधीच नाकारा",
   "Refuse violent or graphic pictures before they are sent": "हिंसक किंवा भयानक फोटो पाठवण्याआधीच नाकारा",

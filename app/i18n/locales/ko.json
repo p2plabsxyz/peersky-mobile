@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "끄면 이곳에서 그런 것을 보낼 수 있어요. 선정적이거나 폭력적이거나 잔인해 보이는 사진은 그래도 숨겨진 채 도착하고, '그래도 보기'로 열 수 있어요.",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "꺼짐. 켜면 {meshes}에서 똑같이 이 설정을 켠 내 기기에서 이 기기가 AI와 나눈 채팅에서 기억하는 것을 읽을 수 있고, 여기의 AI Chat과 그 에이전트, P2PMD도 그 기기들이 기억하는 것을 읽습니다.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "같은 Wi-Fi에서는 메시가 인터넷 없이도 작동하고, 인터넷으로는 세계 어디에 있든 내 기기끼리 서로를 찾아요.",
+  "Open this chat?": "이 채팅을 열까요?",
   "Prompts run on this device or on the devices in your mesh.": "프롬프트는 이 기기나 내 메시의 기기에서 처리돼요.",
   "Refuse explicit pictures before they are sent": "선정적인 사진은 보내기 전에 거부",
   "Refuse violent or graphic pictures before they are sent": "폭력적이거나 잔인한 사진은 보내기 전에 거부",

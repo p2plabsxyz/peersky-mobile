@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "عند إيقافها يمكن للناس إرسال ذلك هنا. ومع ذلك تصل الصور التي تبدو صريحة أو عنيفة أو صادمة مخفية، مع «عرضها على أي حال».",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "متوقفة. عند تشغيلها، يمكن لأجهزتك في {meshes} التي شغّلت هذا أيضًا أن تقرأ ما يتذكره هذا الجهاز من محادثاتك مع الذكاء الاصطناعي، ويقرأ AI Chat ووكلاؤه وP2PMD هنا ما تتذكره هي.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "على شبكة Wi-Fi نفسها تعمل شبكة Mesh دون إنترنت، وعبر الإنترنت تعثر أجهزتك على بعضها في أي مكان في العالم.",
+  "Open this chat?": "هل تريد فتح هذه الدردشة؟",
   "Prompts run on this device or on the devices in your mesh.": "تُعالَج الرسائل على هذا الجهاز أو على الأجهزة في شبكة Mesh الخاصة بك.",
   "Refuse explicit pictures before they are sent": "رفض الصور الصريحة قبل إرسالها",
   "Refuse violent or graphic pictures before they are sent": "رفض الصور العنيفة أو الصادمة قبل إرسالها",

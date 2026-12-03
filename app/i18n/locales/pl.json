@@ -327,6 +327,7 @@
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "Po wyłączeniu można je tu wysyłać. Zdjęcia, które wyglądają na treść dla dorosłych, brutalną lub drastyczną, i tak docierają ukryte, z opcją „Pokaż mimo to”.",
   "Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "Wyłączone. Po włączeniu twoje urządzenia w {meshes}, które też mają to włączone, mogą czytać, co to urządzenie pamięta z twoich czatów z AI, a AI Chat, jego agenci i P2PMD tutaj czytają, co one pamiętają.",
   "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "W tej samej sieci Wi-Fi sieć mesh działa bez internetu, a przez internet twoje urządzenia znajdują się nawzajem w dowolnym miejscu na świecie.",
+  "Open this chat?": "Otworzyć ten czat?",
   "Prompts run on this device or on the devices in your mesh.": "Wiadomości są przetwarzane na tym urządzeniu lub na urządzeniach w twojej sieci mesh.",
   "Refuse explicit pictures before they are sent": "Odrzucaj zdjęcia dla dorosłych przed wysłaniem",
   "Refuse violent or graphic pictures before they are sent": "Odrzucaj brutalne lub drastyczne zdjęcia przed wysłaniem",
