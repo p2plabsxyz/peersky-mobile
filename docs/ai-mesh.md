@@ -193,7 +193,7 @@ An agent is a helper the person makes and comes back to: it keeps its instructio
 
 ## Pages and P2PMD
 
-- **Local AI** in P2PMD, the note editor, works as on the desktop (`backend/p2pmd/ai-text.mjs`, the same text as the desktop's `ai-text.js`): it writes a new note, rewrites the note, or answers a question about it, with **Undo**, and **History** when memory is on. The editor is PeerSky's own page, so it asks no permission. Its chats go through the app (`app/ai/p2pmd-ai.ts`) like the AI app's.
+- **Local AI** in P2PMD, the note editor, works as on the desktop (`backend/p2pmd/ai-text.mjs`, the same text as the desktop's `ai-text.js`): it writes a new note, rewrites the note, or answers a question about it, with **Undo**, **History** when memory is on, and **Report** beside what it wrote, an email like AI Chat's Report with the prompt and the text ([P2PMD](p2pmd.md)). The editor is PeerSky's own page, so it asks no permission. Its chats go through the app (`app/ai/p2pmd-ai.ts`) like the AI app's.
 - `window.llm` on `hyper://` pages, and the Agregore example pages the desktop allows, has `isSupported()`, `chat()` and `complete()`, each a promise of the whole answer and an async iterator of its pieces (`app/llm-bridge.mjs`). Every other page has no `window.llm`. A page asks the person each time it loads, **Allow** or **Don't allow**, the first time it sends a prompt; `isSupported()` asks nothing. The answer lasts for that load: each load has an id of its own, and a new load asks again. A tab in the background cannot ask. Nothing a page asks reaches a model before the person allowed it (`app/ai/llm-page-host.ts`).
 
 ## Where a chat goes

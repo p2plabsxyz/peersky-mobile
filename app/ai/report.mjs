@@ -1,12 +1,13 @@
 import { t } from '../i18n/i18n.mjs'
 import { cutText as cut, PEERCHAT_REPORT_EMAIL } from '../peerchat/report.mjs'
 
-// Report under an AI answer, as the stores ask of apps that make text and
-// pictures with AI. There is no server to receive it, so, as in PeerChat,
-// it is an email to the people who build PeerSky, which the person reads
-// and sends from their own email app. It holds the question, the answer,
-// the model and what kind of device made it. No device names and no keys:
-// a stranger's device on the public mesh is only said to be one.
+// Report under an AI answer, and for what Local AI wrote in P2PMD, as the
+// stores ask of apps that make text and pictures with AI. There is no
+// server to receive it, so, as in PeerChat, it is an email to the people
+// who build PeerSky, which the person reads and sends from their own email
+// app. It holds the question, the answer, the model and what kind of
+// device made it. No device names and no keys: a stranger's device on the
+// public mesh is only said to be one.
 
 export const AI_REPORT_EMAIL = PEERCHAT_REPORT_EMAIL
 
@@ -57,9 +58,7 @@ export function aiAnswerRanOn ({ route = null, model = '', own = false, picture 
 export function buildAIAnswerReport ({ question = '', answer = '', picture = false, model = '', ranOn = 'unknown', version = '', platform = '', now = new Date() } = {}) {
   const name = cut(String(model ?? '').replace(/\s+/g, ' ').trim(), MAX_MODEL)
   const words = String(answer ?? '').trim()
-  // The labels stay in English for whoever reads it. The question under
-  // them is for the person writing it.
-  const lines = [
+  return reportEmail(`AI answer report: ${name || 'PeerSky'}`, [
     `Model: ${name || 'none'}`,
     `Ran on: ${RAN_ON[ranOn] || RAN_ON.unknown}`,
     `PeerSky: ${[version || 'unknown', platform].filter(Boolean).join(' on ')}`,
@@ -69,14 +68,42 @@ export function buildAIAnswerReport ({ question = '', answer = '', picture = fal
     cut(String(question ?? '').trim(), MAX_QUESTION) || '(none)',
     '',
     'Answer:',
-    picture ? (words ? `(a picture) ${cut(words, MAX_ANSWER)}` : '(a picture)') : cut(words, MAX_ANSWER) || '(none)',
+    picture ? (words ? `(a picture) ${cut(words, MAX_ANSWER)}` : '(a picture)') : cut(words, MAX_ANSWER) || '(none)'
+  ])
+}
+
+/**
+ * The email a report of what Local AI wrote in P2PMD writes: the prompt and
+ * the text, an answer or what went into the note, cut as an answer's are.
+ * The note's page knows no model, and its runs stay on the person's own
+ * devices (startPageChat, private), so that is where it ran.
+ * @param {object} report
+ * @param {string} [report.prompt]
+ * @param {string} [report.text] What it wrote.
+ * @param {string} [report.version] PeerSky's version.
+ * @param {string} [report.platform] ios or android.
+ * @param {Date} [report.now]
+ */
+export function buildNoteAIReport ({ prompt = '', text = '', version = '', platform = '', now = new Date() } = {}) {
+  return reportEmail('AI answer report: Local AI in P2PMD', [
+    'App: Local AI in P2PMD',
+    `Ran on: ${RAN_ON.own}`,
+    `PeerSky: ${[version || 'unknown', platform].filter(Boolean).join(' on ')}`,
+    `Reported at: ${now.toISOString()}`,
     '',
-    t('What happened?'),
+    'Prompt:',
+    cut(String(prompt ?? '').trim(), MAX_QUESTION) || '(none)',
     '',
-    ''
-  ]
-  const subject = `AI answer report: ${name || 'PeerSky'}`
-  const body = lines.join('\n')
+    'What it wrote:',
+    cut(String(text ?? '').trim(), MAX_ANSWER) || '(none)'
+  ])
+}
+
+// The email itself: the lines, then a place for the person's own words.
+// The labels stay in English for whoever reads it. The question under
+// them is for the person writing it.
+function reportEmail (subject, lines) {
+  const body = [...lines, '', t('What happened?'), '', ''].join('\n')
   return {
     subject,
     body,

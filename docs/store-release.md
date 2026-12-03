@@ -71,7 +71,8 @@ release.
   companion, and nothing in PeerSky shares where the person is with others.
 - **AI answers.** Apps that make content with AI need the same safeguards as
   chat: a way to report, to block and to reach us. **Report** under each AI
-  answer and picture writes an email to contact@p2plabs.xyz. A stranger's
+  answer and picture, and beside what Local AI wrote in a P2PMD note, writes
+  an email to contact@p2plabs.xyz. A stranger's
   device on the public mesh can be set to Never use, the public mesh is off
   until the person turns it on, and made pictures are checked on the phone
   before they show.
@@ -84,7 +85,9 @@ release.
   Qwen3.5 4B (2.6 GB); with a smaller model they say they may not work well.
   The public mesh stays off until it is turned on in Settings > Local AI >
   Public mesh, where the line above its switch says strangers' devices read
-  what is sent there. Report, under each answer, writes an email to us.
+  what is sent there. Report, under each answer and beside what Local AI
+  wrote in a P2PMD note (the robot in the note's toolbar), writes an email to
+  us.
 - **URLs.** Privacy policy: `PRIVACY.md` on GitHub. Support: the repository, or
   contact@p2plabs.xyz.
 
@@ -117,10 +120,11 @@ release.
   for a way to report what it made from inside the app. **Report** under each
   AI answer and picture (`app/ai/report-send.ts`) says what it sends, then
   opens an email to contact@p2plabs.xyz with the question and the answer, as
-  PeerChat's report does. Read them with PeerChat's. Data safety stays No: the
-  models run on the person's own devices, the public mesh and web search are
-  theirs to turn on or off with what they send said in the app, and a report
-  leaves only when they send it from their email app.
+  PeerChat's report does. Local AI in P2PMD has the same Report beside what it
+  wrote, with the prompt and the text. Read them with PeerChat's. Data safety
+  stays No: the models run on the person's own devices, the public mesh and
+  web search are theirs to turn on or off with what they send said in the app,
+  and a report leaves only when they send it from their email app.
 - **Target API and page size.** Expo builds target API 36, and
   `plugins/with-android-16kb-libs.js` keeps native libraries 16 KB aligned.
 - **Sensitive permissions.** None that need a declaration form. Camera,

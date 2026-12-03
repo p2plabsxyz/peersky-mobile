@@ -1156,6 +1156,62 @@ describe('Local AI in P2PMD', () => {
       assert.match(page, /html\[data-peersky-ai="off"\] #ai-done \{ display: none !important; \}/)
       assert.match(page, /<div id="ai-done" role="status" aria-live="polite" hidden>/)
     })
+
+    // App Review: every AI output can be reported. Local AI wrote notes and
+    // answers here with no Report, as AI Chat has under its answers.
+    test('Report beside what it wrote: an answer, what went into the note, and a History item', () => {
+      const code = slice("function showAiAnswer(text, label, prompt = '') {", '      function setAiBusy(busy) {')
+      const wire = slice("      aiReport.addEventListener('click'", "      document.getElementById('ai-history-copy')")
+      const el = () => ({ hidden: false, textContent: '', on: null, addEventListener (type, fn) { this.on = fn }, click () { this.on() } })
+      const ui = { aiAnswer: el(), aiAnswerLabel: el(), aiAnswerText: el(), aiReport: el(), aiReportNote: el(), aiHistoryReport: el() }
+      const sent = []
+      // eslint-disable-next-line no-new-func
+      const api = new Function(...Object.keys(ui), 'callNativeBridge', `
+        let aiAnswerPrompt = ''
+        let aiNoteMade = null
+        let aiHistoryViewing = null
+        ${code}
+        ${wire}
+        return { showAiAnswer, setAiNoteMade, view (item) { aiHistoryViewing = item } }
+      `)(...Object.values(ui), (action, payload) => { sent.push([action, payload]); return Promise.resolve({ ok: true }) })
+      // An answer, with the prompt it answered.
+      api.showAiAnswer('They meet at Prayagraj.', 'Answer', 'Where do the rivers meet?')
+      ui.aiReport.click()
+      assert.deepEqual(sent.pop(), ['ai-report', { prompt: 'Where do the rivers meet?', text: 'They meet at Prayagraj.' }])
+      // What went into the note, beside Undo, until the next run.
+      api.setAiNoteMade({ prompt: 'Write about otters', text: '# Otters' })
+      assert.equal(ui.aiReportNote.hidden, false)
+      ui.aiReportNote.click()
+      assert.deepEqual(sent.pop(), ['ai-report', { prompt: 'Write about otters', text: '# Otters' }])
+      api.setAiNoteMade(null)
+      assert.equal(ui.aiReportNote.hidden, true)
+      // An edit that only took text out wrote nothing to report.
+      api.setAiNoteMade({ prompt: 'Delete the intro', text: ' ' })
+      assert.equal(ui.aiReportNote.hidden, true)
+      // An item opened in History.
+      api.view({ prompt: 'Write about the moon', answer: '# The Moon' })
+      ui.aiHistoryReport.click()
+      assert.deepEqual(sent.pop(), ['ai-report', { prompt: 'Write about the moon', text: '# The Moon' }])
+      // Nothing written, nothing sent.
+      api.showAiAnswer('', '')
+      ui.aiReport.click()
+      assert.equal(sent.length, 0)
+    })
+
+    test('every answer shown keeps its prompt, and a new run or Use this ends Report for the last one', () => {
+      const calls = page.match(/showAiAnswer\([^)\n]*\)/g).filter((call) => !call.startsWith('showAiAnswer(text, label') && call !== "showAiAnswer('', '')")
+      assert.ok(calls.length >= 6, String(calls.length))
+      for (const call of calls) assert.match(call, /, (job\.)?prompt\)$/, call)
+      const run = slice('async function runAi() {', 'async function followAiJob(start) {')
+      assert.match(run, /aiRetry\.hidden = true\n\s+setAiNoteMade\(null\)\n\s+showAiAnswer\('', ''\)/)
+      assert.match(slice('function useAiHistoryItem() {', 'async function checkAiNews('), /aiRetry\.hidden = true\n\s+setAiNoteMade\(null\)/)
+      assert.match(slice('async function finishAiJob(job, end) {', 'async function finishAiEdit(job, raw) {'), /if \(wrote\) \{\n\s+const words = aiText\.countWords\(output\)\n\s+setAiNoteMade\(\{ prompt: job\.prompt, text: output \}\)/)
+      assert.match(slice('async function finishAiEdit(job, raw) {', 'function applyAiChange(start, end, text) {'), /setAiStatus\(said\)\n\s+setAiNoteMade\(\{ prompt: job\.prompt, text: plan\.text \}\)/)
+      assert.match(page, /aiHistoryReport\.hidden = !aiHistoryViewing\.answer\.trim\(\)/)
+      assert.match(page, /<button id="ai-retry" class="ai-secondary" type="button" hidden>Try again<\/button>\n\s+<button id="ai-report-note" class="ai-secondary" type="button" hidden>Report<\/button>/)
+      assert.match(page, /<button id="ai-insert" class="ai-secondary" type="button">Insert into note<\/button>\n\s+<button id="ai-report" class="ai-secondary" type="button">Report<\/button>/)
+      assert.match(page, /<button id="ai-history-current" class="ai-secondary" type="button">Back to current<\/button>\n\s+<button id="ai-history-report" class="ai-secondary" type="button">Report<\/button>/)
+    })
   })
 
   // Slides asked of Local AI came out as a wrong deck. The prompt's

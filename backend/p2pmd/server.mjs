@@ -2010,6 +2010,7 @@ export function getP2pmdEditorPage () {
             <button id="ai-history" class="ai-secondary" type="button" hidden>History</button>
             <button id="ai-undo" class="ai-secondary" type="button" hidden>Undo</button>
             <button id="ai-retry" class="ai-secondary" type="button" hidden>Try again</button>
+            <button id="ai-report-note" class="ai-secondary" type="button" hidden>Report</button>
           </div>
           <p id="ai-status" role="status" aria-live="polite"></p>
           <button id="ai-settings" class="ai-link" type="button" hidden>Open Local AI settings</button>
@@ -2019,6 +2020,7 @@ export function getP2pmdEditorPage () {
             <div class="ai-buttons">
               <button id="ai-copy" class="ai-secondary" type="button">Copy</button>
               <button id="ai-insert" class="ai-secondary" type="button">Insert into note</button>
+              <button id="ai-report" class="ai-secondary" type="button">Report</button>
             </div>
           </div>
           <ul id="ai-history-list" hidden></ul>
@@ -2034,6 +2036,7 @@ export function getP2pmdEditorPage () {
               <button id="ai-history-use" class="ai-primary" type="button">Use this</button>
               <button id="ai-history-copy" class="ai-secondary" type="button">Copy</button>
               <button id="ai-history-current" class="ai-secondary" type="button">Back to current</button>
+              <button id="ai-history-report" class="ai-secondary" type="button">Report</button>
             </div>
           </div>
         </div>
@@ -4754,6 +4757,9 @@ export function getP2pmdEditorPage () {
       const aiAnswerText = document.getElementById('ai-answer-text')
       const aiCopy = document.getElementById('ai-copy')
       const aiInsert = document.getElementById('ai-insert')
+      const aiReport = document.getElementById('ai-report')
+      const aiReportNote = document.getElementById('ai-report-note')
+      const aiHistoryReport = document.getElementById('ai-history-report')
       const aiHistoryList = document.getElementById('ai-history-list')
       const aiHistoryView = document.getElementById('ai-history-view')
       const aiHistoryUse = document.getElementById('ai-history-use')
@@ -4786,6 +4792,10 @@ export function getP2pmdEditorPage () {
       let aiHistoryViewing = null
       let aiHistoryDraw = 0
       let aiSaving = Promise.resolve()
+      // Report: the prompt of the answer shown, and what the last run put
+      // into the note, with its prompt.
+      let aiAnswerPrompt = ''
+      let aiNoteMade = null
 
       function setAiStatus(text, { error = false, settings = false } = {}) {
         aiStatus.textContent = text || ''
@@ -4795,10 +4805,24 @@ export function getP2pmdEditorPage () {
         if (aiHistoryRunningMeta && (aiJob || aiStarting)) aiHistoryRunningMeta.textContent = text || ''
       }
 
-      function showAiAnswer(text, label) {
+      function showAiAnswer(text, label, prompt = '') {
         aiAnswerLabel.textContent = label
         aiAnswerText.textContent = text
+        aiAnswerPrompt = prompt
         aiAnswer.hidden = !text
+      }
+
+      // What a run put into the note, for Report beside Undo. null: none.
+      function setAiNoteMade(made) {
+        aiNoteMade = made && made.text.trim() ? made : null
+        aiReportNote.hidden = !aiNoteMade
+      }
+
+      // Report what Local AI wrote, as AI Chat's Report does: the app asks
+      // first, then opens an email the person reads and sends.
+      function reportAi(prompt, text) {
+        if (!String(text || '').trim()) return
+        callNativeBridge('ai-report', { prompt: String(prompt || ''), text: String(text) }).catch(() => {})
       }
 
       function setAiBusy(busy) {
@@ -4816,7 +4840,7 @@ export function getP2pmdEditorPage () {
       function showAiStopped(prompt, text, status = '') {
         const written = aiText.stripThink(String(text || '')).trim()
         if (prompt && !aiPrompt.value) aiPrompt.value = prompt
-        showAiAnswer(written, 'Stopped')
+        showAiAnswer(written, 'Stopped', prompt)
         setAiStatus(status || (written ? '' : 'Stopped'))
         aiRetry.hidden = !aiPrompt.value.trim()
       }
@@ -4929,7 +4953,7 @@ export function getP2pmdEditorPage () {
           const words = aiText.countWords(answer)
           const verb = job.meta.mode === 'question' ? 'Answering... ' : job.meta.scope ? 'Editing ' + job.meta.scope.label + '... ' : 'Writing... '
           setAiStatus(verb + words + (words === 1 ? ' word' : ' words'))
-          if (job.meta.mode === 'question') showAiAnswer(answer, 'Answer')
+          if (job.meta.mode === 'question') showAiAnswer(answer, 'Answer', job.prompt)
         } else {
           setAiStatus(thinking || job.text ? 'Thinking...' : 'Starting...')
         }
@@ -4987,6 +5011,7 @@ export function getP2pmdEditorPage () {
         aiLastUndo = null
         aiUndo.hidden = true
         aiRetry.hidden = true
+        setAiNoteMade(null)
         showAiAnswer('', '')
         setAiBusy(true)
         setAiStatus('Thinking...')
@@ -5093,7 +5118,7 @@ export function getP2pmdEditorPage () {
         if (end.state === 'error') {
           const written = aiText.stripThink(job.text).trim()
           if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
-          if (written) showAiAnswer(written, 'Stopped')
+          if (written) showAiAnswer(written, 'Stopped', job.prompt)
           setAiStatus(end.error || 'Something went wrong', { error: true, settings: end.settings === true })
           aiRetry.hidden = false
           settle()
@@ -5117,7 +5142,7 @@ export function getP2pmdEditorPage () {
           return
         }
         if (mode === 'question') {
-          showAiAnswer(output, 'Answer')
+          showAiAnswer(output, 'Answer', job.prompt)
           setAiStatus(job.meta.parts ? 'Done. This note is longer than the model reads at once, so it read the parts that match your question. The note was not changed.' : 'Done. The note was not changed.')
           clearAiPrompt()
           settle()
@@ -5144,6 +5169,7 @@ export function getP2pmdEditorPage () {
         }
         if (wrote) {
           const words = aiText.countWords(output)
+          setAiNoteMade({ prompt: job.prompt, text: output })
           setAiStatus(mode === 'edit' ? 'Done. Edited the note.' : 'Done. Wrote ' + words + (words === 1 ? ' word.' : ' words.'))
           clearAiPrompt()
           closeAiAfterWrite()
@@ -5151,7 +5177,7 @@ export function getP2pmdEditorPage () {
         } else {
           // The note changed while the model wrote, or the host went away:
           // what it wrote waits here rather than going over the note.
-          showAiAnswer(output, 'Not in the note')
+          showAiAnswer(output, 'Not in the note', job.prompt)
           setAiStatus(input.readOnly ? 'The host is away, so the note cannot change right now.' : 'The note changed while this was written, so it is here instead.')
         }
         settle()
@@ -5167,7 +5193,7 @@ export function getP2pmdEditorPage () {
         const { scope, part, lead, keepTail } = job.meta
         const settle = () => callNativeBridge('ai-settle', { jobId: job.id }).catch(() => {})
         const notInNote = (text, status) => {
-          showAiAnswer(text, 'Not in the note')
+          showAiAnswer(text, 'Not in the note', job.prompt)
           setAiStatus(status, { error: true })
           if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
           aiRetry.hidden = false
@@ -5242,6 +5268,7 @@ export function getP2pmdEditorPage () {
         if (result.missed) said += ' ' + result.missed + ' more could not be placed: the note changed there meanwhile.'
         if (plan.cut) said += ' The answer stopped short, so the end of that part stays as it was.'
         setAiStatus(said)
+        setAiNoteMade({ prompt: job.prompt, text: plan.text })
         if (result.applied.length) {
           aiLastUndo = { edit: result.applied }
           aiUndo.hidden = false
@@ -5483,6 +5510,7 @@ export function getP2pmdEditorPage () {
         const text = document.getElementById('ai-history-text')
         text.textContent = aiHistoryViewing.answer || 'Nothing was written.'
         text.scrollTop = 0
+        aiHistoryReport.hidden = !aiHistoryViewing.answer.trim()
         refreshAiHistoryItem()
         aiHistoryList.hidden = true
         aiHistoryView.hidden = false
@@ -5529,6 +5557,7 @@ export function getP2pmdEditorPage () {
         aiLastUndo = { before, after: input.value }
         aiUndo.hidden = false
         aiRetry.hidden = true
+        setAiNoteMade(null)
         showAiAnswer('', '')
         hideAiHistory()
         setAiStatus('Put in from History.')
@@ -5599,6 +5628,9 @@ export function getP2pmdEditorPage () {
       document.getElementById('ai-history-back').addEventListener('click', () => { drawAiHistory() })
       document.getElementById('ai-history-current').addEventListener('click', backToCurrentAi)
       aiHistoryUse.addEventListener('click', useAiHistoryItem)
+      aiReport.addEventListener('click', () => { reportAi(aiAnswerPrompt, aiAnswerText.textContent) })
+      aiReportNote.addEventListener('click', () => { if (aiNoteMade) reportAi(aiNoteMade.prompt, aiNoteMade.text) })
+      aiHistoryReport.addEventListener('click', () => { if (aiHistoryViewing) reportAi(aiHistoryViewing.prompt, aiHistoryViewing.answer) })
       document.getElementById('ai-history-copy').addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(aiHistoryViewing ? aiHistoryViewing.answer : '')

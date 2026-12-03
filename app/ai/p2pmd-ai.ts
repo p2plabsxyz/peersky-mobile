@@ -10,6 +10,7 @@ import { createP2pmdAINotes } from './p2pmd-memory.mjs'
 import { isAISettingOn, readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
 import { describeAIUnavailable, NOTE_TOO_LONG, noteTooLong, pageChatMessages, replyErrorCode } from './page-ai.mjs'
+import { reportNoteAI } from './report-send'
 
 // The app's side of Local AI in the P2PMD editor (backend/p2pmd/
 // server.mjs). The editor is PeerSky's own page, as on the desktop, so it
@@ -164,6 +165,14 @@ export async function handleP2pmdAIRequest (
       return { ok: true }
     case 'ai-settings':
       openSettings()
+      return { ok: true }
+    // Report, under what Local AI wrote: the app asks first, then opens an
+    // email with the prompt and the text, which the person reads and sends,
+    // as AI Chat's Report does (report-send.ts).
+    case 'ai-report':
+      if (typeof payload.text === 'string' && payload.text.trim()) {
+        reportNoteAI({ prompt: typeof payload.prompt === 'string' ? payload.prompt : '', text: payload.text })
+      }
       return { ok: true }
     default:
       return null

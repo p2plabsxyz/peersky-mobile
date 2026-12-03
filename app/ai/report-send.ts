@@ -2,7 +2,7 @@ import Constants from 'expo-constants'
 import { Alert, Clipboard, Linking, Platform } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
-import { AI_REPORT_EMAIL, aiAnswerRanOn, buildAIAnswerReport } from './report.mjs'
+import { AI_REPORT_EMAIL, aiAnswerRanOn, buildAIAnswerReport, buildNoteAIReport } from './report.mjs'
 
 type ReportedAnswer = {
   question: string
@@ -13,12 +13,7 @@ type ReportedAnswer = {
   own?: boolean
 }
 
-/**
- * Report under an AI answer: it says what the email holds, and on Report
- * opens it in the person's email app to read and send. Nothing leaves the
- * phone until they send it. With no email app, as in PeerChat, it says
- * where to send it and offers the report to copy.
- */
+/** Report under an AI answer, in AI Chat and in an agent's chat. */
 export function reportAIAnswer ({ question, answer, picture = false, model = '', route = null, own = false }: ReportedAnswer) {
   const report = buildAIAnswerReport({
     question,
@@ -29,6 +24,30 @@ export function reportAIAnswer ({ question, answer, picture = false, model = '',
     version: Constants.expoConfig?.version || '',
     platform: Platform.OS
   })
+  sendAIReport(
+    report,
+    t('Report this answer?'),
+    t('This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.')
+  )
+}
+
+/** Report for what Local AI wrote in P2PMD: its prompt and the text. */
+export function reportNoteAI ({ prompt, text }: { prompt: string, text: string }) {
+  const report = buildNoteAIReport({ prompt, text, version: Constants.expoConfig?.version || '', platform: Platform.OS })
+  sendAIReport(
+    report,
+    t('Report what Local AI wrote?'),
+    t('This opens an email to the people who build PeerSky, with your prompt and what Local AI wrote. Nothing is sent until you send it.')
+  )
+}
+
+/**
+ * It says what the email holds, and on Report opens it in the person's
+ * email app to read and send. Nothing leaves the phone until they send it.
+ * With no email app, as in PeerChat, it says where to send it and offers
+ * the report to copy.
+ */
+function sendAIReport (report: { subject: string, body: string, url: string }, title: string, message: string) {
   const open = () => {
     Linking.openURL(report.url).catch(() => {
       Alert.alert(
@@ -45,8 +64,8 @@ export function reportAIAnswer ({ question, answer, picture = false, model = '',
     })
   }
   Alert.alert(
-    t('Report this answer?'),
-    t('This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.'),
+    title,
+    message,
     [
       { text: t('Cancel'), style: 'cancel' },
       { text: t('Report'), onPress: open }
