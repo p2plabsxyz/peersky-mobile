@@ -1036,9 +1036,12 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
         </SettingsSection>
       )}
 
-      <Text style={[styles.footer, isDark ? darkStyles.muted : null]}>
-        {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true, reach: true })}
-      </Text>
+      {/* With AI off no prompt runs anywhere, so the page says nothing of where. */}
+      {enabled && (
+        <Text style={[styles.footer, isDark ? darkStyles.muted : null]}>
+          {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true, reach: true })}
+        </Text>
+      )}
 
       <Modal
         supportedOrientations={MODAL_ORIENTATIONS}

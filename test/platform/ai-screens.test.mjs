@@ -350,6 +350,9 @@ describe('Settings > Local AI', () => {
     assert.match(settings, /\{aiPromptsLine\(\{ publicMesh: phoneSettings\.publicUse === true, reach: true \}\)\}/)
     // Where the mesh works is said in Settings only: AI Chat's line stays short.
     assert.doesNotMatch(chat, /aiPromptsLine\(\{[^}]*reach/)
+    // With AI off the page read "Prompts run on this phone or on the devices
+    // in your mesh." under a switch that was off: only with AI on.
+    assert.match(settings, /\{enabled && \(\s+<Text style=\{\[styles\.footer[^\n]*\n\s+\{aiPromptsLine\(/)
     assert.match(settings, /const STATUS_REFRESH_MS = 5000/)
     assert.match(settings, /\}, \[aiRevision, refresh\]\)/)
   })
