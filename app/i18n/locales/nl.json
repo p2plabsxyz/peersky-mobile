@@ -1028,6 +1028,8 @@
   "Reply": "Beantwoorden",
   "Replying to {name}": "Antwoord aan {name}",
   "Report": "Melden",
+  "Report this answer?": "Dit antwoord melden?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "Dit opent een e-mail aan de makers van PeerSky, met je vraag en dit antwoord. Er wordt niets verstuurd tot je hem zelf verstuurt.",
   "Requesting...": "Aanvragen...",
   "Requests ({count})": "Verzoeken ({count})",
   "Research paper": "Onderzoekspaper",

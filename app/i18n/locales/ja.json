@@ -1023,6 +1023,8 @@
   "Reply": "返信",
   "Replying to {name}": "{name}に返信",
   "Report": "通報",
+  "Report this answer?": "この回答を通報しますか？",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "PeerSkyの開発者あてのメールが開き、あなたの質問とこの回答が入ります。あなたが送信するまで、何も送られません。",
   "Requesting...": "リクエスト中…",
   "Requests ({count})": "リクエスト（{count}）",
   "Research paper": "研究論文",

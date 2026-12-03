@@ -676,8 +676,9 @@ describe('a word arriving draws only what it changed', () => {
     assert.match(chat, /\n\}, sameAIAnswerRow\)\n/)
     // A change of language still draws every answer again.
     assert.match(chat, /onToggleThinking: \(\) => void\n\}\) \{\n\s+\/\/ A new language draws it again, though nothing it shows changed\.\n\s+useT\(\)\n/)
-    assert.match(chat, /rowActionsRef\.current = \{ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite \}/)
+    assert.match(chat, /rowActionsRef\.current = \{ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report \}/)
     assert.match(chat, /onRetry=\{\(\) => rowActionsRef\.current\.retry\(item\.id\)\}/)
+    assert.match(chat, /onReport=\{\(\) => rowActionsRef\.current\.report\(item\.id\)\}/)
     assert.match(chat, /onToggleThinking=\{\(\) => rowActionsRef\.current\.toggleThinking\(item\.id\)\}/)
     assert.match(chat, /onOpenSettings=\{\(\) => rowActionsRef\.current\.onOpenSettings\(\)\}/)
     assert.match(chat, /const openUrlFromRow = useCallback\(\(url: string\) => rowActionsRef\.current\.onOpenUrl\(url\), \[\]\)/)

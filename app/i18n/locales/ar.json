@@ -1048,6 +1048,8 @@
   "Reply": "رد",
   "Replying to {name}": "الرد على {name}",
   "Report": "إبلاغ",
+  "Report this answer?": "هل تريد الإبلاغ عن هذه الإجابة؟",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "يفتح هذا بريدًا إلكترونيًا إلى من يطورون PeerSky، فيه سؤالك وهذه الإجابة. لا يُرسل شيء حتى ترسله أنت.",
   "Requesting...": "جارٍ الطلب...",
   "Requests ({count})": "الطلبات ({count})",
   "Research paper": "ورقة بحثية",

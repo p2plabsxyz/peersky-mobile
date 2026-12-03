@@ -1023,6 +1023,8 @@
   "Reply": "Trả lời",
   "Replying to {name}": "Đang trả lời {name}",
   "Report": "Báo cáo",
+  "Report this answer?": "Báo cáo câu trả lời này?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "Thao tác này mở một email gửi tới những người làm ra PeerSky, kèm câu hỏi của bạn và câu trả lời này. Không có gì được gửi cho tới khi bạn tự gửi.",
   "Requesting...": "Đang yêu cầu...",
   "Requests ({count})": "Yêu cầu ({count})",
   "Research paper": "Bài nghiên cứu",

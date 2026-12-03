@@ -1038,6 +1038,8 @@
   "Reply": "Ответить",
   "Replying to {name}": "Ответ пользователю {name}",
   "Report": "Пожаловаться",
+  "Report this answer?": "Пожаловаться на этот ответ?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "Откроется письмо создателям PeerSky с вашим вопросом и этим ответом. Ничего не отправится, пока вы сами его не отправите.",
   "Requesting...": "Запрос...",
   "Requests ({count})": "Запросы ({count})",
   "Research paper": "Научная статья",

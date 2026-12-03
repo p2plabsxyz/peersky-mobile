@@ -111,6 +111,7 @@ import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from
 import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
+import { reportAIAnswer } from './report-send'
 import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { ToLatest, useListFollow } from './ListFollow'
 import { isSlowAnswer } from './slow-note.mjs'
@@ -327,8 +328,8 @@ export function AIChatScreen ({
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
   // call through here.
-  const rowActionsRef = useRef({ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite })
-  rowActionsRef.current = { retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite }
+  const rowActionsRef = useRef({ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report })
+  rowActionsRef.current = { retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report }
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
@@ -1301,6 +1302,23 @@ export function AIChatScreen ({
     void ask(history, answer.id, selectedModel?.id, webSearch, files)
   }
 
+  // Report under an answer: an email about it and the question it answered,
+  // to read and send (report-send.ts).
+  function report (answerId: string) {
+    const index = messagesRef.current.findIndex((message) => message.id === answerId)
+    const answer = messagesRef.current[index] as ChatMessage | undefined
+    if (!answer || answer.role !== 'assistant') return
+    const asked = messagesRef.current.slice(0, index).reverse().find((message) => message.role === 'user')
+    reportAIAnswer({
+      question: asked?.content || '',
+      answer: answer.content,
+      picture: !!answer.picture,
+      model: answer.picture ? answer.picture.model : answer.model,
+      route: answer.route,
+      own: answer.own === true
+    })
+  }
+
   // Edit under a question: its words go into the message box, to send from
   // there. What the box held comes back after. The box is a new one for
   // each (its key): iOS sizes a box to words it is given only when it is
@@ -1902,6 +1920,7 @@ export function AIChatScreen ({
                   onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
                   onOpenUrl={openUrlFromRow}
                   onPublishSite={(title) => rowActionsRef.current.publishSite(item.id, title)}
+                  onReport={() => rowActionsRef.current.report(item.id)}
                   onRetry={() => rowActionsRef.current.retry(item.id)}
                   onToggleThinking={() => rowActionsRef.current.toggleThinking(item.id)}
                 />
@@ -2234,6 +2253,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   onOpenSettings,
   onOpenUrl,
   onPublishSite,
+  onReport,
   onRetry,
   onToggleThinking
 }: {
@@ -2255,6 +2275,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   onOpenSettings: () => void
   onOpenUrl: (url: string) => void
   onPublishSite: (title: string) => Promise<string>
+  onReport: () => void
   onRetry: () => void
   onToggleThinking: () => void
 }) {
@@ -2430,7 +2451,8 @@ const AnswerBubble = memo(function AnswerBubble ({
       </View>
       {/* A site in it, under the answer and above what the answer has under it. */}
       {site && <AISiteCard colors={colors} links={(message.site?.links || NO_LINKS) as AISiteLink[]} site={site} onOpenUrl={onOpenUrl} onPublish={onPublishSite} />}
-      {message.status === 'done' && message.content !== '' && <MessageActions busy={busy} colors={colors} text={message.content} onRetry={onRetry} />}
+      {/* Under a picture, with no words to copy or ask again, Report alone. */}
+      {message.status === 'done' && (message.content !== '' || picture) && <MessageActions busy={busy} colors={colors} text={message.content} onReport={onReport} onRetry={message.content !== '' ? onRetry : undefined} />}
     </View>
   )
 }, sameAIAnswerRow)

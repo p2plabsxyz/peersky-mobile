@@ -123,6 +123,8 @@ export type AIRoute = {
   executor?: string
   executorName?: string
   local?: boolean
+  // A stranger's device on the public mesh ran it.
+  public?: boolean
   stages?: unknown
   // The device reads a mixture of experts' experts from its disk.
   storage?: boolean

@@ -1033,6 +1033,8 @@
   "Reply": "प्रत्युत्तरं ददातु",
   "Replying to {name}": "{name} इत्यस्मै प्रत्युत्तरम्",
   "Report": "प्रतिवेदयतु",
+  "Report this answer?": "इदं प्रत्युत्तरं प्रतिवेदयितव्यं किम्?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "एतेन PeerSky-निर्मातृभ्यः एकं ई-पत्रम् उद्घाट्यते, तस्मिन् भवतः प्रश्नः इदं प्रत्युत्तरं च स्तः। यावत् भवान् तत् न प्रेषयति, तावत् किमपि न प्रेष्यते।",
   "Requesting...": "अनुरोधः क्रियते...",
   "Requests ({count})": "अनुरोधाः ({count})",
   "Research paper": "शोधपत्रम्",

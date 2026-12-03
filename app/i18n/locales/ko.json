@@ -1023,6 +1023,8 @@
   "Reply": "답장",
   "Replying to {name}": "{name}에게 답장 중",
   "Report": "신고",
+  "Report this answer?": "이 답변을 신고할까요?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "PeerSky 개발자에게 보내는 이메일이 열리고, 내 질문과 이 답변이 담겨요. 직접 보내기 전에는 아무것도 전송되지 않아요.",
   "Requesting...": "요청 중...",
   "Requests ({count})": "요청 ({count})",
   "Research paper": "연구 논문",

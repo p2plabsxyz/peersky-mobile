@@ -1028,6 +1028,8 @@
   "Reply": "پاسخ",
   "Replying to {name}": "در پاسخ به {name}",
   "Report": "گزارش",
+  "Report this answer?": "این پاسخ را گزارش می‌کنید؟",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "این کار ایمیلی برای سازندگان PeerSky باز می‌کند، همراه با پرسش شما و این پاسخ. تا خودتان آن را نفرستید، چیزی فرستاده نمی‌شود.",
   "Requesting...": "در حال درخواست...",
   "Requests ({count})": "درخواست‌ها ({count})",
   "Research paper": "مقاله پژوهشی",

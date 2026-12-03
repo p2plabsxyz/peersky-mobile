@@ -1028,6 +1028,8 @@
   "Reply": "উত্তর দিন",
   "Replying to {name}": "{name}-কে উত্তর দিচ্ছেন",
   "Report": "রিপোর্ট করুন",
+  "Report this answer?": "এই উত্তরটি রিপোর্ট করবেন?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "এতে PeerSky যাঁরা তৈরি করেন তাঁদের জন্য একটি ইমেল খোলে, তাতে আপনার প্রশ্ন আর এই উত্তর থাকে। আপনি না পাঠানো পর্যন্ত কিছুই পাঠানো হয় না।",
   "Requesting...": "অনুরোধ করা হচ্ছে...",
   "Requests ({count})": "অনুরোধ ({count})",
   "Research paper": "গবেষণাপত্র",

@@ -16,6 +16,7 @@ import { agentRuns, chatDrafts, loadChatDrafts } from './agent-run-watch'
 import { agentDraftKey } from './chat-drafts.mjs'
 import { ToLatest, useListFollow } from './ListFollow'
 import { EditingBar, FullScreenButton, FullScreenEditor, MessageActions, QuestionText, useTallWords } from './MessageActions'
+import { reportAIAnswer } from './report-send'
 import { publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
@@ -471,6 +472,12 @@ export function AgentChat ({
     const at = rowActionsRef.current.messages.indexOf(message)
     if (at !== -1) void rowActionsRef.current.start('again', '', { at })
   }, [])
+  // An agent runs on the person's own devices only, never a stranger's.
+  const reportFromRow = useCallback((message: AnswerMessage) => {
+    const said = rowActionsRef.current.messages
+    const asked = said.slice(0, Math.max(0, said.indexOf(message))).reverse().find((m) => m.role === 'user')
+    reportAIAnswer({ question: asked?.content || '', answer: message.content, model: message.model || '', own: true })
+  }, [])
   // What the answer voice mode waits for is doing, as its row says it.
   const voiceTask = voiceVisible && live ? agentWorkingLine(live.steps, { text: live.text, wait: describeAIWait(live.waiting, { model: live.model }) }) as string : ''
 
@@ -582,6 +589,7 @@ export function AgentChat ({
                       onGoOn={goOnFromRow}
                       onOpenUrl={openUrlFromRow}
                       onPublishSite={publishFromRow}
+                      onReport={reportFromRow}
                       onRetry={retryFromRow}
                     />
                     )}
@@ -730,6 +738,7 @@ const AnswerRow = memo(function AnswerRow ({
   onGoOn,
   onOpenUrl,
   onPublishSite,
+  onReport,
   onRetry
 }: {
   // A run is on its way, or a message is edited: Try again waits.
@@ -742,6 +751,7 @@ const AnswerRow = memo(function AnswerRow ({
   onGoOn: () => void
   onOpenUrl: (url: string) => void
   onPublishSite: (message: AnswerMessage, title: string) => Promise<string>
+  onReport: (message: AnswerMessage) => void
   onRetry: (message: AnswerMessage) => void
 }) {
   // A new language draws it again, though nothing it was given changed.
@@ -814,7 +824,7 @@ const AnswerRow = memo(function AnswerRow ({
         )}
       </View>
       {site && message && <AISiteCard colors={colors} links={message.site?.links || NO_LINKS} site={site} onOpenUrl={onOpenUrl} onPublish={(title) => onPublishSite(message, title)} />}
-      {message?.status === 'done' && content !== '' && <MessageActions busy={busy} colors={colors} text={content} onRetry={() => onRetry(message)} />}
+      {message?.status === 'done' && content !== '' && <MessageActions busy={busy} colors={colors} text={content} onReport={() => onReport(message)} onRetry={() => onRetry(message)} />}
     </View>
   )
 })

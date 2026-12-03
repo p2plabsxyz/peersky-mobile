@@ -26,6 +26,7 @@ import FullScreenExitIcon from '../../assets/icons/bootstrap/fullscreen-exit.svg
 import EditIcon from '../../assets/icons/bootstrap/pencil.svg'
 import RetryIcon from '../../assets/icons/bootstrap/arrow-clockwise.svg'
 import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
+import FlagIcon from '../../assets/icons/flag.svg'
 import SendIcon from '../../assets/icons/peerchat/send.svg'
 
 // What a message has under it, in AI Chat's own chats (AIChatScreen.tsx)
@@ -33,13 +34,16 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 // own (onEdit), which puts its words in the message box to send again from
 // there, or Try again under an answer (onRetry), which asks its question
 // again in its place. Both wait while an answer is on its way (busy).
+// Report under an answer (onReport) writes an email about it to the people
+// who build PeerSky (report-send.ts). A picture has no words: no Copy.
 
 export const MessageActions = memo(function MessageActions ({
   colors,
   text,
   busy = false,
   onEdit,
-  onRetry
+  onRetry,
+  onReport
 }: {
   colors: { muted: string, accent: string }
   // The message's words, as written.
@@ -47,6 +51,7 @@ export const MessageActions = memo(function MessageActions ({
   busy?: boolean
   onEdit?: () => void
   onRetry?: () => void
+  onReport?: () => void
 }) {
   // A new language draws it again.
   useT()
@@ -59,18 +64,20 @@ export const MessageActions = memo(function MessageActions ({
   const again = onEdit || onRetry
   return (
     <View style={styles.row}>
-      <Pressable
-        accessibilityLabel={copied ? t('Copied') : t('Copy')}
-        accessibilityRole='button'
-        hitSlop={6}
-        style={({ pressed }) => [styles.action, pressed ? styles.pressed : null]}
-        onPress={() => {
-          Clipboard.setString(text)
-          setCopied(true)
-        }}
-      >
-        {copied ? <CheckIcon width={16} height={16} color={colors.accent} /> : <CopyIcon width={16} height={16} color={colors.muted} />}
-      </Pressable>
+      {text !== '' && (
+        <Pressable
+          accessibilityLabel={copied ? t('Copied') : t('Copy')}
+          accessibilityRole='button'
+          hitSlop={6}
+          style={({ pressed }) => [styles.action, pressed ? styles.pressed : null]}
+          onPress={() => {
+            Clipboard.setString(text)
+            setCopied(true)
+          }}
+        >
+          {copied ? <CheckIcon width={16} height={16} color={colors.accent} /> : <CopyIcon width={16} height={16} color={colors.muted} />}
+        </Pressable>
+      )}
       {again && (
         <Pressable
           accessibilityLabel={onEdit ? t('Edit') : t('Try again')}
@@ -82,6 +89,17 @@ export const MessageActions = memo(function MessageActions ({
           onPress={again}
         >
           {onEdit ? <EditIcon width={15} height={15} color={colors.muted} /> : <RetryIcon width={16} height={16} color={colors.muted} />}
+        </Pressable>
+      )}
+      {onReport && (
+        <Pressable
+          accessibilityLabel={t('Report')}
+          accessibilityRole='button'
+          hitSlop={6}
+          style={({ pressed }) => [styles.action, pressed ? styles.pressed : null]}
+          onPress={onReport}
+        >
+          <FlagIcon width={15} height={15} color={colors.muted} />
         </Pressable>
       )}
     </View>

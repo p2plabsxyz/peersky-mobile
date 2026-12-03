@@ -1023,6 +1023,8 @@
   "Reply": "回复",
   "Replying to {name}": "回复{name}",
   "Report": "举报",
+  "Report this answer?": "举报这个回答？",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "这会打开一封发给 PeerSky 开发者的电子邮件，里面有你的问题和这个回答。在你发送之前，不会发送任何内容。",
   "Requesting...": "正在请求…",
   "Requests ({count})": "请求（{count}）",
   "Research paper": "研究论文",

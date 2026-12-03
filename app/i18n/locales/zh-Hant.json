@@ -1023,6 +1023,8 @@
   "Reply": "回覆",
   "Replying to {name}": "回覆{name}",
   "Report": "檢舉",
+  "Report this answer?": "檢舉這個回答？",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "這會開啟一封寄給 PeerSky 開發者的電子郵件，裡面有你的問題和這個回答。在你傳送之前，不會傳送任何內容。",
   "Requesting...": "正在要求…",
   "Requests ({count})": "請求（{count}）",
   "Research paper": "研究論文",

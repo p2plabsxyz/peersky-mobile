@@ -1028,6 +1028,8 @@
   "Reply": "جواب دیں",
   "Replying to {name}": "{name} کو جواب",
   "Report": "رپورٹ کریں",
+  "Report this answer?": "یہ جواب رپورٹ کریں؟",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "اس سے PeerSky بنانے والوں کے لیے ایک ای میل کھلتی ہے، جس میں آپ کا سوال اور یہ جواب ہوتا ہے۔ جب تک آپ اسے نہ بھیجیں، کچھ نہیں بھیجا جاتا۔",
   "Requesting...": "درخواست کی جا رہی ہے...",
   "Requests ({count})": "درخواستیں ({count})",
   "Research paper": "تحقیقی مقالہ",

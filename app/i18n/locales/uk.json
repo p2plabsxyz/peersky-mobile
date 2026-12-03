@@ -1038,6 +1038,8 @@
   "Reply": "Відповісти",
   "Replying to {name}": "Відповідь користувачу {name}",
   "Report": "Поскаржитися",
+  "Report this answer?": "Поскаржитися на цю відповідь?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "Відкриється лист творцям PeerSky з вашим запитанням і цією відповіддю. Нічого не надішлеться, доки ви самі його не надішлете.",
   "Requesting...": "Запит...",
   "Requests ({count})": "Запити ({count})",
   "Research paper": "Наукова стаття",

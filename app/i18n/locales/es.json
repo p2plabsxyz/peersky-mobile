@@ -1028,6 +1028,8 @@
   "Reply": "Responder",
   "Replying to {name}": "Respondiendo a {name}",
   "Report": "Reportar",
+  "Report this answer?": "¿Reportar esta respuesta?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "Esto abre un correo para las personas que crean PeerSky, con tu pregunta y esta respuesta. No se envía nada hasta que lo envíes tú.",
   "Requesting...": "Solicitando...",
   "Requests ({count})": "Solicitudes ({count})",
   "Research paper": "Artículo de investigación",

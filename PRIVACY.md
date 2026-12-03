@@ -1,6 +1,6 @@
 # PeerSky Mobile Privacy Policy
 
-Last updated: November 30, 2026
+Last updated: December 2, 2026
 
 PeerSky Mobile is a web and peer-to-peer browser. There are no accounts, no
 analytics and no servers of ours, so there is nowhere for us to collect anything
@@ -94,6 +94,8 @@ PeerSky downloads EasyList and EasyPrivacy filter data to provide ad and tracker
 ## Reports
 
 Reporting someone in PeerChat opens an email to us, which you can read before you send it. It holds their name and short peer ID, the room's name and a hash of its key (never the key itself), and the message you reported, if you reported one. We use it only to act on the report, and we read every one. Nothing is sent unless you send that email. The email does not let us into your chats, and we cannot delete anything. We can remove someone only from P2P Republic, the public room we run. In any other group, only whoever made it can.
+
+Reporting an AI answer, with Report under it, opens an email to us the same way. It holds your question, the answer, the model, PeerSky's version and what kind of device made the answer: this phone, one of your own devices, or a stranger's device on the public mesh. It never holds a device's name or key. Nothing is sent unless you send that email.
 
 If you sent us a report, ask at contact@p2plabs.xyz and we delete it, unless the law requires us to keep it.
 

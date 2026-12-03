@@ -1023,6 +1023,8 @@
   "Reply": "ตอบกลับ",
   "Replying to {name}": "กำลังตอบกลับ {name}",
   "Report": "รายงาน",
+  "Report this answer?": "รายงานคำตอบนี้ไหม",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "การนี้จะเปิดอีเมลถึงทีมผู้สร้าง PeerSky พร้อมคำถามของคุณและคำตอบนี้ จะไม่มีอะไรถูกส่งจนกว่าคุณจะกดส่งเอง",
   "Requesting...": "กำลังขอสิทธิ์...",
   "Requests ({count})": "คำขอ ({count})",
   "Research paper": "งานวิจัย",

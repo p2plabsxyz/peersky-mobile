@@ -1028,6 +1028,8 @@
   "Reply": "Yanıtla",
   "Replying to {name}": "Yanıtlanan: {name}",
   "Report": "Şikâyet et",
+  "Report this answer?": "Bu yanıt şikâyet edilsin mi?",
+  "This opens an email to the people who build PeerSky, with your question and this answer. Nothing is sent until you send it.": "Bu, PeerSky'ı geliştirenlere sorunuzu ve bu yanıtı içeren bir e-posta açar. Siz göndermedikçe hiçbir şey gönderilmez.",
   "Requesting...": "İsteniyor...",
   "Requests ({count})": "İstekler ({count})",
   "Research paper": "Araştırma makalesi",
