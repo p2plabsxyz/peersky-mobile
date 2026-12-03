@@ -318,6 +318,7 @@
   "Looks like you want to receive on this device": "Схоже, ви хочете отримати дані на цей пристрій",
   "Looks like you want to send from this device": "Схоже, ви хочете надіслати дані з цього пристрою",
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "Якщо вимкнено, таке тут можна надсилати. Зображення, схожі на відверті, жорстокі або шокувальні, однаково приходять прихованими, з кнопкою «Усе одно показати».",
+  "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "В одній мережі Wi-Fi mesh-мережа працює без інтернету, а через інтернет ваші пристрої знаходять одне одного будь-де у світі.",
   "Refuse explicit pictures before they are sent": "Відхиляти відверті зображення до надсилання",
   "Refuse violent or graphic pictures before they are sent": "Відхиляти жорстокі або шокувальні зображення до надсилання",
   "Scan this code with the other device": "Відскануйте цей код іншим пристроєм",

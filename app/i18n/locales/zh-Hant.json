@@ -318,6 +318,7 @@
   "Looks like you want to receive on this device": "看起來你想在這台裝置上接收",
   "Looks like you want to send from this device": "看起來你想從這台裝置傳送",
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "關閉後，大家可以在這裡傳送這類內容。看起來露骨、暴力或血腥的圖片送達時仍會隱藏，可點「仍要顯示」查看。",
+  "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "在同一個 Wi-Fi 下，Mesh 網路不需要網際網路也能使用；透過網際網路，你的裝置在世界任何地方都能找到彼此。",
   "Refuse explicit pictures before they are sent": "在傳送前拒絕露骨圖片",
   "Refuse violent or graphic pictures before they are sent": "在傳送前拒絕暴力或血腥圖片",
   "Scan this code with the other device": "用另一台裝置掃描此代碼",

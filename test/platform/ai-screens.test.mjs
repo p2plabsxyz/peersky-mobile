@@ -347,7 +347,9 @@ describe('Settings > Local AI', () => {
   })
 
   test('says where prompts go, and reads the status every few seconds while open', () => {
-    assert.match(settings, /\{aiPromptsLine\(\{ publicMesh: phoneSettings\.publicUse === true \}\)\}/)
+    assert.match(settings, /\{aiPromptsLine\(\{ publicMesh: phoneSettings\.publicUse === true, reach: true \}\)\}/)
+    // Where the mesh works is said in Settings only: AI Chat's line stays short.
+    assert.doesNotMatch(chat, /aiPromptsLine\(\{[^}]*reach/)
     assert.match(settings, /const STATUS_REFRESH_MS = 5000/)
     assert.match(settings, /\}, \[aiRevision, refresh\]\)/)
   })

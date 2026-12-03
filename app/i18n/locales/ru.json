@@ -318,6 +318,7 @@
   "Looks like you want to receive on this device": "Похоже, вы хотите получить данные на это устройство",
   "Looks like you want to send from this device": "Похоже, вы хотите отправить данные с этого устройства",
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "Если выключено, такое здесь можно отправлять. Изображения, похожие на откровенные, жестокие или шокирующие, всё равно приходят скрытыми, с кнопкой «Всё равно показать».",
+  "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "В одной сети Wi-Fi mesh-сеть работает без интернета, а через интернет ваши устройства находят друг друга в любой точке мира.",
   "Refuse explicit pictures before they are sent": "Отклонять откровенные изображения до отправки",
   "Refuse violent or graphic pictures before they are sent": "Отклонять жестокие или шокирующие изображения до отправки",
   "Scan this code with the other device": "Отсканируйте этот код другим устройством",

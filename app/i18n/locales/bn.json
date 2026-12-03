@@ -318,6 +318,7 @@
   "Looks like you want to receive on this device": "মনে হচ্ছে আপনি এই ডিভাইসে নিতে চান",
   "Looks like you want to send from this device": "মনে হচ্ছে আপনি এই ডিভাইস থেকে পাঠাতে চান",
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "বন্ধ থাকলে লোকেরা এখানে এগুলো পাঠাতে পারে। অশ্লীল, হিংস্র বা বীভৎস মনে হওয়া ছবি তবুও লুকানো অবস্থায় আসে, সঙ্গে থাকে \"তবুও দেখান\"।",
+  "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "একই Wi-Fi-তে মেশ ইন্টারনেট ছাড়াই চলে, আর ইন্টারনেটে আপনার ডিভাইসগুলো পৃথিবীর যেকোনো জায়গায় একে অপরকে খুঁজে পায়।",
   "Refuse explicit pictures before they are sent": "অশ্লীল ছবি পাঠানোর আগেই আটকে দিন",
   "Refuse violent or graphic pictures before they are sent": "হিংস্র বা বীভৎস ছবি পাঠানোর আগেই আটকে দিন",
   "Scan this code with the other device": "অন্য ডিভাইস দিয়ে এই কোড স্ক্যান করুন",

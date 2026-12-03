@@ -700,6 +700,7 @@ describe('a split answer', () => {
 describe('where prompts run, in a line', () => {
   const OWN = 'Prompts run on this phone or on the devices in your mesh.'
   const PUBLIC = 'The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.'
+  const REACH = 'On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.'
 
   test('says the person\'s own devices, and where else a question may go once the public mesh is on', () => {
     assert.equal(aiPromptsLine(), OWN)
@@ -707,6 +708,12 @@ describe('where prompts run, in a line', () => {
     // Only the switch itself: nothing else reads as on.
     for (const not of [undefined, null, 1, 'true', {}]) assert.equal(aiPromptsLine({ publicMesh: not }), OWN)
     assert.equal(aiPromptsLine({ publicMesh: true }), `${OWN} ${PUBLIC}`)
+  })
+
+  test('in Settings, also where the mesh works: on one Wi-Fi with no internet, and over the internet anywhere', () => {
+    assert.equal(aiPromptsLine({ reach: true }), `${OWN} ${REACH}`)
+    assert.equal(aiPromptsLine({ publicMesh: true, reach: true }), `${OWN} ${REACH} ${PUBLIC}`)
+    for (const not of [undefined, null, 1, 'true', {}]) assert.equal(aiPromptsLine({ reach: not }), OWN)
   })
 
   test('in every language the app has, both sentences', () => {
@@ -720,6 +727,9 @@ describe('where prompts run, in a line', () => {
         const words = catalog(code)
         assert.ok(words[OWN] && words[PUBLIC], code)
         assert.equal(aiPromptsLine({ publicMesh: true }), `${words[OWN]} ${words[PUBLIC]}`, code)
+        // Said in the language itself, with Wi-Fi as the phone says it.
+        assert.ok(words[REACH] && words[REACH] !== REACH && words[REACH].includes('Wi-Fi'), code)
+        assert.equal(aiPromptsLine({ publicMesh: true, reach: true }), `${words[OWN]} ${words[REACH]} ${words[PUBLIC]}`, code)
         assert.equal(aiPromptsLine(), words[OWN], code)
       }
     } finally {

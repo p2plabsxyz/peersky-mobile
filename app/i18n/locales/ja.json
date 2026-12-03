@@ -318,6 +318,7 @@
   "Looks like you want to receive on this device": "このデバイスで受信しようとしているようです",
   "Looks like you want to send from this device": "このデバイスから送信しようとしているようです",
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "オフにすると、ここではそれを送信できます。露骨・暴力的・残虐に見える画像は、それでも非表示で届き、「それでも表示」で開けます。",
+  "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "同じWi-Fiならメッシュはインターネットなしで動き、インターネット経由なら世界のどこにいてもデバイス同士が互いを見つけます。",
   "Refuse explicit pictures before they are sent": "露骨な画像を送信前に拒否",
   "Refuse violent or graphic pictures before they are sent": "暴力的・残虐な画像を送信前に拒否",
   "Scan this code with the other device": "このコードを相手のデバイスでスキャン",

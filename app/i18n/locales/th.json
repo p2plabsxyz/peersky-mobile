@@ -318,6 +318,7 @@
   "Looks like you want to receive on this device": "ดูเหมือนคุณต้องการรับบนอุปกรณ์นี้",
   "Looks like you want to send from this device": "ดูเหมือนคุณต้องการส่งจากอุปกรณ์นี้",
   "Off lets people send them here. Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway.": "เมื่อปิด ผู้คนจะส่งสิ่งเหล่านี้ในห้องนี้ได้ ภาพที่ดูโจ่งแจ้ง รุนแรง หรือสยดสยองจะยังมาถึงแบบซ่อนไว้ พร้อมปุ่ม แสดงอยู่ดี",
+  "On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.": "บน Wi-Fi เดียวกัน เครือข่ายเมชใช้งานได้โดยไม่ต้องมีอินเทอร์เน็ต และผ่านอินเทอร์เน็ต อุปกรณ์ของคุณจะค้นหากันเจอได้จากทุกที่ในโลก",
   "Refuse explicit pictures before they are sent": "ปฏิเสธภาพโจ่งแจ้งก่อนส่ง",
   "Refuse violent or graphic pictures before they are sent": "ปฏิเสธภาพรุนแรงหรือสยดสยองก่อนส่ง",
   "Scan this code with the other device": "ใช้อุปกรณ์อีกเครื่องสแกนรหัสนี้",

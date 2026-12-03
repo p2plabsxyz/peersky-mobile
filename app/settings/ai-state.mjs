@@ -171,12 +171,17 @@ export function parseAIMeshCode (text) {
  * Where prompts run, in a line under Settings > Local AI and before the
  * first prompt in AI Chat: on the person's own devices, and with "Use public
  * devices when mine can't" on, where else a question may go. Without the
- * second sentence the line was not true once that switch was on.
- * @param {{ publicMesh?: boolean }} setup
+ * second sentence the line was not true once that switch was on. reach,
+ * for Settings: where the mesh works too, on one Wi-Fi with no internet and
+ * over the internet anywhere, so no one takes it for a home-only or an
+ * online-only thing. AI Chat's line stays short without it.
+ * @param {{ publicMesh?: boolean, reach?: boolean }} setup
  */
-export function aiPromptsLine ({ publicMesh = false } = {}) {
-  const own = t('Prompts run on this phone or on the devices in your mesh.')
-  return publicMesh === true ? `${own} ${t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.')}` : own
+export function aiPromptsLine ({ publicMesh = false, reach = false } = {}) {
+  const lines = [t('Prompts run on this phone or on the devices in your mesh.')]
+  if (reach === true) lines.push(t('On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.'))
+  if (publicMesh === true) lines.push(t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.'))
+  return lines.join(' ')
 }
 
 export function describeAIMeshCodeProblem (kind) {

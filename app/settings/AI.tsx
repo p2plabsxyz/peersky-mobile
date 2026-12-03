@@ -1037,7 +1037,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       )}
 
       <Text style={[styles.footer, isDark ? darkStyles.muted : null]}>
-        {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true })}
+        {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true, reach: true })}
       </Text>
 
       <Modal
