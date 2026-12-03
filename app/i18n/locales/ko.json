@@ -2313,8 +2313,6 @@
   "PeerSky may not use the microphone. Allow it in the Settings app, under PeerSky.": "PeerSky가 마이크를 사용할 수 없어요. 설정 앱의 PeerSky에서 허용하세요.",
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "PeerSky는 음성 모드에서 AI Chat과 대화할 때 마이크를 사용해요. 이때 말한 내용은 이 휴대폰에서 텍스트로 바뀌어요. 방문한 웹사이트가 요청하고 사용자가 접근을 허용한 경우에도 마이크를 사용해요.",
   "Ready for voice mode in AI Chat": "AI Chat에서 음성 모드를 쓸 수 있어요",
-  "Some files did not fit what the model reads at once, so they were left out.": "모델이 한 번에 읽을 수 있는 양을 넘은 파일이 있어 빠졌어요.",
-  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "이 채팅의 이전 그림은 다시 보내지 않아서, 답은 그 그림에 대해 말한 내용을 바탕으로 했어요.",
   "Speaking…": "말하는 중…",
   "Speech to text": "음성 인식",
   "Starting…": "시작 중…",

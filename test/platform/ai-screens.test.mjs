@@ -103,7 +103,7 @@ describe('joining a mesh in Settings > Local AI', () => {
 
 describe('the chat screen', () => {
   test('reads an answer by long poll, from where the last read ended', () => {
-    assert.match(chat, /const messages = buildAIChatMessages\(history, \{ answerTokens: asksForSite\(question\) \? SITE_MAX_TOKENS : 0 \}\)/)
+    assert.match(chat, /const messages = buildAIChatMessages\(history, \{ answerTokens: asksForSite\(question\) \? SITE_MAX_TOKENS : 0, maxTokens \}\)/)
     assert.match(chat, /call\(RPC_AI_CHAT_START, \{\s+messages: system \? \[\{ role: 'system', content: system \}, \.\.\.messages\] : messages,\s+model,/)
     assert.match(chat, /let reply = await start\(context, /)
     assert.match(chat, /call\(RPC_AI_CHAT_READ, \{ streamId: run\.streamId, from, waitMs: AI_READ_WAIT_MS, searchVersion \}\)/)

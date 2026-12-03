@@ -2389,8 +2389,6 @@
   "PeerSky may not use the microphone. Allow it in the Settings app, under PeerSky.": "PeerSky no tiene permiso para usar el micrófono. Permítelo en la app Configuración, en PeerSky.",
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "PeerSky usa el micrófono cuando hablas con AI Chat en modo de voz, donde tus palabras se convierten en texto en este teléfono, y cuando un sitio web que visitas lo solicita y permites el acceso.",
   "Ready for voice mode in AI Chat": "Listo para el modo de voz en AI Chat",
-  "Some files did not fit what the model reads at once, so they were left out.": "Algunos archivos no cabían en lo que el modelo lee de una vez, así que se dejaron fuera.",
-  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "Las imágenes anteriores de este chat no se enviaron de nuevo, así que la respuesta se basa en lo que se dijo sobre ellas.",
   "Speaking…": "Hablando…",
   "Speech to text": "Voz a texto",
   "Starting…": "Iniciando…",

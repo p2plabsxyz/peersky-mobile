@@ -47,6 +47,7 @@ import {
   AI_AUTOMATIC,
   AI_MAX_PROMPT_CHARS,
   AI_MAX_REQUEST_MESSAGES,
+  AI_MAX_REQUEST_TOKENS,
   AI_READ_WAIT_MS,
   AI_VOICE_MAX_TOKENS,
   aiAboutMeAnswer,
@@ -105,7 +106,7 @@ import { MapCard, SourceCards } from './AISources'
 import { AISiteCard, type AISiteLink } from './AISiteCard'
 import { SITE_MAX_TOKENS, asksForSite, publishSiteToHyper, siteOf, siteRecord } from './site.mjs'
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
-import { budgetFor, cleanAttached, earlierNote, KEPT_SIDE, MAX_ATTACHMENTS, messageContent, pictureRefusal, picturesAgain, planFiles, scaledSize, textTokens, THUMB_SIDE } from './attachments.mjs'
+import { budgetFor, cleanAttached, KEPT_SIDE, MAX_ATTACHMENTS, messageContent, pictureRefusal, pictureRoom, picturesAgain, planSmaller, scaledSize, textTokens, THUMB_SIDE, unseenNote } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
 import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
@@ -922,25 +923,31 @@ export function AIChatScreen ({
         memory: memory.text,
         help
       })
-      const messages = buildAIChatMessages(history, { answerTokens: asksForSite(question) ? SITE_MAX_TOKENS : 0 }) as Array<{ role: string, content: unknown }>
+      // Pictures keep their room before the chat's oldest turns, as on the
+      // desktop (attachments.mjs pictureRoom): a long chat used to leave a
+      // screenshot none, and it did not go.
+      const room = pictureRoom({ now: files.filter((file) => file.kind === 'image'), earlier: back.again.map((again) => again.item) })
+      const maxTokens = room > 0 ? Math.max(0, Math.min(AI_MAX_REQUEST_TOKENS, budgetFor({ usedTokens: textTokens(context) }).tokens - room)) : AI_MAX_REQUEST_TOKENS
+      const messages = buildAIChatMessages(history, { answerTokens: asksForSite(question) ? SITE_MAX_TOKENS : 0, maxTokens }) as Array<{ role: string, content: unknown }>
       // The files go with the question they were attached to, as many as
       // the model reads at once (the desktop's limits, attachments.mjs), then
-      // the earlier pictures that go again in what room is left. Earlier
-      // files that do not go are named to the model (earlierNote).
+      // the earlier pictures that go again in what room is left, a picture
+      // as its smaller copy before it is left out. What the model cannot
+      // see is named to it, for its answer to say (unseenNote), and nothing
+      // is shown under the question.
       if (withFiles || back.unsent.length > 0) {
         // A question of files alone has no text of its own, so the turns
         // have no place for it yet.
         const alone = !question.trim()
         const earlier = alone ? messages : messages.slice(0, -1)
         const usedTokens = earlier.reduce((sum, message) => sum + textTokens(String(message.content)), textTokens(context))
-        const planned = planFiles(files, budgetFor({ usedTokens }))
-        const more = planFiles(back.again.map((again) => again.item), planned.rest)
-        const left = back.again.filter((again) => !more.take.includes(again.item)).map((again) => again.file)
-        const turn = { role: 'user', content: messageContent(question, [...planned.take, ...more.take], earlierNote([...back.unsent, ...left])) }
+        const planned = planSmaller(files, budgetFor({ usedTokens }))
+        const more = planSmaller(back.again.map((again) => again.item), planned.rest)
+        const left = back.again.filter((_, i) => !more.went[i]).map((again) => again.file)
+        const note = unseenNote({ now: planned.left.map((name) => ({ name, why: 'room' as const })), earlier: [...back.unsent, ...left] })
+        const turn = { role: 'user', content: messageContent(question, [...planned.take, ...more.take], note) }
         if (alone) messages.push(turn)
         else messages[messages.length - 1] = turn
-        if (mountedRef.current && (planned.left.length > 0 || left.length > 0)) setFileNote(t('Some files did not fit what the model reads at once, so they were left out.'))
-        else if (mountedRef.current && back.missed) setFileNote(t('Earlier pictures in this chat did not go again, so the answer is from what was said about them.'))
       }
       // own: the chat stays on the person's own devices, never the public
       // mesh (the backend's chatStart).
@@ -1093,14 +1100,14 @@ export function AIChatScreen ({
   // the newest few of earlier questions (attachments.mjs picturesAgain),
   // from what the app read, the copy kept with the chat (ai-chats.mjs), or
   // the small copy it shows. unsent: earlier files that do not go, named to
-  // the model; missed: one of those pictures could not go at all.
+  // the model.
   async function picturesBack (history: AIMessage[], files: Attachment[], model: string) {
     const asked = history[history.length - 1] as ChatMessage | undefined
     const earlier = history.slice(0, -1).filter((message) => message.role === 'user') as ChatMessage[]
     const again = picturesAgain(earlier.map((message) => message.files || [])) as Set<ChatFile>
     const own = files.length === 0 ? (asked?.files || []).filter((file) => file.kind === 'image') : []
-    const none = { own: [] as Attachment[], again: [] as Array<{ file: ChatFile, item: Attachment }>, unsent: earlier.flatMap((message) => message.files || []), missed: again.size > 0 }
-    if (own.length === 0 && again.size === 0) return { ...none, missed: false }
+    const none = { own: [] as Attachment[], again: [] as Array<{ file: ChatFile, item: Attachment }>, unsent: earlier.flatMap((message) => message.files || []) }
+    if (own.length === 0 && again.size === 0) return none
     if (pictureRefusal(await visionModels(), model)) return none
     const read = new Map([...filesRef.current.values()].flat().map((file) => [file.id, file]))
     const kept = [...own, ...again].some((file) => !read.get(file.id || '')?.keep) ? await getAIChatHistory().pictures(chatIdRef.current) : new Map()
@@ -1110,7 +1117,7 @@ export function AIChatScreen ({
       const url = session?.keep || stored?.url || session?.dataUrl || file.thumb
       if (!url) return null
       const size = session?.keep ? scaledSize(session.width || 0, session.height || 0, KEPT_SIDE) : stored || (session?.dataUrl ? session : { width: THUMB_SIDE, height: THUMB_SIDE })
-      return { id: file.id || '', name, kind: 'image', dataUrl: url, width: size.width, height: size.height }
+      return { id: file.id || '', name, kind: 'image', dataUrl: url, width: size.width, height: size.height, thumb: url === file.thumb ? '' : file.thumb || '' }
     }
     const pairs = [...again].map((file) => ({ file, item: copy(file, `${file.name} (sent earlier)`) }))
     const going = pairs.filter((pair): pair is { file: ChatFile, item: Attachment } => pair.item !== null)
@@ -1118,8 +1125,7 @@ export function AIChatScreen ({
     return {
       own: own.map((file) => copy(file, file.name)).filter((item): item is Attachment => item !== null),
       again: going,
-      unsent: earlier.flatMap((message) => (message.files || []).filter((file) => !sent.has(file))),
-      missed: going.length < pairs.length
+      unsent: earlier.flatMap((message) => (message.files || []).filter((file) => !sent.has(file)))
     }
   }
 

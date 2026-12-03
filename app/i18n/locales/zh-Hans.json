@@ -2313,8 +2313,6 @@
   "PeerSky may not use the microphone. Allow it in the Settings app, under PeerSky.": "PeerSky 无法使用麦克风。请在“设置”应用的 PeerSky 中允许。",
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "你在语音模式下和 AI Chat 对话时，PeerSky 会使用麦克风，你说的话会在这部手机上转成文字；你访问的网站请求使用且你允许访问时，它也会使用麦克风。",
   "Ready for voice mode in AI Chat": "已可在 AI Chat 中使用语音模式",
-  "Some files did not fit what the model reads at once, so they were left out.": "有些文件超出了模型一次能读取的量，因此未加入。",
-  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "此聊天中之前的图片没有再次发送，因此回答依据的是之前对它们的描述。",
   "Speaking…": "正在说话…",
   "Speech to text": "语音转文字",
   "Starting…": "正在开始…",

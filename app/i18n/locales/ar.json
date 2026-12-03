@@ -2693,8 +2693,6 @@
   "PeerSky may not use the microphone. Allow it in the Settings app, under PeerSky.": "لا يُسمح لـ PeerSky باستخدام الميكروفون. اسمح بذلك في تطبيق الإعدادات، ضمن PeerSky.",
   "PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.": "يستخدم PeerSky الميكروفون عندما تتحدث إلى AI Chat في وضع الصوت، حيث تتحول كلماتك إلى نص على هذا الهاتف، وعندما يطلبه موقع ويب تزوره وتسمح بذلك.",
   "Ready for voice mode in AI Chat": "جاهز لوضع الصوت في AI Chat",
-  "Some files did not fit what the model reads at once, so they were left out.": "لم تتسع بعض الملفات لما يقرؤه النموذج دفعة واحدة، لذا تُركت.",
-  "Earlier pictures in this chat did not go again, so the answer is from what was said about them.": "لم تُرسَل الصور السابقة في هذه المحادثة مرة أخرى، لذا يستند الرد إلى ما قيل عنها.",
   "Speaking…": "يتحدث…",
   "Speech to text": "تحويل الكلام إلى نص",
   "Starting…": "جارٍ البدء…",
