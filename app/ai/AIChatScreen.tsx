@@ -911,7 +911,7 @@ export function AIChatScreen ({
       // Not for the help's questions, nor for links: an old answer led a
       // small model away from the help's steps, and from the page asked about.
       const memory = keep && !help && !linked
-        ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking, () => step({ kind: 'devices', topic })))
+        ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking, () => step({ kind: 'devices', topic })), chatId)
         : { text: '', devices: [] }
       step(fromMemory && memory.text ? remember : doing)
       if (memory.devices.length > 0) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, memoryFrom: memory.devices.slice(0, 4) } : message))

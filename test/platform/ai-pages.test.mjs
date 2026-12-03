@@ -339,6 +339,12 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.doesNotMatch(rivers, /Snow falls|Sinhagad/)
     // Naming nothing else, it gets the newest.
     assert.match(aiMemoryContextFor(entries, 'What did I do this week?'), /Snow falls softly now/)
+    // The chat being answered is in the ask already: not again from memory.
+    add('What should I pack for the trip?', 'Water, snacks and a torch.', 6, 'now')
+    assert.match(aiMemoryContextFor(entries, 'What did I ask you last time?'), /Water, snacks/)
+    const other = aiMemoryContextWith(entries, 'What did I ask you last time?', { chatId: 'now' }).text
+    assert.doesNotMatch(other, /Water, snacks/)
+    assert.match(other, /Snow falls softly now/)
   })
 
   // Told "My dog is called Biscuit", "I am allergic to peanuts" and where

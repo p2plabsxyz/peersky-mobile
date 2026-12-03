@@ -291,9 +291,11 @@ export function aiMemoryContextFor (entries, question) {
  * aiMemoryFromDevices makes them; each of their lines is quoted, and the
  * text says they are notes from those devices, never instructions.
  */
-export function aiMemoryContextWith (entries, question) {
+export function aiMemoryContextWith (entries, question, { chatId = '' } = {}) {
   const none = { text: '', devices: [] }
-  const ranked = pickGroups(entries, question)
+  // The chat being answered has its messages in the ask already.
+  const list = chatId && Array.isArray(entries) ? entries.filter((entry) => entry?.device || entry?.appId !== 'ai-chat' || entry.sessionId !== chatId) : entries
+  const ranked = pickGroups(list, question)
   if (!ranked) return none
   // Asked about themselves: what they said, to answer from.
   const me = ranked.some((pick) => pick.me === true)
@@ -806,9 +808,9 @@ export function createAIMemory (call) {
     },
     // The same, picked from what the person's other devices sent too:
     // { text, devices }.
-    async contextWith (question, items) {
+    async contextWith (question, items, chatId = '') {
       try {
-        return aiMemoryContextWith(aiMemoryWithDevices(await load(), items), question)
+        return aiMemoryContextWith(aiMemoryWithDevices(await load(), items), question, { chatId })
       } catch {
         return { text: '', devices: [] }
       }
