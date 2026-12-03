@@ -700,6 +700,11 @@ describe('errors', () => {
   // ERR_NOT_SHARING is mesh memory's, which the phone asks only for AI
   // Chat's memory and shows no failure of.
   const SAID_PLAINLY = new Set(['ERR_BAD_REQUEST', 'ERR_FAILED', 'ERR_MESH', 'ERR_NOT_SHARING'])
+  // ERR_RELAY_REFUSED closes a socket to a relay that is not one of the
+  // person's own devices, inside hyperdht (peer-llm's lib/relay.js). That
+  // connection is dropped and tried again later: no answer or request fails
+  // with it.
+  const NEVER_SHOWN = new Set(['ERR_RELAY_REFUSED'])
   const codesIn = (text) => [...text.matchAll(/'(ERR_[A-Z0-9_]+)'/g)].map((match) => match[1])
   // An agent's codes have their words with the agent screens (app/ai/
   // agent-words.mjs). What a tool answers a model with is never shown as a
@@ -713,7 +718,7 @@ describe('errors', () => {
   const saidOfAgents = (code) => [describeAgentError(code), describeAgentSaveError({ code, field: 'name', reason: 'missing' }), describeAgentInviteError({ code })]
     .some((words) => words !== 'Something went wrong')
   const unsaid = (codes) => [...new Set(codes)]
-    .filter((code) => !SAID_PLAINLY.has(code) && !TOLD_TO_THE_MODEL.has(code) && describeAIError(code) === 'Something went wrong' && !saidOfAgents(code))
+    .filter((code) => !SAID_PLAINLY.has(code) && !NEVER_SHOWN.has(code) && !TOLD_TO_THE_MODEL.has(code) && describeAIError(code) === 'Something went wrong' && !saidOfAgents(code))
     .sort()
 
   test('every code the backend answers with is put into words', () => {
