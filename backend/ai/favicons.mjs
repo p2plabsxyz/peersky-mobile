@@ -23,12 +23,6 @@ export function iconHost (value) {
   return HOST.test(host) && !/^[\d.]+$/.test(host) ? host : ''
 }
 
-/** Whether a type may be read as an icon: a picture, never SVG. */
-export function isIconType (type) {
-  const value = String(type || '').toLowerCase()
-  return value.startsWith('image/') && !value.includes('svg')
-}
-
 /**
  * Icons for sites, as data: addresses, null for a site without one.
  * fetchAsset is makeAssetFetch's fetch for pictures of at most

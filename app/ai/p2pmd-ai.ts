@@ -22,8 +22,6 @@ const ANSWER_TOKENS = 4096
 // The most of a note read to see whether memory has news about it.
 const MAX_NEWS_TEXT = 120000
 
-export const P2PMD_AI_OWNER = OWNER
-
 // Which notes AI wrote with memory (p2pmd-memory.mjs), by a hash of the key.
 const aiNotes = createP2pmdAINotes((command: number, payload: object) => callBackend(command, payload))
 

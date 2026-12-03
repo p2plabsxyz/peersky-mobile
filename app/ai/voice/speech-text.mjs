@@ -30,17 +30,6 @@ export function silentWav (ms) {
   return bytes
 }
 
-/** How loud a stretch of samples is, 0 to 1, as a person hears it. */
-export function levelOf (samples) {
-  if (!samples?.length) return 0
-  let sum = 0
-  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i]
-  const rms = Math.sqrt(sum / samples.length)
-  // -50 dB is silence, -10 dB is loud.
-  const db = 20 * Math.log10(rms || 1e-9)
-  return Math.max(0, Math.min(1, (db + 50) / 40))
-}
-
 // Where a sentence ends: after . ! ? and their wide forms, at a line end.
 const END = /([.!?。！？](?:["'”’)\]]*)(?=\s)|[。！？]|\n+)/g
 // The phone makes each piece of speech whole before any of it plays: 0.5 s

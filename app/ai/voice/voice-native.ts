@@ -1,6 +1,5 @@
 import { requireOptionalNativeModule } from 'expo'
 import { File, Paths } from 'expo-file-system'
-import { Platform } from 'react-native'
 
 import { getIdentityStoragePath } from '../../backend'
 import { createSpeechQueue, PRIMER_MS } from './speech-queue.mjs'
@@ -145,5 +144,3 @@ export function warmSpeechToText (pack: string) {
 export function releaseSpeechToText (): Promise<void> {
   return speech.release()
 }
-
-export const isAndroid = Platform.OS === 'android'
