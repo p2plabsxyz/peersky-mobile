@@ -464,7 +464,7 @@ describe('the agent\'s chat screen', () => {
     const actions = await read('app/ai/MessageActions.tsx')
     // One row, the same under AI Chat's own answers and an agent's. Under
     // a picture, which has no words, Report alone.
-    assert.match(screen, /\{message\.status === 'done' && \(message\.content !== '' \|\| picture\) && <MessageActions busy=\{busy\} colors=\{colors\} text=\{message\.content\} onReport=\{onReport\} onRetry=\{message\.content !== '' \? onRetry : undefined\} \/>\}/)
+    assert.match(screen, /\{message\.status === 'done' && \(message\.content !== '' \|\| picture\) && <MessageActions busy=\{busy \|\| !canAsk\} colors=\{colors\} text=\{message\.content\} onReport=\{onReport\} onRetry=\{message\.content !== '' \? onRetry : undefined\} \/>\}/)
     assert.match(chat, /\{message\?\.status === 'done' && content !== '' && <MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onReport=\{\(\) => onReport\(message\)\} onRetry=\{\(\) => onRetry\(message\)\} \/>\}/)
     assert.match(actions, /\{text !== '' && \(\n\s+<Pressable\n\s+accessibilityLabel=\{copied \? t\('Copied'\) : t\('Copy'\)\}/)
     assert.match(actions, /\{onReport && \(\n\s+<Pressable\n\s+accessibilityLabel=\{t\('Report'\)\}/)

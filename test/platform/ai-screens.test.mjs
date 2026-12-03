@@ -605,7 +605,7 @@ describe('AI Chat on a phone in the hand', () => {
   // with Try again, and it is saved while it comes.
   test('a stopped answer keeps its words, says Stopped quietly and offers Try again', () => {
     const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
-    assert.match(bubble, /\{message\.status === 'stopped' && \(\n(?:\s+\/\/[^\n]*\n)+\s+<View style=\{styles\.stoppedRow\}>\n\s+<Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    assert.match(bubble, /\{message\.status === 'stopped' && \(\n(?:\s+\/\/[^\n]*\n)+\s+<View style=\{styles\.stoppedRow\}>\n\s+<Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.doesNotMatch(chat, /⚠/)
     assert.match(chat, /if \(Date\.now\(\) - savedAtRef\.current > SAVE_WHILE_ANSWERING_MS\) \{\n\s+savedAtRef\.current = Date\.now\(\)\n\s+saveChat\(\)/)
     assert.match(chat, /if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
@@ -625,6 +625,24 @@ describe('AI Chat on a phone in the hand', () => {
     assert.match(chat, /failAnswer\(run, reply\?\.code, aiNoRouteReason\(reply\), reply\)/)
     assert.match(chat, /default:\n\s+failAnswer\(run, outcome\.code\)/)
     assert.doesNotMatch(chat, /failAIAnswer\(current, answerId, (reply\?\.code|outcome\.code)/)
+  })
+
+  // Try again under an answer did nothing while no model could answer:
+  // the device that answered went offline, and the phone had none.
+  test('Try again shows only while a model can answer, and the bar under the chat says why not', () => {
+    assert.match(chat, /<AnswerBubble\n\s+busy=\{answering \|\| editing !== null\}\n\s+canAsk=\{!notReady\}/)
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    // Stopped, failed, or a whole answer's own Try again.
+    assert.match(bubble, /\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    assert.match(bubble, /\{describeAIError\(message\.error, message\.reason, message\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    assert.match(bubble, /<MessageActions busy=\{busy \|\| !canAsk\} colors=\{colors\} text=\{message\.content\} onReport=\{onReport\}/)
+    assert.equal((bubble.match(/onPress=\{onRetry\}/g) || []).length, 2)
+    // Asked anyway, it still does nothing.
+    assert.match(chat, /function retry \(answerId: string\) \{\n\s+if \(runRef\.current \|\| models\.length === 0\) return/)
+    // Why: the bar shows whenever no model can answer, with its way on.
+    assert.match(chat, /const notReady = availability !== 'ready'/)
+    assert.match(chat, /const notice = notReady \? describeNotice\(availability, status\) : ''/)
+    assert.match(chat, /case 'no-models':\n\s+return t\('No models yet'\)/)
   })
 
   test('a map that did not load still shows its place, and a map is saved with its chat', () => {
@@ -755,7 +773,7 @@ describe('pictures AI Chat shows', () => {
 // Every read of an answer on its way drew every answer in the chat again,
 // and every paragraph of each: a long chat cost more with every word.
 describe('a word arriving draws only what it changed', () => {
-  const row = (over = {}) => ({ colors: COLORS, icons: ICONS, isLast: false, message: MESSAGE, moved: '', slow: false, split: '', thinkingOpen: false, where: 'Qwen · This phone', onOpenSettings: () => {}, onOpenUrl: () => {}, onRetry: () => {}, onToggleThinking: () => {}, ...over })
+  const row = (over = {}) => ({ canAsk: true, colors: COLORS, icons: ICONS, isLast: false, message: MESSAGE, moved: '', slow: false, split: '', thinkingOpen: false, where: 'Qwen · This phone', onOpenSettings: () => {}, onOpenUrl: () => {}, onRetry: () => {}, onToggleThinking: () => {}, ...over })
   const COLORS = { text: '#000' }
   const ICONS = new Map()
   const MESSAGE = { id: 'a1', role: 'assistant', content: 'Done.', status: 'done' }
@@ -764,7 +782,7 @@ describe('a word arriving draws only what it changed', () => {
     assert.equal(sameAIAnswerRow(row(), row()), true)
     // What it shows changed: drawn again.
     assert.equal(sameAIAnswerRow(row(), row({ message: { ...MESSAGE, content: 'Done. More' } })), false)
-    for (const change of [{ isLast: true }, { slow: true }, { thinkingOpen: true }, { where: 'Qwen · Studio' }, { moved: 'Went on on Studio' }, { split: 'layers' }, { icons: new Map() }, { colors: { text: '#fff' } }]) {
+    for (const change of [{ isLast: true }, { canAsk: false }, { slow: true }, { thinkingOpen: true }, { where: 'Qwen · Studio' }, { moved: 'Went on on Studio' }, { split: 'layers' }, { icons: new Map() }, { colors: { text: '#fff' } }]) {
       assert.equal(sameAIAnswerRow(row(), row(change)), false, JSON.stringify(Object.keys(change)))
     }
     // A prop added later is not ignored by accident.

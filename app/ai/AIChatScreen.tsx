@@ -1947,6 +1947,7 @@ export function AIChatScreen ({
               : (
                 <AnswerBubble
                   busy={answering || editing !== null}
+                  canAsk={!notReady}
                   colors={colors}
                   icons={icons}
                   isLast={item.id === lastMessage?.id}
@@ -2286,6 +2287,7 @@ const NO_LINKS: AISiteLink[] = []
 // arriving in the last answer does not draw the answers above it again.
 const AnswerBubble = memo(function AnswerBubble ({
   busy,
+  canAsk,
   colors,
   icons,
   isLast,
@@ -2304,6 +2306,10 @@ const AnswerBubble = memo(function AnswerBubble ({
 }: {
   // An answer is on its way, or a question is edited: Try again waits.
   busy: boolean
+  // A model can answer now. Try again shows only then: with none, it did
+  // nothing. The bar under the chat says why while it is hidden
+  // (describeNotice).
+  canAsk: boolean
   colors: ChatColors
   icons: ReadonlyMap<string, string | null>
   isLast: boolean
@@ -2469,10 +2475,11 @@ const AnswerBubble = memo(function AnswerBubble ({
         )}
         {message.status === 'stopped' && (
           // What was written stays. Quietly marked, never an error, with
-          // the way to ask again while it is the last one.
+          // the way to ask again while it is the last one and a model can
+          // answer.
           <View style={styles.stoppedRow}>
             <Text style={[styles.note, { color: colors.muted }]}>{t('Stopped')}</Text>
-            {isLast && (
+            {isLast && canAsk && (
               <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
                 <Text style={[styles.retry, styles.stoppedRetry, { color: colors.accent }]}>{t('Try again')}</Text>
               </Pressable>
@@ -2486,7 +2493,7 @@ const AnswerBubble = memo(function AnswerBubble ({
         {message.status === 'error' && (
           <View style={styles.errorBlock}>
             <Text style={[styles.note, { color: colors.danger }]}>{describeAIError(message.error, message.reason, message)}</Text>
-            {isLast && (
+            {isLast && canAsk && (
               <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
                 <Text style={[styles.retry, { color: colors.accent }]}>{t('Try again')}</Text>
               </Pressable>
@@ -2497,7 +2504,7 @@ const AnswerBubble = memo(function AnswerBubble ({
       {/* A site in it, under the answer and above what the answer has under it. */}
       {site && <AISiteCard colors={colors} links={(message.site?.links || NO_LINKS) as AISiteLink[]} site={site} onOpenUrl={onOpenUrl} onPublish={onPublishSite} />}
       {/* Under a picture, with no words to copy or ask again, Report alone. */}
-      {message.status === 'done' && (message.content !== '' || picture) && <MessageActions busy={busy} colors={colors} text={message.content} onReport={onReport} onRetry={message.content !== '' ? onRetry : undefined} />}
+      {message.status === 'done' && (message.content !== '' || picture) && <MessageActions busy={busy || !canAsk} colors={colors} text={message.content} onReport={onReport} onRetry={message.content !== '' ? onRetry : undefined} />}
     </View>
   )
 }, sameAIAnswerRow)
