@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ActivityIndicator, Clipboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { t } from '../i18n/i18n.mjs'
-import { STORAGE_SHIM, siteDocument, siteHasScripts, sitePageTitle, siteStaysInPreview } from './site.mjs'
+import { STORAGE_SHIM, siteDocument, siteHasScripts, sitePageTitle, siteStaysInPreview, stillDocument } from './site.mjs'
 import type { AIChatColors } from './ai-colors'
 
 export type AISite = { entry: string, files: Array<{ path: string, text: string }> }
@@ -13,8 +13,10 @@ export type AISiteLink = { url: string, title: string }
 // WebView of its own with nothing of the app's: no bridge to the app, no
 // files, nothing kept, and it loads nothing from anywhere (PREVIEW_CSP).
 // Its scripts run only once the person taps Run: over WebRTC a script
-// reaches any server it names, which no rule on loading stops. Nothing is
-// published without a tap and a title.
+// reaches any server it names, which no rule on loading stops. Until then
+// it has no <link> and no frame either, as the WebView connects to a
+// preconnect address all the same (stillDocument). Nothing is published
+// without a tap and a title.
 export function AISiteCard ({
   site,
   links,
@@ -29,6 +31,7 @@ export function AISiteCard ({
   onOpenUrl: (url: string) => void
 }) {
   const html = useMemo(() => siteDocument(site, { head: `<script>${STORAGE_SHIM}</script>` }), [site])
+  const still = useMemo(() => stillDocument(html), [html])
   const scripted = useMemo(() => siteHasScripts(site), [site])
   // The page Run was tapped for: another page starts still again.
   const [ran, setRan] = useState('')
@@ -97,7 +100,7 @@ export function AISiteCard ({
           nestedScrollEnabled
           originWhitelist={['*']}
           setSupportMultipleWindows={false}
-          source={{ html }}
+          source={{ html: running ? html : still }}
           style={styles.page}
           onShouldStartLoadWithRequest={(request) => siteStaysInPreview(request.url)}
         />

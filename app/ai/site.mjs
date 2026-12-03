@@ -219,6 +219,19 @@ export function siteDocument (site, { head = '' } = {}) {
   return doctype ? doctype[0] + first + html.slice(doctype[0].length) : first + html
 }
 
+// A page shown still runs no script and loads nothing (PREVIEW_CSP), but no
+// Content-Security-Policy covers a <link rel="preconnect"> or
+// "dns-prefetch", and an address or a name can carry what the page holds to
+// whoever answers for it. The iPhone connects to a preconnect address, even
+// from a frame's srcdoc, a page of its own where the link can hide behind
+// entities (&lt;link). So shown still, a page has no <link> and no frame;
+// Run shows it as written. The desktop takes out the links alone (inertLinks
+// in PeerPad's share.js), as a link in a frame's srcdoc made no connection
+// there.
+export function stillDocument (text) {
+  return String(text).replace(/<(link|iframe)(?=[\s/>])/gi, (tag, name) => `<${name.toLowerCase()}-off`)
+}
+
 /** The page's own <title>, offered as the title to publish it with. */
 export function sitePageTitle (site) {
   const page = site.files.find(f => f.path === site.entry)?.text || ''

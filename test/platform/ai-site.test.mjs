@@ -4,7 +4,7 @@ import { describe, test } from 'node:test'
 import vm from 'node:vm'
 import {
   MAX_SITE_BYTES, PREVIEW_CSP, SITE_MAX_TOKENS, SITE_RULES, STORAGE_SHIM, asksForSite, cleanSite, publishSiteToHyper, siteDocument, siteFolder, siteHasScripts, siteOf,
-  sitePageTitle, siteRecord, siteStaysInPreview, siteUploads
+  sitePageTitle, siteRecord, siteStaysInPreview, siteUploads, stillDocument
 } from '../../app/ai/site.mjs'
 import { RPC_HYPER_LIBRARY_UPLOAD } from '../../backend/rpc/commands.mjs'
 import { AI_MAX_REQUEST_TOKENS, AI_SUGGESTIONS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
@@ -147,6 +147,35 @@ describe('a site in an AI Chat answer', () => {
     for (const prop of ["key={running ? 'run' : 'still'}", 'javaScriptEnabled={running}']) assert.ok(webview.includes(prop), prop)
     assert.ok(card.includes('const running = ran === html'))
     assert.match(card, /\{scripted && !running && \(\s*<Pressable [^>]*onPress=\{\(\) => setRan\(html\)\}>/)
+  })
+
+  // No Content-Security-Policy covers a <link rel="preconnect"> or
+  // "dns-prefetch", and an address or a name can carry what the page holds.
+  // With scripts off and nothing to load, the iPhone still connects to a
+  // preconnect address, even from a frame's srcdoc written with entities. A
+  // still page has no <link> and no frame; Run shows it as written.
+  test('has no <link> and no frame while it is still, so the WebView connects nowhere', () => {
+    const tags = '<link rel="preconnect" href="http://a.example"><LINK rel=dns-prefetch href=//b.example><link/rel=preconnect href=//c.example><link\nrel=prefetch href=//d.example><link rel="stylesheet" href="style.css">'
+    const frames = '<iframe srcdoc="&lt;link rel=preconnect href=http://e.example&gt;"></iframe><IFRAME/srcdoc="&#60;link rel=dns-prefetch href=//f.example>"></IFRAME>'
+    const site = { entry: 'index.html', files: [{ path: 'index.html', text: page(`<h1>सुविचार</h1>${frames}<script>go()</script>`, tags) }, { path: 'style.css', text: 'h1 { color: red }' }] }
+    const html = siteDocument(site, { head: `<script>${STORAGE_SHIM}</script>` })
+    const still = stillDocument(html)
+    // What an HTML parser reads as a link or a frame: "<link" or "<iframe",
+    // then a space, / or >.
+    assert.doesNotMatch(still, /<(link|iframe)[\s/>]/i)
+    for (const tag of ['<link-off rel="preconnect" href="http://a.example">', '<link-off rel=dns-prefetch href=//b.example>', '<link-off/rel=preconnect href=//c.example>', '<link-off\nrel=prefetch href=//d.example>', '<iframe-off srcdoc="&lt;link rel=preconnect', '<iframe-off/srcdoc="&#60;link']) {
+      assert.ok(still.includes(tag), tag)
+    }
+    // The rest of the page is as it was: its own styles, scripts and rules.
+    assert.ok(still.includes('<style>h1 { color: red }</style>'))
+    assert.ok(still.includes(PREVIEW_CSP) && still.includes('<script>go()</script>'))
+    assert.ok(html.includes('<link rel="preconnect" href="http://a.example">') && html.includes('<iframe srcdoc='), 'as written once it runs')
+    assert.equal(stillDocument('<linked>a</linked> <link-x></link-x> <iframes></iframes> <p>link iframe</p>'), '<linked>a</linked> <link-x></link-x> <iframes></iframes> <p>link iframe</p>')
+
+    const card = read('app/ai/AISiteCard.tsx')
+    const webview = card.slice(card.indexOf('<WebView'), card.indexOf('/>', card.indexOf('<WebView')))
+    assert.ok(card.includes('const still = useMemo(() => stillDocument(html), [html])'))
+    assert.ok(webview.includes('source={{ html: running ? html : still }}'))
   })
 
   test('offers Run only for a site with scripts', () => {
