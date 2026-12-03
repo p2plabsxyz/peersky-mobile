@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
-import { agentAbout, agentToolLines, describeAgentInviteError } from './agent-words.mjs'
+import { agentAbout, agentCanChange, agentToolLines, describeAgentInviteError } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentChatSummary, type AgentSummary } from './agents-client'
 import type { AIChatColors } from './ai-colors'
 import type { AICallRpc } from './ai-types'
@@ -312,7 +312,7 @@ export function AgentInviteSheet ({
                   <Text style={[styles.note, styles.strong, { color: colors.text }]}>{t('It will be able to:')}</Text>
                   {(tools.length > 0 ? tools : [t('Answer in words only')]).map((line) => <Text key={line} style={[styles.note, { color: colors.text }]}>{`•  ${line}`}</Text>)}
                 </View>
-                <Text style={[styles.note, { color: colors.muted }]}>{t('Every change will ask you first.')}</Text>
+                {agentCanChange(shown.tools) && <Text style={[styles.note, { color: colors.muted }]}>{t('Every change will ask you first.')}</Text>}
                 <Text style={[styles.note, { color: colors.muted }]}>{t('It does not use what PeerSky remembers about you until you turn that on.')}</Text>
               </View>
             )}

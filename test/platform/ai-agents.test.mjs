@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
-import { AGENT_FIELDS, AGENT_ICONS, DEFAULT_AGENTS, normalizeAgent, stepText, writePreview } from '@p2plabs/peer-llm'
+import { AGENT_FIELDS, AGENT_ICONS, DEFAULT_AGENTS, agentTools, normalizeAgent, stepText, writePreview } from '@p2plabs/peer-llm'
 import {
   AGENT_EMOJI,
   AGENT_ICON_IDS,
@@ -9,6 +9,7 @@ import {
   AGENT_STYLE_KINDS,
   AGENT_SWITCHES,
   agentAbout,
+  agentCanChange,
   agentChatRows,
   agentDriveItem,
   agentFromDraft,
@@ -253,6 +254,22 @@ describe('the notes about the model, and why something was refused', () => {
     assert.equal(describeAgentInviteError({ code: 'ERR_BAD_INVITE', reason: 'cut' }), 'This invite is cut or too long.')
     assert.deepEqual(agentToolLines({ webSearch: true, readPages: false, readNotes: true, writeNotes: true, openTabs: false }), ['Search the web', 'Read your notes', 'Write your notes'])
     assert.deepEqual(agentToolLines({}), [])
+  })
+
+  test('an invite says every change asks first only for an agent that can change something', async () => {
+    // The switches whose tools the SDK marks as writes, each one alone.
+    const app = { web: { fetchText: async () => ({}) }, notes: { list: async () => [], read: async () => null, write: async () => {}, append: async () => {} }, tabs: { open: async () => {} } }
+    for (const name of AGENT_SWITCHES) {
+      const writes = agentTools({ ...app, agent: { name: 'One', tools: { [name]: true } } }).some((tool) => tool.writes === true)
+      assert.equal(agentCanChange({ [name]: true }), writes, name)
+    }
+    assert.equal(agentCanChange({ webSearch: true, readPages: true, readNotes: true, writeNotes: false, openTabs: false }), false)
+    assert.equal(agentCanChange({ writeNotes: 'yes' }), false)
+    assert.equal(agentCanChange(null), false)
+    // An agent that only answers or reads said "Every change will ask you first." too.
+    const list = await read('app/ai/AgentList.tsx')
+    assert.match(list, /\{agentCanChange\(shown\.tools\) && <Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{t\('Every change will ask you first\.'\)\}<\/Text>\}/)
+    assert.equal(list.split("t('Every change will ask you first.')").length - 1, 1)
   })
 })
 

@@ -75,6 +75,15 @@ export function agentToolLines (tools) {
   return AGENT_SWITCHES.filter((name) => tools?.[name] === true).map(agentSwitchLabel)
 }
 
+/**
+ * Whether an agent can change anything (write a note, open a tab), so an
+ * invite says each change asks first. One that only answers or reads
+ * changes nothing. PeerSky Desktop goes by the same rule.
+ */
+export function agentCanChange (tools) {
+  return tools?.writeNotes === true || tools?.openTabs === true
+}
+
 export function agentStyleLabel (kind) {
   switch (kind) {
     case 'short': return t('Short')
