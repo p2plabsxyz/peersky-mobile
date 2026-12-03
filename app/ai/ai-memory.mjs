@@ -6,6 +6,7 @@
 // With memory off nothing is written, and what was kept stays until it is
 // cleared, as on the desktop.
 
+import { withoutCitations } from '../../backend/ai/citations.mjs'
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 
 export const AI_MEMORY_FILE = 'ai-memory.json'
@@ -23,6 +24,30 @@ export const CONTEXT_ENTRIES = 50
 export const CONTEXT_CHARS = 300
 const ROLES = new Set(['user', 'assistant'])
 const SESSION = /^[0-9a-z-]{1,64}$/i
+
+// What memory reads of an entry: an answer without the web citations it
+// was kept with ([4], (Source: [4]), a list of sources). In another chat
+// they point at sources that chat never had, and Qwen3.5 0.8B copied one
+// into a new answer. The file keeps them, for P2PMD's History and for
+// Retry, which finds an answer by its text. Each entry is read once.
+// Another device's came without them (the SDK's mesh memory).
+const READ = new WeakMap()
+
+function readable (entry) {
+  if (entry?.role !== 'assistant' || entry.device || typeof entry.content !== 'string') return entry
+  let out = READ.get(entry)
+  if (!out) {
+    const content = withoutCitations(entry.content)
+    out = content === entry.content ? entry : { ...entry, content }
+    READ.set(entry, out)
+  }
+  return out
+}
+
+/** Entries as memory reads them into a prompt (readable). */
+export function aiMemoryRead (entries) {
+  return Array.isArray(entries) ? entries.map(readable) : entries
+}
 
 /** The entries in a memory file's text, each one checked, oldest first. */
 export function parseAIMemory (text) {
@@ -81,7 +106,7 @@ export function serializeAIMemory (entries) {
  * or '' when there are none.
  */
 export function aiMemoryContext (entries) {
-  const recent = entries.slice(-CONTEXT_ENTRIES)
+  const recent = aiMemoryRead(entries.slice(-CONTEXT_ENTRIES))
   if (recent.length === 0) return ''
   const lines = recent.map((entry) => `[${entry.appId} ${entry.ts.slice(0, 16)}] ${entry.role}: ${entry.content.slice(0, CONTEXT_CHARS)}`)
   return "\n\nThe user's recent activity across PeerSky apps (use as context when relevant):\n" + lines.join('\n')
@@ -297,7 +322,7 @@ export function aiMemoryContextWith (entries, question, { chatId = '' } = {}) {
   const none = { text: '', devices: [] }
   // The chat being answered has its messages in the ask already.
   const list = chatId && Array.isArray(entries) ? entries.filter((entry) => entry?.device || entry?.appId !== 'ai-chat' || entry.sessionId !== chatId) : entries
-  const ranked = pickGroups(list, question)
+  const ranked = pickGroups(aiMemoryRead(list), question)
   if (!ranked) return none
   // Asked about themselves: what they said, to answer from.
   const me = ranked.some((pick) => pick.me === true)
@@ -438,7 +463,7 @@ function pickGroups (entries, question, { least = 2 } = {}) {
  */
 export function aiMemoryLines (entries, question, { chatId = '' } = {}) {
   const list = Array.isArray(entries) ? entries.filter((entry) => !(chatId && entry?.appId === AI_AGENT_APP && entry.sessionId === chatId)) : []
-  const ranked = pickGroups(list, question)
+  const ranked = pickGroups(aiMemoryRead(list), question)
   if (!ranked) return { lines: [], devices: [] }
   const lines = []
   const devices = new Set()
@@ -536,7 +561,7 @@ const SHARED_CHARS = 1200
  */
 export function aiMemoryPick (entries, question, { limit = SHARED_ITEMS } = {}) {
   if (!Array.isArray(entries) || entries.length === 0) return []
-  const own = entries.filter((entry) => entry && !entry.device)
+  const own = aiMemoryRead(entries.filter((entry) => entry && !entry.device))
   let groups
   if (!String(question || '').trim()) {
     const byKey = new Map()

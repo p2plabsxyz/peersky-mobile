@@ -19,6 +19,7 @@ import {
   aiMemoryContextWith,
   aiMemoryFromDevices,
   aiMemoryHistory,
+  aiMemoryLines,
   aiMemoryPick,
   aiMemoryWithDevices,
   aiPointsBack,
@@ -222,6 +223,31 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.match(context, /\[p2pmd 2026-11-17T09:02\] assistant: - one/)
     assert.equal(aiMemoryContext([]), '')
     assert.deepEqual(aiMemoryHistory(entries, 'p2pmd').map((item) => [item.prompt, item.answer, item.index]), [['Write a list', '- one', 2]])
+  })
+
+  // With memory on, Qwen3.5 0.8B wrote "(Source: [4])" in a new chat: an
+  // older web answer in memory had it.
+  test('an answer goes into a prompt, and to another device, without its web citations; the file and History keep them', () => {
+    const asked = 'Which tram climbs the hills of Lisbon?'
+    const cited = 'Tram 28 climbs the hills of Lisbon (Source: [4]) [1][2].\n\nSources:\n1. Trams (https://example.com/trams)'
+    let entries = addAIMemory([], { appId: 'ai-chat', sessionId: 's1', prompt: asked, answer: cited }, at(1))
+    entries = addAIMemory(entries, { appId: 'p2pmd', prompt: 'Write a Lisbon tram note', answer: 'Tram 28 [3] climbs to the castle.' }, at(2))
+    const read = [
+      aiMemoryContextFor(entries, asked),
+      aiMemoryContext(entries),
+      aiMemoryLines(entries, asked).lines.join('\n'),
+      aiMemoryPick(entries, 'tram Lisbon').map((item) => item.text).join('\n')
+    ]
+    for (const text of read) {
+      assert.match(text, /Tram 28 climbs the hills of Lisbon\./)
+      assert.doesNotMatch(text, /\[\d\]|Source/)
+    }
+    // What another device sent came as the SDK cleans it, and stays so.
+    const theirs = aiMemoryContextWith(aiMemoryWithDevices(entries, [{ text: 'Lisbon tram timetable, footnote [1]', role: 'note', app: 'p2pmd', at: Date.UTC(2026, 10, 17, 9, 3), device: { id: 'd'.repeat(64), name: 'Studio' } }]), 'Lisbon tram timetable footnote').text
+    assert.match(theirs, /on Studio .*Lisbon tram timetable, footnote \[1\]/)
+    // Kept as it was: Retry finds an answer by its text, and History shows it.
+    assert.equal(parseAIMemory(serializeAIMemory(entries))[1].content, cited)
+    assert.equal(aiMemoryHistory(entries, 'p2pmd')[0].answer, 'Tram 28 [3] climbs to the castle.')
   })
 
   // Every recent entry went with every question, and Qwen3.5 0.8B took it

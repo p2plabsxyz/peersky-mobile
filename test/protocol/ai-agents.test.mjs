@@ -275,6 +275,10 @@ describe('what a stopped chat goes on from', () => {
     })
     assert.equal(line, '2026-11-27: the person asked "Add this link". You did: read example.com, added to the note Reading. You answered "Added it."')
     assert.ok(memoryLine({ at: 0, question: 'q'.repeat(500), steps: new Array(9).fill({ kind: 'search', status: 'done', query: 'x'.repeat(100) }), answer: 'a'.repeat(900) }).length <= 300)
+    // Without the answer's web citations: Qwen3.5 0.8B copied an older web
+    // answer's "(Source: [4])" into a new chat.
+    const cited = memoryLine({ at: Date.UTC(2026, 11, 1), question: 'Trams in Lisbon?', answer: 'Tram 28 climbs the hills (Source: [4]) [1].\n\nSources:\n1. Trams (https://example.com/trams)' })
+    assert.equal(cited, '2026-12-01: the person asked "Trams in Lisbon?". You answered "Tram 28 climbs the hills."')
   })
 
   it('keeps the newest exchanges that fit, each whole', () => {
@@ -1191,6 +1195,26 @@ describe('agents on the phone', () => {
       assert.deepEqual(kept.chat.messages.map((m) => [m.role, m.content]), [['user', 'Add shells to my note Sea'], ['assistant', 'Added shells to Sea.']])
       assert.equal((await device.agent({ op: 'get', id: agent.id })).remembers, 1)
       assert.deepEqual(memory.calls.drop, [{ agentId: agent.id, chatId: first.chatId, entries: [{ role: 'user', content: 'Add shells to my note Sea' }, { role: 'assistant', content: 'I could not add shells to Sea: you said no.' }] }])
+    })
+
+    it('Retry lets go of a line the agent kept with web citations before they were left out', async () => {
+      const device = await phone()
+      const agent = await made(device, { tools: {} })
+      engine.turns = [say('Tram 28 climbs the hills (Source: [4]) [1].')]
+      const first = await send(device, agent, 'Trams in Lisbon?')
+      const file = join(device.dir, 'ai-agent-memory.json')
+      const { readSealedJson } = await import('../../backend/hyper/sealed-file.mjs')
+      const kept = readSealedJson(file).value
+      const [line] = kept.agents[agent.id]
+      assert.equal(line.text.slice(10), ': the person asked "Trams in Lisbon?". You answered "Tram 28 climbs the hills."')
+      // The line as a phone kept it before, read by the app as it starts.
+      kept.agents[agent.id] = [{ ...line, text: line.text.slice(0, 10) + ': the person asked "Trams in Lisbon?". You answered "Tram 28 climbs the hills (Source: [4]) [1]."' }]
+      await writeFile(file, JSON.stringify(kept))
+      const later = await phone({ dir: device.dir })
+      engine.turns = [say('Tram 28 goes to Alfama.')]
+      const retried = await again(later, { agentId: agent.id, chatId: first.chatId, at: 1 })
+      assert.equal(retried.result.text, 'Tram 28 goes to Alfama.')
+      assert.deepEqual(readSealedJson(file).value.agents[agent.id].map((l) => l.text.slice(10)), [': the person asked "Trams in Lisbon?". You answered "Tram 28 goes to Alfama."'])
     })
 
     it('an edited question runs from there, and what came after goes', async () => {

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import b4a from 'b4a'
 import { aiError, cleanMessages, cleanWait, errorCode, readWait } from './chat.mjs'
 import { AGENT_CHAT_ID, AGENT_ID, cleanStepView, createAgentStore, MAX_CHAT_MESSAGES, MAX_DROPPED_CHARS, MAX_DROPPED_FILES, newAgentChatId } from './agent-store.mjs'
+import { withoutCitations } from './citations.mjs'
 import { modelName, modelNames } from './phone-models.mjs'
 import { AGENT_SITE_RULES, SITE_MAX_TOKENS, asksForSite, siteRecord } from './site-rules.mjs'
 
@@ -78,8 +79,17 @@ function didWords (step) {
   }
 }
 
-/** The line an agent keeps of one exchange: when, what was asked, what it did and how it answered. */
+/**
+ * The line an agent keeps of one exchange: when, what was asked, what it did
+ * and how it answered, without the answer's web citations ([4], (Source:
+ * [4])), which would point a later chat at sources it never had.
+ */
 export function memoryLine ({ at, question, steps = [], answer }) {
+  return exchangeLine({ at, question, steps, answer: withoutCitations(String(answer ?? '')) })
+}
+
+// The line, of the answer as it is given.
+function exchangeLine ({ at, question, steps = [], answer }) {
   const day = new Date(at).toISOString().slice(0, 10)
   const did = oneLine(steps.map(didWords).filter(Boolean).slice(0, 4).join(', '), 60)
   // Within the 300 characters a line may be (agent-store.mjs).
@@ -744,7 +754,9 @@ export function createAgents ({
     for (let i = 0; i < messages.length - 1; i++) {
       const [asked, answer] = [messages[i], messages[i + 1]]
       if (asked.role !== 'user' || answer.role !== 'assistant' || answer.status !== 'done' || !answer.content.trim()) continue
-      lines.push(memoryLine({ at: 0, question: asked.content, steps: answer.steps || [], answer: answer.content }))
+      const exchange = { at: 0, question: asked.content, steps: answer.steps || [], answer: answer.content }
+      // And a line kept before the answer's citations were left out of it.
+      lines.push(memoryLine(exchange), exchangeLine(exchange))
       entries.push({ role: 'user', content: asked.content }, { role: 'assistant', content: answer.content })
     }
     if (!entries.length) return
