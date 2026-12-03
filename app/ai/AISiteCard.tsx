@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ActivityIndicator, Clipboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { t } from '../i18n/i18n.mjs'
-import { STORAGE_SHIM, siteDocument, sitePageTitle, siteStaysInPreview } from './site.mjs'
+import { STORAGE_SHIM, siteDocument, siteHasScripts, sitePageTitle, siteStaysInPreview } from './site.mjs'
 import type { AIChatColors } from './ai-colors'
 
 export type AISite = { entry: string, files: Array<{ path: string, text: string }> }
@@ -12,7 +12,9 @@ export type AISiteLink = { url: string, title: string }
 // Publish to Hyper, with a title, as on the desktop. The preview is a
 // WebView of its own with nothing of the app's: no bridge to the app, no
 // files, nothing kept, and it loads nothing from anywhere (PREVIEW_CSP).
-// Nothing is published without a tap and a title.
+// Its scripts run only once the person taps Run: over WebRTC a script
+// reaches any server it names, which no rule on loading stops. Nothing is
+// published without a tap and a title.
 export function AISiteCard ({
   site,
   links,
@@ -27,6 +29,10 @@ export function AISiteCard ({
   onOpenUrl: (url: string) => void
 }) {
   const html = useMemo(() => siteDocument(site, { head: `<script>${STORAGE_SHIM}</script>` }), [site])
+  const scripted = useMemo(() => siteHasScripts(site), [site])
+  // The page Run was tapped for: another page starts still again.
+  const [ran, setRan] = useState('')
+  const running = ran === html
   const [asking, setAsking] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,12 +67,22 @@ export function AISiteCard ({
     <View style={[styles.card, { borderColor: colors.border }]}>
       <View style={[styles.bar, { borderBottomColor: colors.border }]}>
         <Text style={[styles.name, { color: colors.muted }]}>{t('Site')}</Text>
-        <Pressable accessibilityRole='button' disabled={busy} hitSlop={8} onPress={ask}>
-          <Text style={[styles.action, { color: colors.accent }]}>{t('Publish to Hyper')}</Text>
-        </Pressable>
+        <View style={styles.actions}>
+          {scripted && !running && (
+            <Pressable accessibilityRole='button' hitSlop={8} onPress={() => setRan(html)}>
+              <Text style={[styles.action, { color: colors.accent }]}>{t('Run')}</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole='button' disabled={busy} hitSlop={8} onPress={ask}>
+            <Text style={[styles.action, { color: colors.accent }]}>{t('Publish to Hyper')}</Text>
+          </Pressable>
+        </View>
       </View>
       <View accessibilityLabel={t('Preview of the site')} style={styles.frame}>
+        {/* Run makes a new WebView, so the page loads again with its scripts. */}
         <WebView
+          key={running ? 'run' : 'still'}
+          javaScriptEnabled={running}
           allowFileAccess={false}
           allowFileAccessFromFileURLs={false}
           allowUniversalAccessFromFileURLs={false}
@@ -146,6 +162,7 @@ const styles = StyleSheet.create({
   card: { alignSelf: 'stretch', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, marginTop: 10, overflow: 'hidden' },
   bar: { alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8 },
   name: { fontSize: 13, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: 18 },
   action: { fontSize: 14, fontWeight: '600' },
   frame: { backgroundColor: '#ffffff', height: 360 },
   page: { backgroundColor: '#ffffff', flex: 1 },

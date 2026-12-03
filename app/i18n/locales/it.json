@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "Dispositivi corrispondenti: {count}",
   "Show more": "Mostra altro",
   "Showing {shown} of {count}": "Mostrati {shown} di {count}",
-  "It shows again if it connects.": "Ricompare se si connette."
+  "It shows again if it connects.": "Ricompare se si connette.",
+  "Run": "Esegui"
 }

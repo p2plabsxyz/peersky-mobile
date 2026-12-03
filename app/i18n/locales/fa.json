@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "دستگاه‌های مطابق: {count}",
   "Show more": "نمایش بیشتر",
   "Showing {shown} of {count}": "نمایش {shown} از {count}",
-  "It shows again if it connects.": "اگر دوباره وصل شود، دوباره نمایش داده می‌شود."
+  "It shows again if it connects.": "اگر دوباره وصل شود، دوباره نمایش داده می‌شود.",
+  "Run": "اجرا"
 }

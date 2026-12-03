@@ -2606,5 +2606,6 @@
   "Matching devices: {count}": "一致するデバイス：{count}",
   "Show more": "さらに表示",
   "Showing {shown} of {count}": "{count} 件中 {shown} 件を表示",
-  "It shows again if it connects.": "接続すると、また表示されます。"
+  "It shows again if it connects.": "接続すると、また表示されます。",
+  "Run": "実行"
 }

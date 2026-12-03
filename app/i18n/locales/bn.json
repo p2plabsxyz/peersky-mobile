@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "মিলে যাওয়া ডিভাইস: {count}",
   "Show more": "আরও দেখান",
   "Showing {shown} of {count}": "{count}টির মধ্যে {shown}টি দেখানো হচ্ছে",
-  "It shows again if it connects.": "এটি আবার যুক্ত হলে আবার দেখা যাবে।"
+  "It shows again if it connects.": "এটি আবার যুক্ত হলে আবার দেখা যাবে।",
+  "Run": "চালান"
 }

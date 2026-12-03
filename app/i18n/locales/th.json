@@ -2606,5 +2606,6 @@
   "Matching devices: {count}": "อุปกรณ์ที่ตรงกัน: {count}",
   "Show more": "แสดงเพิ่ม",
   "Showing {shown} of {count}": "แสดง {shown} จาก {count}",
-  "It shows again if it connects.": "จะแสดงอีกครั้งเมื่อเชื่อมต่อ"
+  "It shows again if it connects.": "จะแสดงอีกครั้งเมื่อเชื่อมต่อ",
+  "Run": "รัน"
 }

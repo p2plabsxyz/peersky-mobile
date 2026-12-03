@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "Passende apparaten: {count}",
   "Show more": "Meer tonen",
   "Showing {shown} of {count}": "{shown} van {count} getoond",
-  "It shows again if it connects.": "Het verschijnt weer als het verbinding maakt."
+  "It shows again if it connects.": "Het verschijnt weer als het verbinding maakt.",
+  "Run": "Uitvoeren"
 }

@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "Dispositivos que coinciden: {count}",
   "Show more": "Mostrar más",
   "Showing {shown} of {count}": "Se muestran {shown} de {count}",
-  "It shows again if it connects.": "Vuelve a aparecer si se conecta."
+  "It shows again if it connects.": "Vuelve a aparecer si se conecta.",
+  "Run": "Ejecutar"
 }

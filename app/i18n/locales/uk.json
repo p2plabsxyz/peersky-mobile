@@ -2849,5 +2849,6 @@
   "Matching devices: {count}": "Відповідні пристрої: {count}",
   "Show more": "Показати більше",
   "Showing {shown} of {count}": "Показано {shown} з {count}",
-  "It shows again if it connects.": "Він з'явиться знову, якщо під'єднається."
+  "It shows again if it connects.": "Він з'явиться знову, якщо під'єднається.",
+  "Run": "Запустити"
 }

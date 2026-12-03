@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import vm from 'node:vm'
 import {
-  MAX_SITE_BYTES, PREVIEW_CSP, SITE_MAX_TOKENS, SITE_RULES, STORAGE_SHIM, asksForSite, cleanSite, publishSiteToHyper, siteDocument, siteFolder, siteOf,
+  MAX_SITE_BYTES, PREVIEW_CSP, SITE_MAX_TOKENS, SITE_RULES, STORAGE_SHIM, asksForSite, cleanSite, publishSiteToHyper, siteDocument, siteFolder, siteHasScripts, siteOf,
   sitePageTitle, siteRecord, siteStaysInPreview, siteUploads
 } from '../../app/ai/site.mjs'
 import { RPC_HYPER_LIBRARY_UPLOAD } from '../../backend/rpc/commands.mjs'
@@ -136,5 +136,24 @@ describe('a site in an AI Chat answer', () => {
     }
     // No bridge to the app: no onMessage, nothing injected.
     assert.ok(!/onMessage|injectedJavaScript|nativeConfig/.test(webview))
+  })
+
+  // Over WebRTC a script reaches any server it names, which no
+  // Content-Security-Policy stops: a site a web page talked the model into
+  // sent what it held to a TURN server as its answer came in.
+  test('runs none of a site\'s scripts in the preview until the person taps Run', () => {
+    const card = read('app/ai/AISiteCard.tsx')
+    const webview = card.slice(card.indexOf('<WebView'), card.indexOf('/>', card.indexOf('<WebView')))
+    for (const prop of ["key={running ? 'run' : 'still'}", 'javaScriptEnabled={running}']) assert.ok(webview.includes(prop), prop)
+    assert.ok(card.includes('const running = ran === html'))
+    assert.match(card, /\{scripted && !running && \(\s*<Pressable [^>]*onPress=\{\(\) => setRan\(html\)\}>/)
+  })
+
+  test('offers Run only for a site with scripts', () => {
+    assert.equal(siteHasScripts(siteOf(ANSWER)), true)
+    assert.equal(siteHasScripts(siteOf(fence('html', page('<h1>सुविचार</h1><p>Online, every day.</p>', '<style>h1{color:red}</style>')))), false)
+    assert.equal(siteHasScripts({ entry: 'index.html', files: [{ path: 'index.html', text: '<!DOCTYPE html><p>Hi</p>' }, { path: 'js/app.js', text: '' }] }), true)
+    assert.equal(siteHasScripts({ entry: 'index.html', files: [{ path: 'index.html', text: '<!DOCTYPE html><svg onload = "x()"></svg>' }] }), true)
+    assert.equal(siteHasScripts({ entry: 'index.html', files: [{ path: 'index.html', text: '<!DOCTYPE html><a href="JavaScript:x()">a</a>' }] }), true)
   })
 })

@@ -2606,5 +2606,6 @@
   "Matching devices: {count}": "符合的裝置：{count}",
   "Show more": "顯示更多",
   "Showing {shown} of {count}": "顯示 {shown}/{count}",
-  "It shows again if it connects.": "它連線後會再次顯示。"
+  "It shows again if it connects.": "它連線後會再次顯示。",
+  "Run": "執行"
 }

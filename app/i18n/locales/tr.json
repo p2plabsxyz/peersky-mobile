@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "Eşleşen cihazlar: {count}",
   "Show more": "Daha fazla göster",
   "Showing {shown} of {count}": "{count} cihazdan {shown} tanesi gösteriliyor",
-  "It shows again if it connects.": "Bağlanırsa yeniden görünür."
+  "It shows again if it connects.": "Bağlanırsa yeniden görünür.",
+  "Run": "Çalıştır"
 }

@@ -2687,5 +2687,6 @@
   "Matching devices: {count}": "मिलते डिवाइस: {count}",
   "Show more": "और दिखाएँ",
   "Showing {shown} of {count}": "{count} में से {shown} दिख रहे हैं",
-  "It shows again if it connects.": "यह फिर जुड़ने पर दोबारा दिखेगा।"
+  "It shows again if it connects.": "यह फिर जुड़ने पर दोबारा दिखेगा।",
+  "Run": "चलाएँ"
 }

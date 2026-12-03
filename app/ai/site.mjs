@@ -182,6 +182,17 @@ export function cleanSite (site) {
 // its own text, styles and scripts, and pictures written into it.
 export const PREVIEW_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
 
+// A script tag, an attribute such as onclick, or a javascript: address.
+const SCRIPTED = /<script\b|\son[a-z]{3,40}\s{0,10}=|javascript:/i
+
+/**
+ * Whether a site has scripts, so its card offers Run. Only the offer: the
+ * preview keeps every script still until then.
+ */
+export function siteHasScripts (site) {
+  return site.files.some(f => /\.m?js$/i.test(f.path) || (/\.(?:html?|svg)$/i.test(f.path) && SCRIPTED.test(f.text)))
+}
+
 const inline = (text, tag) => text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`)
 
 /**

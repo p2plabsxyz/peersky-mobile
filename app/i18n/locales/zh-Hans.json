@@ -2606,5 +2606,6 @@
   "Matching devices: {count}": "匹配的设备：{count}",
   "Show more": "显示更多",
   "Showing {shown} of {count}": "显示 {shown}/{count}",
-  "It shows again if it connects.": "它连接后会再次显示。"
+  "It shows again if it connects.": "它连接后会再次显示。",
+  "Run": "运行"
 }
