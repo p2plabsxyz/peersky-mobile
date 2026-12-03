@@ -2,6 +2,7 @@ import Constants from 'expo-constants'
 import { Alert, Clipboard, Linking, Platform } from 'react-native'
 
 import { t } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { AI_REPORT_EMAIL, aiAnswerRanOn, buildAIAnswerReport, buildNoteAIReport } from './report.mjs'
 
 type ReportedAnswer = {
@@ -22,7 +23,8 @@ export function reportAIAnswer ({ question, answer, picture = false, model = '',
     model,
     ranOn: aiAnswerRanOn({ route, model, own, picture }),
     version: Constants.expoConfig?.version || '',
-    platform: Platform.OS
+    platform: Platform.OS,
+    tablet: isTablet()
   })
   sendAIReport(
     report,

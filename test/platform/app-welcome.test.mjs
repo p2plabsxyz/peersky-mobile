@@ -61,6 +61,14 @@ test('AI Chat says what it is, as the desktop\'s welcome does, then leads to Set
   assert.match(ai, /lead: msg\('Chat with AI models that run on your own devices\.'\)/)
   for (const title of ['Private and yours', 'Models on your devices', 'Answers from the web', 'Get a model']) assert.match(ai, new RegExp(`title: msg\\('${title}'\\)`))
   assert.match(ai, /A VPN app on this phone hides your IP address from DuckDuckGo and the sites\./)
+  // An iPad or an Android tablet is no phone: its own words, beside each line
+  // that says this phone (AppWelcome shows them there).
+  assert.equal(ai.match(/this phone/g).length, 3)
+  assert.equal(ai.match(/tabletBody: msg\('[^']*this device[^']*'\)/g).length, 3)
+  assert.doesNotMatch(ai.match(/tabletBody: msg\('[^']*'\)/g).join(' '), /phone/)
+  const welcome = await read('app/AppWelcome.tsx')
+  assert.match(welcome, /const words = \(phone: string, device\?: string\) => tKey\(tablet && device \? device : phone\)/)
+  assert.match(welcome, /\{words\(body, tabletBody\)\}/)
   assert.match(ai, /Settings > Local AI/)
   assert.match(ai, /action: msg\('Start chatting'\)/)
   assert.doesNotMatch(ai, /llama|GGUF|Hyperswarm|DHT|LLM/)

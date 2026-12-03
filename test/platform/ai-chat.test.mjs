@@ -923,7 +923,9 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
 
   test('a text model asked for a picture or audio says so and points to Settings > Local AI', () => {
     assert.match(describeAIGenerate(), /^This model writes text\. It can't make pictures or audio\./)
-    assert.match(describeAIGenerate(), /Settings > Local AI/)
+    assert.match(describeAIGenerate(), /Settings > Local AI lists the models this phone can run\.$/)
+    // An iPad or an Android tablet is no phone.
+    assert.match(describeAIGenerate({ tablet: true }), /Settings > Local AI lists the models this device can run\.$/)
   })
 
   test('icons are asked for once per site, each letter has its own hue', () => {
@@ -1173,10 +1175,13 @@ describe('what AI Chat says about privacy', () => {
       assert.match(answer, /DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map\. A VPN app hides your IP address from them\.$/, ask)
     }
     assert.match(aiPrivacyAnswer('How secure are you?', { publicMesh: true }), /The public mesh is on, so when your own devices can't answer, a question may go to other people's devices\.$/)
+    assert.match(aiPrivacyAnswer('How secure are you?'), /the AI runs on them: this phone, or your other devices/)
+    assert.match(aiPrivacyAnswer('How secure are you?', { tablet: true }), /the AI runs on them: this device, or your other devices/)
+    assert.doesNotMatch(aiPrivacyAnswer('How secure are you?', { tablet: true }), /phone/)
     // Another service, or no privacy at all: the model answers.
     for (const ask of ['Is my data safe with Dropbox?', 'How secure is Signal?', 'What is data science?', 'Write a haiku', '']) assert.equal(aiPrivacyAnswer(ask), '', ask)
     const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
-    assert.match(chat, /const own = files\.length > 0 \|\| linked \? '' : \(voice \? aiVoiceActionAnswer\(question\) : ''\) \|\| aiPrivacyAnswer\(question, \{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\n\s+if \(own\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === answerId \? \{ \.\.\.message, status: 'done', content: own \} : message\)\)\n\s+return/)
+    assert.match(chat, /const own = files\.length > 0 \|\| linked \? '' : \(voice \? aiVoiceActionAnswer\(question\) : ''\) \|\| aiPrivacyAnswer\(question, \{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true, tablet \}\)\n\s+if \(own\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === answerId \? \{ \.\.\.message, status: 'done', content: own \} : message\)\)\n\s+return/)
   })
 })
 

@@ -255,8 +255,8 @@ describe('the chat screen', () => {
     // (askForPicture); audio, and a picture none can make, get PeerSky's words.
     assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'image'\) \{\n\s+await askForPicture\(run, question\)/)
     assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'audio'\)/)
-    assert.match(chat, /content: describeAIGenerate\(\)/)
-    assert.match(chat, /describeAIGenerate\(\) \+ '\\n\\n' \+ t\('A computer with PeerSky and a picture model can make pictures for this phone\.'\)/)
+    assert.match(chat, /content: describeAIGenerate\(\{ tablet \}\)/)
+    assert.match(chat, /describeAIGenerate\(\{ tablet \}\) \+ '\\n\\n' \+ \(tablet \? t\('A computer with PeerSky and a picture model can make pictures for this device\.'\) : t\('A computer with PeerSky and a picture model can make pictures for this phone\.'\)\)/)
     const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
     assert.match(bubble, /\{message\.generate && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onOpenSettings\}>/)
   })
@@ -887,5 +887,30 @@ describe('an answer on its way is read about 30 times a second', () => {
     assert.doesNotMatch(loop, /if \(!result\.progressed\) await delay/)
     // The first words are not waited for: the read itself waits in the backend.
     assert.match(loop, /call\(RPC_AI_CHAT_READ, \{ streamId: run\.streamId, from, waitMs: AI_READ_WAIT_MS, searchVersion \}\)/)
+  })
+})
+
+// An iPad or an Android tablet is no phone: where AI Chat, its agents and
+// voice say this phone, a tablet says this device (isTablet).
+describe('AI Chat on an iPad or an Android tablet', () => {
+  test('says this device where a phone says this phone', async () => {
+    assert.match(chat, /isTablet\(\) \? t\('It is deleted from this device\.'\) : t\('It is deleted from this phone\.'\)/)
+    assert.match(chat, /tablet \? t\('It is deleted from this device, with what memory kept of it\.'\) : t\('It is deleted from this phone, with what memory kept of it\.'\)/)
+    assert.match(chat, /tablet \? t\('The picture could not be checked on this device, so it was not shown\.'\) : t\('The picture could not be checked on this phone, so it was not shown\.'\)/)
+    assert.match(chat, /case 'pdf-unsupported': return isTablet\(\) \? t\('This device can\\'t read the text of \{name\}\.', \{ name \}\) : t\('This phone can\\'t read the text of \{name\}\.', \{ name \}\)/)
+    assert.match(chat, /function describeDownloadHere \(\) \{\n\s+return isTablet\(\)\n\s+\? t\('Download a model to this device in Settings, [^']+'\)\n\s+: t\('Download a model to this phone in Settings, [^']+'\)/)
+    assert.equal(chat.match(/body: describeDownloadHere\(\)/g).length, 2)
+    assert.match(chat, /aiPrivacyAnswer\(question, \{ publicMesh: [^}]+, tablet \}\)/)
+    assert.match(chat, /aiPeerskyHelp\(question, \{ context: [^}]+, tablet \}\)/)
+    const voice = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(voice, /isTablet\(\) \? t\('What you say is turned into text on this device\.'\) : t\('What you say is turned into text on this phone\.'\)/)
+    const editor = await read('app/ai/AgentEditor.tsx')
+    assert.match(editor, /isTablet\(\) \? t\('No notes on this device yet\. Make one in P2PMD first\.'\) : t\('No notes on this phone yet\. Make one in P2PMD first\.'\)/)
+    assert.equal(editor.match(/describeAgentSaveError\(reply, \{ tablet: isTablet\(\) \}\)/g).length, 4)
+    assert.doesNotMatch(editor, /describeAgentSaveError\(reply\)/)
+    const list = await read('app/ai/AgentList.tsx')
+    assert.equal(list.match(/describeAgentInviteError\(reply, \{ tablet: isTablet\(\) \}\)/g).length, 2)
+    const send = await read('app/ai/report-send.ts')
+    assert.match(send, /platform: Platform\.OS,\n\s+tablet: isTablet\(\)\n/)
   })
 })

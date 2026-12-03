@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
+import { isTablet } from '../tablet'
 import { agentAbout, agentCanChange, agentToolLines, describeAgentInviteError } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentChatSummary, type AgentSummary } from './agents-client'
 import type { AIChatColors } from './ai-colors'
@@ -244,7 +245,7 @@ export function AgentInviteSheet ({
     const reply = await agentCall(call, 'read-invite', { text: value })
     if (asked !== readRef.current) return
     if (reply.ok && reply.agent) setShown(reply.agent as Agent)
-    else setError(describeAgentInviteError(reply))
+    else setError(describeAgentInviteError(reply, { tablet: isTablet() }))
   }
 
   async function add () {
@@ -253,7 +254,7 @@ export function AgentInviteSheet ({
     const reply = await agentCall(call, 'add-invite', { text })
     setBusy(false)
     if (reply.ok && reply.agent) onAdded(reply.agent as Agent)
-    else setError(describeAgentInviteError(reply))
+    else setError(describeAgentInviteError(reply, { tablet: isTablet() }))
   }
 
   const tools = shown ? agentToolLines(shown.tools) as string[] : []

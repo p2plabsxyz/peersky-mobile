@@ -321,24 +321,29 @@ export function describeAgentError (code, reason = '', detail = null) {
   return describeAIError(code, reason, detail)
 }
 
-/** Why an agent was not saved: which field, in words. */
-export function describeAgentSaveError (reply) {
+/**
+ * Why an agent was not saved: which field, in words. tablet: an iPad or an
+ * Android tablet, which says this device where a phone says this phone.
+ */
+export function describeAgentSaveError (reply, { tablet = false } = {}) {
   if (reply?.code === 'ERR_BAD_AGENT') {
     if (reply.field === 'name') return reply.reason === 'missing' ? t('Give the agent a name.') : t('That name is too long.')
     if (reply.field === 'picture') return t('The picture must be one emoji or an icon.')
     if (reply.field === 'knows') return t('One of the things it knows cannot be used. A link must be a public web address.')
     if (reply.reason === 'too-long') return t('That is too long.')
   }
-  if (reply?.code === 'ERR_TOO_MANY_AGENTS') return t('This phone has as many agents as it keeps. Delete one first.')
+  if (reply?.code === 'ERR_TOO_MANY_AGENTS') {
+    return tablet ? t('This device has as many agents as it keeps. Delete one first.') : t('This phone has as many agents as it keeps. Delete one first.')
+  }
   return describeAIError(reply?.code)
 }
 
 /** Why an invite was not read or added. */
-export function describeAgentInviteError (reply) {
+export function describeAgentInviteError (reply, { tablet = false } = {}) {
   if (reply?.code === 'ERR_BAD_INVITE') {
     return reply.reason === 'cut' ? t('This invite is cut or too long.') : t('This is not an agent invite.')
   }
-  return describeAgentSaveError(reply)
+  return describeAgentSaveError(reply, { tablet })
 }
 
 /** A web address typed for "Add a link", as an agent may keep it, or ''. */

@@ -1030,15 +1030,18 @@ const OUR_NAMES = new Set(['PeerSky', 'P2P', 'Labs', 'AI', 'Chat', 'I', 'DuckDuc
  * place of the model's: Qwen3.5 0.8B said it was a model made by someone
  * else, or that it shares nothing without consent, whatever it was told.
  * '' for any other question, and for one that names another service.
+ * tablet: an iPad or an Android tablet says this device, not this phone.
  */
-export function aiPrivacyAnswer (question, { publicMesh = false } = {}) {
+export function aiPrivacyAnswer (question, { publicMesh = false, tablet = false } = {}) {
   const text = String(question ?? '').trim()
   if (!text || text.length > 160 || !aiAsksPrivacy(text)) return ''
   if (!ABOUT_AI_CHAT.test(text) && !OWN_DATA.test(text)) return ''
   // "Is my data safe with Dropbox?": about another service.
   const names = text.split(/\s+/).slice(1).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter((word) => /^\p{Lu}/u.test(word))
   if (names.some((name) => !OUR_NAMES.has(name))) return ''
-  const answer = t('Nothing is collected. P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own, so there is nothing to share or sell. Your chats, memory, notes and models stay on your own devices, and the AI runs on them: this phone, or your other devices in your AI mesh, connected directly and encrypted. With web search on, your question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map. A VPN app hides your IP address from them.')
+  const answer = tablet
+    ? t('Nothing is collected. P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own, so there is nothing to share or sell. Your chats, memory, notes and models stay on your own devices, and the AI runs on them: this device, or your other devices in your AI mesh, connected directly and encrypted. With web search on, your question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map. A VPN app hides your IP address from them.')
+    : t('Nothing is collected. P2P Labs, who make PeerSky, have no accounts, no analytics and no servers of their own, so there is nothing to share or sell. Your chats, memory, notes and models stay on your own devices, and the AI runs on them: this phone, or your other devices in your AI mesh, connected directly and encrypted. With web search on, your question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap for a map. A VPN app hides your IP address from them.')
   return publicMesh === true ? `${answer} ${t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.')}` : answer
 }
 
@@ -1180,9 +1183,12 @@ export function aiThinkingLabel (topic, { live = false } = {}) {
 /**
  * What PeerSky answers when a text model is asked to make a picture or
  * audio, in place of sending it to the model, which would only pretend.
+ * tablet: an iPad or an Android tablet says this device, not this phone.
  */
-export function describeAIGenerate () {
-  return t('This model writes text. It can\'t make pictures or audio. Settings > Local AI lists the models this phone can run.')
+export function describeAIGenerate ({ tablet = false } = {}) {
+  return tablet
+    ? t('This model writes text. It can\'t make pictures or audio. Settings > Local AI lists the models this device can run.')
+    : t('This model writes text. It can\'t make pictures or audio. Settings > Local AI lists the models this phone can run.')
 }
 
 // What a new chat offers to ask, four at a time, as the desktop's start

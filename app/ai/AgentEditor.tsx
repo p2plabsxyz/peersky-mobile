@@ -23,6 +23,7 @@ import { t } from '../i18n/i18n.mjs'
 import { getRuntimeAppIconSource, getRuntimeAppTitle, type RuntimeTab } from '../internal-apps'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { shareLink } from '../share'
+import { isTablet } from '../tablet'
 import {
   AGENT_EMOJI,
   AGENT_ICON_IDS,
@@ -145,7 +146,7 @@ export function AgentEditor ({
       void agentCall(call, 'get', { id: target.id }).then(async (reply) => {
         if (opened !== openRef.current) return
         if (!reply.ok || !reply.agent) {
-          setError(describeAgentSaveError(reply))
+          setError(describeAgentSaveError(reply, { tablet: isTablet() }))
           return
         }
         show(reply.agent as Draft)
@@ -247,7 +248,7 @@ export function AgentEditor ({
     const reply = await agentCall(call, 'save', { agent, files })
     setBusy(false)
     if (!reply.ok || !reply.agent) {
-      setError(describeAgentSaveError(reply))
+      setError(describeAgentSaveError(reply, { tablet: isTablet() }))
       scrollRef.current?.scrollTo({ y: 0, animated: true })
       return
     }
@@ -280,7 +281,7 @@ export function AgentEditor ({
         onPress: () => {
           void agentCall(call, 'delete', { id }).then((reply) => {
             if (reply.ok) onDeleted(id)
-            else setError(describeAgentSaveError(reply))
+            else setError(describeAgentSaveError(reply, { tablet: isTablet() }))
           })
         }
       }
@@ -292,7 +293,7 @@ export function AgentEditor ({
     setCopied(false)
     const reply = await agentCall(call, 'invite', { id: draft.id })
     if (!reply.ok || typeof reply.invite !== 'string') {
-      setError(describeAgentSaveError(reply))
+      setError(describeAgentSaveError(reply, { tablet: isTablet() }))
       return
     }
     setInvite(reply.invite)
@@ -693,7 +694,7 @@ export function AgentEditor ({
                       </Pressable>
                     ))}
                     {picker === 'note' && (notes || []).length === 0 && (
-                      <Text style={[styles.hint, styles.sheetEmpty, { color: colors.muted }]}>{t('No notes on this phone yet. Make one in P2PMD first.')}</Text>
+                      <Text style={[styles.hint, styles.sheetEmpty, { color: colors.muted }]}>{isTablet() ? t('No notes on this device yet. Make one in P2PMD first.') : t('No notes on this phone yet. Make one in P2PMD first.')}</Text>
                     )}
                     {picker === 'drive' && drives.length === 0 && (
                       <Text style={[styles.hint, styles.sheetEmpty, { color: colors.muted }]}>{t('Open a file or a folder in Hyperdrive first. It is listed here after.')}</Text>

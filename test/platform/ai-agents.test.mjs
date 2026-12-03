@@ -257,6 +257,10 @@ describe('the notes about the model, and why something was refused', () => {
     assert.match(describeAgentSaveError({ code: 'ERR_BAD_AGENT', field: 'knows', reason: 'bad-item' }), /public web address/)
     assert.equal(describeAgentSaveError({ code: 'ERR_BAD_AGENT', field: 'instructions', reason: 'too-long' }), 'That is too long.')
     assert.match(describeAgentSaveError({ code: 'ERR_TOO_MANY_AGENTS' }), /Delete one first/)
+    assert.equal(describeAgentSaveError({ code: 'ERR_TOO_MANY_AGENTS' }), 'This phone has as many agents as it keeps. Delete one first.')
+    // An iPad or an Android tablet is no phone, from an invite too.
+    assert.equal(describeAgentSaveError({ code: 'ERR_TOO_MANY_AGENTS' }, { tablet: true }), 'This device has as many agents as it keeps. Delete one first.')
+    assert.equal(describeAgentInviteError({ code: 'ERR_TOO_MANY_AGENTS' }, { tablet: true }), 'This device has as many agents as it keeps. Delete one first.')
     assert.equal(describeAgentInviteError({ code: 'ERR_BAD_INVITE', reason: 'not-invite' }), 'This is not an agent invite.')
     assert.equal(describeAgentInviteError({ code: 'ERR_BAD_INVITE', reason: 'cut' }), 'This invite is cut or too long.')
     assert.deepEqual(agentToolLines({ webSearch: true, readPages: false, readNotes: true, writeNotes: true, openTabs: false }), ['Search the web', 'Read your notes', 'Write your notes'])

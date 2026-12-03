@@ -19,6 +19,7 @@ import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-nati
 import { RPC_AI_MEDIA } from '../../../backend/rpc/commands.mjs'
 import { t } from '../../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../../modal-orientations'
+import { isTablet } from '../../tablet'
 import { describeAIModelError, formatAIModelSize } from '../../settings/ai-state.mjs'
 import { AIMarkdown } from '../AIMarkdown'
 import { holdAIEngine } from '../ai-engine-host'
@@ -484,7 +485,7 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
           </ControlButton>
         </View>
         {!setup && listening && (
-          <Text style={[styles.privacy, { color: colors.muted }]}>{t('What you say is turned into text on this phone.')}</Text>
+          <Text style={[styles.privacy, { color: colors.muted }]}>{isTablet() ? t('What you say is turned into text on this device.') : t('What you say is turned into text on this phone.')}</Text>
         )}
       </SafeAreaView>
       </SafeAreaProvider>

@@ -76,6 +76,17 @@ describe('PeerSky help on the phone: what it answers', () => {
     assert.equal(aiPeerskyHelp('search the web for how to make a group in peerchat'), '')
   })
 
+  // The buttons are named as they are on screen, and an iPad or an Android
+  // tablet names them with this device ("Lend this device").
+  test('names the buttons as a tablet shows them, on a tablet', () => {
+    const phone = aiPeerskyHelp('how do I lend my model to my other devices?')
+    const tablet = aiPeerskyHelp('how do I lend my model to my other devices?', { tablet: true })
+    assert.match(phone, /"Lend this phone"/)
+    assert.match(tablet, /"Lend this device"/)
+    assert.doesNotMatch(tablet, /this phone/)
+    assert.equal(tablet, phone.replace(/\bthis phone\b/g, 'this device'))
+  })
+
   test('keeps the help small enough for a small model', () => {
     const part = aiPeerskyHelp('¿Cómo creo un grupo en PeerChat?')
     assert.ok(Buffer.byteLength(part) < 6000 + AI_HELP_INTRO.length + 10)

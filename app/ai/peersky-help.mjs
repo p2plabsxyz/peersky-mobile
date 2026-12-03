@@ -490,10 +490,14 @@ export function aiAsksToSearch (question) {
 
 /**
  * The help for a question about PeerSky, as the system message's text, or
- * '' for any other question and for one that asks to search the web.
+ * '' for any other question and for one that asks to search the web. On an
+ * iPad or an Android tablet (tablet), this phone is this device, as its
+ * buttons say ("Models on this device", "Lend this device").
  */
-export function aiPeerskyHelp (question, { context = '' } = {}) {
+export function aiPeerskyHelp (question, { context = '', tablet = false } = {}) {
   if (aiAsksToSearch(question)) return ''
   const picks = searchPeerskyHelp(question, { context })
-  return picks.length ? `${AI_HELP_INTRO}\n\n${picks.join('\n\n')}` : ''
+  if (!picks.length) return ''
+  const help = `${AI_HELP_INTRO}\n\n${picks.join('\n\n')}`
+  return tablet ? help.replace(/\bthis phone\b/g, 'this device') : help
 }

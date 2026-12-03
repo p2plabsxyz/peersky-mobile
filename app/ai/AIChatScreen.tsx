@@ -504,7 +504,7 @@ export function AIChatScreen ({
   function confirmDeleteAgentChat (agentId: string, chatId: string) {
     Alert.alert(
       t('Delete this chat?'),
-      t('It is deleted from this phone.'),
+      isTablet() ? t('It is deleted from this device.') : t('It is deleted from this phone.'),
       [
         { text: t('Cancel'), style: 'cancel' },
         {
@@ -886,7 +886,7 @@ export function AIChatScreen ({
       // PeerSky's own answer, where a small model got it wrong whatever it
       // was told (ai-chat.mjs): how private AI Chat is, and in voice mode
       // "open P2PMD", which it can't do, with the steps.
-      const own = files.length > 0 || linked ? '' : (voice ? aiVoiceActionAnswer(question) : '') || aiPrivacyAnswer(question, { publicMesh: status?.local?.settings?.publicUse === true })
+      const own = files.length > 0 || linked ? '' : (voice ? aiVoiceActionAnswer(question) : '') || aiPrivacyAnswer(question, { publicMesh: status?.local?.settings?.publicUse === true, tablet })
       if (own) {
         updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, status: 'done', content: own } : message))
         return
@@ -909,7 +909,7 @@ export function AIChatScreen ({
       // links, nor one about the past. An earlier question that named an app
       // counts for a follow-up ("how do I leave it?").
       const asked = history.filter((message) => message.role === 'user')
-      const help = files.length === 0 && !linked && !fromMemory ? aiPeerskyHelp(question, { context: asked.length > 1 ? asked[asked.length - 2].content : '' }) : ''
+      const help = files.length === 0 && !linked && !fromMemory ? aiPeerskyHelp(question, { context: asked.length > 1 ? asked[asked.length - 2].content : '', tablet }) : ''
       if (help) run.auto = false
       // Only the memory that bears on this question (ai-memory.mjs
       // aiMemoryContextFor): a reply to AI Chat's own question goes with
@@ -1024,7 +1024,7 @@ export function AIChatScreen ({
       // nothing goes to the model.
       if (reply?.ok && reply.generate === 'audio') {
         updateMessages((current) => current.map((message) => message.id === answerId
-          ? { ...message, status: 'done', generate: reply.generate, content: describeAIGenerate() }
+          ? { ...message, status: 'done', generate: reply.generate, content: describeAIGenerate({ tablet }) }
           : message))
         return
       }
@@ -1088,7 +1088,7 @@ export function AIChatScreen ({
             ? t('This picture looked explicit, so it was not shown.')
             : outcome.why === 'graphic'
               ? t('This picture looked violent or graphic, so it was not shown.')
-              : t('The picture could not be checked on this phone, so it was not shown.')
+              : tablet ? t('The picture could not be checked on this device, so it was not shown.') : t('The picture could not be checked on this phone, so it was not shown.')
         })
         return
       case 'none':
@@ -1096,7 +1096,7 @@ export function AIChatScreen ({
           status: 'done',
           pictureStep: null,
           generate: 'image',
-          content: describeAIGenerate() + '\n\n' + t('A computer with PeerSky and a picture model can make pictures for this phone.')
+          content: describeAIGenerate({ tablet }) + '\n\n' + (tablet ? t('A computer with PeerSky and a picture model can make pictures for this device.') : t('A computer with PeerSky and a picture model can make pictures for this phone.'))
         } as Partial<ChatMessage>)
         return
       case 'stopped':
@@ -1505,7 +1505,7 @@ export function AIChatScreen ({
   function confirmDelete (chat: ChatSummary) {
     Alert.alert(
       t('Delete this chat?'),
-      t('It is deleted from this phone, with what memory kept of it.'),
+      tablet ? t('It is deleted from this device, with what memory kept of it.') : t('It is deleted from this phone, with what memory kept of it.'),
       [
         { text: t('Cancel'), style: 'cancel' },
         {
@@ -2546,11 +2546,18 @@ function describeFileProblems (problems: AttachmentProblem[]) {
     case 'too-big': return t('{name} is too big to attach.', { name })
     case 'empty': return t('{name} is empty.', { name })
     case 'unsupported': return t('AI Chat can\'t read {name}. It reads pictures, text, code and PDFs.', { name })
-    case 'pdf-unsupported': return t('This phone can\'t read the text of {name}.', { name })
+    case 'pdf-unsupported': return isTablet() ? t('This device can\'t read the text of {name}.', { name }) : t('This phone can\'t read the text of {name}.', { name })
     case 'pdf-locked': return t('{name} is locked with a password.', { name })
     case 'too-many': return t('Up to {count} files go with one question.', { count: MAX_ATTACHMENTS })
     default: return t('{name} could not be read.', { name })
   }
+}
+
+// Where to get a model: on an iPad or an Android tablet, this device.
+function describeDownloadHere () {
+  return isTablet()
+    ? t('Download a model to this device in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.')
+    : t('Download a model to this phone in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.')
 }
 
 // What the screen says before there is anything to chat with.
@@ -2563,7 +2570,7 @@ function describeEmptyState (availability: AIAvailability, status: AIStatus | nu
     case 'off':
       return { title: t('AI is off'), body: t('Turn it on in Settings, then download a model or join the mesh your desktop made.') }
     case 'no-mesh':
-      return { title: t('No models yet'), body: t('Download a model to this phone in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.') }
+      return { title: t('No models yet'), body: describeDownloadHere() }
     case 'waiting':
       return { title: t('No other device yet'), body: t('Open PeerSky on your desktop with the AI mesh turned on.') }
     case 'not-lending':
@@ -2574,7 +2581,7 @@ function describeEmptyState (availability: AIAvailability, status: AIStatus | nu
     case 'never-used':
       return { title: describeAINeverUsed(status), body: '' }
     case 'no-models':
-      return { title: t('No models yet'), body: t('Download a model to this phone in Settings, or add one in PeerSky Desktop under Settings > AI / LLMs.') }
+      return { title: t('No models yet'), body: describeDownloadHere() }
     default: {
       const reason = describeAIError(status?.code)
       return { title: t('Something went wrong'), body: reason === t('Something went wrong') ? '' : reason }

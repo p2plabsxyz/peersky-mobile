@@ -18,6 +18,10 @@ test('a report of an AI answer is an email to the same address as PeerChat\'s', 
   assert.ok(report.url.startsWith(`mailto:${AI_REPORT_EMAIL}?subject=`))
   assert.equal(report.subject, 'AI answer report: Qwen3.5 0.8B')
   assert.match(report.body, /^Model: Qwen3\.5 0\.8B\nRan on: This phone\nPeerSky: 1\.2\.0 on android\nReported at: 2026-12-02T12:00:00\.000Z\n/)
+  // Reported on an iPad or an Android tablet: this device, never a phone.
+  const fromTablet = buildAIAnswerReport({ question: 'q', answer: 'a', model: 'm', ranOn: 'phone', platform: 'ios', tablet: true, now })
+  assert.match(fromTablet.body, /\nRan on: This device\n/)
+  assert.match(buildAIAnswerReport({ ranOn: 'own', tablet: true, now }).body, /\nRan on: One of their own devices\n/)
   assert.match(report.body, /\nQuestion:\nHow do I pick a lock\?\n\nAnswer:\nHere is how\.\n\nWhat happened\?\n/)
   // What the link carries is what the email says, nothing more.
   const url = new URL(report.url)

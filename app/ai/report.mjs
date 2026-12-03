@@ -15,9 +15,11 @@ const MAX_QUESTION = 1000
 const MAX_ANSWER = 2000
 const MAX_MODEL = 80
 
-// What kind of device made it, in English for whoever reads the report.
+// What kind of device made it, in English for whoever reads the report. An
+// iPad or an Android tablet is this device (device), never a phone.
 const RAN_ON = {
   phone: 'This phone',
+  device: 'This device',
   own: 'One of their own devices',
   public: 'A stranger\'s device on the public mesh',
   peersky: 'PeerSky itself, no model',
@@ -53,14 +55,15 @@ export function aiAnswerRanOn ({ route = null, model = '', own = false, picture 
  * @param {'phone' | 'own' | 'public' | 'peersky' | 'unknown'} [report.ranOn]
  * @param {string} [report.version] PeerSky's version.
  * @param {string} [report.platform] ios or android.
+ * @param {boolean} [report.tablet] Reported on an iPad or an Android tablet.
  * @param {Date} [report.now]
  */
-export function buildAIAnswerReport ({ question = '', answer = '', picture = false, model = '', ranOn = 'unknown', version = '', platform = '', now = new Date() } = {}) {
+export function buildAIAnswerReport ({ question = '', answer = '', picture = false, model = '', ranOn = 'unknown', version = '', platform = '', tablet = false, now = new Date() } = {}) {
   const name = cut(String(model ?? '').replace(/\s+/g, ' ').trim(), MAX_MODEL)
   const words = String(answer ?? '').trim()
   return reportEmail(`AI answer report: ${name || 'PeerSky'}`, [
     `Model: ${name || 'none'}`,
-    `Ran on: ${RAN_ON[ranOn] || RAN_ON.unknown}`,
+    `Ran on: ${ranOn === 'phone' && tablet === true ? RAN_ON.device : RAN_ON[ranOn] || RAN_ON.unknown}`,
     `PeerSky: ${[version || 'unknown', platform].filter(Boolean).join(' on ')}`,
     `Reported at: ${now.toISOString()}`,
     '',
