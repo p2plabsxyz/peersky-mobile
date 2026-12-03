@@ -1,5 +1,5 @@
 import { t } from '../i18n/i18n.mjs'
-import { PEERCHAT_REPORT_EMAIL } from '../peerchat/report.mjs'
+import { cutText as cut, PEERCHAT_REPORT_EMAIL } from '../peerchat/report.mjs'
 
 // Report under an AI answer, as the stores ask of apps that make text and
 // pictures with AI. There is no server to receive it, so, as in PeerChat,
@@ -40,33 +40,6 @@ export function aiAnswerRanOn ({ route = null, model = '', own = false, picture 
   // One of the person's own desktops makes a picture.
   if (picture || own === true) return 'own'
   return model ? 'unknown' : 'peersky'
-}
-
-// Cut at max characters, never through an emoji: half of one would make
-// the email's link fail to open (encodeURIComponent throws on it).
-function cut (text, max) {
-  const words = wellFormed(String(text ?? ''))
-  if (words.length <= max) return words
-  const end = isHigh(words.charCodeAt(max - 1)) ? max - 1 : max
-  return `${words.slice(0, end)}…`
-}
-
-const isHigh = (code) => code >= 0xd800 && code <= 0xdbff
-const isLow = (code) => code >= 0xdc00 && code <= 0xdfff
-
-// Half an emoji already in it, as from a model that wrote one wrong, goes too.
-function wellFormed (text) {
-  let out = ''
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (isHigh(code) && isLow(text.charCodeAt(i + 1))) {
-      out += text[i] + text[i + 1]
-      i++
-    } else {
-      out += isHigh(code) || isLow(code) ? '\ufffd' : text[i]
-    }
-  }
-  return out
 }
 
 /**
