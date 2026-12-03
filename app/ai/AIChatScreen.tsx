@@ -1294,8 +1294,12 @@ export function AIChatScreen ({
   // a new chat, as on the desktop: never in an agent's chat the tab showed,
   // where it would not show, nor under the questions of the chat it had
   // open. That chat is left for the new one, among the past chats when
-  // memory keeps it, and the question goes once the new one shows.
+  // memory keeps it, and the question goes once the new one shows. An
+  // incognito chat is kept nowhere, so with messages in it the question
+  // asks first, as New chat does; Cancel keeps that chat and leaves the
+  // question in its box.
   const handledQuestionRef = useRef(0)
+  const askedQuestionRef = useRef(0)
   useEffect(() => {
     if (!pendingQuestion || pendingQuestion.tabId !== tabId || handledQuestionRef.current === pendingQuestion.id) return
     if (availability === 'loading') return
@@ -1304,7 +1308,20 @@ export function AIChatScreen ({
       return
     }
     if (availability === 'ready' && messagesRef.current.length > 0) {
-      resetChat()
+      if (!isIncognitoChat(chatIdRef.current)) {
+        resetChat()
+        return
+      }
+      // Once: this effect runs again while the ask is up.
+      if (askedQuestionRef.current === pendingQuestion.id) return
+      askedQuestionRef.current = pendingQuestion.id
+      const { id, text } = pendingQuestion
+      askToClear(t('Start a new chat?'), t('New chat'), () => resetChat(), () => {
+        handledQuestionRef.current = id
+        setWeb(true)
+        setComposer(text.trim().slice(0, AI_MAX_PROMPT_CHARS))
+        onPendingQuestionHandled?.(id)
+      })
       return
     }
     handledQuestionRef.current = pendingQuestion.id
@@ -1441,11 +1458,17 @@ export function AIChatScreen ({
       go()
       return
     }
+    askToClear(title, button, go)
+  }
+
+  // The ask before the messages here go. cancel: what Cancel does besides
+  // keeping them.
+  function askToClear (title: string, button: string, go: () => void, cancel?: () => void) {
     Alert.alert(
       title,
       t('This clears the messages here.'),
       [
-        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel', onPress: cancel },
         { text: button, style: 'destructive', onPress: go }
       ]
     )

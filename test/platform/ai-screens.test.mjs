@@ -63,7 +63,7 @@ describe('the AI app in the browser', () => {
     // had open, before the question is sent.
     const pending = chat.slice(chat.indexOf('const handledQuestionRef'), chat.indexOf('function forgetFrom'))
     assert.match(pending, /if \(agentView\) \{\n\s+leaveAgent\(\)\n\s+return\n\s+\}/)
-    assert.match(pending, /if \(availability === 'ready' && messagesRef\.current\.length > 0\) \{\n\s+resetChat\(\)\n\s+return\n\s+\}/)
+    assert.match(pending, /if \(availability === 'ready' && messagesRef\.current\.length > 0\) \{\n\s+if \(!isIncognitoChat\(chatIdRef\.current\)\) \{\n\s+resetChat\(\)\n\s+return\n\s+\}/)
     assert.ok(pending.indexOf('resetChat()') < pending.indexOf('handledQuestionRef.current = pendingQuestion.id'))
   })
 
@@ -193,11 +193,26 @@ describe('the chat screen', () => {
   // Opening a past chat dropped an incognito chat on screen without a word.
   test('opening a past chat asks first over a chat kept nowhere, as New chat does', () => {
     const leave = chat.slice(chat.indexOf('function leaveChat'), chat.indexOf('function startNewChat'))
-    assert.match(leave, /if \(messagesRef\.current\.length === 0 \|\| \(isAIMemoryOn\(\) && !isIncognitoChat\(chatIdRef\.current\)\)\) \{\n\s+go\(\)\n\s+return\n\s+\}\n\s+Alert\.alert\(\n\s+title,\n\s+t\('This clears the messages here\.'\),\n\s+\[\n\s+\{ text: t\('Cancel'\), style: 'cancel' \},\n\s+\{ text: button, style: 'destructive', onPress: go \}/)
+    assert.match(leave, /if \(messagesRef\.current\.length === 0 \|\| \(isAIMemoryOn\(\) && !isIncognitoChat\(chatIdRef\.current\)\)\) \{\n\s+go\(\)\n\s+return\n\s+\}\n\s+askToClear\(title, button, go\)\n/)
+    assert.match(leave, /function askToClear \(title: string, button: string, go: \(\) => void, cancel\?: \(\) => void\) \{\n\s+Alert\.alert\(\n\s+title,\n\s+t\('This clears the messages here\.'\),\n\s+\[\n\s+\{ text: t\('Cancel'\), style: 'cancel', onPress: cancel \},\n\s+\{ text: button, style: 'destructive', onPress: go \}/)
     const open = chat.slice(chat.indexOf('function openChat'), chat.indexOf('async function showChat'))
     assert.match(open, /afterList\(\(\) => \{\n\s+\/\/ From an agent's chat, back to the plain one\.\n\s+leaveAgent\(\)\n\s+if \(id === chatIdRef\.current\) return\n\s+leaveChat\(t\('Open this chat\?'\), t\('Open'\), \(\) => \{ void showChat\(id\) \}\)\n\s+\}\)/)
     // The chat opens only from there: Open in the ask, or no ask at all.
     assert.doesNotMatch(open, /resetChat|getAIChatHistory/)
+  })
+
+  // A question from the home bar dropped an incognito chat with messages
+  // without a word. It asks as New chat does, only then; Cancel keeps the
+  // chat and leaves the question in its box.
+  test('a question from the home bar asks first over an incognito chat with messages, and only then', () => {
+    const pending = chat.slice(chat.indexOf('const handledQuestionRef'), chat.indexOf('function forgetFrom'))
+    const ask = pending.slice(pending.indexOf('if (!isIncognitoChat(chatIdRef.current))'), pending.indexOf('handledQuestionRef.current = pendingQuestion.id'))
+    assert.match(ask, /if \(askedQuestionRef\.current === pendingQuestion\.id\) return\n\s+askedQuestionRef\.current = pendingQuestion\.id/)
+    assert.match(ask, /askToClear\(t\('Start a new chat\?'\), t\('New chat'\), \(\) => resetChat\(\), \(\) => \{\n\s+handledQuestionRef\.current = id\n\s+setWeb\(true\)\n\s+setComposer\(text\.trim\(\)\.slice\(0, AI_MAX_PROMPT_CHARS\)\)\n\s+onPendingQuestionHandled\?\.\(id\)\n\s+\}\)\n\s+return\n/)
+    // New chat in the ask clears it, and the question goes once it is empty.
+    assert.doesNotMatch(ask, /sendQuestion/)
+    // No messages, or a chat that is kept: no ask, as before.
+    assert.ok(pending.indexOf("availability === 'ready' && messagesRef.current.length > 0") < pending.indexOf('askToClear('))
   })
 
   test('the ghost is only in a new, empty chat', () => {
