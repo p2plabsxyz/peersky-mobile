@@ -206,7 +206,7 @@ An agent is a helper the person makes and comes back to: it keeps its instructio
 
 If the device fails before the first word, the Mesh tries the next best one, three tries in all. Once words have come, another device with the same model carries the answer on from where it stopped: the Mesh sends it the chat with the answer so far at its end, llama.cpp goes on from there, and the app reads one answer with nothing missing or said twice. A failure is the device going away or dropping its connection, llama.cpp crashing, or a minute without a word once the answer began. It happens at most twice for an answer, and the answer keeps its model. A model that was still thinking starts its thinking again. The read reply lists each move (`recovered`), and the app says where the answer went on. Stop on the phone stops the run on the device too (`RPC_AI_CHAT_CANCEL`).
 
-A desktop answers the phone while **Lend this computer** is on there, which is the default. A laptop with **Only when plugged in** on, also the default, stops lending while it runs on battery. Its models then leave the AI app's list, and Settings > AI says it is not lending, until it is plugged in again.
+A desktop answers the phone while **Lend this computer** is on there, which is the default. A laptop with **Only when plugged in** turned on stops lending while it runs on battery. Its models then leave the AI app's list, and Settings > AI says it is not lending, until it is plugged in again. That switch starts off, like **Only while charging** on the phone.
 
 ## Finding the devices
 
