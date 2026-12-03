@@ -195,7 +195,7 @@ describe('the chat screen', () => {
   })
 
   test('shows the model an answer used and where it ran, and its reasoning folded away', () => {
-    assert.match(chat, /where=\{\[item\.model, describeAIRoute\(item\.route, devices\)\]\.filter\(Boolean\)\.join\(' · '\)\}/)
+    assert.match(chat, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices\)\}/)
     assert.match(chat, /thinkingOpen \? t\('Hide thinking'\) : t\('Show thinking'\)/)
     assert.match(chat, /describeAIError\(message\.error, message\.reason, message\)/)
   })

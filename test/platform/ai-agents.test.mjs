@@ -445,6 +445,19 @@ describe('the agent\'s chat screen', () => {
     assert.match(chat, /if \(moved\) \{\n\s+setLive\(\{/)
   })
 
+  // An answer on the phone's own model said the name the system gives the
+  // phone ("sdk_gphone16k_arm64"), and one from the mesh the device alone.
+  test('an answer says its model and where it ran as AI Chat\'s own do, its pictures too', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    const screen = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /const where = describeAIAnswerLine\(model, \{\n\s+local: live \? live\.local : message\?\.local === true,\n\s+executorName: live \? live\.device : message\?\.device \|\| ''\n\s+\}\)/)
+    assert.match(chat, /\{where !== '' && <Text style=\{\[styles\.where, \{ color: colors\.muted \}\]\}>\{where\}<\/Text>\}/)
+    assert.match(chat, /local: view\.local === true,/)
+    assert.doesNotMatch(chat, /\[model, device\]/)
+    assert.match(screen, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices\)\}/)
+    assert.match(screen, /model: describeAIAnswerLine\(outcome\.picture\.model, \{ executorName: outcome\.picture\.device \}\)/)
+  })
+
   test('an answer has Copy, Try again and Report under it in both chats, and an agent chat has voice mode', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const screen = await read('app/ai/AIChatScreen.tsx')

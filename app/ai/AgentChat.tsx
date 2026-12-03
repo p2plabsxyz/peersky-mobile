@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleShee
 
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
-import { describeAIWait } from '../settings/ai-state.mjs'
+import { describeAIAnswerLine, describeAIWait } from '../settings/ai-state.mjs'
 import { agentAbout, agentChatRows, agentWorkingLine, describeAgentError, describeAgentModel } from './agent-words.mjs'
 import { agentCall, type AgentAsk, type AgentMessage, type AgentModelPick, type AgentRunView, type AgentStep, type AgentSummary } from './agents-client'
 import { AI_READ_PACE_MS } from './ai-chat.mjs'
@@ -57,6 +57,8 @@ type Live = {
   text: string
   steps: AgentStep[]
   device: string
+  // On this phone's own model.
+  local: boolean
   model: string
   retrying: boolean
   limit: number
@@ -221,7 +223,7 @@ export function AgentChat ({
     let failures = 0
     let text = ''
     let steps: AgentStep[] = NO_STEPS
-    setLive({ runId, text: '', steps, device: '', model: '', retrying: false, limit: 0, waiting: null })
+    setLive({ runId, text: '', steps, device: '', local: false, model: '', retrying: false, limit: 0, waiting: null })
     while (!run.stopped) {
       const readAt = Date.now()
       const reply = await agentCall(callRef.current, 'read', { runId, version, turn, from, stepsVersion, waitMs: READ_WAIT_MS })
@@ -257,6 +259,7 @@ export function AgentChat ({
           text,
           steps,
           device: view.device || '',
+          local: view.local === true,
           model: view.model?.name || '',
           retrying: view.retry !== null,
           limit: view.limit || 0,
@@ -759,7 +762,11 @@ const AnswerRow = memo(function AnswerRow ({
   const steps = live ? live.steps : message?.steps || NO_STEPS
   const content = live ? live.text : message?.content || ''
   const model = live ? live.model : message?.model || ''
-  const device = live ? live.device : message?.device || ''
+  // The model and where it ran, as AI Chat says it above its own answers.
+  const where = describeAIAnswerLine(model, {
+    local: live ? live.local : message?.local === true,
+    executorName: live ? live.device : message?.device || ''
+  })
   const limit = live ? live.limit : message?.limit || 0
   // As AI Chat says it above an answer that used another device's memory.
   const memoryFrom = (live ? live.memoryFrom : message?.memoryFrom) || NO_DEVICES
@@ -770,9 +777,7 @@ const AnswerRow = memo(function AnswerRow ({
   const site = useMemo(() => message?.status === 'done' && message.finish !== 'length' ? siteOf(message.content) : null, [message])
   return (
     <View style={styles.messageRow}>
-      {(model !== '' || device !== '') && (
-        <Text style={[styles.where, { color: colors.muted }]}>{[model, device].filter(Boolean).join(' · ')}</Text>
-      )}
+      {where !== '' && <Text style={[styles.where, { color: colors.muted }]}>{where}</Text>}
       {memoryFrom.length > 0 && (
         <Text style={[styles.where, { color: colors.muted }]}>{t('From what {device} remembers', { device: memoryFrom.join(t(', ')) })}</Text>
       )}

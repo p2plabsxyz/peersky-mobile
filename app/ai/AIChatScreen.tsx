@@ -34,12 +34,12 @@ import {
   aiNoRouteReason,
   describeAINeverUsed,
   aiPromptsLine,
+  describeAIAnswerLine,
   describeAIError,
   describeAIWait,
   describeAIModelDevices,
   describeAIRecovery,
   describeAISplit,
-  describeAIRoute,
   formatAIModelSize,
   shapeAIStatus
 } from '../settings/ai-state.mjs'
@@ -1061,7 +1061,8 @@ export function AIChatScreen ({
     if (run.stopped) return
     switch (outcome.kind) {
       case 'shown':
-        patch({ status: 'done', pictureStep: null, picture: outcome.picture, model: [outcome.picture.model, outcome.picture.device].filter(Boolean).join(' · ') })
+        // Labeled as every answer is: "SDXS 512 · On Studio Mac".
+        patch({ status: 'done', pictureStep: null, picture: outcome.picture, model: describeAIAnswerLine(outcome.picture.model, { executorName: outcome.picture.device }) })
         return
       case 'refused':
         patch({
@@ -1932,7 +1933,7 @@ export function AIChatScreen ({
                   moved={describeAIRecovery(item.recovered, devices)}
                   split={describeAISplit((item as ChatMessage).split)}
                   thinkingOpen={openThinking.has(item.id)}
-                  where={[item.model, describeAIRoute(item.route, devices)].filter(Boolean).join(' · ')}
+                  where={describeAIAnswerLine(item.model, item.route, devices)}
                   onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
                   onOpenUrl={openUrlFromRow}
                   onPublishSite={(title) => rowActionsRef.current.publishSite(item.id, title)}

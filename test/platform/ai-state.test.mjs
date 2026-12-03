@@ -20,6 +20,7 @@ import {
   aiModelLabel,
   aiNoRouteReason,
   aiStatusStep,
+  describeAIAnswerLine,
   describeAIDeviceConnection,
   describeAIDeviceModels,
   describeAIError,
@@ -535,6 +536,18 @@ describe('where an answer ran', () => {
     assert.equal(describeAIRoute(undefined, devices), '')
     assert.equal(describeAIRoute('Studio'), '')
     assert.equal(describeAIRoute({}), '')
+  })
+
+  // An agent's answer on the phone's own model said "Qwen3.5 0.8B ·
+  // sdk_gphone16k_arm64", and one from the mesh "USERA Desk" with no "On".
+  test('the line above an answer, an agent\'s or a picture\'s too: the model, then where it ran', () => {
+    assert.equal(describeAIAnswerLine('Qwen3.5 0.8B', { local: true }), 'Qwen3.5 0.8B · On this phone')
+    assert.equal(describeAIAnswerLine('Qwen3.5 0.8B', { executorName: 'USERA Desk' }), 'Qwen3.5 0.8B · On USERA Desk')
+    assert.equal(describeAIAnswerLine('Qwen3 8B', { mode: 'delegate', executor: STUDIO, executorName: 'Studio' }, devices), 'Qwen3 8B · On Studio Mac')
+    // Where is not known yet, or no model is named.
+    assert.equal(describeAIAnswerLine('Qwen3.5 0.8B', { local: false, executorName: '' }), 'Qwen3.5 0.8B')
+    assert.equal(describeAIAnswerLine('', { local: true }), 'On this phone')
+    assert.equal(describeAIAnswerLine(undefined, null), '')
   })
 })
 

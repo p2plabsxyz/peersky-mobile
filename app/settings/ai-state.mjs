@@ -871,6 +871,15 @@ export function describeAIRoute (route, devices = []) {
   return where && route.storage === true ? t('{where}, from disk', { where }) : where
 }
 
+/**
+ * The line above an answer: the model, then where it ran as describeAIRoute
+ * says it, "Qwen3.5 0.8B · On this phone". The same for AI Chat's answers,
+ * its pictures and an agent's.
+ */
+export function describeAIAnswerLine (model, route, devices = []) {
+  return [typeof model === 'string' ? model : '', describeAIRoute(route, devices)].filter(Boolean).join(' · ')
+}
+
 // The name the phone knows a device by, then the one the route carries. The
 // mesh names an unnamed device "Device" and the start of its key, in English.
 function routeDeviceName (route, devices) {

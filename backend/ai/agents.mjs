@@ -495,8 +495,10 @@ export function createAgents ({
           bump(run)
         }
         if (plain(value.route)) {
-          run.device = oneLine(value.route.executorName, 64)
+          // This phone's own model: the app says "On this phone", as AI
+          // Chat does, never the name the system gives the phone.
           run.local = value.route.local === true
+          run.device = run.local ? '' : oneLine(value.route.executorName, 64)
           bump(run)
         }
         if (value.waiting !== undefined) {
@@ -545,6 +547,7 @@ export function createAgents ({
       steps,
       ...(run.model.name ? { model: run.model.name } : {}),
       ...(run.device ? { device: run.device } : {}),
+      ...(run.local ? { local: true } : {}),
       ...(run.limit ? { limit: run.limit } : {}),
       ...(run.memoryFrom.length ? { memoryFrom: run.memoryFrom } : {})
     }

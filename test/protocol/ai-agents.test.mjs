@@ -808,6 +808,37 @@ describe('agents on the phone', () => {
       assert.deepEqual(listed.chats.map((chat) => [chat.id, chat.title, chat.count]), [[chatId, 'What is on my reading list?', 2]])
     })
 
+    // An answer on the phone's own model was labeled with the name the
+    // system gives the phone ("sdk_gphone16k_arm64"), where AI Chat says
+    // "On this phone".
+    it('an answer on this phone\'s own model says so, never the phone\'s system name, and keeps it', async () => {
+      const device = await phone()
+      const agent = await made(device)
+      const real = device.client.mesh.chat.bind(device.client.mesh)
+      const onPhone = (event) => event?.route ? { ...event, route: { ...event.route, local: true, executorName: 'sdk_gphone16k_arm64' } } : event
+      // The routes of a turn the phone's own model ran.
+      device.client.mesh.chat = async function * (request, options) {
+        const events = real(request, options)
+        for (;;) {
+          const { value, done } = await events.next()
+          if (done) return onPhone(value)
+          yield onPhone(value)
+        }
+      }
+      engine.turns = [say('Hello.')]
+      const here = await send(device, agent, 'Hello')
+      assert.deepEqual([here.result.status, here.result.device, here.result.local], ['done', '', true])
+      let kept = (await device.agent({ op: 'chat', agentId: agent.id, chatId: here.chatId })).chat.messages.at(-1)
+      assert.deepEqual([kept.device, kept.local], [undefined, true])
+      // From the desktop: its name, and not this phone.
+      device.client.mesh.chat = real
+      engine.turns = [say('Hi.')]
+      const there = await send(device, agent, 'Hi', { chatId: here.chatId })
+      assert.deepEqual([there.result.device, there.result.local], ['Studio Mac', false])
+      kept = (await device.agent({ op: 'chat', agentId: agent.id, chatId: here.chatId })).chat.messages.at(-1)
+      assert.deepEqual([kept.device, kept.local], ['Studio Mac', undefined])
+    })
+
     it('goes on in the same chat with what the tools read before', async () => {
       const device = await phone({ notes: memoryNotes({ Reading: '- Dune' }) })
       const agent = await made(device)

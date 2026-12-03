@@ -84,7 +84,9 @@ export type AgentMessage =
     status: 'done' | 'stopped' | 'error'
     steps: AgentStep[]
     model?: string
+    // Another device it ran on; none when it ran on this phone (local).
     device?: string
+    local?: boolean
     finish?: string
     limit?: number
     // The other devices whose memory it was given.

@@ -100,6 +100,8 @@ function cleanMessage (message) {
   if (model) out.model = model
   const device = line(message.device, 64)
   if (device) out.device = device
+  // It ran on this phone's own model.
+  if (message.local === true) out.local = true
   // The other devices whose memory the answer was given.
   const from = (Array.isArray(message.memoryFrom) ? message.memoryFrom : []).slice(0, 4).map((name) => line(name, 40)).filter(Boolean)
   if (from.length) out.memoryFrom = from
