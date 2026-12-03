@@ -1130,6 +1130,35 @@ describe('agents on the phone', () => {
       assert.deepEqual(memory.calls.drop, [{ agentId: agent.id, chatId: first.chatId, entries: [{ role: 'user', content: 'Add Hyperion' }, { role: 'assistant', content: 'Added Hyperion.' }] }])
     })
 
+    // After Don't allow, Try again and Allow made the note, yet a small model
+    // said it was not done: the answer that told of the no went back to it,
+    // in the chat and in what the agent remembers.
+    it('Retry after a no asks the question alone, with no word of the no or the answer that told of it', async () => {
+      const notes = memoryNotes({ Sea: '- waves' })
+      const memory = keeper()
+      const device = await phone({ notes, memory })
+      const agent = await made(device, { instructions: 'Keep my notes.' })
+      engine.turns = [call('append_note', { name: 'Sea', text: '- shells' }), say('I could not add shells to Sea: you said no.')]
+      const first = await send(device, agent, 'Add shells to my note Sea', { onAsk: false })
+      assert.equal(notes.text('Sea'), '# Sea\n\n- waves')
+      assert.equal((await device.agent({ op: 'get', id: agent.id })).remembers, 1)
+      engine.runs.length = 0
+      engine.turns = [call('append_note', { name: 'Sea', text: '- shells' }), say('Added shells to Sea.')]
+      const retried = await again(device, { agentId: agent.id, chatId: first.chatId, at: 1 }, { onAsk: true })
+      assert.equal(notes.text('Sea'), '# Sea\n\n- waves\n- shells')
+      assert.equal(retried.result.text, 'Added shells to Sea.')
+      // The model got the question as it was first asked: not the no, not
+      // the answer, and not the line the agent kept of them.
+      const sent = engine.runs[0].body.messages
+      assert.deepEqual(sent.slice(1).map((m) => [m.role, m.content]), [['user', 'Add shells to my note Sea']])
+      for (const m of sent) assert.doesNotMatch(JSON.stringify(m), /could not add shells|said no/i)
+      // What the agent and the person's memory keep is the new answer alone.
+      const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId: first.chatId })
+      assert.deepEqual(kept.chat.messages.map((m) => [m.role, m.content]), [['user', 'Add shells to my note Sea'], ['assistant', 'Added shells to Sea.']])
+      assert.equal((await device.agent({ op: 'get', id: agent.id })).remembers, 1)
+      assert.deepEqual(memory.calls.drop, [{ agentId: agent.id, chatId: first.chatId, entries: [{ role: 'user', content: 'Add shells to my note Sea' }, { role: 'assistant', content: 'I could not add shells to Sea: you said no.' }] }])
+    })
+
     it('an edited question runs from there, and what came after goes', async () => {
       const device = await phone()
       const agent = await made(device, { tools: {} })

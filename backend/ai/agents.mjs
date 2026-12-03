@@ -674,6 +674,11 @@ export function createAgents ({
       const model = Array.isArray(saved?.state?.messages) ? saved.state.messages : chat.messages
       plan = sdk.againChat(model, shown, payload.at, edit ? text : null)
       if (!plan) throw aiError('ERR_BAD_REQUEST', 'That message cannot be asked again')
+      // What it replaces leaves memory, as in AI Chat's own chats, before
+      // the agent's memory goes to the model, as on PeerSky Desktop: kept
+      // there, the answer after a no went back, and a small model said a
+      // note it had just made was not made.
+      await forget(agent, chat.id, chat.messages.slice(plan.from))
     }
     // Going on from a saved state keeps what that message was given, and
     // says whose memory it was, as the answer it stopped on did.
@@ -693,8 +698,6 @@ export function createAgents ({
       // On from where it stopped: results it has are never run again.
       options.resume = saved.state
     } else if (plan) {
-      // What it replaces leaves memory, as in AI Chat's own chats.
-      await forget(agent, chat.id, chat.messages.slice(plan.from))
       chat = await store.saveChat({ ...chat, messages: [...chat.messages.slice(0, plan.from), { role: 'user', content: plan.question }] })
       if (!chat) throw aiError('ERR_BAD_REQUEST', 'Not a message')
       options.messages = fitHistory(system, [...plan.before, ...plan.ask.slice(0, -1)], plan.ask.at(-1))
