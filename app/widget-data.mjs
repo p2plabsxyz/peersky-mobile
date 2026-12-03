@@ -9,12 +9,18 @@ export const WIDGET_APP_GROUP = 'group.xyz.p2plabs.peersky'
 export const BROWSER_WIDGET_KIND = 'PeerSkyBrowser'
 export const PEERTUNES_WIDGET_KIND = 'PeerTunesNowPlaying'
 export const LOCAL_AI_WIDGET_KIND = 'PeerSkyLocalAI'
+// The lock screen buttons whose links carry this install's key: Burn and
+// Clear all P2P data (app/home-shortcuts.mjs).
+export const KEYED_LOCK_SCREEN_KINDS = Object.freeze(['PeerSkyBurn', 'PeerSkyClearP2PData'])
 
 export const WIDGET_KEYS = Object.freeze({
   bookmarks: 'browserBookmarks',
   nowPlaying: 'peertunesNowPlaying',
   artwork: 'peertunesArtwork',
-  localAI: 'localAI'
+  localAI: 'localAI',
+  // The one thing the widgets write and the app only reads: they make the
+  // key the first time one of those buttons is drawn.
+  lockScreenKey: 'lockScreenKey'
 })
 
 // The large widget has room for three under the apps.

@@ -318,8 +318,8 @@ import { isAISettingOn, restoreAISetting, watchAIDevice } from './ai/ai-setting'
 import { settleIncomingUrl, subscribeToIncomingUrls } from './incoming-links'
 import { discardSharedFiles, takeSharedFiles, type SharedBatch } from './share-inbox'
 import { isShareInboxUrl } from './peerchat/shared-files.mjs'
-import { parseHomeShortcut } from './home-shortcuts.mjs'
-import { idlePeerTunesWidget, updateBrowserWidget, updateLocalAIWidget } from './widgets'
+import { canRunShortcut, parseHomeShortcut } from './home-shortcuts.mjs'
+import { idlePeerTunesWidget, readLockScreenKey, redrawKeyedLockScreenButtons, updateBrowserWidget, updateLocalAIWidget } from './widgets'
 import {
   buildPeerChatInviteUrl,
   parsePeerChatDirectInvite,
@@ -816,8 +816,11 @@ export default function App () {
     if (browserBookmarksReady) updateBrowserWidget(browserBookmarks)
   }, [browserBookmarks, browserBookmarksReady])
   // A fresh start has no player page yet, whatever the widget showed last.
+  // The lock screen's Burn and Clear all P2P data are drawn again, so a
+  // button drawn before they carried the key has it now.
   useEffect(() => {
     idlePeerTunesWidget()
+    redrawKeyedLockScreenButtons()
   }, [])
   const {
     favourites: browserFavourites,
@@ -1439,9 +1442,13 @@ export default function App () {
 
     // A quick action from the app icon, or a tap on a widget. It waits for
     // last time's tabs and goes on top of them. Counted as something done in
-    // the app, it opened the app without them.
-    if (parseHomeShortcut(url)) {
-      setPendingHomeShortcutUrl(url)
+    // the app, it opened the app without them. Burn and Clear all P2P data
+    // only from their lock screen buttons, which add this install's key: any
+    // other app or web page can make the link too (home-shortcuts.mjs).
+    const shortcut = parseHomeShortcut(url)
+    if (shortcut) {
+      if (canRunShortcut(shortcut, readLockScreenKey())) setPendingHomeShortcutUrl(url)
+      else settleIncomingUrl(url)
       return
     }
 
@@ -1517,14 +1524,16 @@ export default function App () {
       setBrowserAddressFocusRequest((count) => count + 1)
     } else if (shortcut?.name === 'burn') {
       // Straight to the flames: the lock screen button is there to burn
-      // without a question, where the menu's Burn asks first.
+      // without a question, where the menu's Burn asks first. Only its link
+      // gets here, with this install's key (above).
       setBrowserSettingsVisible(false)
       setBrowserBurning(true)
     } else if (shortcut?.name === 'bookmarks') {
       setBrowserSettingsVisible(false)
       setBrowserBookmarksVisible(true)
     } else if (shortcut?.name === 'clear-p2p-data') {
-      // The lock screen's emergency button: no question, as with Burn.
+      // The lock screen's emergency button: no question, as with Burn, and
+      // only from that button.
       setBrowserSettingsVisible(false)
       void clearAllP2PData({ onCallRpc: (command) => callRpc(command, {}), onRestartRequired })
     } else if (shortcut?.name === 'app-icon') {

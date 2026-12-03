@@ -8,6 +8,7 @@ import { WIDGET_APPS } from '../../app/internal-apps-registry.mjs'
 import { createPeerTunesMediaCommandScript } from '../../app/peertunes/peertunes-screen.mjs'
 import {
   BROWSER_WIDGET_KIND,
+  KEYED_LOCK_SCREEN_KINDS,
   LOCAL_AI_WIDGET_KIND,
   MAX_WIDGET_BOOKMARKS,
   PEERTUNES_WIDGET_KIND,
@@ -206,19 +207,51 @@ describe('home screen widgets', () => {
     }
     assert.equal(new Set(widgets.map(({ kind }) => kind)).size, widgets.length)
 
-    // What each link reads as in the app.
-    const links = Object.fromEntries([...widgetBundle.matchAll(/static let (privateSearch|burn|bookmarks|clearP2PData) = URL\(string: "([^"]+)"\)!/g)].map(([, name, url]) => [name, url]))
+    // What each link reads as in the app. Burn and Clear all P2P data carry
+    // this install's key.
+    const links = Object.fromEntries([...widgetBundle.matchAll(/static let (privateSearch|bookmarks) = URL\(string: "([^"]+)"\)!|static var (burn|clearP2PData): URL \{ withKey\("([^"]+)"\) \}/g)].map(([, name, url, keyed, keyedUrl]) => [name || keyed, url || keyedUrl]))
+    const key = '0f'.repeat(32)
     assert.deepEqual(parseHomeShortcut(links.privateSearch), { name: 'private-search' })
-    assert.deepEqual(parseHomeShortcut(links.burn), { name: 'burn' })
+    assert.deepEqual(parseHomeShortcut(`${links.burn}?key=${key}`), { name: 'burn', key })
     assert.deepEqual(parseHomeShortcut(links.bookmarks), { name: 'bookmarks' })
-    assert.deepEqual(parseHomeShortcut(links.clearP2PData), { name: 'clear-p2p-data' })
+    assert.deepEqual(parseHomeShortcut(`${links.clearP2PData}?key=${key}`), { name: 'clear-p2p-data', key })
+    assert.deepEqual(widgets.filter(({ link }) => link === 'burn' || link === 'clearP2PData').map(({ kind }) => kind), KEYED_LOCK_SCREEN_KINDS)
     assert.match(widgetBundle, /static let p2pSites = open\("peersky:\/\/p2p\/"\)/)
 
     // Round, on the lock screen's own glass, with nothing behind it.
     assert.match(lock, /\.supportedFamilies\(\[\.accessoryCircular\]\)/)
     assert.match(lock, /AccessoryWidgetBackground\(\)/)
     assert.match(lock, /\.containerBackground\(for: \.widget\) \{ Color\.clear \}/)
-    assert.match(lock, /\.widgetURL\(link\)/)
+    // Read each time a button is drawn, so the key goes in once there is one.
+    assert.match(lock, /link: @autoclosure @escaping \(\) -> URL,/)
+    assert.match(lock, /\.widgetURL\(link\(\)\)/)
+  })
+
+  // Any app or web page can open a peersky:// link, so only a key no other
+  // app can read gets Burn and Clear all P2P data done (app/home-shortcuts.mjs).
+  test('make the lock screen key themselves, and keep it where only PeerSky reads it', async () => {
+    assert.match(widgetBundle, new RegExp(`private static let lockScreenKeyName = "${WIDGET_KEYS.lockScreenKey}"`))
+    assert.match(widgetBundle, /guard let defaults = UserDefaults\(suiteName: PeerSkyWidgetStore\.appGroup\) else \{ return nil \}/)
+    // 32 random bytes from the system, as 64 lower case hex digits, made
+    // once, under a lock, and kept.
+    assert.match(widgetBundle, /^import Security$/m)
+    assert.match(widgetBundle, /var bytes = \[UInt8\]\(repeating: 0, count: 32\)\n\s+guard SecRandomCopyBytes\(kSecRandomDefault, bytes\.count, &bytes\) == errSecSuccess else \{ return nil \}/)
+    assert.match(widgetBundle, /let key = bytes\.map \{ String\(format: "%02x", \$0\) \}\.joined\(\)\n\s+defaults\.set\(key, forKey: lockScreenKeyName\)/)
+    assert.match(widgetBundle, /key\.count == 64, key\.allSatisfy\(\{ "0123456789abcdef"\.contains\(\$0\) \}\)/)
+    assert.match(widgetBundle, /lockScreenKeyLock\.lock\(\)\n\s+defer \{ lockScreenKeyLock\.unlock\(\) \}/)
+    // Without one, the link goes as it is, and does nothing.
+    assert.match(widgetBundle, /guard let key = lockScreenKey\(\) else \{ return URL\(string: link\)! \}\n\s+return URL\(string: "\\\(link\)\?key=\\\(key\)"\)!/)
+    // Not in _shared, which the app is built with too: only the widgets make it.
+    assert.doesNotMatch(store, /lockScreenKey|SecRandomCopyBytes/)
+
+    // The app only reads it, from the same App Group, and draws the two
+    // buttons again on each start, so one drawn before has it.
+    const widgets = await read('app/widgets.ts')
+    assert.match(widgets, /widgets\?\.getString\(WIDGET_APP_GROUP, WIDGET_KEYS\.lockScreenKey\) \?\? null/)
+    const app = await read('app/index.tsx')
+    for (const source of [widgets, app]) assert.doesNotMatch(source, /setString\([^)]*lockScreenKey|write\(WIDGET_KEYS\.lockScreenKey/)
+    assert.match(widgets, /for \(const kind of KEYED_LOCK_SCREEN_KINDS\) reload\(kind\)/)
+    assert.match(app, /useEffect\(\(\) => \{\s+idlePeerTunesWidget\(\)\s+redrawKeyedLockScreenButtons\(\)\s+\}, \[\]\)/)
   })
 
   // The icons of the app's own buttons, one picture each.
@@ -323,7 +356,7 @@ describe('home screen widgets', () => {
   test('keep the large widget\'s list and the player state current', async () => {
     const app = await read('app/index.tsx')
     assert.match(app, /if \(browserBookmarksReady\) updateBrowserWidget\(browserBookmarks\)/)
-    assert.match(app, /useEffect\(\(\) => \{\s+idlePeerTunesWidget\(\)\s+\}, \[\]\)/)
+    assert.match(app, /useEffect\(\(\) => \{\s+idlePeerTunesWidget\(\)\s+redrawKeyedLockScreenButtons\(\)\s+\}, \[\]\)/)
     const widgets = await read('app/widgets.ts')
     assert.match(widgets, /requireOptionalNativeModule<[\s\S]*?>\('PeerSkyWidgetStorage'\)/)
   })

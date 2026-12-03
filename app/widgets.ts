@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo'
 
 import {
   BROWSER_WIDGET_KIND,
+  KEYED_LOCK_SCREEN_KINDS,
   LOCAL_AI_WIDGET_KIND,
   PEERTUNES_WIDGET_KIND,
   WIDGET_APP_GROUP,
@@ -109,4 +110,26 @@ export function idlePeerTunesWidget () {
   } catch {}
   const idle = toPeerTunesWidgetState(last, { live: false })
   if (write(WIDGET_KEYS.nowPlaying, JSON.stringify(idle))) reload(PEERTUNES_WIDGET_KIND)
+}
+
+/**
+ * The key the lock screen's Burn and Clear all P2P data buttons add to their
+ * links, which the widgets make and keep in the App Group. Null where there
+ * is none: on Android, which has no such buttons, and before either button
+ * has been drawn.
+ */
+export function readLockScreenKey (): string | null {
+  try {
+    return widgets?.getString(WIDGET_APP_GROUP, WIDGET_KEYS.lockScreenKey) ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Draws those two buttons again. One drawn before they carried the key opens
+ * PeerSky and does nothing until then.
+ */
+export function redrawKeyedLockScreenButtons () {
+  for (const kind of KEYED_LOCK_SCREEN_KINDS) reload(kind)
 }

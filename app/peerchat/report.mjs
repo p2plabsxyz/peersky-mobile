@@ -17,20 +17,20 @@ const MAX_QUOTED_MESSAGE = 1000
  * @param {Date} [report.now]
  */
 export function buildPeerChatReport ({ member, roomName = '', roomId = '', message = null, now = new Date() }) {
-  const name = member.username || member.id
+  const name = wellFormed(String(member.username || member.id))
   const lines = [
     `Reported user: ${name}`,
-    `Peer ID: ${member.id}`,
-    `Room: ${roomName || 'unknown'}`,
+    `Peer ID: ${wellFormed(String(member.id))}`,
+    `Room: ${wellFormed(String(roomName || 'unknown'))}`,
     `Room ID: ${roomId || 'unknown'}`
   ]
   if (message) {
-    const text = String(message.text || '')
+    const text = wellFormed(String(message.text || ''))
     const sentAt = Number.isFinite(message.ts) ? new Date(message.ts).toISOString() : 'unknown'
     lines.push(
       `Message sent at: ${sentAt}`,
       'Message:',
-      text.length > MAX_QUOTED_MESSAGE ? `${text.slice(0, MAX_QUOTED_MESSAGE)}…` : text
+      text.length > MAX_QUOTED_MESSAGE ? `${text.slice(0, isHigh(text.charCodeAt(MAX_QUOTED_MESSAGE - 1)) ? MAX_QUOTED_MESSAGE - 1 : MAX_QUOTED_MESSAGE)}…` : text
     )
   }
   // The subject and the labels stay in English for whoever reads the report.
@@ -51,4 +51,24 @@ export function buildPeerChatReport ({ member, roomName = '', roomId = '', messa
     body,
     url: `mailto:${PEERCHAT_REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   }
+}
+
+const isHigh = (code) => code >= 0xd800 && code <= 0xdbff
+const isLow = (code) => code >= 0xdc00 && code <= 0xdfff
+
+// The email's link cannot carry half an emoji (encodeURIComponent throws on
+// it, and the report would not open): one cut at the end of a long message,
+// or one already in a name or a message, becomes U+FFFD.
+function wellFormed (text) {
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (isHigh(code) && isLow(text.charCodeAt(i + 1))) {
+      out += text[i] + text[i + 1]
+      i++
+    } else {
+      out += isHigh(code) || isLow(code) ? '\ufffd' : text[i]
+    }
+  }
+  return out
 }

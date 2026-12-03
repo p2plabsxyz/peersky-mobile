@@ -11,6 +11,7 @@ import { BROWSER_PALETTES } from './browser-appearance.mjs'
 import { t } from './i18n/i18n.mjs'
 import { WEBVIEW_DECELERATION_RATE } from './webview-scroll.mjs'
 import { isDownloadableBrowserMediaUrl } from './browser-media.mjs'
+import { isWebUrl } from './browser-shell.mjs'
 import { MODAL_ORIENTATIONS } from './modal-orientations'
 
 const MEDIA_ACTION_ICON_STROKE_WIDTH = 0.35
@@ -86,7 +87,13 @@ export function BrowserMediaSheet ({
           </View>
           <WebView
             javaScriptEnabled={false}
-            originWhitelist={['http://*', 'https://*']}
+            // Only a web address loads here, and any other the page sends it
+            // to, a redirect included, goes nowhere. With a list of web
+            // addresses instead, react-native-webview handed the rest to the
+            // phone to open, and a peersky:// one came straight back to
+            // PeerSky as a link from another app.
+            originWhitelist={['*']}
+            onShouldStartLoadWithRequest={(request) => isWebUrl(request.url)}
             // Left unset, a swipe stops dead on iOS.
             decelerationRate={WEBVIEW_DECELERATION_RATE}
             source={{ uri: target.mediaUrl }}
