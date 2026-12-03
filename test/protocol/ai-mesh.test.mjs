@@ -234,7 +234,7 @@ describe('the phone in an AI mesh', () => {
   const phones = []
 
   before(async () => {
-    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT })
+    testnet = await createTestnet(8, { host: '127.0.0.1', port: PORT })
     engine = new DesktopEngine([model])
     desktop = new Mesh({
       storage: new MemoryStorage(),

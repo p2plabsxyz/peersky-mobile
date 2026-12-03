@@ -317,8 +317,8 @@ describe('the AI mesh on a real LAN DHT', () => {
   it('finds the desktop over the local network alone, and chats with it there', { timeout: 90000 }, async (t) => {
     // Two separate internets: the phone and the desktop can only meet on
     // the LAN.
-    const internetA = await createTestnet(3, { host: '127.0.0.1', port: 25301 })
-    const internetB = await createTestnet(3, { host: '127.0.0.1', port: 25302 })
+    const internetA = await createTestnet(8, { host: '127.0.0.1', port: 25301 })
+    const internetB = await createTestnet(8, { host: '127.0.0.1', port: 25302 })
     const mdns = memoryMDNS()
     const closers = []
     t.after(async () => {

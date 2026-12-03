@@ -138,7 +138,7 @@ describe('the phone with model auto and two desktops', () => {
   let client = null
 
   before(async () => {
-    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT })
+    testnet = await createTestnet(8, { host: '127.0.0.1', port: PORT })
     // Studio is the faster of the two, so a small model runs there first.
     for (const [name, models, compute] of [['Studio Mac', [SMALL, LARGE], 300], ['Laptop', [SMALL], 100]]) {
       const engine = new Engine(models, { compute })

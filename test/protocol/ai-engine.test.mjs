@@ -539,7 +539,7 @@ describe('a computer using the phone\'s model', () => {
   const phones = []
 
   before(async () => {
-    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT })
+    testnet = await createTestnet(8, { host: '127.0.0.1', port: PORT })
     // PeerSky Desktop with no model of its own.
     computer = new Mesh({ storage: new MemoryStorage(), name: 'Test Laptop', app: 'peersky-desktop', bootstrap: testnet.bootstrap })
     await computer.ready()
@@ -733,7 +733,7 @@ describe('an answer on a phone that runs short of memory', () => {
   let client = null
 
   before(async () => {
-    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT + 10 })
+    testnet = await createTestnet(8, { host: '127.0.0.1', port: PORT + 10 })
   })
 
   after(async () => {

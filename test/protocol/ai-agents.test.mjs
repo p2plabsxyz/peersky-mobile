@@ -305,7 +305,8 @@ describe('agents on the phone', () => {
 
   before(async () => {
     setChatSealKey(CHAT_KEY)
-    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT })
+    // 8 DHT nodes: with 3, hyperdht's NAT check never decides and a lookup gets only 2 answers, so devices can take seconds to meet.
+    testnet = await createTestnet(8, { host: '127.0.0.1', port: PORT })
     engine = new ScriptedEngine([model])
     desktop = new Mesh({
       storage: new MemoryStorage(),
@@ -361,7 +362,8 @@ describe('agents on the phone', () => {
     assert.equal((await client.enable({ enabled: true, name: 'Test iPhone' })).ok, true)
     if (joins) {
       assert.equal((await client.join({ code })).ok, true)
-      await until(async () => (await client.status({})).models.length > 0, { what: 'the desktop\'s model' })
+      // A turn is planned on the desktop only once its round trip is known, a moment after its model shows.
+      await until(async () => (await client.status({})).peers.some((peer) => peer.models.length > 0 && peer.rtt !== null), { what: 'the desktop\'s model' })
     }
     return entry
   }

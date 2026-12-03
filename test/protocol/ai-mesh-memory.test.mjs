@@ -35,7 +35,7 @@ describe('mesh memory on the phone', () => {
   const clients = []
 
   before(async () => {
-    testnet = await createTestnet(3, { host: '127.0.0.1', port: PORT })
+    testnet = await createTestnet(8, { host: '127.0.0.1', port: PORT })
     desktop = new Mesh({
       storage: new MemoryStorage(),
       name: 'Studio Mac',

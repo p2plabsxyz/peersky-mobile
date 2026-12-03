@@ -139,7 +139,7 @@ test('a swarm whose sockets died finds its peer again only once restarted', { ti
   const Hyperswarm = require('hyperswarm')
   const createTestnet = require('hyperdht/testnet')
   const crypto = require('hypercore-crypto')
-  const testnet = await createTestnet(3, { host: '127.0.0.1' })
+  const testnet = await createTestnet(8, { host: '127.0.0.1' })
   const topic = crypto.randomBytes(32)
   const desk = new Hyperswarm({ bootstrap: testnet.bootstrap })
   const phone = new Hyperswarm({ bootstrap: testnet.bootstrap })

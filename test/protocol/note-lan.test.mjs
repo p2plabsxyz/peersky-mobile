@@ -280,7 +280,7 @@ describe('P2PMD notes with the internet and the local network', () => {
   const closers = []
 
   before(async () => {
-    testnet = await createTestnet(3)
+    testnet = await createTestnet(8)
   })
 
   after(async () => {
