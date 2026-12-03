@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { RPC_AI_MODEL_FIND } from '../../backend/rpc/commands.mjs'
 import type { AICallRpc, AIPhoneModel } from '../ai/ai-types'
-import { isAITablet } from '../ai/device-state'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { t } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { useSettingsDarkMode } from './SettingsUI'
 import {
+  aiDeviceWords,
   aiDownloadPercent,
-  aiModelListWords,
   aiModelSections,
   describeAIModelError,
   formatAIDownloads,
@@ -143,7 +143,7 @@ export function AIModels ({
   const accent = isDark ? '#8fc1ff' : ACCENT
   const divider = isDark ? darkStyles.divider : null
   const onPhone = sections.onPhone
-  const words = aiModelListWords(isAITablet())
+  const words = aiDeviceWords(isTablet())
 
   return (
     <View>

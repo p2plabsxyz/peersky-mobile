@@ -38,9 +38,8 @@ import {
   parseAIMeshCode,
   shapeAIStatus,
   aiFirstModels,
-  aiModelListWords,
+  aiDeviceWords,
   aiModelSections,
-  aiOnTablet,
   backendAISettings,
   DEFAULT_AI_PHONE_SETTINGS,
   describeAIModelError,
@@ -985,25 +984,9 @@ describe('models in Settings > Local AI', () => {
   })
 
   // On an iPad the list said "Recommended for this phone".
-  test('an iPad or an Android tablet, by the screen it has', () => {
-    assert.equal(aiOnTablet({ os: 'ios', pad: true, width: 1024, height: 1366 }), true)
-    assert.equal(aiOnTablet({ os: 'ios', pad: false, width: 440, height: 956 }), false)
-    // An iPhone held sideways, or a big one, is still a phone.
-    assert.equal(aiOnTablet({ os: 'ios', width: 956, height: 956 }), false)
-    // Android counts a tablet from a short side of 600 dp, either way up.
-    assert.equal(aiOnTablet({ os: 'android', width: 1280, height: 800 }), true)
-    assert.equal(aiOnTablet({ os: 'android', width: 600, height: 960 }), true)
-    assert.equal(aiOnTablet({ os: 'android', width: 412, height: 915 }), false)
-    assert.equal(aiOnTablet({ os: 'android', width: 915, height: 412 }), false)
-    assert.equal(aiOnTablet({ os: 'android', pad: true, width: 412, height: 915 }), false)
-    for (const odd of [undefined, {}, { os: 'android' }, { os: 'android', width: NaN, height: 900 }, { os: 'android', width: '800', height: '1280' }, { os: 'web', width: 1280, height: 800 }]) {
-      assert.equal(aiOnTablet(odd), false)
-    }
-  })
-
-  test('the model lists say this phone on a phone and this device on a tablet', () => {
-    const phone = aiModelListWords(false)
-    const tablet = aiModelListWords(true)
+  test('Local AI says this phone on a phone and this device on a tablet', () => {
+    const phone = aiDeviceWords(false)
+    const tablet = aiDeviceWords(true)
     assert.deepEqual(Object.keys(tablet), Object.keys(phone))
     assert.equal(phone.recommended, 'Recommended for this phone')
     assert.equal(tablet.recommended, 'Recommended for this device')
@@ -1015,16 +998,47 @@ describe('models in Settings > Local AI', () => {
     assert.equal(tablet.title, 'Models on this device')
     assert.equal(tablet.removed, 'It is deleted from this device. You can download it again.')
     assert.equal(phone.title, 'Models on this phone')
+    // The page's first section, its switches and memory said phone too.
+    assert.equal(phone.section, 'This phone')
+    assert.equal(tablet.section, 'This device')
+    assert.equal(tablet.use, 'Chat with models on this device and your other devices')
+    assert.equal(phone.lend, 'Lend this phone')
+    assert.equal(tablet.lend, 'Lend this device')
+    assert.equal(tablet.hot, 'Not lending while the device is hot.')
+    assert.equal(tablet.shareOn('Home'), 'While PeerSky is open, your devices in Home that have this on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.')
     for (const [key, text] of Object.entries(tablet)) {
       const said = typeof text === 'function' ? text('3 GB') : text
-      assert.match(said, /\bthis device\b/i, key)
+      assert.match(said, /\b(this|the) device\b/i, key)
       assert.doesNotMatch(said, /phone/i, key)
       const own = typeof phone[key] === 'function' ? phone[key]('3 GB') : phone[key]
       assert.match(own, /\bphone\b/i, key)
     }
     // Anything but a yes is a phone.
-    assert.deepEqual(Object.keys(aiModelListWords()), Object.keys(phone))
-    assert.equal(aiModelListWords('true').recommended, phone.recommended)
+    assert.deepEqual(Object.keys(aiDeviceWords()), Object.keys(phone))
+    assert.equal(aiDeviceWords('true').recommended, phone.recommended)
+  })
+
+  // On an iPad an answer said "On this phone", and so did the lending line,
+  // the prompts line, the memory line and the device choices.
+  test('the lines Local AI and AI Chat build say this device on a tablet', () => {
+    const tablet = { tablet: true }
+    assert.equal(describeAIAnswerLine('Qwen3.5 0.8B', { local: true }, [], tablet), 'Qwen3.5 0.8B · On this device')
+    assert.equal(describeAIAnswerLine('Qwen3.5 0.8B', { local: true }), 'Qwen3.5 0.8B · On this phone')
+    assert.equal(describeAIRoute({ local: true }, [], tablet), 'On this device')
+    assert.equal(describeAIModelDevices({ local: true }, tablet), 'On this device')
+    assert.equal(describeAIModelDevices({ local: true }), 'On this phone')
+    // Another device is named the same way on both.
+    assert.equal(describeAIAnswerLine('Qwen3 8B', { executorName: 'Studio Mac' }, [], tablet), 'Qwen3 8B · On Studio Mac')
+    assert.equal(describeAILending({ lending: true }, { inMesh: true, tablet: true }), 'Your other devices can use the model on this device now.')
+    assert.equal(describeAILending({ lending: false, reason: 'hot' }, { tablet: true }), 'Not lending while the device is hot.')
+    assert.equal(describeAILending({ lending: false, reason: 'battery' }, { tablet: true }), 'Not lending until the device is charging.')
+    assert.equal(describeAILending({ lending: true }, { inMesh: false, tablet: true }), 'Join your mesh first.')
+    assert.equal(aiPromptsLine(tablet), 'Prompts run on this device or on the devices in your mesh.')
+    assert.equal(aiDeviceMarkChoices(tablet).find((choice) => choice.id === 'never').description, 'Nothing from this device runs on it.')
+    assert.equal(aiDeviceMarkChoices().find((choice) => choice.id === 'never').description, 'Nothing from this phone runs on it.')
+    assert.equal(aiMeshMemoryText(shapeAIStatus({ ok: true, enabled: true }), tablet), 'Join a mesh first. Then your devices in it that have this on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.')
+    // Only a yes is a tablet.
+    assert.equal(describeAIRoute({ local: true }, [], { tablet: 'true' }), 'On this phone')
   })
 
   test('the tablet words in every language the app has', () => {
@@ -1035,8 +1049,8 @@ describe('models in Settings > Local AI', () => {
     try {
       for (const code of codes) {
         setLanguage(code)
-        const phone = aiModelListWords(false)
-        const tablet = aiModelListWords(true)
+        const phone = aiDeviceWords(false)
+        const tablet = aiDeviceWords(true)
         for (const key of Object.keys(tablet)) {
           const said = typeof tablet[key] === 'function' ? tablet[key]('3 GB') : tablet[key]
           const own = typeof phone[key] === 'function' ? phone[key]('3 GB') : phone[key]

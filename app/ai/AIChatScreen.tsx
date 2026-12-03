@@ -25,6 +25,7 @@ import {
   RPC_AI_WEB
 } from '../../backend/rpc/commands.mjs'
 import { getLanguage, t } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { useT } from '../i18n/useT'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
@@ -699,6 +700,8 @@ export function AIChatScreen ({
   const availability = aiChatAvailability(status) as AIAvailability
   const models: AIModel[] = status?.models ?? []
   const devices = status?.devices ?? []
+  // An iPad or an Android tablet says On this device where a phone says On this phone.
+  const tablet = isTablet()
   // Automatic, unless a model the mesh has now was picked.
   const selectedModelId = pickAIModel(models, modelId)
   const selectedModel = models.find((model) => model.id === selectedModelId) || null
@@ -1765,7 +1768,7 @@ export function AIChatScreen ({
             <Text style={firstModels.length > 0 ? [styles.retry, { color: colors.accent }] : styles.emptyButtonText}>{availability === 'error' ? t('Try again') : t('Local AI settings')}</Text>
           </Pressable>
           {availability !== 'off' && (
-            <Text style={[styles.privacyLine, { color: colors.muted }]}>{aiPromptsLine({ publicMesh: status?.local?.settings?.publicUse === true })}</Text>
+            <Text style={[styles.privacyLine, { color: colors.muted }]}>{aiPromptsLine({ publicMesh: status?.local?.settings?.publicUse === true, tablet })}</Text>
           )}
         </ScrollView>
       </View>
@@ -1791,7 +1794,7 @@ export function AIChatScreen ({
     setComposer(text)
   }
   const modelTitle = selectedModel ? aiModelLabel(selectedModel) : t('Automatic')
-  const modelPlace = selectedModel ? describeAIModelDevices(selectedModel) : models.length > 0 ? t('Picks a model for each question') : ''
+  const modelPlace = selectedModel ? describeAIModelDevices(selectedModel, { tablet }) : models.length > 0 ? t('Picks a model for each question') : ''
   const notice = notReady ? describeNotice(availability, status) : ''
   const empty = messages.length === 0
   const publicMesh = status?.local?.settings?.publicUse === true
@@ -1956,7 +1959,7 @@ export function AIChatScreen ({
                   moved={describeAIRecovery(item.recovered, devices)}
                   split={describeAISplit((item as ChatMessage).split)}
                   thinkingOpen={openThinking.has(item.id)}
-                  where={describeAIAnswerLine(item.model, item.route, devices)}
+                  where={describeAIAnswerLine(item.model, item.route, devices, { tablet })}
                   onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
                   onOpenUrl={openUrlFromRow}
                   onPublishSite={(title) => rowActionsRef.current.publishSite(item.id, title)}
@@ -2232,7 +2235,7 @@ export function AIChatScreen ({
               </Pressable>
               {models.map((model) => {
                 const selected = model.id === selectedModelId
-                const detail = [describeAIModelDevices(model), formatAIModelSize(model.bytes)].filter(Boolean).join(' · ')
+                const detail = [describeAIModelDevices(model, { tablet }), formatAIModelSize(model.bytes)].filter(Boolean).join(' · ')
                 return (
                   <Pressable
                     key={model.id}

@@ -38,6 +38,7 @@ import { P2PStorage } from './P2PStorage'
 import { SiteData } from './SiteData'
 import { AddressBarButtonSettings } from './AddressBarButton'
 import { settingsBackTarget } from './settings-back.mjs'
+import { isTablet } from '../tablet'
 import {
   SettingCopy,
   SettingsSection,
@@ -235,6 +236,9 @@ const SETTINGS_PAGES: Array<{
   id: Exclude<SettingsPage, 'main'>
   title: string
   description: string
+  // What an iPad or an Android tablet says instead, where the description
+  // names a phone.
+  tabletDescription?: string
   icon: ComponentType<SvgProps>
   // About wears the app's own mark, which is a bitmap rather than a tintable
   // glyph, so a row may carry one instead of drawing its icon.
@@ -292,6 +296,7 @@ const SETTINGS_PAGES: Array<{
     id: 'ai',
     title: msg('Local AI'),
     description: msg('Chat with models on this phone and your other devices'),
+    tabletDescription: msg('Chat with models on this device and your other devices'),
     icon: RobotIcon
   },
   {
@@ -509,6 +514,7 @@ function SettingsHome({
   onOpenPage: (page: SettingsPage) => void
 }) {
   const isDark = useSettingsDarkMode()
+  const tablet = isTablet()
 
   return (
     <View style={[styles.screen, isDark ? darkStyles.screen : null]}>
@@ -535,7 +541,7 @@ function SettingsHome({
             const Icon = page.icon
             const image = page.image ?? null
             const title = tKey(page.title)
-            const description = tKey(page.description)
+            const description = tKey(tablet && page.tabletDescription ? page.tabletDescription : page.description)
 
             return (
               <Pressable

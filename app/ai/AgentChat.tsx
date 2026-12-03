@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { getLanguage, t } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { useT } from '../i18n/useT'
 import { describeAIAnswerLine, describeAIWait } from '../settings/ai-state.mjs'
 import { usePhoneSideways } from '../use-keyboard-visible'
@@ -770,7 +771,7 @@ const AnswerRow = memo(function AnswerRow ({
   const where = describeAIAnswerLine(model, {
     local: live ? live.local : message?.local === true,
     executorName: live ? live.device : message?.device || ''
-  })
+  }, [], { tablet: isTablet() })
   const limit = live ? live.limit : message?.limit || 0
   // As AI Chat says it above an answer that used another device's memory.
   const memoryFrom = (live ? live.memoryFrom : message?.memoryFrom) || NO_DEVICES

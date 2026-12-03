@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { RPC_AI_MODEL_CANCEL, RPC_AI_MODEL_DOWNLOAD } from '../../backend/rpc/commands.mjs'
 import { t } from '../i18n/i18n.mjs'
-import { aiDownloadPercent, aiFirstModels, aiModelListWords, describeAIModelError, formatAIModelSize } from '../settings/ai-state.mjs'
+import { aiDeviceWords, aiDownloadPercent, aiFirstModels, describeAIModelError, formatAIModelSize } from '../settings/ai-state.mjs'
 import type { AICallRpc, AIPhoneModel } from './ai-types'
-import { isAITablet } from './device-state'
+import { isTablet } from '../tablet'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 
 type Colors = { text: string, muted: string, accent: string, border: string, surface: string, danger: string }
@@ -83,7 +83,7 @@ export function AIFirstModels ({
     onChanged()
   }
 
-  const words = aiModelListWords(isAITablet())
+  const words = aiDeviceWords(isTablet())
 
   return (
     <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>

@@ -450,11 +450,11 @@ describe('the agent\'s chat screen', () => {
   test('an answer says its model and where it ran as AI Chat\'s own do, its pictures too', async () => {
     const chat = await read('app/ai/AgentChat.tsx')
     const screen = await read('app/ai/AIChatScreen.tsx')
-    assert.match(chat, /const where = describeAIAnswerLine\(model, \{\n\s+local: live \? live\.local : message\?\.local === true,\n\s+executorName: live \? live\.device : message\?\.device \|\| ''\n\s+\}\)/)
+    assert.match(chat, /const where = describeAIAnswerLine\(model, \{\n\s+local: live \? live\.local : message\?\.local === true,\n\s+executorName: live \? live\.device : message\?\.device \|\| ''\n\s+\}, \[\], \{ tablet: isTablet\(\) \}\)/)
     assert.match(chat, /\{where !== '' && <Text style=\{\[styles\.where, \{ color: colors\.muted \}\]\}>\{where\}<\/Text>\}/)
     assert.match(chat, /local: view\.local === true,/)
     assert.doesNotMatch(chat, /\[model, device\]/)
-    assert.match(screen, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices\)\}/)
+    assert.match(screen, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices, \{ tablet \}\)\}/)
     assert.match(screen, /model: describeAIAnswerLine\(outcome\.picture\.model, \{ executorName: outcome\.picture\.device \}\)/)
   })
 
@@ -732,8 +732,10 @@ describe('the agent\'s chat screen', () => {
     const settings = await read('app/settings/AI.tsx')
     const clear = settings.slice(settings.indexOf('function confirmClearMemory'), settings.indexOf('function confirmLeave'))
     assert.match(clear, /void getAIMemory\(\)\.clear\(\)\s+void getAIChatHistory\(\)\.clear\(\)[\s\S]+void agentCall\(call, 'clear'\)/)
-    // And the ask says so before it clears them.
-    assert.match(clear, /with every agent\\'s chats and what it remembers\. The agents stay\./)
+    // And the ask says so before it clears them (aiDeviceWords).
+    assert.match(clear, /t\('Clear AI memory\?'\),\n\s+words\.clearMemory,/)
+    const state = await read('app/settings/ai-state.mjs')
+    assert.equal((state.match(/with every agent\\'s chats and what it remembers\. The agents stay\./g) || []).length, 2)
   })
 })
 

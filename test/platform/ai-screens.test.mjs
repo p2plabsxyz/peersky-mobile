@@ -212,7 +212,7 @@ describe('the chat screen', () => {
   })
 
   test('shows the model an answer used and where it ran, and its reasoning folded away', () => {
-    assert.match(chat, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices\)\}/)
+    assert.match(chat, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices, \{ tablet \}\)\}/)
     assert.match(chat, /thinkingOpen \? t\('Hide thinking'\) : t\('Show thinking'\)/)
     assert.match(chat, /describeAIError\(message\.error, message\.reason, message\)/)
   })
@@ -296,7 +296,7 @@ describe('the chat screen', () => {
   })
 
   test('shows the privacy line before the first prompt', () => {
-    assert.match(chat, /\{aiPromptsLine\(\{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true \}\)\}<\/Text>/)
+    assert.match(chat, /\{aiPromptsLine\(\{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true, tablet \}\)\}<\/Text>/)
   })
 
   test('says under an answer when another device carried it on', () => {
@@ -367,7 +367,7 @@ describe('Settings > Local AI', () => {
   // Left, the line under Lend this phone still said the other devices
   // could use the model here.
   test('says lending reaches the person\'s devices only while the phone is in a mesh', () => {
-    assert.match(settings, /const lendingNote = local \? describeAILending\(local, \{ inMesh: meshes\.length > 0 \}\) : ''/)
+    assert.match(settings, /const lendingNote = local \? describeAILending\(local, \{ inMesh: meshes\.length > 0, tablet \}\) : ''/)
   })
 
   test('keeps the switch where the person put it', () => {
@@ -378,7 +378,7 @@ describe('Settings > Local AI', () => {
   })
 
   test('says where prompts go, and reads the status every few seconds while open', () => {
-    assert.match(settings, /\{aiPromptsLine\(\{ publicMesh: phoneSettings\.publicUse === true, reach: true \}\)\}/)
+    assert.match(settings, /\{aiPromptsLine\(\{ publicMesh: phoneSettings\.publicUse === true, reach: true, tablet \}\)\}/)
     // Where the mesh works is said in Settings only: AI Chat's line stays short.
     assert.doesNotMatch(chat, /aiPromptsLine\(\{[^}]*reach/)
     // With AI off the page read "Prompts run on this phone or on the devices
@@ -429,7 +429,7 @@ describe('Settings > Local AI, as on the desktop', () => {
 
   test('lets each device, the person\'s own or a stranger\'s, be set to Prefer, Auto or Never use', () => {
     assert.match(settings, /call\(RPC_AI_CONFIGURE, \{ mark: \{ id, mark \} \}\)/)
-    assert.match(settings, /options=\{aiDeviceMarkChoices\(\)\}/)
+    assert.match(settings, /options=\{aiDeviceMarkChoices\(\{ tablet \}\)\}/)
     assert.match(settings, /selected=\{device\.mark \|\| 'normal'\}/)
     assert.match(settings, /const view = listView\(mesh\.id, meshDevices, aiDeviceLabel\)/)
     // An offline device of the person's: Remove from list, under its choices.
@@ -487,15 +487,17 @@ describe('Settings > Local AI\'s models', () => {
     assert.match(models, /\{budget > 0 && \(\n\s+<Text style=\{\[styles\.note, \{ color: muted \}\]\}>\{words\.memory\(formatAIModelSize\(budget\)\)\}<\/Text>/)
   })
 
-  // On an iPad the list said "Recommended for this phone".
-  test('the model lists say this device on an iPad or an Android tablet', async () => {
+  // On an iPad the list said "Recommended for this phone", and the page
+  // around it "This phone" and "Lend this phone".
+  test('Local AI says this device on an iPad or an Android tablet', async () => {
     const lists = {
       'app/settings/AIModels.tsx': models,
       'app/settings/AIVoice.tsx': await read('app/settings/AIVoice.tsx'),
       'app/ai/AIFirstModels.tsx': await read('app/ai/AIFirstModels.tsx')
     }
     for (const [file, source] of Object.entries(lists)) {
-      assert.match(source, /const words = aiModelListWords\(isAITablet\(\)\)/, file)
+      assert.match(source, /const words = aiDeviceWords\(isTablet\(\)\)/, file)
+      assert.match(source, /import \{ isTablet \} from '\.\.\/tablet'/, file)
       // No phone of its own left on screen: each word comes from the one place.
       assert.doesNotMatch(source, /\bt\('[^']*\bphone\b[^']*'/i, file)
     }
@@ -504,13 +506,30 @@ describe('Settings > Local AI\'s models', () => {
     assert.match(models, /accessibilityLabel=\{words\.on\}/)
     assert.match(lists['app/settings/AIVoice.tsx'], /note=\{pack\.id === recommended \? words\.recommended :/)
     assert.match(lists['app/ai/AIFirstModels.tsx'], /\{words\.downloadsOnce\}/)
-    // The section the lists sit in, and what Remove asks, say it the same way.
-    assert.match(settings, /<SettingsSection title=\{aiModelListWords\(isAITablet\(\)\)\.title\}>/)
-    assert.match(settings, /t\('Remove \{name\}\?', \{ name: model\.name \}\),\n\s+aiModelListWords\(isAITablet\(\)\)\.removed,/)
-    assert.doesNotMatch(settings, /t\('Models on this phone'\)|t\('It is deleted from this phone/)
-    // An iPad by what iOS says it is, an Android tablet by its whole screen.
-    const device = await read('app/ai/device-state.ts')
-    assert.match(device, /export function isAITablet \(\): boolean \{\n\s+const \{ width, height \} = Dimensions\.get\('screen'\)\n\s+return aiOnTablet\(\{ os: Platform\.OS, pad: Platform\.OS === 'ios' && Platform\.isPad, width, height \}\)/)
+    // The whole page takes its words from the one place, once a render.
+    assert.match(settings, /const tablet = isTablet\(\)\n\s+const words = aiDeviceWords\(tablet\)/)
+    assert.match(settings, /<SettingsSection title=\{words\.title\}>/)
+    assert.match(settings, /t\('Remove \{name\}\?', \{ name: model\.name \}\),\n\s+words\.removed,/)
+    assert.match(settings, /<SettingsSection title=\{words\.section\}>\n\s+<View style=\{styles\.switchRow\}>\n\s+<SettingCopy\n\s+title=\{t\('Use AI'\)\}\n\s+description=\{words\.use\}/)
+    assert.match(settings, /title=\{words\.lend\}/)
+    assert.match(settings, /accessibilityLabel=\{words\.lend\}/)
+    assert.match(settings, /description=\{words\.strangers\}/)
+    assert.match(settings, /description=\{words\.remember\}/)
+    assert.match(settings, /t\('Clear AI memory\?'\),\n\s+words\.clearMemory,/)
+    assert.match(settings, /options=\{aiDeviceMarkChoices\(\{ tablet \}\)\}/)
+    assert.match(settings, /aiMeshMemoryText\(status, \{ on: phoneSettings\.shareMemory, tablet \}\)/)
+    assert.doesNotMatch(settings, /\bt\('[^']*\bphone\b/i)
+    // Settings' own list names the page the same way.
+    assert.match(settingsScreen, /tabletDescription: msg\('Chat with models on this device and your other devices'\)/)
+    assert.match(settingsScreen, /const description = tKey\(tablet && page\.tabletDescription \? page\.tabletDescription : page\.description\)/)
+    // Where an answer ran, in AI Chat and an agent's chat.
+    assert.match(chat, /where=\{describeAIAnswerLine\(item\.model, item\.route, devices, \{ tablet \}\)\}/)
+    assert.match(chat, /describeAIModelDevices\(selectedModel, \{ tablet \}\)/)
+    assert.match(chat, /describeAIModelDevices\(model, \{ tablet \}\)/)
+    assert.match(chat, /aiPromptsLine\(\{ publicMesh: status\?\.local\?\.settings\?\.publicUse === true, tablet \}\)/)
+    assert.match(await read('app/ai/AgentChat.tsx'), /\}, \[\], \{ tablet: isTablet\(\) \}\)/)
+    // One check for the whole app (app/tablet.ts), none of AI's own.
+    assert.doesNotMatch(await read('app/ai/device-state.ts'), /Tablet|Dimensions/)
   })
 })
 

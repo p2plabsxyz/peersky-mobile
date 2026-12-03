@@ -175,11 +175,12 @@ export function parseAIMeshCode (text) {
  * second sentence the line was not true once that switch was on. reach,
  * for Settings: where the mesh works too, on one Wi-Fi with no internet and
  * over the internet anywhere, so no one takes it for a home-only or an
- * online-only thing. AI Chat's line stays short without it.
- * @param {{ publicMesh?: boolean, reach?: boolean }} setup
+ * online-only thing. AI Chat's line stays short without it. tablet: the
+ * device is an iPad or an Android tablet (aiDeviceWords).
+ * @param {{ publicMesh?: boolean, reach?: boolean, tablet?: boolean }} setup
  */
-export function aiPromptsLine ({ publicMesh = false, reach = false } = {}) {
-  const lines = [t('Prompts run on this phone or on the devices in your mesh.')]
+export function aiPromptsLine ({ publicMesh = false, reach = false, tablet = false } = {}) {
+  const lines = [aiDeviceWords(tablet).prompts]
   if (reach === true) lines.push(t('On the same Wi-Fi the mesh works with no internet, and over the internet your devices find each other anywhere in the world.'))
   if (publicMesh === true) lines.push(t('The public mesh is on, so when your own devices can\'t answer, a question may go to other people\'s devices.'))
   return lines.join(' ')
@@ -342,11 +343,11 @@ function markOf (device) {
  * What the person can set another device to, for its choice list: the
  * SDK's marks, and Auto for none (its id stays 'normal').
  */
-export function aiDeviceMarkChoices () {
+export function aiDeviceMarkChoices ({ tablet = false } = {}) {
   return [
     { id: 'prefer', title: t('Prefer'), description: t('Picked first when it is about as fast as the others.') },
     { id: 'normal', title: t('Auto'), description: t('Picked by speed and memory.') },
-    { id: 'never', title: t('Never use'), description: t('Nothing from this phone runs on it.') }
+    { id: 'never', title: t('Never use'), description: aiDeviceWords(tablet).neverUse }
   ]
 }
 
@@ -406,20 +407,19 @@ function shapeMemoryReaders (raw) {
  * theirs. It is a pool: only devices that have it on too are in it, and the
  * ones that have it on now are named. On, it also says that a device that
  * joins with the code counts as one of yours, in PeerSky Desktop's words.
- * on: the switch.
+ * on: the switch. tablet: an iPad or an Android tablet (aiDeviceWords).
  */
-export function aiMeshMemoryText (status, { on = false } = {}) {
+export function aiMeshMemoryText (status, { on = false, tablet = false } = {}) {
+  const words = aiDeviceWords(tablet)
   const readers = status?.memoryReaders
   const meshes = Array.isArray(readers?.meshes) && readers.meshes.length > 0 ? readers.meshes : Array.isArray(status?.meshes) ? status.meshes : []
-  if (meshes.length === 0) return t('Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.')
+  if (meshes.length === 0) return words.shareFirst
   const names = meshes.map((mesh, index) => aiMeshName(mesh, index, meshes.length)).join(t(', '))
   const pooled = (Array.isArray(readers?.devices) ? readers.devices : [])
     .filter((device) => device?.pool === true)
     .slice(0, 12)
     .map((device) => device.name || t('Device'))
-  const text = on
-    ? t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.', { meshes: names })
-    : t('Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.', { meshes: names })
+  const text = on ? words.shareOn(names) : words.shareOff(names)
   if (pooled.length === 0) return text
   const more = pooled.length === 1 ? t('{name} has it on now.', { name: pooled[0] }) : t('{names} have it on now.', { names: pooled.join(t(', ')) })
   // Two sentences, as each language puts them side by side.
@@ -567,25 +567,25 @@ function isHFRepoName (value) {
 }
 
 /**
- * Whether PeerSky runs on a tablet: an iPad, or an Android device whose
- * short side is 600 dp or more, where Android counts a tablet from.
- * @param {{ os?: string, pad?: boolean, width?: number, height?: number }} screen
+ * Where a model is or an answer ran when that is here: "On this phone", or
+ * "On this device" on a tablet. Apart from aiDeviceWords, since each answer
+ * in a chat asks for it.
  */
-export function aiOnTablet ({ os, pad = false, width, height } = {}) {
-  if (os === 'ios') return pad === true
-  return os === 'android' && Number.isFinite(width) && Number.isFinite(height) && Math.min(width, height) >= 600
+function onThisDevice (tablet) {
+  return tablet === true ? t('On this device') : t('On this phone')
 }
 
 /**
- * The words the model lists use for where a model runs: "this phone" on a
- * phone, "this device" on a tablet (aiOnTablet), as the rest of the app
- * says it on any device.
+ * The words Local AI and AI Chat name this device with: "this phone" on a
+ * phone, "this device" on an iPad or an Android tablet (isTablet in
+ * app/tablet.ts): the model lists, the Use AI and lending switches, memory,
+ * and where an answer ran.
  */
-export function aiModelListWords (tablet = false) {
+export function aiDeviceWords (tablet = false) {
   return tablet === true
     ? {
         title: t('Models on this device'),
-        on: t('On this device'),
+        on: onThisDevice(true),
         recommended: t('Recommended for this device'),
         bestFit: t('Best fit for this device'),
         fits: t('Fits this device'),
@@ -597,11 +597,25 @@ export function aiModelListWords (tablet = false) {
         noGguf: t('This repository has no GGUF model this device can use.'),
         downloadsOnce: t('It downloads once from Hugging Face, then runs on this device.'),
         talk: t('Talk with AI Chat on this device'),
-        removed: t('It is deleted from this device. You can download it again.')
+        removed: t('It is deleted from this device. You can download it again.'),
+        section: t('This device'),
+        use: t('Chat with models on this device and your other devices'),
+        prompts: t('Prompts run on this device or on the devices in your mesh.'),
+        lend: t('Lend this device'),
+        lending: t('Your other devices can use the model on this device now.'),
+        hot: t('Not lending while the device is hot.'),
+        charging: t('Not lending until the device is charging.'),
+        neverUse: t('Nothing from this device runs on it.'),
+        strangers: t('Strangers\' requests run on this device, with its models, only while it lends to your devices.'),
+        remember: t('AI Chat and P2PMD keep them on this device, locked, and use the newest as context. AI Chat lists your past chats while it is on.'),
+        clearMemory: t('The prompts, answers and past chats kept on this device are deleted, with every agent\'s chats and what it remembers. The agents stay.'),
+        shareFirst: t('Join a mesh first. Then your devices in it that have this on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.'),
+        shareOn: (meshes) => t('While PeerSky is open, your devices in {meshes} that have this on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.', { meshes }),
+        shareOff: (meshes) => t('Off. With it on, your devices in {meshes} that have it on too can read what this device remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.', { meshes })
       }
     : {
         title: t('Models on this phone'),
-        on: t('On this phone'),
+        on: onThisDevice(false),
         recommended: t('Recommended for this phone'),
         bestFit: t('Best fit for this phone'),
         fits: t('Fits this phone'),
@@ -613,7 +627,21 @@ export function aiModelListWords (tablet = false) {
         noGguf: t('This repository has no GGUF model a phone can use.'),
         downloadsOnce: t('It downloads once from Hugging Face, then runs on this phone.'),
         talk: t('Talk with AI Chat on this phone'),
-        removed: t('It is deleted from this phone. You can download it again.')
+        removed: t('It is deleted from this phone. You can download it again.'),
+        section: t('This phone'),
+        use: t('Chat with models on this phone and your other devices'),
+        prompts: t('Prompts run on this phone or on the devices in your mesh.'),
+        lend: t('Lend this phone'),
+        lending: t('Your other devices can use the model on this phone now.'),
+        hot: t('Not lending while the phone is hot.'),
+        charging: t('Not lending until the phone is charging.'),
+        neverUse: t('Nothing from this phone runs on it.'),
+        strangers: t('Strangers\' requests run on this phone, with its models, only while it lends to your devices.'),
+        remember: t('AI Chat and P2PMD keep them on this phone, locked, and use the newest as context. AI Chat lists your past chats while it is on.'),
+        clearMemory: t('The prompts, answers and past chats kept on this phone are deleted, with every agent\'s chats and what it remembers. The agents stay.'),
+        shareFirst: t('Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.'),
+        shareOn: (meshes) => t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.', { meshes }),
+        shareOff: (meshes) => t('Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.', { meshes })
       }
 }
 
@@ -719,18 +747,20 @@ export function describeAIModelError (code) {
 /**
  * Under the lending switch: lending now, or why not. `inMesh`: the phone is
  * in a mesh. In none, as after Leave mesh, no device of the person's can
- * reach the model, whatever the phone would lend.
+ * reach the model, whatever the phone would lend. tablet: an iPad or an
+ * Android tablet (aiDeviceWords).
  */
-export function describeAILending (local, { inMesh = false } = {}) {
-  if (local?.lending) return inMesh === true ? t('Your other devices can use the model on this phone now.') : t('Join your mesh first.')
+export function describeAILending (local, { inMesh = false, tablet = false } = {}) {
+  const words = aiDeviceWords(tablet)
+  if (local?.lending) return inMesh === true ? words.lending : t('Join your mesh first.')
   switch (local?.reason) {
     case 'off': return ''
     case 'no-engine': return t('This version of PeerSky cannot run models.')
     case 'no-model': return t('Download a model first.')
     case 'background': return t('Not lending while PeerSky is in the background.')
-    case 'hot': return t('Not lending while the phone is hot.')
+    case 'hot': return words.hot
     case 'low-power': return t('Not lending in Low Power Mode or Battery Saver.')
-    case 'battery': return t('Not lending until the phone is charging.')
+    case 'battery': return words.charging
     default: return ''
   }
 }
@@ -903,10 +933,13 @@ export function describeAIDeviceModels (device) {
   return names.join(t(', '))
 }
 
-/** Which devices have a model: "On Studio Mac", or "On Studio Mac and 2 more". */
-export function describeAIModelDevices (model) {
+/**
+ * Which devices have a model: "On Studio Mac", or "On Studio Mac and 2
+ * more"; "On this phone", or "On this device" on a tablet (aiDeviceWords).
+ */
+export function describeAIModelDevices (model, { tablet = false } = {}) {
   const devices = Array.isArray(model?.devices) ? model.devices : []
-  if (model?.local === true) return t('On this phone')
+  if (model?.local === true) return onThisDevice(tablet)
   if (devices.length === 0) return ''
   const device = aiDeviceLabel(devices[0])
   if (devices.length === 1) return t('On {device}', { device })
@@ -925,9 +958,10 @@ export function formatAIModelSize (bytes) {
  * "On Studio Mac, split across 3 devices" when its layers ran on several,
  * and "On Studio Mac, from disk" when that device read experts from its disk.
  * The route at the end of an answer says what the device that ran it did
- * (`served`), which beats what this phone planned at the start.
+ * (`served`), which beats what this phone planned at the start. tablet:
+ * this device is an iPad or an Android tablet (aiDeviceWords).
  */
-export function describeAIRoute (route, devices = []) {
+export function describeAIRoute (route, devices = [], { tablet = false } = {}) {
   if (!route || typeof route !== 'object') return ''
   const device = routeDeviceName(route, devices)
   const served = route.served && typeof route.served === 'object' && typeof route.served.mode === 'string'
@@ -936,7 +970,7 @@ export function describeAIRoute (route, devices = []) {
   const plan = served || route
   const split = plan.mode === 'pipeline' ? countOf(plan.stages) : 0
   // This phone ran it with its own model.
-  if (route.local === true && split <= 1) return t('On this phone')
+  if (route.local === true && split <= 1) return onThisDevice(tablet)
   let where = device ? t('On {device}', { device }) : ''
   if (split > 1) {
     where = device
@@ -953,8 +987,8 @@ export function describeAIRoute (route, devices = []) {
  * says it, "Qwen3.5 0.8B · On this phone". The same for AI Chat's answers,
  * its pictures and an agent's.
  */
-export function describeAIAnswerLine (model, route, devices = []) {
-  return [typeof model === 'string' ? model : '', describeAIRoute(route, devices)].filter(Boolean).join(' · ')
+export function describeAIAnswerLine (model, route, devices = [], { tablet = false } = {}) {
+  return [typeof model === 'string' ? model : '', describeAIRoute(route, devices, { tablet })].filter(Boolean).join(' · ')
 }
 
 // The name the phone knows a device by, then the one the route carries. The

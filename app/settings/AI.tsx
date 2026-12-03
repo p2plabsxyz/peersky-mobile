@@ -31,10 +31,10 @@ import { agentCall } from '../ai/agents-client'
 import { getAIChatHistory, getAIMemory } from '../ai/ai-memory-store'
 import { aiEnablePayload, readAISettings, readAIStatus, saveAISetting, saveAISettings, sendAIConfig } from '../ai/ai-setting'
 import type { AICallRpc, AIDevice, AILeftMesh, AIListView, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus, AIStranger } from '../ai/ai-types'
-import { isAITablet } from '../ai/device-state'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { tapFeedback } from '../haptics'
 import { t } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { getRuntimeAppUrl } from '../internal-apps-registry.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { AIModels, type ModelDownload } from './AIModels'
@@ -44,13 +44,13 @@ import {
   AI_LIST_LONG,
   AI_MESH_NAME_MAX,
   aiDeviceLabel,
+  aiDeviceWords,
   aiListView,
   aiDeviceMarkChoices,
   aiStrangerLabel,
   aiMeshDevices,
   aiMeshMemoryText,
   aiMeshName,
-  aiModelListWords,
   backendAISettings,
   describeAILeft,
   describeAIListFound,
@@ -103,6 +103,9 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   // A device on the local network is on Wi-Fi only when this phone is.
   const onWifi = Network.useNetworkState().type === Network.NetworkStateType.WIFI
   const isDark = useSettingsDarkMode()
+  // On an iPad or an Android tablet the page says this device, not this phone.
+  const tablet = isTablet()
+  const words = aiDeviceWords(tablet)
   const [status, setStatus] = useState<AIStatus | null>(null)
   const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | 'rename' | null>(null)
   // Another mesh to join, with one joined already: the scan and paste row.
@@ -346,7 +349,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   function confirmRemove (model: AIPhoneModel) {
     Alert.alert(
       t('Remove {name}?', { name: model.name }),
-      aiModelListWords(isAITablet()).removed,
+      words.removed,
       [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Remove'), style: 'destructive', onPress: () => { void remove(model) } }
@@ -394,7 +397,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   function confirmClearMemory () {
     Alert.alert(
       t('Clear AI memory?'),
-      t('The prompts, answers and past chats kept on this phone are deleted, with every agent\'s chats and what it remembers. The agents stay.'),
+      words.clearMemory,
       [
         { text: t('Cancel'), style: 'cancel' },
         {
@@ -485,7 +488,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
         />
         {open && (
           <ChoiceGroup
-            options={aiDeviceMarkChoices()}
+            options={aiDeviceMarkChoices({ tablet })}
             selected={device.mark || 'normal'}
             onSelect={(mark) => { void markDevice(device.id, mark) }}
           />
@@ -626,7 +629,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const strangers = listView('public', status?.strangers ?? [], aiStrangerLabel)
   const local = status?.local
   const phoneModels = (local?.models ?? []) as AIPhoneModel[]
-  const lendingNote = local ? describeAILending(local, { inMesh: meshes.length > 0 }) : ''
+  const lendingNote = local ? describeAILending(local, { inMesh: meshes.length > 0, tablet }) : ''
   const statusError = status && !status.ok ? describeAIError(status.code) : null
 
   return (
@@ -638,11 +641,11 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
         {notice && <Banner kind='success' text={notice} onDismiss={() => setNotice(null)} />}
       </View>
 
-      <SettingsSection title={t('This phone')}>
+      <SettingsSection title={words.section}>
         <View style={styles.switchRow}>
           <SettingCopy
             title={t('Use AI')}
-            description={t('Chat with models on this phone and your other devices')}
+            description={words.use}
           />
           {status === null || busy === 'enable'
             ? <ActivityIndicator size='small' />
@@ -659,7 +662,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       </SettingsSection>
 
       {enabled && status?.ok && (
-        <SettingsSection title={aiModelListWords(isAITablet()).title}>
+        <SettingsSection title={words.title}>
           {!local?.engine
             ? (
               <AIRow
@@ -884,11 +887,11 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
         <SettingsSection title={t('Lend to your devices')}>
           <View style={styles.switchRow}>
             <SettingCopy
-              title={t('Lend this phone')}
+              title={words.lend}
               description={t('Your other devices can run prompts on the model here while PeerSky is open.')}
             />
             <Switch
-              accessibilityLabel={t('Lend this phone')}
+              accessibilityLabel={words.lend}
               value={phoneSettings.lend}
               onValueChange={(value) => void changeSetting('lend', value)}
               trackColor={{ false: '#bac3d2', true: '#7eb2ee' }}
@@ -965,7 +968,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
               <View style={[styles.switchRow, styles.rowDivider, isDark ? darkStyles.rowDivider : null]}>
                 <SettingCopy
                   title={t('Run requests for others')}
-                  description={t('Strangers\' requests run on this phone, with its models, only while it lends to your devices.')}
+                  description={words.strangers}
                 />
                 <Switch
                   accessibilityLabel={t('Run requests for others')}
@@ -1003,7 +1006,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
           <View style={styles.switchRow}>
             <SettingCopy
               title={t('Remember prompts and answers')}
-              description={t('AI Chat and P2PMD keep them on this phone, locked, and use the newest as context. AI Chat lists your past chats while it is on.')}
+              description={words.remember}
             />
             <Switch
               accessibilityLabel={t('Remember prompts and answers')}
@@ -1017,7 +1020,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
             <View style={[styles.switchRow, styles.rowDivider, isDark ? darkStyles.rowDivider : null]}>
               <SettingCopy
                 title={t('Share memory with my meshes')}
-                description={aiMeshMemoryText(status, { on: phoneSettings.shareMemory })}
+                description={aiMeshMemoryText(status, { on: phoneSettings.shareMemory, tablet })}
               />
               <Switch
                 accessibilityLabel={t('Share memory with my meshes')}
@@ -1041,7 +1044,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       {/* With AI off no prompt runs anywhere, so the page says nothing of where. */}
       {enabled && (
         <Text style={[styles.footer, isDark ? darkStyles.muted : null]}>
-          {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true, reach: true })}
+          {aiPromptsLine({ publicMesh: phoneSettings.publicUse === true, reach: true, tablet })}
         </Text>
       )}
 

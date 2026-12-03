@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { RPC_AI_MEDIA } from '../../backend/rpc/commands.mjs'
-import { isAITablet, readAIDeviceState } from '../ai/device-state'
+import { readAIDeviceState } from '../ai/device-state'
 import type { AICallRpc } from '../ai/ai-types'
 import { recommendedStt, sttPackFor } from '../ai/voice/speech-text.mjs'
 import { voiceBuildInfo } from '../ai/voice/voice-native'
 import { VOICE_NAMES, readVoicePacks, readVoiceSettings, saveVoiceSettings, type VoicePack } from '../ai/voice/voice-settings'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { t } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { useSettingsDarkMode } from './SettingsUI'
-import { aiDownloadPercent, aiModelListWords, describeAIModelError, formatAIModelSize } from './ai-state.mjs'
+import { aiDeviceWords, aiDownloadPercent, describeAIModelError, formatAIModelSize } from './ai-state.mjs'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import SoundwaveIcon from '../../assets/icons/soundwave.svg'
@@ -86,7 +87,7 @@ export function AIVoice ({ call, onOpenUrl }: { call: AICallRpc, onOpenUrl?: (ur
   // The one voice mode uses: the one picked when it is here, else one that is.
   const chosenStt = sttPackFor(stt, settings.stt)
   const ready = stt.some((pack) => pack.installed) && tts.some((pack) => pack.installed)
-  const words = aiModelListWords(isAITablet())
+  const words = aiDeviceWords(isTablet())
 
   return (
     <View>

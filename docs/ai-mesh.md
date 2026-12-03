@@ -23,7 +23,7 @@ Whoever has the code can join, as the desktop warns under it. Every device in th
 Settings > Local AI comes after Link Device. From the top:
 
 - **This phone**: the **Use AI** switch. AI is on unless it is turned off. If it cannot start, the page says why.
-- **Models on this phone**, while AI is on, sized for a phone after the desktop's AI / LLMs page. On an iPad, or an Android tablet (a short side of 600 dp or more), this section, its Remove ask, Voice and AI Chat's first models say this device where a phone's say this phone: **Models on this device**, **Recommended for this device**, **Fits this device** (`aiModelListWords`, `isAITablet` in `app/ai/device-state.ts`).
+- **Models on this phone**, while AI is on, sized for a phone after the desktop's AI / LLMs page. On an iPad, or an Android tablet (a short side of 600 dp or more), the whole page, Voice, AI Chat's first models and the line above an answer say this device where a phone's say this phone: **This device**, **Models on this device**, **Recommended for this device**, **Lend this device**, "Qwen3.5 0.8B · On this device" (`aiDeviceWords`, `isTablet` in `app/tablet.ts`).
   - **On this phone**: the models it has, each with **Remove**, and which one new chats start with (**Automatic** or a model), picked with a tap.
   - **Downloading**: each download with a progress bar and **Stop**, then "Checking the file" while its SHA-256 is checked. One that failed says why, with **Try again**.
   - **Recommended for this phone**: how much memory the phone can give a model now ("This phone has 1.2 GB of memory for a model now."), then the models below that fit it and it has not got. The largest Qwen3.5 that fits is marked best, or the largest that fits when no Qwen3.5 does.
