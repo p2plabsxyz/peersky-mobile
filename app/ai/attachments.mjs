@@ -10,9 +10,8 @@ import { t } from '../i18n/i18n.mjs'
 
 // Any one file is read only up to this size, so a big one cannot fill memory.
 export const MAX_FILE_BYTES = 64 * 1024 * 1024
-// Text kept of one file, and of all of them together.
+// Text kept of one file.
 export const MAX_FILE_TEXT = 1000 * 1000
-export const MAX_HELD_TEXT = 4 * 1000 * 1000
 // The AI mesh reads at most 256 parts of a message, each text at most
 // 1,000,000 characters.
 export const MAX_PARTS = 256
@@ -22,7 +21,6 @@ export const MAX_MESSAGE_TEXT = 960 * 1000
 export const MAX_REMOTE_BYTES = 3.5 * 1024 * 1024
 // Pictures go at most this many pixels on the longer side.
 export const PICTURE_SIDE = 1568
-export const MIN_PICTURE_SIDE = 448
 // A follow-up sends the pictures of earlier questions again, the newest
 // this many, as PeerSky Desktop does: at 1024 pixels a photo takes 1,000 to
 // 1,400 tokens, so four fit beside a short chat in the 8,192 most models
