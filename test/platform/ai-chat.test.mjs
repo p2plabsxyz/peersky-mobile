@@ -761,6 +761,26 @@ describe('an answer\'s Markdown, as it comes', () => {
     assert.match(view, /width: widths\[cellIndex\]/)
     assert.doesNotMatch(view.match(/\n {2}cell: \{[^}]*\}/)[0], /minWidth|maxWidth/)
   })
+
+  // A fruit table on an iPhone read "Banan" over "a" and "Orang" over "e":
+  // a bold word, or one word alone, is wider a letter than a cell of words,
+  // and its column was sized for the cell of words.
+  test('no word in a table breaks in two, bold or not', () => {
+    const table = parseBlocks('| Fruit | Color |\n| --- | --- |\n| **Mango** | Red |\n| **Banana** | Yellow |\n| **Orange** | Orange |')[0]
+    const [fruit, color] = tableColumnWidths(table.head, table.rows)
+    // A cell has 8 points of room on each side. The widths are the 14 point
+    // system font's, measured: "Banana" bold (800) is 52.9, "Orange" 47.7.
+    assert.ok(fruit - 16 >= 52.9, String(fruit))
+    assert.ok(color - 16 >= 47.7, String(color))
+    // Broad letters and capitals: "Mango" is 44.2, "Common" 58.2, "HTTPS" 45.2.
+    for (const [word, drawn] of [['Mango', 44.2], ['Common', 58.2], ['HTTPS', 45.2]]) {
+      const [width] = tableColumnWidths(['A'], [[word]])
+      assert.ok(width - 16 >= drawn, `${word} ${width}`)
+    }
+    // The head is bold: "Watermelon" there is 86.4.
+    const [head] = tableColumnWidths(['Watermelon'], [])
+    assert.ok(head - 16 >= 86.4, String(head))
+  })
 })
 
 describe('the new chat, the Thinking line and what is beside an answer', () => {

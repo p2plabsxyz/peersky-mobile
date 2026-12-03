@@ -806,6 +806,22 @@ const WIDE_LETTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|\p{Exte
 const CODE_LETTER = 8.5
 const CODE_SPAN = /`([^`\n]+)`/g
 
+// The head and **strong** words are drawn at weight 800, about an eighth
+// wider: sized as plain words, "**Banana**" (52.9 points) read "Banan" over "a".
+const HEAVY = 1.12
+const STRONG_SPAN = /\*\*([^*\n]+)\*\*|__([^_\n]+)__/g
+
+// A column is never narrower than its longest word, or the word breaks in
+// two: "Mango" alone is 44.2 points, more than five letters at 7.7. So a
+// word's letters count at about the widest of their kind at 14 points: thin
+// ones like i and l 5.3, broad ones like m and W 14.1, capitals 10.8, the
+// rest 8.9. Every word of the Mac's word list fits that way, plain, bold or
+// in capitals. A CJK letter is a word of its own, as a line can break on
+// either side of it.
+const THIN_LETTER = /[ijlftrI|'.,:;!()[\]{}/\\]/
+const BROAD_LETTER = /[mwMW@%æœÆŒжмшщыюфЖМШЩЫЮФΜΦΨψω]/
+const CAPITAL_LETTER = /[\p{Lu}#$&+<=>^~]/u
+
 /** How many letters wide a text is drawn: a CJK letter or an emoji is two. */
 function letters (text) {
   let count = 0
@@ -813,22 +829,55 @@ function letters (text) {
   return count
 }
 
-/** How wide a cell's text is drawn, in points: its marks do not show, and code is wider. */
-function cellWidth (cell) {
+/** About the widest a letter of a word is drawn, in points. */
+function wordLetter (letter) {
+  return THIN_LETTER.test(letter) ? 5.3 : BROAD_LETTER.test(letter) ? 14.1 : CAPITAL_LETTER.test(letter) ? 10.8 : 8.9
+}
+
+/**
+ * How wide a cell's text is drawn, in points: its marks do not show, code
+ * and bold are wider, and no word breaks in two.
+ */
+function cellWidth (cell, heavy = false) {
   let code = 0
-  const words = String(cell ?? '').replace(CODE_SPAN, (_, inner) => { code += letters(inner); return '' })
-  return letters(words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~\\]/g, '')) * CELL_LETTER + code * CODE_LETTER
+  const words = String(cell ?? '')
+    .replace(CODE_SPAN, (_, inner) => { code += letters(inner); return '' })
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  let width = code * CODE_LETTER
+  let longest = 0
+  let word = 0
+  const add = (text, bold) => {
+    const scale = bold ? HEAVY : 1
+    for (const letter of text.replace(/~~|[*_`\\]/g, '')) {
+      const wide = WIDE_LETTER.test(letter)
+      width += (wide ? 2 : 1) * CELL_LETTER * scale
+      if (wide || /\s/.test(letter)) {
+        word = 0
+      } else {
+        word += wordLetter(letter) * scale
+        longest = Math.max(longest, word)
+      }
+    }
+  }
+  let at = 0
+  for (const strong of words.matchAll(STRONG_SPAN)) {
+    add(words.slice(at, strong.index), heavy)
+    add(strong[1] ?? strong[2], true)
+    at = strong.index + strong[0].length
+  }
+  add(words.slice(at), heavy)
+  return Math.max(width, longest)
 }
 
 /**
  * The width of each column of a table, in points, for its head and rows as
- * parseBlocks gives them.
+ * parseBlocks gives them. The head is drawn bold.
  */
 export function tableColumnWidths (head, rows) {
   const all = [Array.isArray(head) ? head : [], ...(Array.isArray(rows) ? rows : [])]
   return all[0].map((_, column) => {
     let width = 0
-    for (const row of all) width = Math.max(width, cellWidth(row?.[column]))
+    all.forEach((row, at) => { width = Math.max(width, cellWidth(row?.[column], at === 0)) })
     return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(width) + CELL_PADDING))
   })
 }
