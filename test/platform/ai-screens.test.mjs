@@ -173,6 +173,23 @@ describe('the chat screen', () => {
     assert.match(chat, /t\('Turn on Remember prompts and answers in Settings > Local AI to keep your chats here\.'\)/)
   })
 
+  // The list's New chat dropped a chat kept nowhere (memory off, or
+  // incognito) without the ask the header's New chat makes.
+  test('New chat asks first for a chat kept nowhere, from the header and from the list of chats alike', () => {
+    const start = chat.slice(chat.indexOf('function startNewChat'), chat.indexOf('function toggleIncognito'))
+    assert.match(start, /if \(isAIMemoryOn\(\) && !isIncognitoChat\(chatIdRef\.current\)\) \{\n\s+resetChat\(\)\n\s+return\n\s+\}\n\s+Alert\.alert\(\n\s+t\('Start a new chat\?'\)/)
+    const plain = chat.slice(chat.indexOf('function newPlainChat'), chat.indexOf('const afterListRef'))
+    assert.match(plain, /afterList\(\(\) => \{\n\s+leaveAgent\(\)\n\s+startNewChat\(\)\n\s+\}\)/)
+    assert.doesNotMatch(plain, /resetChat/)
+    // Both buttons start a chat that way.
+    assert.match(chat, /style=\{\[styles\.headerAction, empty \? styles\.disabled : null\]\}\n\s+onPress=\{startNewChat\}/)
+    assert.match(chat, /styles\.newChatRow, pressed \? styles\.pressed : null\]\} onPress=\{newPlainChat\}/)
+    // The list has gone before the ask, or iOS would not show it.
+    const after = chat.slice(chat.indexOf('function afterList'), chat.indexOf('function openEditor'))
+    assert.match(after, /if \(Platform\.OS === 'ios' && historyVisible\) \{\n\s+afterListRef\.current = task\n\s+setHistoryVisible\(false\)\n\s+return\n\s+\}/)
+    assert.match(chat, /onDismiss=\{listGone\}/)
+  })
+
   test('the ghost is only in a new, empty chat', () => {
     const header = chat.slice(chat.indexOf("accessibilityLabel={t('Past chats')}"), chat.indexOf("accessibilityLabel={t('New chat')}"))
     assert.match(header, /\{empty && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)

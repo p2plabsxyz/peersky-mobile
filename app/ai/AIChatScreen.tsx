@@ -439,11 +439,14 @@ export function AIChatScreen ({
     setAgentView(null)
   }
 
-  // Back to a plain chat with no agent, new and empty.
+  // Back to a plain chat with no agent, new and empty, as the header's New
+  // chat starts one: it asks first when the chat here is kept nowhere. Once
+  // the list has gone, so the ask shows on iOS.
   function newPlainChat () {
-    setHistoryVisible(false)
-    leaveAgent()
-    if (messagesRef.current.length > 0) resetChat()
+    afterList(() => {
+      leaveAgent()
+      startNewChat()
+    })
   }
 
   // The editor and the invite sheet open once the list of chats has gone:
@@ -1282,8 +1285,8 @@ export function AIChatScreen ({
   // on once there is a model to ask, else left in the box to send. Asked in
   // a new chat, as on the desktop: never in an agent's chat the tab showed,
   // where it would not show, nor under the questions of the chat it had
-  // open. That chat is left as New chat in the list of chats leaves it, and
-  // the question goes once the new one shows.
+  // open. That chat is left for the new one, among the past chats when
+  // memory keeps it, and the question goes once the new one shows.
   const handledQuestionRef = useRef(0)
   useEffect(() => {
     if (!pendingQuestion || pendingQuestion.tabId !== tabId || handledQuestionRef.current === pendingQuestion.id) return
