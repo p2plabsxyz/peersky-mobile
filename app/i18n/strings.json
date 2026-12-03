@@ -244,7 +244,7 @@
     "Chat with AI models that run on your own devices.",
     "Chat with models on this phone and your other devices",
     "Chats",
-    "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.",
+    "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.",
     "Chats stay on your devices.",
     "Check that both show the same code",
     "Check the URL and try again.",

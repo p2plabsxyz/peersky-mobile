@@ -2209,7 +2209,7 @@
   "Ask anything": "何でも聞いてください",
   "Best fit for this phone": "この電話に最適",
   "Chat with AI models that run on your own devices.": "自分のデバイスで動くAIモデルとチャットできます。",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "チャットはサーバーではなく、自分のデバイスに保存されます。ウェブ検索をオフにしてこの電話のモデルを使えば、何も外に出ず、インターネットなしで動きます。",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "チャットはサーバーではなく、自分のデバイスに保存されます。ウェブ検索がオフなら、この電話のモデルはインターネットなしで動きます。ニュースや天気のようにウェブが必要な質問だけが、検索をまたオンにします。",
   "Delete this chat?": "このチャットを削除しますか？",
   "Delete {title}": "{title} を削除",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "「設定」>「ローカルAI」でこの電話に合うモデルをダウンロードするか、PeerSky Desktop が作ったメッシュに参加してください。",

@@ -74,3 +74,19 @@ test('AI Chat says what it is, as the desktop\'s welcome does, then leads to Set
   // On to Settings > AI unless AI is set up already.
   assert.match(done, /if \(!isAISettingOn\(\)\) \{\s+setBrowserSettingsInitialPage\('ai'\)\s+setBrowserSettingsCloseOnBack\(true\)\s+setBrowserSettingsVisible\(true\)/)
 })
+
+// With the globe off, AI Chat still searches a question that clearly needs
+// the web (autoSearch), so neither the welcome nor the privacy policy says
+// nothing leaves the phone.
+test('AI Chat\'s welcome says what web search off really does', async () => {
+  const welcomes = await read('app/app-welcomes.tsx')
+  const ai = welcomes.slice(welcomes.indexOf('export const AI_WELCOME'), welcomes.indexOf('export const P2PMD_WELCOME'))
+  const chat = await read('app/ai/AIChatScreen.tsx')
+  assert.match(chat, /: \{ autoSearch: true, locale: getLanguage\(\) \}/)
+  assert.match(ai, /With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on\./)
+  assert.doesNotMatch(ai, /nothing leaves/i)
+  const policy = await read('PRIVACY.md')
+  const mesh = policy.slice(policy.indexOf('## The AI Mesh'), policy.indexOf('## Backups'))
+  assert.match(mesh, /With Search the web off, nothing goes to DuckDuckGo unless a question clearly needs the web/)
+  assert.doesNotMatch(mesh, /nothing of it leaves/)
+})

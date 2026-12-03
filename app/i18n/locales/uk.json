@@ -2431,7 +2431,7 @@
   "Ask anything": "Запитайте що завгодно",
   "Best fit for this phone": "Найкраще підходить цьому телефону",
   "Chat with AI models that run on your own devices.": "Спілкуйтеся з моделями ШІ, що працюють на ваших власних пристроях.",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "Чати зберігаються на ваших пристроях, а не на сервері. Якщо пошук в інтернеті вимкнено, а модель на цьому телефоні, ніщо його не залишає, і все працює без інтернету.",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "Чати зберігаються на ваших пристроях, а не на сервері. Якщо пошук в інтернеті вимкнено, модель на цьому телефоні працює без інтернету, і лише питання, якому потрібен інтернет, як-от про новини чи погоду, знову вмикає пошук.",
   "Delete this chat?": "Видалити цей чат?",
   "Delete {title}": "Видалити {title}",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "Завантажте модель, що підходить цьому телефону, у «Налаштування > Локальний ШІ» або приєднайтеся до mesh-мережі, створеної PeerSky Desktop.",

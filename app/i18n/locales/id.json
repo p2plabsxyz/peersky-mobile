@@ -2209,7 +2209,7 @@
   "Ask anything": "Tanyakan apa saja",
   "Best fit for this phone": "Paling cocok untuk ponsel ini",
   "Chat with AI models that run on your own devices.": "Mengobrol dengan model AI yang berjalan di perangkat Anda sendiri.",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "Obrolan disimpan di perangkat Anda, bukan di server. Dengan pencarian web nonaktif dan model di ponsel ini, tidak ada yang keluar dari ponsel, dan semuanya berjalan tanpa internet.",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "Obrolan disimpan di perangkat Anda, bukan di server. Dengan pencarian web nonaktif, model di ponsel ini berjalan tanpa internet, dan hanya pertanyaan yang butuh web, seperti berita atau cuaca, yang menyalakan pencarian lagi.",
   "Delete this chat?": "Hapus obrolan ini?",
   "Delete {title}": "Hapus {title}",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "Unduh model yang cocok untuk ponsel ini di Pengaturan > AI Lokal, atau gabung ke mesh yang dibuat PeerSky Desktop.",

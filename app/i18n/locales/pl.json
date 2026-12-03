@@ -2431,7 +2431,7 @@
   "Ask anything": "Zapytaj o cokolwiek",
   "Best fit for this phone": "Najlepszy dla tego telefonu",
   "Chat with AI models that run on your own devices.": "Rozmawiaj z modelami AI, które działają na twoich własnych urządzeniach.",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "Czaty są przechowywane na twoich urządzeniach, nie na serwerze. Gdy wyszukiwanie w sieci jest wyłączone, a model jest na tym telefonie, nic go nie opuszcza i wszystko działa bez internetu.",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "Czaty są przechowywane na twoich urządzeniach, nie na serwerze. Gdy wyszukiwanie w sieci jest wyłączone, model na tym telefonie działa bez internetu, a wyszukiwanie włącza z powrotem tylko pytanie, które potrzebuje sieci, na przykład o wiadomości lub pogodę.",
   "Delete this chat?": "Usunąć ten czat?",
   "Delete {title}": "Usuń {title}",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "Pobierz model pasujący do tego telefonu w Ustawienia > Lokalna AI albo dołącz do sieci mesh utworzonej przez PeerSky Desktop.",

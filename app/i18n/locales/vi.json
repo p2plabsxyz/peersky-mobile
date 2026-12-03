@@ -2209,7 +2209,7 @@
   "Ask anything": "Hỏi gì cũng được",
   "Best fit for this phone": "Phù hợp nhất với điện thoại này",
   "Chat with AI models that run on your own devices.": "Trò chuyện với các mô hình AI chạy trên chính thiết bị của bạn.",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "Các cuộc trò chuyện được lưu trên thiết bị của bạn, không phải trên máy chủ. Khi tắt tìm kiếm web và dùng mô hình trên điện thoại này, không có gì rời khỏi máy, và mọi thứ chạy được khi không có internet.",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "Các cuộc trò chuyện được lưu trên thiết bị của bạn, không phải trên máy chủ. Khi tắt tìm kiếm web, mô hình trên điện thoại này chạy được khi không có internet, và chỉ câu hỏi cần đến web, như tin tức hay thời tiết, mới bật lại tìm kiếm.",
   "Delete this chat?": "Xóa cuộc trò chuyện này?",
   "Delete {title}": "Xóa {title}",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "Tải một mô hình phù hợp với điện thoại này trong Cài đặt > AI cục bộ, hoặc tham gia mạng mesh mà PeerSky Desktop đã tạo.",

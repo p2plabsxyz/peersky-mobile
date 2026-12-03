@@ -2283,7 +2283,7 @@
   "Ask anything": "काहीही विचारा",
   "Best fit for this phone": "या फोनसाठी सर्वात योग्य",
   "Chat with AI models that run on your own devices.": "तुमच्याच डिव्हाइसवर चालणाऱ्या AI मॉडेलशी चॅट करा.",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "चॅट तुमच्या डिव्हाइसवर ठेवल्या जातात, सर्व्हरवर नाही. वेब शोध बंद असेल आणि मॉडेल याच फोनवर असेल, तर फोनबाहेर काहीच जात नाही, आणि सगळे इंटरनेटशिवाय चालते.",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "चॅट तुमच्या डिव्हाइसवर ठेवल्या जातात, सर्व्हरवर नाही. वेब शोध बंद असेल, तर या फोनवरचे मॉडेल इंटरनेटशिवाय चालते, आणि फक्त वेबची गरज असलेला प्रश्न, जसे बातम्या किंवा हवामान, शोध पुन्हा सुरू करतो.",
   "Delete this chat?": "ही चॅट हटवायची?",
   "Delete {title}": "{title} हटवा",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "सेटिंग्ज > लोकल AI मधून या फोनला साजेसे मॉडेल डाउनलोड करा, किंवा PeerSky Desktop ने बनवलेल्या मेशमध्ये सामील व्हा.",

@@ -2283,7 +2283,7 @@
   "Ask anything": "Vraag wat je wilt",
   "Best fit for this phone": "Past het best bij deze telefoon",
   "Chat with AI models that run on your own devices.": "Chat met AI-modellen die op je eigen apparaten draaien.",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "Chats blijven op je apparaten, niet op een server. Met zoeken op het web uit en een model op deze telefoon gaat er niets van de telefoon af, en het werkt zonder internet.",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "Chats blijven op je apparaten, niet op een server. Met zoeken op het web uit werkt een model op deze telefoon zonder internet, en alleen een vraag die het web nodig heeft, zoals nieuws of het weer, zet zoeken weer aan.",
   "Delete this chat?": "Deze chat verwijderen?",
   "Delete {title}": "{title} verwijderen",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "Download er een die op deze telefoon past via Instellingen > Lokale AI, of word lid van de mesh die PeerSky Desktop maakte.",

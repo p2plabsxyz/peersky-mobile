@@ -2209,7 +2209,7 @@
   "Ask anything": "隨便問",
   "Best fit for this phone": "最適合這支手機",
   "Chat with AI models that run on your own devices.": "和在你自己裝置上執行的 AI 模型聊天。",
-  "Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.": "聊天保存在你的裝置上，而不是伺服器上。關閉網路搜尋並使用這支手機上的模型時，什麼都不會離開手機，沒有網路也能用。",
+  "Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.": "聊天保存在你的裝置上，而不是伺服器上。關閉網路搜尋時，這支手機上的模型沒有網路也能用，只有需要網路的問題，例如新聞或天氣，才會重新開啟搜尋。",
   "Delete this chat?": "刪除這個聊天？",
   "Delete {title}": "刪除 {title}",
   "Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.": "在「設定」>「本機 AI」中下載適合這支手機的模型，或加入 PeerSky Desktop 建立的 Mesh 網路。",

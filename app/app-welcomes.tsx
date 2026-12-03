@@ -20,7 +20,7 @@ export const AI_WELCOME: AppWelcomeContent = {
       id: 'private',
       Icon: ShieldLockIcon,
       title: msg('Private and yours'),
-      body: msg('Chats are kept on your devices, not on a server. With web search off and a model on this phone, nothing leaves it, and it works with no internet.')
+      body: msg('Chats are kept on your devices, not on a server. With web search off, a model on this phone works with no internet, and only a question that needs the web, like news or weather, turns search back on.')
     },
     {
       id: 'devices',
