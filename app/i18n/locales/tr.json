@@ -58,6 +58,7 @@
   "Android paused this download and should resume it automatically.": "Android bu indirmeyi duraklattı, kendiliğinden sürdürmesi bekleniyor.",
   "Android phone": "Android telefon",
   "Android puts apps it thinks are unused to sleep, which takes you offline for everyone. Setting PeerSky to unrestricted keeps messages arriving.": "Android, kullanılmadığını düşündüğü uygulamaları uyku moduna alır ve bu sizi herkes için çevrimdışı yapar. PeerSky'ı “Kısıtlanmamış” olarak ayarlamak mesajların gelmeye devam etmesini sağlar.",
+  "Android tablet": "Android tablet",
   "Anybody on the same network can read and change what you send. Do not enter a password or card number here.": "Aynı ağdaki herkes gönderdiklerinizi okuyabilir ve değiştirebilir. Buraya şifre veya kart numarası girmeyin.",
   "Anyone can read how this works": "Nasıl çalıştığını herkes okuyabilir",
   "Anyone can read the code and improve it.": "Kodu herkes okuyabilir ve geliştirebilir.",

@@ -58,6 +58,7 @@
   "Android paused this download and should resume it automatically.": "Android এই ডাউনলোডটি পজ করেছে, এটি নিজে থেকেই আবার চালু হওয়ার কথা।",
   "Android phone": "Android ফোন",
   "Android puts apps it thinks are unused to sleep, which takes you offline for everyone. Setting PeerSky to unrestricted keeps messages arriving.": "Android যেসব অ্যাপ ব্যবহার হচ্ছে না বলে মনে করে সেগুলোকে স্লিপে পাঠিয়ে দেয়, ফলে আপনি সবার কাছে অফলাইন হয়ে যান। PeerSky-কে ‘সীমাবদ্ধ নয়’-এ সেট করলে মেসেজ আসতে থাকে।",
+  "Android tablet": "Android ট্যাবলেট",
   "Anybody on the same network can read and change what you send. Do not enter a password or card number here.": "একই নেটওয়ার্কে থাকা যে কেউ আপনার পাঠানো তথ্য পড়তে ও বদলাতে পারে। এখানে কোনো পাসওয়ার্ড বা কার্ড নম্বর লিখবেন না।",
   "Anyone can read how this works": "যে কেউ পড়ে দেখতে পারেন এটি কীভাবে কাজ করে",
   "Anyone can read the code and improve it.": "যে কেউ কোড পড়তে এবং সেটিকে আরও ভালো করতে পারেন।",

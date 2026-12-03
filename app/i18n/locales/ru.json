@@ -58,6 +58,7 @@
   "Android paused this download and should resume it automatically.": "Android приостановил эту загрузку и должен продолжить её автоматически.",
   "Android phone": "Телефон Android",
   "Android puts apps it thinks are unused to sleep, which takes you offline for everyone. Setting PeerSky to unrestricted keeps messages arriving.": "Android усыпляет приложения, которые считает неиспользуемыми, и тогда для всех вы оказываетесь не в сети. Если выбрать для PeerSky режим «Без ограничений», сообщения будут приходить и дальше.",
+  "Android tablet": "Планшет Android",
   "Anybody on the same network can read and change what you send. Do not enter a password or card number here.": "Любой в этой же сети может прочитать и изменить то, что вы отправляете. Не вводите здесь пароли и номера карт.",
   "Anyone can read how this works": "Любой может прочитать, как это устроено",
   "Anyone can read the code and improve it.": "Любой может прочитать код и улучшить его.",

@@ -58,6 +58,7 @@
   "Android paused this download and should resume it automatically.": "Androidがこのダウンロードを一時停止しました。自動的に再開されるはずです。",
   "Android phone": "Androidスマートフォン",
   "Android puts apps it thinks are unused to sleep, which takes you offline for everyone. Setting PeerSky to unrestricted keeps messages arriving.": "Androidは使われていないと判断したアプリをスリープさせるため、全員からオフラインに見えてしまいます。PeerSkyを「制限なし」に設定すると、メッセージが届き続けます。",
+  "Android tablet": "Androidタブレット",
   "Anybody on the same network can read and change what you send. Do not enter a password or card number here.": "同じネットワーク上の誰でも、送信内容を読んだり変更したりできます。ここでパスワードやカード番号を入力しないでください。",
   "Anyone can read how this works": "誰でも仕組みを確認できます",
   "Anyone can read the code and improve it.": "誰でもコードを読んで改善できます。",

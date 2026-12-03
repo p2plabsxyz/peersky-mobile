@@ -46,6 +46,7 @@ import { tapFeedback } from '../haptics'
 import { t, tp } from '../i18n/i18n.mjs'
 import { describeLinkedDevice, labelLinkedDevices, sortLinkedDevices } from '../linked-devices.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
+import { isTablet } from '../tablet'
 import { QrCodeView } from './QrCodeView'
 import { SettingsSection, useSettingsDarkMode } from './SettingsUI'
 import { classifyLinkDeviceCode, createMobilePairingCode } from './identity-pairing.mjs'
@@ -309,7 +310,7 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
       <SettingsSection title={t('My devices')}>
         <LinkRow
           icon={PhoneIcon}
-          title={Platform.OS === 'ios' ? (Platform.isPad ? 'iPad' : 'iPhone') : t('Android phone')}
+          title={Platform.OS === 'ios' ? (Platform.isPad ? 'iPad' : 'iPhone') : isTablet() ? t('Android tablet') : t('Android phone')}
           trailing={t('This device')}
         />
         {sortLinkedDevices(linkedDevices).map((device: LinkedDevice) => (

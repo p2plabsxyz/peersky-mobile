@@ -129,7 +129,9 @@ test('Link Device is laid out like a sync screen, not a debug page', async () =>
     'This phone',
     'Remove my data from this phone'
   ])
-  assert.match(main, /title=\{Platform\.OS === 'ios' \? \(Platform\.isPad \? 'iPad' : 'iPhone'\) : t\('Android phone'\)\}\s*trailing=\{t\('This device'\)\}/)
+  // An Android tablet is not a phone either (isTablet, as iOS says iPad).
+  assert.match(main, /title=\{Platform\.OS === 'ios' \? \(Platform\.isPad \? 'iPad' : 'iPhone'\) : isTablet\(\) \? t\('Android tablet'\) : t\('Android phone'\)\}\s*trailing=\{t\('This device'\)\}/)
+  assert.match(screen, /import \{ isTablet \} from '\.\.\/tablet'/)
   // The old phone's data goes once a new one is linked, not moved to.
   assert.match(main, /title=\{t\('Remove my data from this phone'\)\}\s*description=\{t\('When you link to a new phone or give this one away\.'\)\}/)
   const questions = await read('app/peerchat/questions.mjs')
