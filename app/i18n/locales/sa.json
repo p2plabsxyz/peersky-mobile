@@ -757,6 +757,12 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "यस्यां दूरवाण्यां भवतः दत्तांशः अस्ति, तस्याम् ‘उपकरणयोजनम्’ उद्घाट्य ‘अन्येन उपकरणेन सह समन्वयः’ इति स्पृशतु। PeerSky Desktop इत्यस्मिन् ‘Settings’ इत्यत्र ‘Link Device’ उद्घाट्य ‘Send from here’ इति चिनोतु।",
   "On this phone": "अस्मिन् दूरभाषे",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "अस्यां दूरवाण्यां ‘Battery’, ‘Background usage limits’ इत्यपि उद्घाटयतु, PeerSky च ‘Sleeping apps’ इत्यस्मात् बहिः करोतु।",
+  "On this phone and {count} more": {
+    "one": "अस्मिन् दूरभाषे अन्यस्मिन् {count} उपकरणे च",
+    "two": "अस्मिन् दूरभाषे अन्ययोः {count} उपकरणयोः च",
+    "other": "अस्मिन् दूरभाषे अन्येषु {count} उपकरणेषु च"
+  },
+  "On this phone and {device}": "अस्मिन् दूरभाषे {device} इत्यस्मिन् च",
   "On your desktop - {size}": "भवतः सङ्गणके - {size}",
   "On your desktop {number} - {size}": "भवतः सङ्गणके {number} - {size}",
   "On your phone - {size}": "भवतः दूरवाण्याम् - {size}",
@@ -2215,6 +2221,12 @@
   "Now saving": "इदानीं रक्ष्यते",
   "On This Device": "अस्मिन् उपकरणे",
   "On this device": "अस्मिन् उपकरणे",
+  "On this device and {count} more": {
+    "one": "अस्मिन् उपकरणे अन्यस्मिन् {count} उपकरणे च",
+    "two": "अस्मिन् उपकरणे अन्ययोः {count} उपकरणयोः च",
+    "other": "अस्मिन् उपकरणे अन्येषु {count} उपकरणेषु च"
+  },
+  "On this device and {device}": "अस्मिन् उपकरणे {device} इत्यस्मिन् च",
   "One": "एकम्",
   "Open GitHub?": "GitHub उद्घाटयेत् किम्?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "स्थानीयगीतानि hyper:// भाण्डारे प्रकाशयितुं PeerTunes, PeerSky इत्यस्मिन् उद्घाटयतु।",

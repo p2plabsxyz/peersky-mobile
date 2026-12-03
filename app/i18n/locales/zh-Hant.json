@@ -755,6 +755,10 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "在存有你資料的手機上開啟「連結裝置」，然後點一下「與其他裝置同步」。在 PeerSky Desktop 上，開啟「Settings」中的「Link Device」，然後選擇「Send from here」。",
   "On this phone": "在這支手機上",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "在這支手機上，也請開啟「電池」>「背景使用限制」，並將 PeerSky 從「休眠應用程式」中移除。",
+  "On this phone and {count} more": {
+    "other": "在這支手機和另外 {count} 台裝置上"
+  },
+  "On this phone and {device}": "在這支手機和 {device} 上",
   "On your desktop - {size}": "在你的電腦上 - {size}",
   "On your desktop {number} - {size}": "在你的電腦 {number} 上 - {size}",
   "On your phone - {size}": "在你的手機上 - {size}",
@@ -2097,6 +2101,10 @@
   "Now saving": "正在儲存",
   "On This Device": "已儲存到此裝置",
   "On this device": "在此裝置上",
+  "On this device and {count} more": {
+    "other": "在此裝置和另外 {count} 台裝置上"
+  },
+  "On this device and {device}": "在此裝置和 {device} 上",
   "One": "單曲",
   "Open GitHub?": "要開啟 GitHub 嗎？",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "若要將本機歌曲發布到 hyper:// 網路硬碟，請在 PeerSky 中開啟 PeerTunes。",

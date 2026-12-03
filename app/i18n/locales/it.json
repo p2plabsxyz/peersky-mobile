@@ -756,6 +756,11 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "Sul telefono che ha i tuoi dati, apri Collega dispositivo e tocca Sincronizza con un altro dispositivo. In PeerSky Desktop, apri \"Link Device\" in \"Settings\" e scegli \"Send from here\".",
   "On this phone": "Su questo telefono",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "Su questo telefono apri anche Batteria, Limiti di utilizzo in background, e togli PeerSky dalle App in sospensione.",
+  "On this phone and {count} more": {
+    "one": "Su questo telefono e {count} altro",
+    "other": "Su questo telefono e altri {count}"
+  },
+  "On this phone and {device}": "Su questo telefono e {device}",
   "On your desktop - {size}": "Sul tuo computer - {size}",
   "On your desktop {number} - {size}": "Sul tuo computer {number} - {size}",
   "On your phone - {size}": "Sul tuo telefono - {size}",
@@ -2156,6 +2161,11 @@
   "Now saving": "Salvataggio di",
   "On This Device": "Sul dispositivo",
   "On this device": "Su questo dispositivo",
+  "On this device and {count} more": {
+    "one": "Su questo dispositivo e {count} altro",
+    "other": "Su questo dispositivo e altri {count}"
+  },
+  "On this device and {device}": "Su questo dispositivo e {device}",
   "One": "Uno",
   "Open GitHub?": "Aprire GitHub?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "Apri PeerTunes in PeerSky per pubblicare brani locali su un drive hyper://.",

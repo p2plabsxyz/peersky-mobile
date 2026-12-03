@@ -934,12 +934,26 @@ export function describeAIDeviceModels (device) {
 }
 
 /**
- * Which devices have a model: "On Studio Mac", or "On Studio Mac and 2
- * more"; "On this phone", or "On this device" on a tablet (aiDeviceWords).
+ * Every place a model is, this device first: "On this phone and Studio Mac",
+ * "On this phone and 2 more", "On Studio Mac", "On Studio Mac and 2 more".
+ * On an iPad or an Android tablet it says "this device" (aiDeviceWords).
+ * Never a promise of where it runs: the mesh picks that, steered only by
+ * Prefer and Never use, and the line under the answer says.
  */
 export function describeAIModelDevices (model, { tablet = false } = {}) {
   const devices = Array.isArray(model?.devices) ? model.devices : []
-  if (model?.local === true) return onThisDevice(tablet)
+  if (model?.local === true) {
+    if (devices.length === 0) return onThisDevice(tablet)
+    if (devices.length === 1) {
+      const device = aiDeviceLabel(devices[0])
+      return tablet === true
+        ? t('On this device and {device}', { device })
+        : t('On this phone and {device}', { device })
+    }
+    return tablet === true
+      ? tp({ one: 'On this device and {count} more', other: 'On this device and {count} more' }, devices.length)
+      : tp({ one: 'On this phone and {count} more', other: 'On this phone and {count} more' }, devices.length)
+  }
   if (devices.length === 0) return ''
   const device = aiDeviceLabel(devices[0])
   if (devices.length === 1) return t('On {device}', { device })

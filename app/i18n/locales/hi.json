@@ -756,6 +756,11 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "जिस फ़ोन पर आपका डेटा है, उस पर ‘डिवाइस लिंक करें’ खोलें और ‘दूसरे डिवाइस से सिंक करें’ पर टैप करें। PeerSky Desktop पर ‘Settings’ में ‘Link Device’ खोलें और ‘Send from here’ चुनें।",
   "On this phone": "इस फ़ोन पर",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "इस फ़ोन पर ‘बैटरी’, ‘बैकग्राउंड उपयोग की सीमाएँ’ भी खोलें, और PeerSky को ‘स्लीपिंग ऐप्स’ से बाहर निकालें।",
+  "On this phone and {count} more": {
+    "one": "इस फ़ोन और {count} अन्य डिवाइस पर",
+    "other": "इस फ़ोन और {count} अन्य डिवाइस पर"
+  },
+  "On this phone and {device}": "इस फ़ोन और {device} पर",
   "On your desktop - {size}": "आपके डेस्कटॉप पर - {size}",
   "On your desktop {number} - {size}": "आपके डेस्कटॉप {number} पर - {size}",
   "On your phone - {size}": "आपके फ़ोन पर - {size}",
@@ -2156,6 +2161,11 @@
   "Now saving": "अभी सेव हो रहा है",
   "On This Device": "इस डिवाइस पर",
   "On this device": "इस डिवाइस पर",
+  "On this device and {count} more": {
+    "one": "इस डिवाइस और {count} अन्य डिवाइस पर",
+    "other": "इस डिवाइस और {count} अन्य डिवाइस पर"
+  },
+  "On this device and {device}": "इस डिवाइस और {device} पर",
   "One": "एक",
   "Open GitHub?": "GitHub खोलें?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "लोकल गानों को hyper:// ड्राइव पर पब्लिश करने के लिए PeerTunes को PeerSky में खोलें।",

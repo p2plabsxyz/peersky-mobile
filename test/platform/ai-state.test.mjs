@@ -413,6 +413,10 @@ describe('devices and models in words', () => {
     assert.equal(describeAIModelDevices({ devices: [{ id: STUDIO, name: 'Studio Mac' }] }), 'On Studio Mac')
     assert.equal(describeAIModelDevices({ devices: [{ id: STUDIO, name: 'Studio Mac' }, { id: LAPTOP, name: '' }] }), 'On Studio Mac and 1 more')
     assert.equal(describeAIModelDevices({ devices: [{ id: LAPTOP, name: '' }, { id: STUDIO }, { id: PHONE }] }), 'On Device bbbbbb and 2 more')
+    // Every place it is, this phone first: the menu promises none.
+    assert.equal(describeAIModelDevices({ local: true, devices: [] }), 'On this phone')
+    assert.equal(describeAIModelDevices({ local: true, devices: [{ id: STUDIO, name: 'Studio Mac' }] }), 'On this phone and Studio Mac')
+    assert.equal(describeAIModelDevices({ local: true, devices: [{ id: STUDIO, name: 'Studio Mac' }, { id: LAPTOP, name: '' }] }), 'On this phone and 2 more')
     assert.equal(formatAIModelSize(563036064), '537 MB')
     assert.equal(formatAIModelSize(4.7 * 1024 ** 3), '4.7 GB')
     assert.equal(formatAIModelSize(0), '')
@@ -1027,6 +1031,8 @@ describe('models in Settings > Local AI', () => {
     assert.equal(describeAIRoute({ local: true }, [], tablet), 'On this device')
     assert.equal(describeAIModelDevices({ local: true }, tablet), 'On this device')
     assert.equal(describeAIModelDevices({ local: true }), 'On this phone')
+    assert.equal(describeAIModelDevices({ local: true, devices: [{ id: STUDIO, name: 'Studio Mac' }] }, tablet), 'On this device and Studio Mac')
+    assert.equal(describeAIModelDevices({ local: true, devices: [{ id: STUDIO, name: 'Studio Mac' }, { id: LAPTOP, name: '' }] }, tablet), 'On this device and 2 more')
     // Another device is named the same way on both.
     assert.equal(describeAIAnswerLine('Qwen3 8B', { executorName: 'Studio Mac' }, [], tablet), 'Qwen3 8B · On Studio Mac')
     assert.equal(describeAILending({ lending: true }, { inMesh: true, tablet: true }), 'Your other devices can use the model on this device now.')

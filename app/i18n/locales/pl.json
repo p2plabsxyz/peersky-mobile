@@ -758,6 +758,13 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "Na telefonie z twoimi danymi otwórz „Połącz urządzenie” i stuknij „Synchronizuj z innym urządzeniem”. W PeerSky Desktop otwórz „Link Device” w „Settings” i wybierz „Send from here”.",
   "On this phone": "Na tym telefonie",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "Na tym telefonie otwórz też Bateria > Limity użycia w tle i usuń PeerSky z listy „Uśpione aplikacje”.",
+  "On this phone and {count} more": {
+    "one": "Na tym telefonie i {count} innym",
+    "few": "Na tym telefonie i {count} innych",
+    "many": "Na tym telefonie i {count} innych",
+    "other": "Na tym telefonie i {count} innych"
+  },
+  "On this phone and {device}": "Na tym telefonie i urządzeniu {device}",
   "On your desktop - {size}": "Na twoim komputerze - {size}",
   "On your desktop {number} - {size}": "Na twoim komputerze {number} - {size}",
   "On your phone - {size}": "Na twoim telefonie - {size}",
@@ -2274,6 +2281,13 @@
   "Now saving": "Zapisywanie:",
   "On This Device": "Na urządzeniu",
   "On this device": "Na tym urządzeniu",
+  "On this device and {count} more": {
+    "one": "Na tym urządzeniu i {count} innym",
+    "few": "Na tym urządzeniu i {count} innych",
+    "many": "Na tym urządzeniu i {count} innych",
+    "other": "Na tym urządzeniu i {count} innych"
+  },
+  "On this device and {device}": "Na tym urządzeniu i urządzeniu {device}",
   "One": "Jeden utwór",
   "Open GitHub?": "Otworzyć GitHub?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "Otwórz PeerTunes w PeerSky, aby opublikować lokalne utwory na dysku hyper://.",

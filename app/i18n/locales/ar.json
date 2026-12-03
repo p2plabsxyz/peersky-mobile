@@ -760,6 +760,15 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "على الهاتف الذي يحتوي على بياناتك، افتح «ربط جهاز» واضغط «المزامنة مع جهاز آخر». وعلى PeerSky Desktop، افتح «Link Device» في «Settings» واختر «Send from here».",
   "On this phone": "على هذا الهاتف",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "على هذا الهاتف، افتح أيضًا «البطارية»، ثم «حدود الاستخدام في الخلفية»، وأخرج PeerSky من «التطبيقات الخاملة».",
+  "On this phone and {count} more": {
+    "zero": "على هذا الهاتف و{count} جهاز آخر",
+    "one": "على هذا الهاتف و{count} جهاز آخر",
+    "two": "على هذا الهاتف و{count} جهاز آخر",
+    "few": "على هذا الهاتف و{count} أجهزة أخرى",
+    "many": "على هذا الهاتف و{count} جهازًا آخر",
+    "other": "على هذا الهاتف و{count} جهاز آخر"
+  },
+  "On this phone and {device}": "على هذا الهاتف و{device}",
   "On your desktop - {size}": "على الكمبيوتر - {size}",
   "On your desktop {number} - {size}": "على الكمبيوتر {number} - {size}",
   "On your phone - {size}": "على هاتفك - {size}",
@@ -2392,6 +2401,15 @@
   "Now saving": "جارٍ حفظ",
   "On This Device": "على هذا الجهاز",
   "On this device": "على هذا الجهاز",
+  "On this device and {count} more": {
+    "zero": "على هذا الجهاز و{count} جهاز آخر",
+    "one": "على هذا الجهاز و{count} جهاز آخر",
+    "two": "على هذا الجهاز و{count} جهاز آخر",
+    "few": "على هذا الجهاز و{count} أجهزة أخرى",
+    "many": "على هذا الجهاز و{count} جهازًا آخر",
+    "other": "على هذا الجهاز و{count} جهاز آخر"
+  },
+  "On this device and {device}": "على هذا الجهاز و{device}",
   "One": "أغنية واحدة",
   "Open GitHub?": "هل تريد فتح GitHub؟",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "افتح PeerTunes في PeerSky لنشر الأغاني المحلية على مساحة تخزين hyper://.",

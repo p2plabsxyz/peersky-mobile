@@ -755,6 +755,10 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "Trên điện thoại có dữ liệu của bạn, mở Liên kết thiết bị và nhấn Đồng bộ với thiết bị khác. Trên PeerSky Desktop, mở Link Device trong Settings và chọn Send from here.",
   "On this phone": "Trên điện thoại này",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "Trên điện thoại này, hãy mở thêm Pin, Giới hạn sử dụng trong nền, rồi đưa PeerSky ra khỏi Ứng dụng ngủ.",
+  "On this phone and {count} more": {
+    "other": "Trên điện thoại này và {count} thiết bị khác"
+  },
+  "On this phone and {device}": "Trên điện thoại này và {device}",
   "On your desktop - {size}": "Trên máy tính của bạn - {size}",
   "On your desktop {number} - {size}": "Trên máy tính {number} của bạn - {size}",
   "On your phone - {size}": "Trên điện thoại của bạn - {size}",
@@ -2097,6 +2101,10 @@
   "Now saving": "Đang lưu",
   "On This Device": "Trên thiết bị này",
   "On this device": "Trên thiết bị này",
+  "On this device and {count} more": {
+    "other": "Trên thiết bị này và {count} thiết bị khác"
+  },
+  "On this device and {device}": "Trên thiết bị này và {device}",
   "One": "Một bài",
   "Open GitHub?": "Mở GitHub?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "Hãy mở PeerTunes trong PeerSky để xuất bản bài hát trên máy lên drive hyper://.",

@@ -755,6 +755,10 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "데이터가 있는 휴대폰에서 '기기 연결'을 열고 '다른 기기와 동기화'를 탭하세요. PeerSky Desktop에서는 'Settings'의 'Link Device'를 열고 'Send from here'를 선택하세요.",
   "On this phone": "이 휴대폰에서",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "이 휴대폰에서는 배터리 > 백그라운드 사용 제한도 열고, '절전 앱'에서 PeerSky를 빼 주세요.",
+  "On this phone and {count} more": {
+    "other": "이 휴대폰 외 {count}대에서"
+  },
+  "On this phone and {device}": "이 휴대폰과 {device}에서",
   "On your desktop - {size}": "데스크톱에 있음 - {size}",
   "On your desktop {number} - {size}": "데스크톱 {number}에 있음 - {size}",
   "On your phone - {size}": "휴대폰에 있음 - {size}",
@@ -2097,6 +2101,10 @@
   "Now saving": "저장 중:",
   "On This Device": "이 기기에 저장됨",
   "On this device": "이 기기에서",
+  "On this device and {count} more": {
+    "other": "이 기기 외 {count}대에서"
+  },
+  "On this device and {device}": "이 기기와 {device}에서",
   "One": "한 곡",
   "Open GitHub?": "GitHub를 열까요?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "이 기기의 노래를 hyper:// 드라이브에 게시하려면 PeerSky에서 PeerTunes를 여세요.",

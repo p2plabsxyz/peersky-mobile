@@ -756,6 +756,11 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "Verilerinizin olduğu telefonda “Cihaz bağla” bölümünü açın ve “Başka bir cihazla eşitle” seçeneğine dokunun. PeerSky Desktop'ta “Settings” içinde “Link Device” bölümünü açın ve “Send from here” seçeneğini seçin.",
   "On this phone": "Bu telefonda",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "Bu telefonda ayrıca Pil > Arka plan kullanım sınırları bölümünü açın ve PeerSky'ı “Uyuyan uygulamalar” listesinden çıkarın.",
+  "On this phone and {count} more": {
+    "one": "Bu telefonda ve {count} cihazda daha",
+    "other": "Bu telefonda ve {count} cihazda daha"
+  },
+  "On this phone and {device}": "Bu telefonda ve {device} üzerinde",
   "On your desktop - {size}": "Bilgisayarınızda - {size}",
   "On your desktop {number} - {size}": "Bilgisayar {number} cihazınızda - {size}",
   "On your phone - {size}": "Telefonunuzda - {size}",
@@ -2156,6 +2161,11 @@
   "Now saving": "Kaydediliyor:",
   "On This Device": "Bu cihazda",
   "On this device": "Bu cihazda",
+  "On this device and {count} more": {
+    "one": "Bu cihazda ve {count} cihazda daha",
+    "other": "Bu cihazda ve {count} cihazda daha"
+  },
+  "On this device and {device}": "Bu cihazda ve {device} üzerinde",
   "One": "Tek şarkı",
   "Open GitHub?": "GitHub açılsın mı?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "Yerel şarkıları bir hyper:// sürücüsünde yayımlamak için PeerTunes'u PeerSky'da açın.",

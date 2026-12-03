@@ -758,6 +758,13 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "На телефоні, де є ваші дані, відкрийте розділ «Прив'язка пристрою» й торкніться «Синхронізація з іншим пристроєм». У PeerSky Desktop відкрийте «Link Device» у «Settings» і виберіть «Send from here».",
   "On this phone": "На цьому телефоні",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "На цьому телефоні також відкрийте «Батарея», «Обмеження використання у фоні» й приберіть PeerSky зі списку «Сплячі програми».",
+  "On this phone and {count} more": {
+    "one": "На цьому телефоні і ще {count}",
+    "few": "На цьому телефоні і ще {count}",
+    "many": "На цьому телефоні і ще {count}",
+    "other": "На цьому телефоні і ще {count}"
+  },
+  "On this phone and {device}": "На цьому телефоні та пристрої {device}",
   "On your desktop - {size}": "На вашому комп'ютері - {size}",
   "On your desktop {number} - {size}": "На вашому комп'ютері {number} - {size}",
   "On your phone - {size}": "На вашому телефоні - {size}",
@@ -2274,6 +2281,13 @@
   "Now saving": "Зберігається:",
   "On This Device": "На пристрої",
   "On this device": "На цьому пристрої",
+  "On this device and {count} more": {
+    "one": "На цьому пристрої і ще {count}",
+    "few": "На цьому пристрої і ще {count}",
+    "many": "На цьому пристрої і ще {count}",
+    "other": "На цьому пристрої і ще {count}"
+  },
+  "On this device and {device}": "На цьому пристрої та на пристрої {device}",
   "One": "Одна пісня",
   "Open GitHub?": "Відкрити GitHub?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "Відкрийте PeerTunes у PeerSky, щоб опублікувати локальні пісні на диску hyper://.",

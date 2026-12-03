@@ -755,6 +755,10 @@
   "On the phone that has your data, open Link Device and tap Sync with another device. On PeerSky Desktop, open Link Device in Settings and choose Send from here.": "Di ponsel yang menyimpan data Anda, buka Tautkan Perangkat lalu ketuk Sinkronkan dengan perangkat lain. Di PeerSky Desktop, buka Link Device di Settings lalu pilih Send from here.",
   "On this phone": "Di ponsel ini",
   "On this phone also open Battery, Background usage limits, and take PeerSky out of Sleeping apps.": "Di ponsel ini, buka juga Baterai, Batas penggunaan latar belakang, lalu keluarkan PeerSky dari Aplikasi tidur.",
+  "On this phone and {count} more": {
+    "other": "Di ponsel ini dan {count} lainnya"
+  },
+  "On this phone and {device}": "Di ponsel ini dan {device}",
   "On your desktop - {size}": "Di desktop Anda - {size}",
   "On your desktop {number} - {size}": "Di desktop {number} Anda - {size}",
   "On your phone - {size}": "Di ponsel Anda - {size}",
@@ -2097,6 +2101,10 @@
   "Now saving": "Sedang menyimpan",
   "On This Device": "Di Perangkat Ini",
   "On this device": "Di perangkat ini",
+  "On this device and {count} more": {
+    "other": "Di perangkat ini dan {count} lainnya"
+  },
+  "On this device and {device}": "Di perangkat ini dan {device}",
   "One": "Satu",
   "Open GitHub?": "Buka GitHub?",
   "Open PeerTunes in PeerSky to publish local songs to a hyper:// drive.": "Buka PeerTunes di PeerSky untuk memublikasikan lagu dari perangkat ini ke drive hyper://.",
