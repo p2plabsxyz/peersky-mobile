@@ -193,7 +193,8 @@ describe('the phone with model auto and two desktops', () => {
     // A greeting: the small model, on the faster desktop.
     const easy = await client.chatStart({ messages: HI })
     assert.equal(easy.ok, true, JSON.stringify(easy))
-    assert.deepEqual(easy.model, { id: SMALL.id, name: 'Qwen3.5-0.8B', alias: 'qwen3.5-0.8b:q4_0' })
+    // With its size, which tells the web search a small model.
+    assert.deepEqual(easy.model, { id: SMALL.id, name: 'Qwen3.5-0.8B', alias: 'qwen3.5-0.8b:q4_0', bytes: SMALL.bytes })
     const easyRead = await readAll(easy.streamId)
     assert.equal(easyRead.text, 'Hello, phone.')
     assert.equal(easyRead.route.executor, studio.mesh.id)

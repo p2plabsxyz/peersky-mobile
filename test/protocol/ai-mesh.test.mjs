@@ -436,7 +436,8 @@ describe('the phone in an AI mesh', () => {
     const started = await client.chatStart({ messages: [{ role: 'system', content: 'Be brief.' }, ...HI] })
     assert.equal(started.ok, true)
     assert.match(started.streamId, /^[0-9a-f]{32}$/)
-    assert.deepEqual(started.model, { id: model.id, name: 'Qwen3.5-0.8B', alias: 'qwen3.5-0.8b:q4_0' })
+    // With its size, which tells the web search a small model.
+    assert.deepEqual(started.model, { id: model.id, name: 'Qwen3.5-0.8B', alias: 'qwen3.5-0.8b:q4_0', bytes: model.bytes })
 
     let from = 0
     let text = ''
@@ -574,8 +575,9 @@ describe('the phone in an AI mesh', () => {
       assert.deepEqual(last.search.sources.map((source) => [source.n, source.url]), [[1, 'https://animals.example.com/fastest'], [2, 'https://birds.example.org/falcon']])
       assert.equal(last.search.searched, true)
       assert.equal(last.search.reason, null)
-      // What the model wrote is searched, with the question itself.
-      assert.ok(last.search.queries.includes('Hello, phone'))
+      // A small model's words are searched only when they are about the
+      // question: "Hello, phone" is not, so the question goes alone.
+      assert.deepEqual(last.search.queries, ['Which animal is fastest?'])
       assert.deepEqual(web.locales, ['pt-BR'])
       // One form post a query, then the two pages.
       assert.equal(web.asked.filter((entry) => entry.method === 'POST').length, last.search.queries.length)
