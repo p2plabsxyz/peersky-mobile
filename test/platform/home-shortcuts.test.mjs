@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { describe, test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 
-import { HOME_SHORTCUTS, parseHomeShortcut, parsePeerTunesWidgetTap } from '../../app/home-shortcuts.mjs'
+import { parseAppLink } from '../../app/browser-permissions.mjs'
+import { getBrowserRequestAction } from '../../app/browser-shell.mjs'
+import { HOME_SHORTCUTS, KEYED_SHORTCUTS, canRunShortcut, parseHomeShortcut, parsePeerTunesWidgetTap } from '../../app/home-shortcuts.mjs'
 import { SHORTCUT_TEXT } from '../../app/i18n/native-strings.mjs'
 
 const require = createRequire(import.meta.url)
@@ -90,6 +92,9 @@ describe('quick actions on the app icon', () => {
       assert.equal(parseHomeShortcut(`peersky://shortcut/${name}?url=https%3A%2F%2Fexample.com`), null, name)
     }
     assert.deepEqual(parseHomeShortcut(`peersky://shortcut/open?url=${encodeURIComponent('peersky://p2p/')}`), { name: 'open', target: 'peersky://p2p/' })
+    for (const name of ['private-search', 'bookmarks']) {
+      assert.equal(canRunShortcut(parseHomeShortcut(`peersky://shortcut/${name}`), null), true, name)
+    }
 
     const handled = app.slice(app.indexOf('if (!browserSessionReady || !pendingHomeShortcutUrl) return'), app.indexOf('}, [browserSessionReady, isBooting, pendingHomeShortcutUrl])'))
     const branch = (name) => handled.slice(handled.indexOf(`shortcut?.name === '${name}') {`), handled.indexOf('} else if', handled.indexOf(`shortcut?.name === '${name}') {`)))
@@ -177,10 +182,45 @@ describe('quick actions on the app icon', () => {
     assert.throws(() => plugin.addShortcutsToAppDelegate('class AppDelegate {}'), /quick actions/)
   })
 
+  // Any app or web page can open a peersky:// link: another app, a page in
+  // another browser, a QR code, a link shared to PeerSky. Burn and Clear all
+  // P2P data cannot be undone, so only their lock screen buttons, which add
+  // this install's key, get them done. From anywhere else nothing happens.
+  test('burn and clear all P2P data only with the lock screen buttons\' key', () => {
+    const key = 'a1'.repeat(32)
+    assert.deepEqual(KEYED_SHORTCUTS, ['burn', 'clear-p2p-data'])
+    for (const name of KEYED_SHORTCUTS) {
+      const link = `peersky://shortcut/${name}?key=${key}`
+      assert.deepEqual(parseHomeShortcut(link), { name, key })
+      assert.equal(canRunShortcut(parseHomeShortcut(link), key), true, name)
+      // Without the key, with another, or with none kept: nothing.
+      assert.equal(canRunShortcut(parseHomeShortcut(`peersky://shortcut/${name}`), key), false, name)
+      assert.equal(canRunShortcut(parseHomeShortcut(`peersky://shortcut/${name}?key=${'b2'.repeat(32)}`), key), false, name)
+      for (const kept of [null, undefined, '', 'short', key.toUpperCase()]) {
+        assert.equal(canRunShortcut(parseHomeShortcut(link), kept), false, `${name} ${kept}`)
+      }
+      // A link with anything else in it is not a shortcut at all.
+      for (const query of [`key=${key.slice(1)}`, `key=${key}&x=1`, `x=1&key=${key}`, `key=${key.toUpperCase()}`, 'key=']) {
+        assert.equal(parseHomeShortcut(`peersky://shortcut/${name}?${query}`), null, query)
+      }
+    }
+    // The others take no key, and run as they always have.
+    for (const name of [...HOME_SHORTCUTS, 'search', 'private-search', 'bookmarks']) {
+      assert.equal(parseHomeShortcut(`peersky://shortcut/${name}?key=${key}`), null, name)
+      assert.equal(canRunShortcut(parseHomeShortcut(`peersky://shortcut/${name}`), null), true, name)
+    }
+    assert.equal(canRunShortcut(null, key), false)
+
+    // Checked where every link comes in, with the key the widgets keep. A
+    // link that may not run is done with, and goes nowhere else.
+    assert.match(app, /const shortcut = parseHomeShortcut\(url\)\n\s+if \(shortcut\) \{\n\s+if \(canRunShortcut\(shortcut, readLockScreenKey\(\)\)\) setPendingHomeShortcutUrl\(url\)\n\s+else settleIncomingUrl\(url\)\n\s+return\n\s+\}/)
+    assert.equal(app.match(/setPendingHomeShortcutUrl\(url\)/g).length, 1)
+  })
+
   // Marked as something done in the app, a quick action that started it
   // opened the app without the tabs from last time.
   test('go on top of last time\'s tabs', () => {
-    assert.match(app, /if \(parseHomeShortcut\(url\)\) \{\s+setPendingHomeShortcutUrl\(url\)\s+return\s+\}/)
+    assert.match(app, /if \(canRunShortcut\(shortcut, readLockScreenKey\(\)\)\) setPendingHomeShortcutUrl\(url\)/)
     assert.match(app, /if \(!browserSessionReady \|\| !pendingHomeShortcutUrl\) return/)
   })
 
@@ -195,5 +235,75 @@ describe('quick actions on the app icon', () => {
     // until it went through the address bar's rules first.
     assert.match(app, /const target = normalizeBrowserAddress\(\s+value,/)
     assert.match(app, /if \(!createBrowserTab\(target\)\) void loadBrowserUrl\(target\)/)
+  })
+})
+
+// No page in PeerSky reaches a shortcut, any of them. A tab refuses a
+// peersky:// address, by a link, a redirect, a form or a frame. What a WebView
+// refuses must not then go to the phone to open: react-native-webview hands an
+// address outside a WebView's originWhitelist to the phone, and the phone
+// hands a peersky:// one straight back to PeerSky as a link from another app.
+// Nor does an intent:// link to PeerSky go out, which Android opens the same
+// way.
+describe('a page in PeerSky', () => {
+  const shortcuts = [...HOME_SHORTCUTS, 'search', 'open?url=https%3A%2F%2Fexample.com', 'private-search', 'burn', 'bookmarks', 'clear-p2p-data']
+
+  test('cannot send a tab to a shortcut', () => {
+    for (const name of shortcuts) {
+      for (const request of [
+        { navigationType: 'click', tapped: true },
+        { navigationType: 'other' },
+        { navigationType: 'formsubmit', tapped: true },
+        { navigationType: 'other', isTopFrame: false }
+      ]) {
+        for (const currentSourceKind of ['web', 'hyper']) {
+          const action = getBrowserRequestAction({ requestUrl: `peersky://shortcut/${name}`, currentSourceKind, appStoreLinks: true, ...request })
+          assert.equal(action.action, 'block', `${name} ${currentSourceKind} ${JSON.stringify(request)}`)
+        }
+      }
+      // A new window asks the same.
+      assert.equal(getBrowserRequestAction({ requestUrl: `peersky://shortcut/${name}`, currentSourceKind: 'web' }).action, 'block', name)
+    }
+  })
+
+  test('leaves no address for the phone to open by itself', async () => {
+    const app = new URL('../../app/', import.meta.url)
+    const files = (await readdir(app, { recursive: true })).filter((file) => file.endsWith('.tsx'))
+    const webViews = []
+    for (const file of files) {
+      const source = await readFile(new URL(file, app), 'utf8')
+      for (const [, , props] of source.matchAll(/^( *)<WebView\b([\s\S]*?)^\1\/>/gm)) webViews.push({ file, props })
+    }
+    // The tabs, P2PMD, the picture preview, the reader, the folder viewer,
+    // PeerTunes, the picture check and the one that clears browser data.
+    assert.equal(webViews.length, 8)
+    for (const { file, props } of webViews) {
+      assert.match(props, /\soriginWhitelist=\{\['\*'\]\}\n/, file)
+    }
+    // The picture preview shows web addresses only, as its list said.
+    const sheet = webViews.find(({ file }) => file === 'BrowserMediaSheet.tsx').props
+    assert.match(sheet, /onShouldStartLoadWithRequest=\{\(request\) => isWebUrl\(request\.url\)\}/)
+  })
+
+  test('cannot open PeerSky through an intent:// link', () => {
+    for (const url of [
+      'intent://shortcut/burn#Intent;scheme=peersky;end',
+      'intent://shortcut/clear-p2p-data/#Intent;scheme=PeerSky;end',
+      'intent://shortcut/paste#Intent;action=android.intent.action.VIEW;scheme=peer%73ky;end',
+      'intent://shortcut/new-tab#Intent;scheme=https;scheme=peersky;end',
+      'intent:peersky://shortcut/burn#Intent;end',
+      'intent:PEERSKY://shortcut/burn#Intent;package=com.example;end',
+      'intent://p2p/peerchat/#Intent;scheme=peersky;end',
+      'intent://shortcut/burn#Intent;scheme=%E0%A4%A;end'
+    ]) {
+      assert.equal(parseAppLink(url), null, url)
+    }
+    // Another app's own, as before.
+    for (const url of [
+      'intent://scan/#Intent;scheme=zxing;package=com.example.scanner;end',
+      'intent://example.com/peersky#Intent;scheme=https;package=com.example.app;end'
+    ]) {
+      assert.equal(parseAppLink(url)?.url, url, url)
+    }
   })
 })

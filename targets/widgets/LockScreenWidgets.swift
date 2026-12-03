@@ -3,8 +3,9 @@ import WidgetKit
 
 // The lock screen buttons, as DuckDuckGo has them. Each opens PeerSky and does
 // its one thing straight away (app/index.tsx), Burn and Clear all P2P data
-// without asking first. Only the picture shows, on the lock screen's own
-// glass, which iOS tints to suit the wallpaper.
+// without asking first. Those two only with the key their links carry, which
+// no other app or web page has (WidgetLinks). Only the picture shows, on the
+// lock screen's own glass, which iOS tints to suit the wallpaper.
 
 struct LockScreenEntry: TimelineEntry {
   let date: Date
@@ -82,9 +83,11 @@ struct ClearP2PDataLockScreenWidget: Widget {
   }
 }
 
+// The link is read each time the button is drawn, so Burn's and Clear all
+// P2P data's carry the key the App Group holds then.
 private func lockScreenButton<Icon: View>(
   kind: String,
-  link: URL,
+  link: @autoclosure @escaping () -> URL,
   label: LocalizedStringKey,
   @ViewBuilder icon: @escaping () -> Icon
 ) -> some WidgetConfiguration {
@@ -95,7 +98,7 @@ private func lockScreenButton<Icon: View>(
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(label))
-    .widgetURL(link)
+    .widgetURL(link())
     .containerBackground(for: .widget) { Color.clear }
   }
   .supportedFamilies([.accessoryCircular])

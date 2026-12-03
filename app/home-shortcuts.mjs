@@ -12,12 +12,23 @@ export const HOME_SHORTCUTS = Object.freeze(['paste', 'new-tab', 'incognito', 'a
 // asking first.
 const WIDGET_SHORTCUTS = Object.freeze(['search', 'open', 'private-search', 'burn', 'bookmarks', 'clear-p2p-data'])
 
+// Burn and Clear all P2P data cannot be undone, and any app or web page can
+// open a peersky:// link. So their lock screen buttons add a key of this
+// install's own, which the widgets make and keep in the App Group, where only
+// PeerSky and its widgets can read it (targets/widgets). Without that key the
+// link does nothing. A question instead would be one any app or page could
+// put in front of the person, and Burn in the menu and Clear all P2P data in
+// Settings are still there.
+export const KEYED_SHORTCUTS = Object.freeze(['burn', 'clear-p2p-data'])
+const LOCK_SCREEN_KEY = /^[0-9a-f]{64}$/
+
 const MAX_TARGET_LENGTH = 4096
 const OPENABLE_TARGET = /^(https?|hyper|peersky):\/\//i
 
 /**
  * The action a peersky://shortcut/ link stands for, as { name, target }, or
- * null for any other link. Only "open" has a target.
+ * null for any other link. Only "open" has a target. Burn and Clear all P2P
+ * data come with the key their buttons add, as { name, key }.
  */
 export function parseHomeShortcut (url) {
   const match = /^peersky:\/\/shortcut\/([a-z0-9-]+)\/?(?:\?([^#]*))?$/i.exec(String(url || '').trim())
@@ -26,8 +37,10 @@ export function parseHomeShortcut (url) {
   const query = match[2]
 
   if (name !== 'open') {
-    if (query !== undefined) return null
-    return HOME_SHORTCUTS.includes(name) || WIDGET_SHORTCUTS.includes(name) ? { name } : null
+    if (!HOME_SHORTCUTS.includes(name) && !WIDGET_SHORTCUTS.includes(name)) return null
+    if (query === undefined) return { name }
+    const key = KEYED_SHORTCUTS.includes(name) ? /^key=([0-9a-f]{64})$/.exec(query) : null
+    return key ? { name, key: key[1] } : null
   }
 
   const target = readQueryValue(query, 'url')
@@ -40,6 +53,18 @@ export function parseHomeShortcut (url) {
     return null
   }
   return { name, target }
+}
+
+/**
+ * Whether the app does what a shortcut asks. Burn and Clear all P2P data
+ * only with the key their lock screen buttons add, the one the App Group
+ * holds (lockScreenKey: null where there is none, as on Android). Every other
+ * shortcut as it comes.
+ */
+export function canRunShortcut (shortcut, lockScreenKey) {
+  if (!shortcut) return false
+  if (!KEYED_SHORTCUTS.includes(shortcut.name)) return true
+  return LOCK_SCREEN_KEY.test(String(lockScreenKey || '')) && shortcut.key === lockScreenKey
 }
 
 const PEERTUNES_APP_URL = /^peersky:\/\/p2p\/peertunes\/?$/i

@@ -354,9 +354,11 @@ export function PeerTunesScreen ({
         key={`${pageUrl}:${reloadNonce}:${tokenRun.run}`}
         ref={webViewRef}
         source={{ uri: pageUrl }}
-        // This view only ever shows the loopback app, so pin it. The navigation
-        // handler below is the real gate; this is the second layer behind it.
-        originWhitelist={[localUrl]}
+        // The navigation handler below decides every address. A list of the
+        // loopback app alone came before it and handed any other address to
+        // the phone to open, so a peersky:// one came straight back to
+        // PeerSky as a link from another app.
+        originWhitelist={['*']}
         // Left unset, react-native-webview gives iOS a deceleration of 0, and a
         // swipe through the library stopped the moment the finger lifted.
         decelerationRate={WEBVIEW_DECELERATION_RATE}

@@ -206,6 +206,8 @@ export function DataClearing ({
         <WebView
           ref={clearWebViewRef}
           accessibilityElementsHidden={true}
+          // Nothing it shows is handed to the phone to open (BrowserMediaSheet).
+          originWhitelist={['*']}
           source={{ html: '<!doctype html><title>Clear browser data</title>' }}
           style={styles.clearWebView}
           onError={() => failClearing(t('The browser cache could not be accessed. Please try again.'))}

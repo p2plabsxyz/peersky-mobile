@@ -51,7 +51,25 @@ export function parseAppLink (url) {
   if (!match) return null
   const scheme = match[1].toLowerCase()
   if (NOT_APP_SCHEMES.has(`${scheme}:`)) return null
+  if (scheme === 'intent' && opensPeerSky(url)) return null
   return { scheme, url }
+}
+
+// An intent:// link names the address it opens, in its scheme= field or
+// after intent: itself, and Android opens a peersky:// one in PeerSky as a
+// link from another app, its shortcuts included. A page cannot open a
+// peersky:// address in its tab, so not this way either.
+function opensPeerSky (url) {
+  const hash = url.lastIndexOf('#')
+  if (/^peersky:/i.test(url.slice('intent:'.length, hash < 0 ? url.length : hash))) return true
+  return url.slice(hash + 1).split(';').some((field) => {
+    if (!/^scheme=/i.test(field)) return false
+    try {
+      return decodeURIComponent(field.slice('scheme='.length)).trim().toLowerCase() === 'peersky'
+    } catch {
+      return true
+    }
+  })
 }
 
 const APP_STORE_HOSTS = new Set(['apps.apple.com', 'itunes.apple.com'])

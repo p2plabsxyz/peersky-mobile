@@ -1,3 +1,4 @@
+import Security
 import SwiftUI
 import WidgetKit
 
@@ -20,10 +21,14 @@ enum WidgetLinks {
   static let search = URL(string: "peersky://shortcut/search")!
   // The lock screen buttons, each done as soon as the app opens.
   static let privateSearch = URL(string: "peersky://shortcut/private-search")!
-  static let burn = URL(string: "peersky://shortcut/burn")!
   static let bookmarks = URL(string: "peersky://shortcut/bookmarks")!
   static let p2pSites = open("peersky://p2p/")
-  static let clearP2PData = URL(string: "peersky://shortcut/clear-p2p-data")!
+  // Burn and Clear all P2P data cannot be undone, and any app or web page can
+  // open a peersky:// link. Theirs carry this install's key, and the app does
+  // neither without it (app/home-shortcuts.mjs). Read each time the button is
+  // drawn.
+  static var burn: URL { withKey("peersky://shortcut/burn") }
+  static var clearP2PData: URL { withKey("peersky://shortcut/clear-p2p-data") }
   private static let peerTunesApp = open("peersky://p2p/peertunes/")
 
   /// PeerTunes, and with a song on the widget, Now Playing with that song.
@@ -45,5 +50,32 @@ enum WidgetLinks {
     let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
     let encoded = target.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
     return URL(string: "peersky://shortcut/open?url=\(encoded)") ?? search
+  }
+
+  private static func withKey(_ link: String) -> URL {
+    guard let key = lockScreenKey() else { return URL(string: link)! }
+    return URL(string: "\(link)?key=\(key)")!
+  }
+
+  private static let lockScreenKeyName = "lockScreenKey"
+  private static let lockScreenKeyLock = NSLock()
+
+  /// 32 random bytes as hex, kept in the App Group, which only PeerSky and its
+  /// widgets can read. Made here, the first time a button with it is drawn,
+  /// and only here: the app reads it. Nil without the App Group or a random
+  /// number, and then the button's link has no key and does nothing.
+  private static func lockScreenKey() -> String? {
+    lockScreenKeyLock.lock()
+    defer { lockScreenKeyLock.unlock() }
+    guard let defaults = UserDefaults(suiteName: PeerSkyWidgetStore.appGroup) else { return nil }
+    if let key = defaults.string(forKey: lockScreenKeyName),
+       key.count == 64, key.allSatisfy({ "0123456789abcdef".contains($0) }) {
+      return key
+    }
+    var bytes = [UInt8](repeating: 0, count: 32)
+    guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
+    let key = bytes.map { String(format: "%02x", $0) }.joined()
+    defaults.set(key, forKey: lockScreenKeyName)
+    return key
   }
 }
