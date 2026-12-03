@@ -73,6 +73,11 @@ test('what a backup holds is said the way a person would say it', () => {
   assert.equal(describeBackupOrigin({ createdAt: '2026-09-29T12:00:00.000Z', platform: 'ios' }), `Made on an iPhone, ${day}`)
   assert.equal(describeBackupOrigin({ platform: 'android' }), 'Made on an Android phone')
   assert.equal(describeBackupOrigin({ createdAt: 'not a date' }), 'Made on a phone')
+  // A backup a tablet made says so, and one from before never does.
+  assert.equal(describeBackupOrigin({ createdAt: '2026-09-29T12:00:00.000Z', platform: 'ios', tablet: true }), `Made on an iPad, ${day}`)
+  assert.equal(describeBackupOrigin({ platform: 'android', tablet: true }), 'Made on an Android tablet')
+  assert.equal(describeBackupOrigin({ createdAt: '2026-09-29T12:00:00.000Z', platform: 'android', tablet: true }), `Made on an Android tablet, ${day}`)
+  assert.equal(describeBackupOrigin({ platform: 'ios', tablet: false }), 'Made on an iPhone')
 })
 
 test('progress from the worklet becomes a label and a bar', () => {
@@ -125,13 +130,22 @@ test('Link Device is laid out like a sync screen, not a debug page', async () =>
     'Save a backup file',
     'Restore from a backup file',
     'Download',
-    'Get the desktop browser',
-    'This phone',
-    'Remove my data from this phone'
+    'Get the desktop browser'
   ])
-  assert.match(main, /title=\{Platform\.OS === 'ios' \? \(Platform\.isPad \? 'iPad' : 'iPhone'\) : t\('Android phone'\)\}\s*trailing=\{t\('This device'\)\}/)
+  // An Android tablet is not a phone either (isTablet, as iOS says iPad),
+  // and an iPad or an Android tablet says this device where a phone says
+  // this phone.
+  assert.match(screen, /import \{ isTablet \} from '\.\.\/tablet'/)
+  assert.match(screen, /export function LinkDeviceSettings \([^\n]+\n\s+const isDark = useSettingsDarkMode\(\)\n\s+\/\/ [^\n]+\n\s+const tablet = isTablet\(\)\n/)
+  assert.match(main, /title=\{Platform\.OS === 'ios' \? \(Platform\.isPad \? 'iPad' : 'iPhone'\) : tablet \? t\('Android tablet'\) : t\('Android phone'\)\}\s*trailing=\{t\('This device'\)\}/)
+  assert.match(main, /description=\{tablet\n\s+\? t\('For when this device is lost or broken\. Keep it somewhere that is not this device\.'\)\n\s+: t\('For when this phone is lost or broken\. Keep it somewhere that is not this phone\.'\)\}/)
+  assert.match(main, /description=\{tablet \? t\('Bring a backup back, here or on a new device\.'\) : t\('Bring a backup back, here or on a new phone\.'\)\}/)
+  assert.match(main, /<SettingsSection title=\{tablet \? t\('This device'\) : t\('This phone'\)\}>/)
   // The old phone's data goes once a new one is linked, not moved to.
-  assert.match(main, /title=\{t\('Remove my data from this phone'\)\}\s*description=\{t\('When you link to a new phone or give this one away\.'\)\}/)
+  assert.match(main, /title=\{tablet \? t\('Remove my data from this device'\) : t\('Remove my data from this phone'\)\}\s*description=\{tablet \? t\('When you link to a new device or give this one away\.'\) : t\('When you link to a new phone or give this one away\.'\)\}/)
+  const remove = screen.slice(screen.indexOf('function removeData ()'), screen.indexOf('return (', screen.indexOf('function removeData ()')))
+  assert.match(remove, /tablet \? t\('Remove your data from this device\?'\) : t\('Remove your data from this phone\?'\)/)
+  assert.match(remove, /tablet\n\s+\? t\('[^']+Anything that is only on this device is gone for good\.[^']+'\)\n\s+: t\('[^']+Anything that is only on this phone is gone for good\.[^']+'\)/)
   const questions = await read('app/peerchat/questions.mjs')
   assert.match(questions, /Linking a new phone is a deliberate step: remove the identity from the old one first\./)
   assert.doesNotMatch(questions, /Moving to a new phone/)
@@ -290,6 +304,9 @@ test('a backup file is handed to the share sheet and not left behind', async () 
 
   assert.match(create, /new File\(Paths\.cache, createBackupFileName\(\)\)/)
   assert.match(create, /outPath: toBareFsPath\(file\.uri\)/)
+  // So the restore can say an iPad or an Android tablet made it.
+  assert.match(create, /platform: Platform\.OS,\n\s+\/\/ [^\n]+\n\s+tablet: isTablet\(\)\n/)
+  assert.match(screen, /origin: describeBackupOrigin\(\{ createdAt: info\.createdAt, platform: info\.platform, tablet: info\.tablet === true \}\)/)
   assert.match(create, /Sharing\.shareAsync\(uri, \{/)
   const close = screen.slice(screen.indexOf('  function close () {\n    // The file only needs'), screen.indexOf('async function createBackup ()'))
   assert.match(close, /deleteCachedFile\(savedFileRef\.current\)/)
