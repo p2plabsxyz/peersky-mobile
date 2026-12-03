@@ -17,6 +17,7 @@ import {
   getAIMeshStatus,
   MAX_LIVE_STREAMS,
   MAX_MESHES,
+  meshLog,
   readAIChat,
   setAIMeshInBackground
 } from '../../backend/ai/mesh.mjs'
@@ -388,6 +389,32 @@ describe('the phone in an AI mesh', () => {
     assert.deepEqual(left.meshes, [])
     await until(() => changes.length > before, { what: 'a change for the app after leaving' })
     await until(() => !desktop.peers().some((p) => p.id === status.id), { what: 'the desktop to drop the phone' })
+  })
+
+  // The SDK says how each of the person's devices is reached: directly, on
+  // the LAN, or relayed via which of their computers when two cannot reach
+  // each other (peer-llm's relay). The phone's log gets it, by name, never by
+  // key.
+  it('logs how it reaches each of your devices, by name, never by key', async () => {
+    const lines = []
+    const { client } = await joined({ logger: { warn () {}, info: (...args) => lines.push(args.join(' ')) } })
+    await until(() => lines.includes('[AI mesh] Studio Mac is reached directly'), { what: 'the line for the desktop' })
+    for (const line of lines) {
+      assert.match(line, /^\[AI mesh\] /, line)
+      assert.doesNotMatch(line, /[0-9a-f]{16}/i, line)
+      for (const key of [desktop.id, client.mesh.id]) assert.ok(!line.includes(key.slice(0, 8)), line)
+    }
+
+    // To the logger's info, or its log, and to nothing when it has neither.
+    const said = []
+    meshLog({ info: (...args) => said.push(['info', ...args]), log: () => said.push(['log']) })('mesh: Laptop is relayed via Studio')
+    meshLog({ log: (...args) => said.push(['log', ...args]) })('mesh: Laptop is reached directly on the LAN')
+    meshLog({ warn () {} })('mesh: Laptop is reached directly')
+    meshLog(null)('mesh: Laptop is reached directly')
+    assert.deepEqual(said, [
+      ['info', '[AI mesh]', 'Laptop is relayed via Studio'],
+      ['log', '[AI mesh]', 'Laptop is reached directly on the LAN']
+    ])
   })
 
   // The desktop made the mesh as Home: a phone that joins with the code

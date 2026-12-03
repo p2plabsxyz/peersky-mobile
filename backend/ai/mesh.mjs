@@ -327,7 +327,9 @@ export function createAIMeshClient (options = {}) {
         meshMemory: { share: sharingMemory(), search: searchMemory },
         limits: { maxConcurrent: MAX_LENT_AT_ONCE, ...(memoryWaitMs && { memoryWait: memoryWaitMs }) },
         // Planned with the context the phone runs a model with.
-        scheduler: { contextLength: PHONE_CONTEXT, constraints: { maxLatencyMs: MAX_LATENCY_MS } }
+        scheduler: { contextLength: PHONE_CONTEXT, constraints: { maxLatencyMs: MAX_LATENCY_MS } },
+        // How each of the person's devices is reached, for the phone's log.
+        log: meshLog(logger)
       })
       lent.set(next, lendKey(lend))
       networkOn.set(next, !offline)
@@ -1441,6 +1443,19 @@ function lastQuestion (messages) {
 // the app not open...), so the person's desktop can say it too.
 export function shareFor (lend) {
   return { enabled: lend.lending === true, stage: false, ...(lend.lending || !lend.reason ? {} : { why: lend.reason }) }
+}
+
+/**
+ * The SDK's lines on how each of the person's devices is reached: directly,
+ * on the LAN, or relayed via which of their computers ("Studio is relayed
+ * via Home"). By name, never by key. They go to the logger's info, or its
+ * log.
+ */
+export function meshLog (logger) {
+  return (line) => {
+    const say = typeof logger?.info === 'function' ? logger.info : logger?.log
+    if (typeof say === 'function') say.call(logger, '[AI mesh]', String(line).replace(/^mesh: /, ''))
+  }
 }
 
 // A store with no models, for a phone whose app has no engine or a test
