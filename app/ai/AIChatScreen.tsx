@@ -911,7 +911,11 @@ export function AIChatScreen ({
       step(fromMemory ? remember : doing)
       // Not for the help's questions, nor for links: an old answer led a
       // small model away from the help's steps, and from the page asked about.
-      const memory = keep && !help && !linked
+      // Nor for a question with files, unless it points back at earlier
+      // chats: two old story chats came with "what is the secret word in
+      // this file?", and a small model wrote a story in place of reading the
+      // file. PeerSky Desktop goes by the same rule.
+      const memory = keep && !help && !linked && (!withFiles || aiAsksMemory(question))
         ? await getAIMemory().contextWith(asking, await askDevicesMemory(call, asking, () => step({ kind: 'devices', topic })), chatId)
         : { text: '', devices: [] }
       step(fromMemory && memory.text ? remember : doing)

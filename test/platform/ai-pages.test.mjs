@@ -313,6 +313,26 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.match(chat, /withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :/)
   })
 
+  // "What is the secret word in this file?" came with two old story chats,
+  // and a small model wrote a story in place of reading the file.
+  test('a question with files goes without memory, unless it points back at earlier chats', async () => {
+    let entries = []
+    const add = (prompt, answer, minute) => { entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: `s${minute}`, prompt, answer }, at(minute)) }
+    add('Write a three word story.', 'Secret word kept.', 1)
+    add('Write a five word story about a secret.', 'The secret word was hidden.', 2)
+    const asked = 'What is the secret word in this file?'
+    // Read, memory has them for it: its words are theirs.
+    assert.match(aiMemoryContextFor(entries, asked), /secret word/)
+    // So with files it is not read, unless the question points back, asks
+    // about the last work, or about the person: what memory answers.
+    for (const ask of [asked, 'Summarize this file.', 'What is in these pictures?']) assert.equal(aiAsksMemory(ask), false, ask)
+    for (const ask of ['Is this the file I asked about earlier?', 'Does this match what I told you?', 'Add this to my last note.', "What is my dog's name? It may be in this file."]) assert.equal(aiAsksMemory(ask), true, ask)
+    const chat = await readFile(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
+    assert.match(chat, /const memory = keep && !help && !linked && \(!withFiles \|\| aiAsksMemory\(question\)\)\n/)
+    // With files: the question's own, or earlier pictures that go again.
+    assert.match(chat, /const withFiles = files\.length > 0 \|\| back\.again\.length > 0\n/)
+  })
+
   // "What is the latest iPhone I can buy?" was taken for a question about
   // the person's own past, as it has "latest" and "I": never searched, with
   // the globe on, and answered from the four newest exchanges. "My recent
