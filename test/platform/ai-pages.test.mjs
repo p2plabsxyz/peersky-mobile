@@ -419,6 +419,10 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     say('I am allergic to peanuts.', 1)
     say('Write a haiku about snow', 2)
     say('I am allergic to peanuts.', 3)
+    // Asks that start with "I am" or "I have" were listed too.
+    say('I am looking for a plumber in Pune.', 4)
+    say('I have a question about taxes.', 5)
+    say('I am planning a trip to Kyoto.', 6)
     // Everything said, newest first, each once and on one line; never an ask.
     for (const ask of ['What do you know about me?', 'Who am I?', 'Do you remember me?', 'Tell me about myself']) {
       assert.deepEqual(aiSaidOfSelf(entries, ask), ['I am allergic to peanuts.', 'My dog is called Biscuit and she is a *beagle*.'], ask)
