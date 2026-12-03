@@ -2170,7 +2170,7 @@
     "What you say is turned into text on this phone.",
     "Wheel",
     "When you link to a new phone or give this one away.",
-    "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.",
+    "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.",
     "Who can open it?",
     "Who can see my IP address?",
     "Who makes PeerChat?",

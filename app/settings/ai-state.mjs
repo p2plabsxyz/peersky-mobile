@@ -399,7 +399,9 @@ function shapeMemoryReaders (raw) {
  * The line under Share memory with my meshes, both ways: which meshes'
  * devices can read what this phone remembers, and that AI Chat here reads
  * theirs. It is a pool: only devices that have it on too are in it, and the
- * ones that have it on now are named. on: the switch.
+ * ones that have it on now are named. On, it also says that a device that
+ * joins with the code counts as one of yours, in PeerSky Desktop's words.
+ * on: the switch.
  */
 export function aiMeshMemoryText (status, { on = false } = {}) {
   const readers = status?.memoryReaders
@@ -411,7 +413,7 @@ export function aiMeshMemoryText (status, { on = false } = {}) {
     .slice(0, 12)
     .map((device) => device.name || t('Device'))
   const text = on
-    ? t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.', { meshes: names })
+    ? t('While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.', { meshes: names })
     : t('Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.', { meshes: names })
   if (pooled.length === 0) return text
   const more = pooled.length === 1 ? t('{name} has it on now.', { name: pooled[0] }) : t('{names} have it on now.', { names: pooled.join(t(', ')) })

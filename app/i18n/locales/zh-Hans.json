@@ -2400,7 +2400,7 @@
   "Closes the tips": "关闭提示",
   "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "请先加入一个 Mesh 网络。之后，其中同样开启了此项的你的设备可以读取这部手机记得的你和 AI 的聊天内容，这里的 AI Chat、它的智能体和 P2PMD 也会读取它们记得的内容。",
   "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "已关闭。开启后，{meshes} 中同样开启了此项的你的设备可以读取这部手机记得的你和 AI 的聊天内容，这里的 AI Chat、它的智能体和 P2PMD 也会读取它们记得的内容。",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "PeerSky 打开期间，{meshes} 中同样开启了此项的你的设备可以读取这部手机记得的你和 AI 的聊天内容，这里的 AI Chat、它的智能体和 P2PMD 也会读取它们记得的内容。拿到其中任一代码的设备也可以读取这部手机记得的内容。",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.": "PeerSky 打开期间，{meshes} 中同样开启了此项的你的设备可以读取这部手机记得的你和 AI 的聊天内容，这里的 AI Chat、它的智能体和 P2PMD 也会读取它们记得的内容。用 AI Mesh 网络代码加入的任何设备，都算作你的设备。",
   "{name} has it on now.": "现在已在 {name} 上开启。",
   "{names} have it on now.": "现在已在 {names} 上开启。",
   "{text} {more}": "{text}{more}",

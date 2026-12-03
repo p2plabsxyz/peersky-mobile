@@ -2400,7 +2400,7 @@
   "Closes the tips": "關閉提示",
   "Join a mesh first. Then your devices in it that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "請先加入一個 Mesh 網路。之後，其中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。",
   "Off. With it on, your devices in {meshes} that have it on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs.": "已關閉。開啟後，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。",
-  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. So can any device given one of those codes.": "PeerSky 開啟期間，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。拿到其中任一代碼的裝置也可以讀取這支手機記得的內容。",
+  "While PeerSky is open, your devices in {meshes} that have this on too can read what this phone remembers of your chats with AI, and AI Chat, its agents and P2PMD here read theirs. Any device that joins with the AI mesh code counts as one of yours.": "PeerSky 開啟期間，{meshes} 中同樣開啟了此項的你的裝置可以讀取這支手機記得的你和 AI 的聊天內容，這裡的 AI Chat、它的 AI 代理和 P2PMD 也會讀取它們記得的內容。用 AI Mesh 網路代碼加入的任何裝置，都算作你的裝置。",
   "{name} has it on now.": "現在已在 {name} 上開啟。",
   "{names} have it on now.": "現在已在 {names} 上開啟。",
   "{text} {more}": "{text}{more}",
