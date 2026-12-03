@@ -672,6 +672,17 @@ describe('errors', () => {
     assert.equal(isAIStopCode('ERR_ABORTED'), true)
     assert.equal(isAIStopCode('CANCELLED'), true)
     assert.equal(isAIStopCode('ERR_TIMEOUT'), false)
+    // Left PeerSky while it came: the answer cut off for that is their stop,
+    // and only then. A device gone or a crash still failed.
+    assert.equal(isAIStopCode('ERR_CLOSED'), false)
+    assert.equal(isAIStopCode('ERR_NOT_FOUND'), false)
+    assert.equal(isAIStopCode('ERR_CLOSED', { left: true }), true)
+    assert.equal(isAIStopCode('ERR_NOT_FOUND', { left: true }), true)
+    assert.equal(isAIStopCode('ERR_ABORTED', { left: true }), true)
+    for (const code of ['ERR_PEER_GONE', 'ERR_NOT_CONNECTED', 'ERR_ENGINE', 'ERR_ENGINE_CRASHED', 'ERR_TIMEOUT', 'FAILED', '', undefined]) {
+      assert.equal(isAIStopCode(code, { left: true }), false, String(code))
+    }
+    assert.equal(isAIStopCode('ERR_CLOSED', { left: 'yes' }), false)
     // A request the backend turned down is a mistake here, not the person's.
     for (const code of ['ERR_SOMETHING_NEW', 'ERR_BAD_REQUEST', 'FAILED', '', undefined, null, 7, 'not a code!', 'x'.repeat(100)]) {
       assert.equal(describeAIError(code), 'Something went wrong', String(code))

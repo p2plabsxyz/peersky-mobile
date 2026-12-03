@@ -317,6 +317,27 @@ describe('reading an answer', () => {
     assert.equal(applyAIChatRead(message, { ok: false, code: 'not a code!' }, 7).message.error, 'FAILED')
   })
 
+  // Leaving PeerSky stops the phone's run at once and the mesh's 10 s
+  // later, and the backend may let go of the answer before the person is
+  // back: "The answer was cut off" showed in red for their own act.
+  test('an answer cut off because the person left PeerSky is stopped, as Stop leaves it', () => {
+    const message = { ...createAIAnswerMessage(), content: 'Half an', status: 'streaming' }
+    const left = { left: true }
+    const closed = applyAIChatRead(message, { ok: true, text: '', next: 7, done: true, error: { code: 'ERR_CLOSED', message: 'PeerSky went to the background' } }, 7, left)
+    assert.deepEqual([closed.done, closed.message.status, closed.message.error, closed.message.content], [true, 'stopped', '', 'Half an'])
+    const gone = applyAIChatRead(message, { ok: false, code: 'ERR_NOT_FOUND', error: 'That reply is gone' }, 7, left)
+    assert.deepEqual([gone.message.status, gone.message.error], ['stopped', ''])
+    // Not left: the same end is still an error. Left, a device gone or a
+    // crash still says why.
+    assert.equal(applyAIChatRead(message, { ok: true, done: true, error: { code: 'ERR_CLOSED' } }, 7).message.status, 'error')
+    for (const code of ['ERR_PEER_GONE', 'ERR_ENGINE_CRASHED']) {
+      const broke = applyAIChatRead(message, { ok: true, done: true, error: { code } }, 7, left)
+      assert.deepEqual([broke.message.status, broke.message.error], ['error', code])
+    }
+    // An answer that finished while the person was away is done.
+    assert.equal(applyAIChatRead(message, { ok: true, text: '.', next: 8, done: true }, 7, left).message.status, 'done')
+  })
+
   test('an answer the backend stopped for its size says it got too long', async (t) => {
     // At the start, ERR_TOO_LARGE is a chat too long to send; in a reply it
     // is the answer that grew past what the backend keeps.

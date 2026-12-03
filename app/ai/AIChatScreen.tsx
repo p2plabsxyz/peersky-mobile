@@ -41,6 +41,7 @@ import {
   describeAIRecovery,
   describeAISplit,
   formatAIModelSize,
+  isAIStopCode,
   shapeAIStatus
 } from '../settings/ai-state.mjs'
 import {
@@ -169,6 +170,9 @@ type AnswerRun = {
   reply: boolean
   // A picture asked of one of the person's desktops, once it has a job.
   pictureJob: string
+  // The person left PeerSky while it came: cut off for that, it is stopped,
+  // not failed (isAIStopCode).
+  left: boolean
 }
 
 // What a message may carry past the text: the files that went with a
@@ -636,6 +640,7 @@ export function AIChatScreen ({
   // saved now, since iOS may stop the app before it is back.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && runRef.current) runRef.current.left = true
       if (state !== 'active' && runRef.current) saveChat()
     })
     return () => subscription.remove()
@@ -733,7 +738,7 @@ export function AIChatScreen ({
       const answer = messagesRef.current.find((message) => message.id === run.answerId)
       // Cleared by a new chat while it was on its way.
       if (!answer) return
-      const result = applyAIChatRead(answer, reply, from) as { message: AIMessage, next: number, done: boolean, progressed: boolean }
+      const result = applyAIChatRead(answer, reply, from, { left: run.left }) as { message: AIMessage, next: number, done: boolean, progressed: boolean }
       updateMessages((current) => current.map((message) => message.id === run.answerId ? result.message : message))
       if (Date.now() - savedAtRef.current > SAVE_WHILE_ANSWERING_MS) {
         savedAtRef.current = Date.now()
@@ -786,7 +791,7 @@ export function AIChatScreen ({
   async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = [], { voice = false } = {}) {
     if (voice) search = false
     const question = history[history.length - 1]?.content || ''
-    const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '' }
+    const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '', left: false }
     runRef.current = run
     askedAtRef.current.set(answerId, Date.now())
     setAnswering(true)
@@ -1013,7 +1018,7 @@ export function AIChatScreen ({
         return
       }
       if (!reply?.ok || typeof reply.streamId !== 'string' || !reply.streamId) {
-        updateMessages((current) => failAIAnswer(current, answerId, reply?.code, aiNoRouteReason(reply), reply) as AIMessage[])
+        failAnswer(run, reply?.code, aiNoRouteReason(reply), reply)
         return
       }
       run.streamId = reply.streamId
@@ -1087,8 +1092,17 @@ export function AIChatScreen ({
         updateMessages((current) => stopAIAnswer(current, answerId) as AIMessage[])
         return
       default:
-        updateMessages((current) => failAIAnswer(current, answerId, outcome.code) as AIMessage[])
+        failAnswer(run, outcome.code)
     }
+  }
+
+  // An answer that could not go on, with the backend's code. Cut off because
+  // the person left PeerSky while it came, it is stopped, as Stop leaves it:
+  // leaving was their own act. Anything else says why it failed.
+  function failAnswer (run: AnswerRun, code: unknown, reason: unknown = '', detail: AIRpcReply | null = null) {
+    updateMessages((current) => (run.left && isAIStopCode(code, { left: true })
+      ? stopAIAnswer(current, run.answerId)
+      : failAIAnswer(current, run.answerId, code, reason, detail)) as AIMessage[])
   }
 
   // The ids of the models on the person's devices that read pictures.

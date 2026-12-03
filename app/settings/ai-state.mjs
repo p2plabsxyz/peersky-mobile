@@ -1178,10 +1178,18 @@ function describeNoRoute (reason, detail) {
   }
 }
 
-/** A stop, by the person or on the way out, rather than a failure. */
-export function isAIStopCode (code) {
+/**
+ * A stop, by the person or on the way out, rather than a failure. `left`:
+ * the person left PeerSky while the answer came. The phone stops what it
+ * runs then, and the mesh a while later (ERR_CLOSED), and may let go of the
+ * answer before they are back (ERR_NOT_FOUND). Leaving is their own act, so
+ * that end is a stop too. A device gone or a crash stays a failure.
+ * @param {unknown} code
+ * @param {{ left?: boolean }} [options]
+ */
+export function isAIStopCode (code, { left = false } = {}) {
   const value = bareCode(code)
-  return value === 'ABORTED' || value === 'CANCELLED'
+  return value === 'ABORTED' || value === 'CANCELLED' || (left === true && (value === 'CLOSED' || value === 'NOT_FOUND'))
 }
 
 function bareCode (code) {

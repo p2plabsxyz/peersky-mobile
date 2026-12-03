@@ -201,7 +201,8 @@ describe('the chat screen', () => {
   })
 
   test('says why nothing could run a question, by the mesh\'s finer cause when there is one', () => {
-    assert.match(chat, /failAIAnswer\(current, answerId, reply\?\.code, aiNoRouteReason\(reply\), reply\)/)
+    assert.match(chat, /failAnswer\(run, reply\?\.code, aiNoRouteReason\(reply\), reply\)/)
+    assert.match(chat, /: failAIAnswer\(current, run\.answerId, code, reason, detail\)/)
   })
 
   test('searches the web first while the globe is on, as it is to start with and as it was left', () => {
@@ -529,6 +530,22 @@ describe('AI Chat on a phone in the hand', () => {
     assert.doesNotMatch(chat, /⚠/)
     assert.match(chat, /if \(Date\.now\(\) - savedAtRef\.current > SAVE_WHILE_ANSWERING_MS\) \{\n\s+savedAtRef\.current = Date\.now\(\)\n\s+saveChat\(\)/)
     assert.match(chat, /if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+  })
+
+  // Leaving PeerSky mid-answer showed "The answer was cut off" in red, while
+  // Stop and leaving the AI app show a quiet Stopped.
+  test('an answer cut off by leaving PeerSky reads as stopped, with Try again', () => {
+    // The run notes the leave, and its reads and ends go by it.
+    assert.match(chat, /if \(state === 'background' && runRef\.current\) runRef\.current\.left = true\n\s+if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+    assert.match(chat, /pictureJob: '', left: false \}/)
+    const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
+    assert.match(read, /applyAIChatRead\(answer, reply, from, \{ left: run\.left \}\)/)
+    const fail = chat.slice(chat.indexOf('function failAnswer'), chat.indexOf('async function visionModels'))
+    assert.match(fail, /run\.left && isAIStopCode\(code, \{ left: true \}\)\n\s+\? stopAIAnswer\(current, run\.answerId\)\n\s+: failAIAnswer\(current, run\.answerId, code, reason, detail\)/)
+    // A start the mesh turned down, and a picture, end the same way.
+    assert.match(chat, /failAnswer\(run, reply\?\.code, aiNoRouteReason\(reply\), reply\)/)
+    assert.match(chat, /default:\n\s+failAnswer\(run, outcome\.code\)/)
+    assert.doesNotMatch(chat, /failAIAnswer\(current, answerId, (reply\?\.code|outcome\.code)/)
   })
 
   test('a map that did not load still shows its place, and a map is saved with its chat', () => {

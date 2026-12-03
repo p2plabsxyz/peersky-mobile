@@ -169,8 +169,10 @@ export function buildAIChatMessages (messages, {
  * One RPC_AI_CHAT_READ reply applied to the answer it is for. `text` and
  * `reasoning` are what came after `from`, and `next` is where the following
  * read starts, so a read sent again after a lost reply adds nothing twice.
+ * `left`: the person left PeerSky while it came, so an answer cut off for
+ * that is stopped, as Stop leaves it, not failed (isAIStopCode).
  */
-export function applyAIChatRead (message, reply, from = 0) {
+export function applyAIChatRead (message, reply, from = 0, { left = false } = {}) {
   const failed = reply?.ok === false
   const text = !failed && typeof reply?.text === 'string' ? reply.text : ''
   const reasoning = !failed && typeof reply?.reasoning === 'string' ? reply.reasoning : ''
@@ -210,7 +212,7 @@ export function applyAIChatRead (message, reply, from = 0) {
   // The devices a wait ended on, and why: short of memory, say.
   let detail = null
   if (done && errorCode) {
-    status = isAIStopCode(errorCode) ? 'stopped' : 'error'
+    status = isAIStopCode(errorCode, { left }) ? 'stopped' : 'error'
     error = status === 'error' ? errorCode : ''
     reason = status === 'error' && failed ? cleanReason(aiNoRouteReason(reply)) : ''
     const ended = !failed && reply?.error && typeof reply.error === 'object' ? reply.error : null
