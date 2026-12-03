@@ -1,7 +1,12 @@
 // The models this phone recommends (models.mjs downloads them), and the name
-// the phone gives a model. Plain JavaScript with no Node module, so the app
-// names models with it too (app/settings/ai-state.mjs), and a model reads the
-// same wherever it runs.
+// the phone gives a model: the SDK's (modelName), the one PeerSky Desktop
+// gives it too, with this list. Plain JavaScript with no Node module, so the
+// app names models with it too (app/settings/ai-state.mjs), and a model reads
+// the same wherever it runs.
+
+import { modelName as sdkModelName, modelNames as sdkModelNames, nameOfModelFile } from '@p2plabs/peer-llm/model-name'
+
+export { nameOfModelFile }
 
 const MiB = 1024 ** 2
 
@@ -85,22 +90,6 @@ export function catalogModel (id, catalog = PHONE_MODELS) {
   return catalog.find((model) => model.id === id) || null
 }
 
-const QUANT = /(?:^|[-_.])((?:IQ|Q|TQ)\d(?:_[A-Z0-9]{1,4}){0,3}|F16|BF16|F32|MXFP4(?:_MOE)?)$/i
-
-/** "Qwen3.5-0.8B-Q4_K_M.gguf" -> { name: 'Qwen3.5 0.8B', quant: 'Q4_K_M' }. */
-export function nameOfModelFile (path) {
-  const base = String(path).split('/').pop().replace(/\.gguf$/i, '')
-  const match = QUANT.exec(base)
-  const quant = match ? match[1].toUpperCase() : ''
-  const stem = match ? base.slice(0, match.index) : base
-  const name = stem.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
-  // By character, so an emoji in a name another device gave is never cut in half.
-  return { name: Array.from(name || base).slice(0, 96).join(''), quant: quant.slice(0, 16) }
-}
-
-// A quant as a model's header gives it ("Q4_K_M"), checked as the SDK does.
-const QUANT_TAG = /^[A-Z0-9_-]{1,16}$/i
-
 /**
  * A chat model's name as this phone shows it, wherever the model runs: the
  * name the phone gives the same file (its id is the file's SHA-256 on every
@@ -110,7 +99,7 @@ const QUANT_TAG = /^[A-Z0-9_-]{1,16}$/i
  * @param {{ id?: unknown, name?: unknown }} model
  */
 export function modelName (model) {
-  return named(model).name
+  return sdkModelName(model, PHONE_MODELS)
 }
 
 /**
@@ -120,15 +109,5 @@ export function modelName (model) {
  * @param {Array<{ id?: unknown, name?: unknown, quant?: unknown }>} models
  */
 export function modelNames (models) {
-  const all = models.map(named)
-  return all.map(({ name, quant }) => name && quant && all.filter((other) => other.name === name).length > 1 ? `${name} ${quant}` : name)
-}
-
-function named (model) {
-  const own = typeof model?.id === 'string' ? catalogModel(model.id) : null
-  if (own) return { name: own.name, quant: own.quant }
-  if (typeof model?.name !== 'string' || !model.name.trim()) return { name: '', quant: '' }
-  const file = nameOfModelFile(model.name.trim())
-  const quant = typeof model.quant === 'string' && QUANT_TAG.test(model.quant) ? model.quant.toUpperCase() : file.quant
-  return { name: file.name, quant }
+  return sdkModelNames(models, PHONE_MODELS)
 }

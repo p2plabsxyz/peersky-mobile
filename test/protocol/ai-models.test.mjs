@@ -18,6 +18,7 @@ import {
   shapeHFSearch
 } from '../../backend/ai/models.mjs'
 import { catalogModel, modelName, modelNames, nameOfModelFile, PHONE_MODELS } from '../../backend/ai/phone-models.mjs'
+import * as sdkNames from '@p2plabs/peer-llm/model-name'
 import { modelBudget } from '../../backend/ai/engine.mjs'
 
 // The phone's model store against a local server that stands in for Hugging
@@ -128,6 +129,15 @@ describe('which models a phone is offered', () => {
       { id: 'f'.repeat(64), name: '' }
     ]), ['Qwen3.5 0.8B Q4_K_M', 'Qwen3.5 0.8B Q8_0', 'Qwen3.5 0.8B F16', 'Gemma 3 4B it', 'Mistral', 'Mistral', ''])
     assert.deepEqual(modelNames([]), [])
+
+    // One rule in both apps: the SDK's, which PeerSky Desktop names models
+    // with too ("qwen3.5-4b:q6_k" there was "Qwen3.5 4B" here), with the
+    // phone's own list.
+    assert.equal(nameOfModelFile, sdkNames.nameOfModelFile)
+    for (const model of [{ id: gemma.id, name: 'gemma-3-270m-it-Q4_K_M' }, { name: 'Qwen3.5-4B-Q6_K' }, { name: 'gpt-oss-20b-MXFP4' }]) {
+      assert.equal(modelName(model), sdkNames.modelName(model, PHONE_MODELS))
+    }
+    assert.equal(sdkNames.modelName({ name: 'Qwen3.5-4B-Q6_K' }), 'Qwen3.5 4B')
   })
 })
 
