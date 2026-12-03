@@ -1110,6 +1110,9 @@ describe('what AI Chat says about privacy', () => {
     assert.match(AI_PRIVACY, /no accounts, no analytics and no servers of their own/)
     assert.match(AI_PRIVACY, /Chats, memory, notes and models stay on the person's own devices/)
     assert.match(AI_PRIVACY, /the question and its search words go to DuckDuckGo, the pages it finds are opened, and a place name goes to OpenStreetMap/)
+    // Two of the person's devices that can't reach each other go through a
+    // computer of theirs (peer-llm's relay), as PRIVACY.md says.
+    assert.ok(AI_PRIVACY.includes('connected directly and encrypted. When two of their devices can\'t reach each other directly, a computer of theirs passes the chat along, still encrypted, and can\'t read it. With web search on,'))
     // Only what is true: told what not to say, a small model said it.
     assert.doesNotMatch(AI_PRIVACY, /consent|\bnever\b/i)
     // With the public mesh on, it says where a question may go.
@@ -1177,6 +1180,9 @@ describe('what AI Chat says about privacy', () => {
     assert.match(aiPrivacyAnswer('How secure are you?', { publicMesh: true }), /The public mesh is on, so when your own devices can't answer, a question may go to other people's devices\.$/)
     assert.match(aiPrivacyAnswer('How secure are you?'), /the AI runs on them: this phone, or your other devices/)
     assert.match(aiPrivacyAnswer('How secure are you?', { tablet: true }), /the AI runs on them: this device, or your other devices/)
+    for (const tablet of [false, true]) {
+      assert.ok(aiPrivacyAnswer('How secure are you?', { tablet }).includes('connected directly and encrypted. When two of your devices can\'t reach each other directly, a computer of yours passes the chat along, still encrypted, and can\'t read it. With web search on,'), String(tablet))
+    }
     assert.doesNotMatch(aiPrivacyAnswer('How secure are you?', { tablet: true }), /phone/)
     // Another service, or no privacy at all: the model answers.
     for (const ask of ['Is my data safe with Dropbox?', 'How secure is Signal?', 'What is data science?', 'Write a haiku', '']) assert.equal(aiPrivacyAnswer(ask), '', ask)

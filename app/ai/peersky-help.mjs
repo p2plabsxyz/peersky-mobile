@@ -162,7 +162,7 @@ To add an agent someone sent you: "Add from an invite" in the same list, paste t
 
 ## AI mesh: connect your devices
 
-The AI mesh lets this phone use the models on your computers, connected directly and encrypted. On the same Wi-Fi it works with no internet, once the models are on your devices, and over the internet your devices find each other anywhere in the world. Web search needs the internet. A phone joins a mesh a computer made.
+The AI mesh lets this phone use the models on your computers, connected directly and encrypted. When this phone can't reach a computer directly, as on some mobile networks, another computer of yours that reaches both passes the chat along, still encrypted, and can't read it. Only computers do this, not this phone, and a model split across devices runs only over direct connections. On the same Wi-Fi it works with no internet, once the models are on your devices, and over the internet your devices find each other anywhere in the world. Web search needs the internet. A phone joins a mesh a computer made.
 
 1. On the computer, in PeerSky's Settings, "AI / LLMs", create a mesh and click "Add a device": it shows a QR code.
 2. On the phone: Settings, "Local AI", with "Use AI" on, "Join your mesh", and tap "Scan code", or "Paste code" and then "Join".

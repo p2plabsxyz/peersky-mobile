@@ -42,6 +42,15 @@ describe('PeerSky help on the phone: what it answers', () => {
     for (const [question, heading] of cases) assert.equal(headings(question)[0], heading, question)
   })
 
+  // Two of the person's devices that can't reach each other go through a
+  // computer of theirs (peer-llm's relay), as PRIVACY.md says: only
+  // computers do it, and a split never runs that way.
+  test('says how this phone still reaches a computer it can\'t reach directly', () => {
+    const relay = 'When this phone can\'t reach a computer directly, as on some mobile networks, another computer of yours that reaches both passes the chat along, still encrypted, and can\'t read it. Only computers do this, not this phone, and a model split across devices runs only over direct connections.'
+    assert.ok(aiPeerskyHelp('how do I join my AI mesh from my phone').includes(relay))
+    assert.ok(aiPeerskyHelp('how do I join my AI mesh from my phone', { tablet: true }).includes(relay.replace(/\bthis phone\b/g, 'this device')))
+  })
+
   test('routes a question in another language by the app it names, and by the words it uses most', () => {
     assert.deepEqual(headings('¿Cómo creo un grupo en PeerChat?')[0], 'PeerChat: make a room (a group chat)')
     assert.deepEqual(headings('PeerChat में ग्रुप कैसे बनाएं?')[0], 'PeerChat: make a room (a group chat)')
