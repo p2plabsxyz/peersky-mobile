@@ -249,8 +249,9 @@ export function agentWorkingLine (steps, { text = '', wait = '' } = {}) {
 /**
  * An ask before a write, from the SDK's preview: the question, a line
  * under it when there is more to say, a warning for a replace, and what is
- * shown in full, the note's text or the whole address. ask: { tool,
- * preview, again }.
+ * shown in full, the note's text or the whole address. diff, only for
+ * lines put in the middle of a note: the line they go after (' ') and
+ * them ('+'). ask: { tool, preview, again }.
  */
 export function describeAgentAsk (ask) {
   const preview = ask?.preview && typeof ask.preview === 'object' ? ask.preview : {}
@@ -267,7 +268,11 @@ export function describeAgentAsk (ask) {
         warning: t('This replaces everything in the note.')
       })
     }
-    return said(tp({ one: 'Add a line to {name}?', other: 'Add {count} lines to {name}?' }, countOf(preview.lines), { name }), text)
+    const added = said(tp({ one: 'Add a line to {name}?', other: 'Add {count} lines to {name}?' }, countOf(preview.lines), { name }), text)
+    // Lines put in a list (insert_note) show under the line they go after,
+    // as the desktop shows them.
+    if (typeof preview.afterLine === 'string' && preview.afterLine) added.diff = [' ' + preview.afterLine, ...text.split('\n').map((line) => '+' + line)]
+    return added
   }
   const url = typeof preview.url === 'string' ? preview.url : ''
   if (preview.kind === 'tab') return said(t('Open this in a new tab?'), url, { address: true })

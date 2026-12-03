@@ -115,9 +115,10 @@ function Fade ({ id, on, style, children }: { id: string, on: boolean, style: Vi
 
 /**
  * The ask before a write, over the chat: the question, the whole change (a
- * note's text, or the whole address), and two buttons. Nothing here says
- * yes but Allow: the back button is Don't allow, and a tap outside does
- * nothing, so it is never answered by accident.
+ * note's text, under the line it goes after when it goes in a list, or the
+ * whole address), and two buttons. Nothing here says yes but Allow: the
+ * back button is Don't allow, and a tap outside does nothing, so it is
+ * never answered by accident.
  */
 export function AgentAskSheet ({
   ask,
@@ -132,7 +133,7 @@ export function AgentAskSheet ({
   colors: AIChatColors
   onAnswer: (allow: boolean) => void
 }) {
-  const said = ask ? describeAgentAsk(ask) as { title: string, detail: string, warning: string, again: string, body: string, address: boolean } : null
+  const said = ask ? describeAgentAsk(ask) as { title: string, detail: string, warning: string, again: string, body: string, address: boolean, diff?: string[] } : null
   return (
     <Modal
       supportedOrientations={MODAL_ORIENTATIONS}
@@ -156,7 +157,13 @@ export function AgentAskSheet ({
             {said.again !== '' && <Text style={[styles.askDetail, { color: colors.danger }]}>{said.again}</Text>}
             <ScrollView style={[styles.askBox, { backgroundColor: colors.input, borderColor: colors.border }]} contentContainerStyle={styles.askBoxContent}>
               {/* Selectable on iOS only: on Android a selectable text in a new window takes the focus and is drawn with a grey block over it. */}
-              <Text selectable={Platform.OS === 'ios'} style={[said.address ? styles.askAddress : styles.askText, { color: colors.text }]}>{said.body}</Text>
+              {said.diff
+                ? said.diff.map((line, at) => (
+                  // Lines put in a list: the line they go after, then them,
+                  // each marked by its sign, and the new ones tinted.
+                  <Text key={at} selectable={Platform.OS === 'ios'} style={[styles.askDiff, { color: colors.text }, line[0] === '+' ? { backgroundColor: colors.accentSoft } : null]}>{line}</Text>
+                ))
+                : <Text selectable={Platform.OS === 'ios'} style={[said.address ? styles.askAddress : styles.askText, { color: colors.text }]}>{said.body}</Text>}
             </ScrollView>
             <View style={styles.askButtons}>
               <Pressable
@@ -202,6 +209,7 @@ const styles = StyleSheet.create({
   askBoxContent: { padding: 12 },
   askText: { fontSize: 14, lineHeight: 20, paddingBottom: AI_TEXT_ROOM },
   askAddress: { fontFamily: MONO, fontSize: 13, lineHeight: 19, paddingBottom: AI_TEXT_ROOM },
+  askDiff: { fontFamily: MONO, fontSize: 13, lineHeight: 19, paddingBottom: AI_TEXT_ROOM },
   askButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 4 },
   askButton: { alignItems: 'center', borderRadius: 12, borderWidth: 1, flexBasis: 130, flexGrow: 1, justifyContent: 'center', minHeight: 50, paddingHorizontal: 14, paddingVertical: 10 },
   askAllow: {},

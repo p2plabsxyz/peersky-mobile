@@ -197,6 +197,13 @@ describe('the ask before a write', () => {
     const replaced = describeAgentAsk({ tool: 'write_note', again: false, preview: writePreview('write_note', { name: 'Reading', text }, { existing: 'a\nb\nc\nd\ne' }) })
     assert.deepEqual(replaced, { title: 'Replace the note Reading?', detail: 'It has 5 lines now and will have 2.', warning: 'This replaces everything in the note.', again: '', body: text, address: false })
     assert.equal(describeAgentAsk({ preview: writePreview('write_note', { name: 'Reading', text }, { existing: 'one line' }) }).detail, 'It has 1 line now and will have 2.')
+    // Lines put in a list show under the line they go after (insert_note),
+    // as on the desktop; lines added at the end show as they are.
+    const list = '# Groceries\n- rice\n- milk'
+    const put = describeAgentAsk({ tool: 'insert_note', again: false, preview: writePreview('insert_note', { name: 'Groceries', after_line: 'rice', text: 'olive oil\nsalt' }, { existing: list }) })
+    assert.deepEqual(put, { title: 'Add 2 lines to Groceries?', detail: '', warning: '', again: '', body: '- olive oil\n- salt', address: false, diff: [' - rice', '+- olive oil', '+- salt'] })
+    assert.equal('diff' in describeAgentAsk({ preview: writePreview('append_note', { name: 'Groceries', text: 'olive oil' }, { existing: list }) }), false)
+    assert.equal('diff' in describeAgentAsk({ preview: { kind: 'note', mode: 'append', name: 'N', lines: 1, afterLine: '', text: 'x' } }), false)
   })
 
   test('shows the whole address for a tab and for a page nobody gave it', () => {
@@ -359,8 +366,10 @@ describe('the agent\'s chat screen', () => {
     assert.match(sheet, /onPress=\{\(\) => onAnswer\(false\)\}\s+>\s+<Text style=\{\[styles\.askButtonText, \{ color: colors\.text \}\]\}>\{t\('Don\\'t allow'\)\}<\/Text>/)
     // A tap outside the sheet does nothing: the backdrop is no button.
     assert.match(sheet, /<View style=\{styles\.askBackdrop\} \/>/)
-    // All of the text, to scroll through and select.
-    assert.match(sheet, /<ScrollView style=\{\[styles\.askBox,[^\n]+\n[^\n]+\n\s+<Text selectable=\{Platform\.OS === 'ios'\} [^\n]+\{said\.body\}<\/Text>/)
+    // All of the text, to scroll through and select: under the line it
+    // goes after when it goes in a list, each line with its sign and the
+    // new ones tinted.
+    assert.match(sheet, /<ScrollView style=\{\[styles\.askBox,[^\n]+\n[^\n]+\n\s+\{said\.diff\n\s+\? said\.diff\.map\(\(line, at\) => \(\n(?:\s+\/\/[^\n]+\n)+\s+<Text key=\{at\} selectable=\{Platform\.OS === 'ios'\} style=\{\[styles\.askDiff, \{ color: colors\.text \}, line\[0\] === '\+' \? \{ backgroundColor: colors\.accentSoft \} : null\]\}>\{line\}<\/Text>\n\s+\)\)\n\s+: <Text selectable=\{Platform\.OS === 'ios'\} [^\n]+\{said\.body\}<\/Text>\}/)
     const chat = await read('app/ai/AgentChat.tsx')
     assert.match(chat, /void agentCall\(call, 'answer', \{ runId: run\.runId, askId: pending\.id, allow \}\)/)
     assert.equal((chat.match(/agentCall\([^)]*'answer'/g) || []).length, 1)
@@ -543,7 +552,7 @@ describe('the agent\'s chat screen', () => {
     // The question's own words are QuestionText's (MessageActions.tsx).
     assert.match(await read('app/ai/MessageActions.tsx'), /\n {2}questionText: \{[^\n]*paddingBottom: AI_TEXT_ROOM/)
     const parts = await read('app/ai/AgentParts.tsx')
-    for (const style of ['stepText', 'askText', 'askAddress']) assert.match(parts, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
+    for (const style of ['stepText', 'askText', 'askAddress', 'askDiff']) assert.match(parts, new RegExp(`\\n  ${style}: \\{[^\\n]*paddingBottom: AI_TEXT_ROOM`), style)
   })
 
   test('a starter fills the message box and keeps what was typed', async () => {
