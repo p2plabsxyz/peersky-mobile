@@ -665,9 +665,13 @@ export function describeAIModelError (code) {
   }
 }
 
-/** Under the lending switch: lending now, or why not. */
-export function describeAILending (local) {
-  if (local?.lending) return t('Your other devices can use the model on this phone now.')
+/**
+ * Under the lending switch: lending now, or why not. `inMesh`: the phone is
+ * in a mesh. In none, as after Leave mesh, no device of the person's can
+ * reach the model, whatever the phone would lend.
+ */
+export function describeAILending (local, { inMesh = false } = {}) {
+  if (local?.lending) return inMesh === true ? t('Your other devices can use the model on this phone now.') : t('Join your mesh first.')
   switch (local?.reason) {
     case 'off': return ''
     case 'no-engine': return t('This version of PeerSky cannot run models.')

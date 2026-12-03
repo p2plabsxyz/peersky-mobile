@@ -53,6 +53,7 @@ import {
   AI_LIST_LONG,
   aiListView,
   describeAIListFound,
+  describeAILending,
   describeAIListShown,
   aiStrangerLabel,
   describeAIDeviceMark,
@@ -996,5 +997,20 @@ describe('models in Settings > Local AI', () => {
   test('says why a model from Hugging Face cannot come', () => {
     assert.match(describeAIModelError('ERR_GATED'), /Hugging Face login/)
     assert.match(describeAIError('ERR_GATED'), /Hugging Face login/)
+  })
+
+  // After Leave mesh the line said the other devices could use the model,
+  // with the phone in no mesh.
+  test('under Lend this phone: lending to the person\'s devices only while it is in a mesh, or why not', () => {
+    assert.equal(describeAILending({ lending: true }, { inMesh: true }), 'Your other devices can use the model on this phone now.')
+    assert.equal(describeAILending({ lending: true }), 'Join your mesh first.')
+    assert.equal(describeAILending({ lending: true }, { inMesh: false }), 'Join your mesh first.')
+    assert.equal(describeAILending({ lending: true }, { inMesh: 1 }), 'Join your mesh first.')
+    // Not lending says why, in a mesh or not.
+    for (const inMesh of [true, false]) {
+      assert.equal(describeAILending({ lending: false, reason: 'battery' }, { inMesh }), 'Not lending until the phone is charging.')
+      assert.equal(describeAILending({ lending: false, reason: 'off' }, { inMesh }), '')
+    }
+    assert.equal(describeAILending(null), '')
   })
 })

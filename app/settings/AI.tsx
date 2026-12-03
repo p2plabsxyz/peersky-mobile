@@ -624,7 +624,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const strangers = listView('public', status?.strangers ?? [], aiStrangerLabel)
   const local = status?.local
   const phoneModels = (local?.models ?? []) as AIPhoneModel[]
-  const lendingNote = local ? describeAILending(local) : ''
+  const lendingNote = local ? describeAILending(local, { inMesh: meshes.length > 0 }) : ''
   const statusError = status && !status.ok ? describeAIError(status.code) : null
 
   return (

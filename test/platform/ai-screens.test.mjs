@@ -347,6 +347,12 @@ describe('Settings > Local AI', () => {
     assert.match(settings, /\{ text: t\('Leave'\), style: 'destructive', onPress: \(\) => \{ void leave\(mesh\) \} \}/)
   })
 
+  // Left, the line under Lend this phone still said the other devices
+  // could use the model here.
+  test('says lending reaches the person\'s devices only while the phone is in a mesh', () => {
+    assert.match(settings, /const lendingNote = local \? describeAILending\(local, \{ inMesh: meshes\.length > 0 \}\) : ''/)
+  })
+
   test('keeps the switch where the person put it', () => {
     const enable = settings.slice(settings.indexOf('async function setEnabled'), settings.indexOf('async function openScanner'))
     assert.match(enable, /if \(!enabled\) saveAISetting\(false\)/)
