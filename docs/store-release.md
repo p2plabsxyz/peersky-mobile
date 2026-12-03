@@ -46,7 +46,12 @@ release.
   portal. The widgets need iOS 17.
 - **App Privacy.** Data Not Collected. There are no analytics, no accounts and
   no servers. Peers see each other's IP address because devices connect
-  directly; that is not collection by us.
+  directly; that is not collection by us. AI keeps it so: models run on the
+  person's own devices, and what AI sends goes only where the person sends it,
+  to be used then: their own devices, strangers' devices only with the public
+  mesh turned on, DuckDuckGo for web search, OpenStreetMap for a place, Hugging
+  Face for a model they download. None of them is ours or works for us, and
+  `PRIVACY.md` names each one.
 - **Export compliance.** `ITSAppUsesNonExemptEncryption` is `false`. PeerSky
   uses standard encryption (Noise and libsodium for connections, AES-GCM for
   attachments, Argon2id for backup passphrases), no proprietary algorithms, and
@@ -58,7 +63,21 @@ release.
   it has approved encryption documentation and the build carries its code as
   `ITSEncryptionExportComplianceCode`.
 - **Age rating.** Unrestricted web access and user-generated content (PeerChat)
-  both get answered yes, which puts PeerSky in the top age band.
+  both get answered yes, which makes PeerSky 16+. AI Chat answers whatever it
+  is asked, so Profanity or Crude Humor, Horror/Fear Themes, Alcohol, Tobacco,
+  or Drug Use or References, Medical or Treatment Information, Health or
+  Wellness Topics and Mature or Suggestive Themes are Infrequent; it stays
+  16+. Dating and Relationships and Shared Location are No: AI Chat is no
+  companion, and nothing in PeerSky shares where the person is with others.
+- **Review notes for AI.** AI needs no account and no other device. In
+  Settings > Local AI, under Recommended for this phone, download Qwen3.5 0.8B
+  (508 MB), quick on Wi-Fi, then ask anything in AI Chat (the robot in the
+  home screen's search bar). AI Chat's own list starts with bigger models,
+  which answer better but take longer to download. Agents work best with
+  Qwen3.5 4B (2.6 GB); with a smaller model they say they may not work well.
+  The public mesh stays off until it is turned on in Settings > Local AI >
+  Public mesh, where the line above its switch says strangers' devices read
+  what is sent there.
 - **URLs.** Privacy policy: `PRIVACY.md` on GitHub. Support: the repository, or
   contact@p2plabs.xyz.
 
