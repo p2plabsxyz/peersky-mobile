@@ -28,6 +28,7 @@ import { getLanguage, t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
+import { usePhoneSideways } from '../use-keyboard-visible'
 import {
   aiChatAvailability,
   aiModelLabel,
@@ -315,6 +316,10 @@ export function AIChatScreen ({
   const attachmentsRef = useRef<Attachment[]>([])
   attachmentsRef.current = attachments
   const [fileNote, setFileNote] = useState('')
+  // On a phone held sideways the two go side by side, and while the keyboard
+  // is up the header and a new chat's welcome step aside: the message box
+  // stays in view, with no cut piece of the welcome above it.
+  const { sideways: filesBeside, typing: typingSideways } = usePhoneSideways()
   const [attachVisible, setAttachVisible] = useState(false)
   // A file opened bigger from its preview (AIFiles.tsx).
   const [openedFile, setOpenedFile] = useState<OpenedFile | null>(null)
@@ -1799,7 +1804,7 @@ export function AIChatScreen ({
 
   return (
     <View ref={screenTargetRef} collapsable={false} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View ref={headerTargetRef} collapsable={false} style={[styles.header, { borderBottomColor: colors.border }]}>
+      <View ref={headerTargetRef} collapsable={false} style={[styles.header, { borderBottomColor: colors.border }, typingSideways ? styles.aside : null]}>
         <Pressable
           ref={historyTargetRef}
           accessibilityLabel={t('Past chats')}
@@ -1873,7 +1878,7 @@ export function AIChatScreen ({
 
       {empty
         ? (
-          <ScrollView contentContainerStyle={styles.welcome} keyboardShouldPersistTaps='handled'>
+          <ScrollView contentContainerStyle={[styles.welcome, typingSideways ? styles.aside : null]} keyboardShouldPersistTaps='handled'>
             {incognito
               ? <GhostIcon width={52} height={52} color={colors.accent} />
               : <AIChatLogo width={60} height={60} />}
@@ -1977,16 +1982,22 @@ export function AIChatScreen ({
         </Pressable>
       )}
 
-      {/* Files in the box wait for the next message, not for an edit. */}
-      {attachments.length > 0 && !editing && (
-        <ScrollView horizontal contentContainerStyle={styles.chips} keyboardShouldPersistTaps='handled' showsHorizontalScrollIndicator={false} style={[styles.chipsRow, { borderTopColor: colors.border }]}>
-          {attachments.map((file) => (
-            <FilePreview key={file.id} colors={colors} file={shownAttachment(file)} onOpen={setOpenedFile} onRemove={() => removeAttachment(file.id)} />
-          ))}
-        </ScrollView>
-      )}
-      {fileNote !== '' && (
-        <Text style={[styles.fileNote, { color: colors.muted, borderTopColor: colors.border }]}>{fileNote}</Text>
+      {/* Files in the box wait for the next message, not for an edit. On a
+          phone held sideways their note goes beside them, so the chat keeps
+          its room. */}
+      {((attachments.length > 0 && !editing) || fileNote !== '') && (
+        <View style={filesBeside ? [styles.filesBeside, { borderTopColor: colors.border }] : null}>
+          {attachments.length > 0 && !editing && (
+            <ScrollView horizontal contentContainerStyle={styles.chips} keyboardShouldPersistTaps='handled' showsHorizontalScrollIndicator={false} style={[styles.chipsRow, filesBeside ? styles.chipsBeside : { borderTopColor: colors.border }]}>
+              {attachments.map((file) => (
+                <FilePreview key={file.id} colors={colors} file={shownAttachment(file)} onOpen={setOpenedFile} onRemove={() => removeAttachment(file.id)} />
+              ))}
+            </ScrollView>
+          )}
+          {fileNote !== '' && (
+            <Text style={[styles.fileNote, filesBeside ? styles.fileNoteBeside : { borderTopColor: colors.border }, { color: colors.muted }]}>{fileNote}</Text>
+          )}
+        </View>
       )}
 
       {editing && <EditingBar colors={colors} text={messages.find((message) => message.id === editing.id)?.content || ''} onCancel={endEdit} />}
@@ -2608,6 +2619,8 @@ const styles = StyleSheet.create({
   // Room above and under the model's name and the line under it, which
   // wraps to two lines in a longer language or with large text.
   header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
+  // What steps aside while typing on a phone held sideways (usePhoneSideways).
+  aside: { display: 'none' },
   modelButton: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 8, minHeight: 44, paddingHorizontal: 6 },
   modelCopy: { flexShrink: 1, gap: 2 },
   modelName: { fontSize: 16, fontWeight: '800' },
@@ -2685,6 +2698,11 @@ const styles = StyleSheet.create({
   slowNote: { fontStyle: 'italic' },
   sentFiles: { alignItems: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginBottom: 4, maxWidth: '86%' },
   chipsRow: { borderTopWidth: StyleSheet.hairlineWidth, flexGrow: 0, flexShrink: 0 },
+  // A phone held sideways: the files, then their note beside them, which
+  // always keeps half the row.
+  filesBeside: { alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row' },
+  chipsBeside: { borderTopWidth: 0, flexShrink: 1, maxWidth: '50%' },
+  fileNoteBeside: { borderTopWidth: 0, flex: 1 },
   chips: { alignItems: 'flex-end', gap: 8, paddingHorizontal: 10, paddingBottom: 8, paddingTop: 2 },
   fileNote: { borderTopWidth: StyleSheet.hairlineWidth, fontSize: 13, lineHeight: 18, paddingHorizontal: 14, paddingVertical: 8 },
   attachPrivacy: { alignSelf: 'center', paddingHorizontal: 12 },

@@ -489,6 +489,36 @@ describe('Settings > Local AI\'s models', () => {
 })
 
 describe('AI Chat on a phone in the hand', () => {
+  // On its side, a picture in the box with its note under it left the chat
+  // a strip with the tip of the logo in it.
+  test('the files in the box and their note go side by side on a phone held sideways', () => {
+    assert.match(chat, /const \{ sideways: filesBeside, typing: typingSideways \} = usePhoneSideways\(\)/)
+    const files = chat.slice(chat.indexOf('{/* Files in the box wait for the next message'), chat.indexOf('{editing && <EditingBar'))
+    assert.match(files, /\{\(\(attachments\.length > 0 && !editing\) \|\| fileNote !== ''\) && \(\n\s+<View style=\{filesBeside \? \[styles\.filesBeside, \{ borderTopColor: colors\.border \}\] : null\}>/)
+    assert.match(files, /style=\{\[styles\.chipsRow, filesBeside \? styles\.chipsBeside : \{ borderTopColor: colors\.border \}\]\}/)
+    assert.match(files, /style=\{\[styles\.fileNote, filesBeside \? styles\.fileNoteBeside : \{ borderTopColor: colors\.border \}, \{ color: colors\.muted \}\]\}/)
+    // A row, with half of it always the note's.
+    assert.match(chat, /filesBeside: \{ alignItems: 'center', borderTopWidth: StyleSheet\.hairlineWidth, flexDirection: 'row' \}/)
+    assert.match(chat, /chipsBeside: \{ borderTopWidth: 0, flexShrink: 1, maxWidth: '50%' \}/)
+    assert.match(chat, /fileNoteBeside: \{ borderTopWidth: 0, flex: 1 \}/)
+  })
+
+  // Typing on its side, the header left the keyboard no room for the files
+  // and the box: the box, Send and a long message's last line went behind it.
+  // What room is left shows no cut piece of a new chat's welcome.
+  test('typing on a phone held sideways, AI Chat\'s and an agent\'s header and welcome step aside', async () => {
+    const keyboard = await read('app/use-keyboard-visible.ts')
+    assert.match(keyboard, /export function usePhoneSideways \(\) \{\n {2}const keyboardVisible = useKeyboardVisible\(\)\n {2}const sideways = isPhoneSideways\(useWindowDimensions\(\)\)\n {2}return \{ sideways, typing: sideways && keyboardVisible \}\n\}/)
+    assert.match(chat, /<View ref=\{headerTargetRef\} collapsable=\{false\} style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}, typingSideways \? styles\.aside : null\]\}>/)
+    const agentChat = await read('app/ai/AgentChat.tsx')
+    assert.match(agentChat, /const \{ typing: typingSideways \} = usePhoneSideways\(\)/)
+    assert.match(agentChat, /<View style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}, typingSideways \? styles\.aside : null\]\}>/)
+    for (const screen of [chat, agentChat]) {
+      assert.match(screen, /<ScrollView contentContainerStyle=\{\[styles\.welcome, typingSideways \? styles\.aside : null\]\} keyboardShouldPersistTaps='handled'>/)
+      assert.match(screen, /aside: \{ display: 'none' \}/)
+    }
+  })
+
   // In a new chat the ghost takes room at the top, and "Picks a model for
   // each question" was cut to "Picks a model for each quest...": on every
   // new chat on a narrow phone, and in any chat in a longer language.

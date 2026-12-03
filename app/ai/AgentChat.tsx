@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleShee
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
 import { describeAIAnswerLine, describeAIWait } from '../settings/ai-state.mjs'
+import { usePhoneSideways } from '../use-keyboard-visible'
 import { agentAbout, agentChatRows, agentWorkingLine, describeAgentError, describeAgentModel } from './agent-words.mjs'
 import { agentCall, type AgentAsk, type AgentMessage, type AgentModelPick, type AgentRunView, type AgentStep, type AgentSummary } from './agents-client'
 import { AI_READ_PACE_MS } from './ai-chat.mjs'
@@ -120,6 +121,9 @@ export function AgentChat ({
   // The message box full screen, and whether its words fill the small one.
   const [fullScreen, setFullScreen] = useState(false)
   const tallWords = useTallWords()
+  // Typing on a phone held sideways, the header and a new chat's welcome
+  // step aside, as AI Chat's do, so the message box stays in view.
+  const { typing: typingSideways } = usePhoneSideways()
   // A message of the person's being edited in the box: where it is in the
   // chat, and what the box held before, which it gets back after.
   const [editing, setEditing] = useState<{ at: number, draft: string } | null>(null)
@@ -486,7 +490,7 @@ export function AgentChat ({
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+      <View style={[styles.header, { borderBottomColor: colors.border }, typingSideways ? styles.aside : null]}>
         <Pressable
           accessibilityLabel={t('Past chats')}
           accessibilityRole='button'
@@ -535,7 +539,7 @@ export function AgentChat ({
         ? <View style={styles.centered}><ActivityIndicator color={colors.muted} /></View>
         : empty
           ? (
-            <ScrollView contentContainerStyle={styles.welcome} keyboardShouldPersistTaps='handled'>
+            <ScrollView contentContainerStyle={[styles.welcome, typingSideways ? styles.aside : null]} keyboardShouldPersistTaps='handled'>
               <AgentPicture picture={agent.picture} size={60} colors={colors} />
               <Text style={[styles.startTitle, { color: colors.text }]}>{agent.name}</Text>
               {agentAbout(agent) !== '' && (
@@ -842,6 +846,8 @@ const styles = StyleSheet.create({
   // Room above and under the model's name and the line under it, which
   // wraps to two lines in a longer language or with large text.
   header: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
+  // What steps aside while typing on a phone held sideways (usePhoneSideways).
+  aside: { display: 'none' },
   headerAction: { alignItems: 'center', borderRadius: 22, justifyContent: 'center', minHeight: 44, minWidth: 44 },
   agentButton: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 9, minHeight: 44, paddingHorizontal: 6 },
   agentCopy: { flexShrink: 1, gap: 2 },
