@@ -201,8 +201,9 @@ describe('browser tab state helpers', () => {
     assert.deepEqual(restored.tabs[0].history[0].source, { kind: 'app', app: 'peerchat' })
   })
 
-  // AI Chat's address was peersky://p2p/ai/ until 1.1.0. A tab saved with
-  // it opens AI Chat still, and shows the address it has now.
+  // AI Chat's address was peersky://p2p/ai/ until 1.1.0, then
+  // peersky://p2p/local-ai/ in test builds. A tab saved with either opens AI
+  // Chat still, and shows the address it has now.
   test('an AI Chat tab saved with its old address comes back with the new one', () => {
     const restored = restoreBrowserTabsState(JSON.stringify({
       version: 1,
@@ -214,11 +215,12 @@ describe('browser tab state helpers', () => {
         historyIndex: 1,
         history: [
           { url: 'peersky://p2p/ai/', source: { kind: 'app', app: 'ai' } },
-          { url: 'peersky://p2p/local-ai/', source: { kind: 'app', app: 'ai' } }
+          { url: 'peersky://p2p/local-ai/', source: { kind: 'app', app: 'ai' } },
+          { url: 'peersky://p2p/ai-chat/', source: { kind: 'app', app: 'ai' } }
         ]
       }]
     }))
-    assert.deepEqual(restored.tabs[0].history.map((entry) => entry.url), ['peersky://p2p/local-ai/', 'peersky://p2p/local-ai/'])
+    assert.deepEqual(restored.tabs[0].history.map((entry) => entry.url), ['peersky://p2p/ai-chat/', 'peersky://p2p/ai-chat/', 'peersky://p2p/ai-chat/'])
     assert.deepEqual(restored.tabs[0].history[0].source, { kind: 'app', app: 'ai' })
   })
 

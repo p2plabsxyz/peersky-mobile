@@ -21,7 +21,7 @@ const LINK_SCHEMES = /^(https?:|mailto:|hyper:|ipfs:|ipns:)/i
 // person can do ("open P2PMD"). Only the apps themselves: never an address
 // with more in it, such as a PeerChat room invite, which a web page could
 // have put in the answer.
-const PEERSKY_APP = /^peersky:\/\/(?:home|p2p(?:\/(?:p2pmd|peerchat|hyperdrive|peertunes|local-ai))?)\/?$/i
+const PEERSKY_APP = /^peersky:\/\/(?:home|p2p(?:\/(?:p2pmd|peerchat|hyperdrive|peertunes|ai-chat|local-ai))?)\/?$/i
 const PUNCTUATION = /[!-/:-@[-`{-~]/
 const BLANK = /^[ \t]*$/
 // Quotes and lists inside each other, and emphasis, links and math groups

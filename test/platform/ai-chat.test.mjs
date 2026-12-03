@@ -1083,7 +1083,7 @@ describe('where answers point people', () => {
 
   test('an answer can link to PeerSky\'s own apps, and to nothing more in them', () => {
     assert.deepEqual(parseInline('Open [P2PMD](peersky://p2p/p2pmd/) now')[1], { type: 'link', href: 'peersky://p2p/p2pmd/', image: false, children: [{ type: 'text', text: 'P2PMD' }] })
-    for (const app of ['peersky://p2p/peerchat/', 'peersky://p2p/hyperdrive/', 'peersky://p2p/peertunes/', 'peersky://p2p/local-ai/', 'peersky://p2p', 'peersky://home']) {
+    for (const app of ['peersky://p2p/peerchat/', 'peersky://p2p/hyperdrive/', 'peersky://p2p/peertunes/', 'peersky://p2p/ai-chat/', 'peersky://p2p/local-ai/', 'peersky://p2p', 'peersky://home']) {
       assert.equal(parseInline(`Go to ${app} today`)[1]?.href, app, app)
     }
     // A room invite, a playlist or an address that is no app stays text.
@@ -1197,7 +1197,7 @@ describe('asked to do something in the browser', () => {
       assert.equal(aiAsksAction(ask), false, ask)
     }
     assert.match(AI_ACTIONS, /You can't press buttons, open apps or change settings\./)
-    for (const link of ['[P2PMD](peersky://p2p/p2pmd/)', '[PeerChat](peersky://p2p/peerchat/)', '[Hyperdrive](peersky://p2p/hyperdrive/)', '[PeerTunes](peersky://p2p/peertunes/)', '[AI Chat](peersky://p2p/local-ai/)']) {
+    for (const link of ['[P2PMD](peersky://p2p/p2pmd/)', '[PeerChat](peersky://p2p/peerchat/)', '[Hyperdrive](peersky://p2p/hyperdrive/)', '[PeerTunes](peersky://p2p/peertunes/)', '[AI Chat](peersky://p2p/ai-chat/)']) {
       assert.ok(AI_ACTIONS.includes(link), link)
       // Each link is one the answer can show.
       assert.equal(parseInline(link)[0].type, 'link', link)

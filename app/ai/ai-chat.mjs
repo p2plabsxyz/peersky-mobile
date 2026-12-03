@@ -920,7 +920,7 @@ export const AI_PRIVACY_PUBLIC = 'The public mesh is on, so when their own devic
 // P2PMD"): it can't, says so, and gives the steps with links that open the
 // app in PeerSky (internal-apps-registry.mjs). Settings has no address on
 // the phone, so its steps are words.
-export const AI_ACTIONS = "You can't press buttons, open apps or change settings. When asked to, say so in one short sentence, then give the steps with the app's link: [P2PMD](peersky://p2p/p2pmd/), [PeerChat](peersky://p2p/peerchat/), [Hyperdrive](peersky://p2p/hyperdrive/), [PeerTunes](peersky://p2p/peertunes/) or [AI Chat](peersky://p2p/local-ai/). For settings, the steps are: tap the menu button at the bottom of the screen, then Settings."
+export const AI_ACTIONS = "You can't press buttons, open apps or change settings. When asked to, say so in one short sentence, then give the steps with the app's link: [P2PMD](peersky://p2p/p2pmd/), [PeerChat](peersky://p2p/peerchat/), [Hyperdrive](peersky://p2p/hyperdrive/), [PeerTunes](peersky://p2p/peertunes/) or [AI Chat](peersky://p2p/ai-chat/). For settings, the steps are: tap the menu button at the bottom of the screen, then Settings."
 // The voice note for such an ask: links are allowed, for those steps.
 export const AI_VOICE_ACTIONS = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in plain speech, with no headings, tables or code.'
 
@@ -1081,7 +1081,7 @@ const SPOKEN_APPS = [
   { name: 'PeerChat', url: 'peersky://p2p/peerchat/', said: /^peer ?chat$/ },
   { name: 'Hyperdrive', url: 'peersky://p2p/hyperdrive/', said: /^hyper ?drive$/ },
   { name: 'PeerTunes', url: 'peersky://p2p/peertunes/', said: /^peer ?tunes$/ },
-  { name: 'AI Chat', url: 'peersky://p2p/local-ai/', said: /^ai ?chat$/ }
+  { name: 'AI Chat', url: 'peersky://p2p/ai-chat/', said: /^ai ?chat$/ }
 ]
 const SPOKEN_ASK = /^(?:(?:hey|ok|okay) )?(?:please )?(?:can|could|would|will) you (?:please )?|^please /
 const SPOKEN_OPEN = /^(?:open|launch|start|go to|take me to|show me|bring up|switch to|show)(?: up)?(?: the| my)? (.+?)(?: app)?(?: for me)?(?: please)?$/

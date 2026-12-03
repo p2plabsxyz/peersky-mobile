@@ -29,7 +29,7 @@ export const INTERNAL_APPS = [
   {
     id: 'ai',
     title: 'AI Chat',
-    url: 'peersky://p2p/local-ai/',
+    url: 'peersky://p2p/ai-chat/',
     icon: 'AI',
     widget: false
   },
@@ -60,8 +60,10 @@ export const WIDGET_APPS = P2P_APPS.filter((app) => app.widget !== false)
 const LEGACY_INTERNAL_APP_ROUTES = new Map([
   ['peersky://hyper', 'hyper'],
   ['peersky://hyperdrive', 'hyper'],
-  // AI Chat until 1.1.0.
-  ['peersky://p2p/ai', 'ai']
+  // AI Chat until 1.1.0, then in test builds before it had the desktop's
+  // address.
+  ['peersky://p2p/ai', 'ai'],
+  ['peersky://p2p/local-ai', 'ai']
 ])
 
 /** Whether this is an address an app used to have, not the one it has now. */

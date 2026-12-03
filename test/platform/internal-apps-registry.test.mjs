@@ -41,20 +41,23 @@ describe('internal app registry', () => {
     assert.deepEqual(app, {
       id: 'ai',
       title: 'AI Chat',
-      url: 'peersky://p2p/local-ai/',
+      url: 'peersky://p2p/ai-chat/',
       icon: 'AI',
       widget: false
     })
-    assert.equal(getRuntimeAppUrl('ai'), 'peersky://p2p/local-ai/')
+    assert.equal(getRuntimeAppUrl('ai'), 'peersky://p2p/ai-chat/')
     assert.equal(getRuntimeAppTitle('ai'), 'AI Chat')
-    assert.equal(getRuntimeAppFromUrl('peersky://p2p/local-ai'), 'ai')
-    assert.equal(getRuntimeAppFromUrl('PEERSKY://P2P/Local-AI/#x'), 'ai')
-    // The address it had before still opens it, and is known as an old one.
+    assert.equal(getRuntimeAppFromUrl('peersky://p2p/ai-chat'), 'ai')
+    assert.equal(getRuntimeAppFromUrl('PEERSKY://P2P/AI-Chat/#x'), 'ai')
+    // The addresses it had before still open it, and are known as old ones.
     assert.equal(getRuntimeAppFromUrl('peersky://p2p/ai'), 'ai')
     assert.equal(getRuntimeAppFromUrl('PEERSKY://P2P/AI/'), 'ai')
+    assert.equal(getRuntimeAppFromUrl('peersky://p2p/local-ai'), 'ai')
+    assert.equal(getRuntimeAppFromUrl('PEERSKY://P2P/Local-AI/#x'), 'ai')
     assert.equal(isLegacyAppUrl('peersky://p2p/ai/'), true)
-    assert.equal(isLegacyAppUrl('peersky://p2p/local-ai/'), false)
-    assert.equal(getRuntimeAppFromUrl('peersky://p2p/ai-chat/'), null)
+    assert.equal(isLegacyAppUrl('peersky://p2p/local-ai/'), true)
+    assert.equal(isLegacyAppUrl('peersky://p2p/ai-chat/'), false)
+    assert.equal(getRuntimeAppFromUrl('peersky://p2p/chat/'), null)
     // The widget draws each app from an image of its own and has room for four.
     assert.deepEqual(WIDGET_APPS.map((item) => item.id), ['hyper', 'p2pmd', 'peerchat', 'peertunes'])
   })
