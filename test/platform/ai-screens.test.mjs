@@ -58,6 +58,13 @@ describe('the AI app in the browser', () => {
     assert.match(index, /pendingQuestion=\{aiPendingQuestion\}/)
     assert.match(chat, /if \(availability !== 'ready' \|\| !sendQuestion\(question, true\)\) setComposer\(question\)/)
     assert.match(chat, /pendingQuestion\.tabId !== tabId/)
+    // In a new chat, as on the desktop: out of an agent's chat the tab
+    // showed, where the question would not show, and away from the chat it
+    // had open, before the question is sent.
+    const pending = chat.slice(chat.indexOf('const handledQuestionRef'), chat.indexOf('function forgetFrom'))
+    assert.match(pending, /if \(agentView\) \{\n\s+leaveAgent\(\)\n\s+return\n\s+\}/)
+    assert.match(pending, /if \(availability === 'ready' && messagesRef\.current\.length > 0\) \{\n\s+resetChat\(\)\n\s+return\n\s+\}/)
+    assert.ok(pending.indexOf('resetChat()') < pending.indexOf('handledQuestionRef.current = pendingQuestion.id'))
   })
 
   test('turns AI on again at start when it was on, since the backend forgets', () => {

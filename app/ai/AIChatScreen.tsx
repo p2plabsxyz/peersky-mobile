@@ -1260,11 +1260,23 @@ export function AIChatScreen ({
   }
 
   // A question from the home screen's search bar: sent with the web search
-  // on once there is a model to ask, else left in the box to send.
+  // on once there is a model to ask, else left in the box to send. Asked in
+  // a new chat, as on the desktop: never in an agent's chat the tab showed,
+  // where it would not show, nor under the questions of the chat it had
+  // open. That chat is left as New chat in the list of chats leaves it, and
+  // the question goes once the new one shows.
   const handledQuestionRef = useRef(0)
   useEffect(() => {
     if (!pendingQuestion || pendingQuestion.tabId !== tabId || handledQuestionRef.current === pendingQuestion.id) return
     if (availability === 'loading') return
+    if (agentView) {
+      leaveAgent()
+      return
+    }
+    if (availability === 'ready' && messagesRef.current.length > 0) {
+      resetChat()
+      return
+    }
     handledQuestionRef.current = pendingQuestion.id
     setWeb(true)
     const question = pendingQuestion.text.trim().slice(0, AI_MAX_PROMPT_CHARS)
