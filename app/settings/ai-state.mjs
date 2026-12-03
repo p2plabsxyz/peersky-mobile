@@ -1,6 +1,7 @@
 // The parts of the AI page and the AI app that are plain logic, kept apart
 // from the screens so they can be tested. The backend runs the mesh
 // (backend/ai/); these read what it reports and say it in the language picked.
+import { modelName, modelNames } from '../../backend/ai/phone-models.mjs'
 import { t, tp } from '../i18n/i18n.mjs'
 
 // A mesh code is 'aimesh1' and 55 z32 letters: the 32-byte mesh secret and a
@@ -283,6 +284,7 @@ export function shapeAIStatus (raw) {
   const publicMesh = { connected: pub.connected === true, seen: count(pub.seen), lending: Math.min(count(pub.lending), count(pub.seen)) }
 
   const models = []
+  const named = []
   const modelIds = new Set()
   for (const model of list(raw.models, MAX_MODELS)) {
     const id = cleanId(model?.id)
@@ -296,9 +298,10 @@ export function shapeAIStatus (raw) {
     }
     // A model only public peers have is no use to the phone.
     if (Array.isArray(model.peers) && model.peers.length > 0 && peers.length === 0) continue
+    named.push(model)
     models.push({
       id,
-      name: cleanText(model.name, MAX_MODEL_NAME),
+      name: '',
       alias: cleanText(model.alias, MAX_MODEL_NAME),
       quant: cleanText(model.quant, 16),
       bytes: Number.isFinite(model.bytes) && model.bytes > 0 ? model.bytes : 0,
@@ -307,6 +310,8 @@ export function shapeAIStatus (raw) {
       devices: peers
     })
   }
+  // Named once all are in: two files of one model add their quants.
+  shownModelNames(named).forEach((name, i) => { models[i].name = name })
 
   // The meshes left, to join again without a code: newest first.
   const left = []
@@ -693,15 +698,32 @@ export function failedAIStart (status, code) {
 }
 
 function shapeModelNames (models) {
-  const out = []
+  const kept = []
   const seen = new Set()
   for (const model of list(models, MAX_MODELS)) {
     const id = cleanId(model?.id)
     if (!id || seen.has(id)) continue
     seen.add(id)
-    out.push({ id, name: cleanText(model.name, MAX_MODEL_NAME), alias: cleanText(model.alias, MAX_MODEL_NAME) })
+    kept.push(model)
   }
-  return out
+  const names = shownModelNames(kept)
+  return kept.map((model, i) => ({ id: model.id, name: names[i], alias: cleanText(model.alias, MAX_MODEL_NAME) }))
+}
+
+// A model's name as this phone shows it, wherever the model runs
+// (backend/ai/phone-models.mjs): "Qwen3.5-0.8B-Q4_K_M" on a computer reads
+// "Qwen3.5 0.8B", as the phone's own copy does. In a list, two files of one
+// model add their quants.
+function shownModelName (model) {
+  return modelName(checkedModel(model))
+}
+
+function shownModelNames (models) {
+  return modelNames(models.map(checkedModel))
+}
+
+function checkedModel (model) {
+  return { id: model?.id, name: cleanText(model?.name, MAX_MODEL_NAME), quant: cleanText(model?.quant, 16) }
 }
 
 /**
@@ -898,13 +920,13 @@ function deviceName (rawId, rawName, devices) {
 }
 
 /**
- * The name of the model an answer used, as the mesh gave it: the model the
- * backend planned on at the start, or the one the route says Automatic
- * picked (route.choice.model). One line, bounded, like every name here.
+ * The name of the model an answer used: the model the backend planned on at
+ * the start, or the one the route says Automatic picked (route.choice.model),
+ * named as the phone names its own. One line, bounded, like every name here.
  */
 export function aiAnswerModelName (model) {
   if (!model || typeof model !== 'object') return ''
-  return cleanText(model.name, MAX_MODEL_NAME) || cleanText(model.alias, MAX_MODEL_NAME)
+  return shownModelName(model) || cleanText(model.alias, MAX_MODEL_NAME)
 }
 
 /**

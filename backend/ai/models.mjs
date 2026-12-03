@@ -4,94 +4,20 @@ import { existsSync, mkdirSync, promises as fsp, readdirSync, readFileSync, rena
 import { join } from 'node:path'
 import b4a from 'b4a'
 import { aiError } from './chat.mjs'
+import { catalogModel, nameOfModelFile, PHONE_MODELS } from './phone-models.mjs'
 
-// The models this phone runs itself (README.md here). The ones listed here
-// are recommended: each comes from Hugging Face at a fixed commit, and its
-// size and SHA-256 are written here. Others are found with a search of
-// Hugging Face (hfSearch, hfRepoFiles): one GGUF file, at the commit the
-// search saw, with the size and SHA-256 Hugging Face gave for it then. Either
-// way a file that is not exactly that one is thrown away before it is ever
-// loaded. The id is the file's SHA-256, which is also how the SDK's store
-// names it on a desktop, so the same file is one model across the mesh.
+// The models this phone runs itself (README.md here). The ones in
+// phone-models.mjs are recommended: each comes from Hugging Face at a fixed
+// commit, and its size and SHA-256 are written there. Others are found with
+// a search of Hugging Face (hfSearch, hfRepoFiles): one GGUF file, at the
+// commit the search saw, with the size and SHA-256 Hugging Face gave for it
+// then. Either way a file that is not exactly that one is thrown away before
+// it is ever loaded. The id is the file's SHA-256, which is also how the
+// SDK's store names it on a desktop, so the same file is one model across
+// the mesh.
 
 const GiB = 1024 ** 3
 const MiB = 1024 ** 2
-
-// minMemory: the least memory the phone must be able to give a model for it
-// to be offered. It is what the mesh plans a run on this phone with
-// (engine.mjs, phoneNeed: the SDK's memoryNeed for how llama.rn runs it, read
-// from each file's header): the weights, 8192 tokens of context, buffers for
-// prompts read 128 tokens at a time and 256 MiB for llama.cpp. A model
-// offered on less would download, then never be given a run.
-// prefer: Settings recommends the largest of these that fits (Qwen3.5 gives
-// the best answers for its size), and the largest of the others only when
-// none of these fits.
-// Licenses: Qwen3.5 and SmolLM2 Apache 2.0, Gemma 3 the Gemma Terms of Use.
-export const PHONE_MODELS = Object.freeze([
-  {
-    id: 'b1baabd6b729e4041822220d3e648e00d99cac5df86b10dffb77bcccf0688e39',
-    name: 'Gemma 3 270M',
-    quant: 'Q4_K_M',
-    repo: 'unsloth/gemma-3-270m-it-GGUF',
-    revision: 'c90975dbd40c0c7b275fefaae758c3415c906238',
-    file: 'gemma-3-270m-it-Q4_K_M.gguf',
-    bytes: 253115424,
-    minMemory: 764 * MiB
-  },
-  {
-    id: '2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2',
-    name: 'SmolLM2 360M',
-    quant: 'Q4_K_M',
-    repo: 'bartowski/SmolLM2-360M-Instruct-GGUF',
-    revision: '7be6f65f1db715fe5dc5a4634c0d459b4eed42ec',
-    file: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
-    bytes: 270590880,
-    minMemory: 857 * MiB
-  },
-  {
-    id: 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
-    name: 'Qwen3.5 0.8B',
-    quant: 'Q4_K_M',
-    repo: 'unsloth/Qwen3.5-0.8B-GGUF',
-    revision: '6ab461498e2023f6e3c1baea90a8f0fe38ab64d0',
-    file: 'Qwen3.5-0.8B-Q4_K_M.gguf',
-    bytes: 532517120,
-    minMemory: 971 * MiB,
-    prefer: true
-  },
-  {
-    id: '8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd',
-    name: 'Gemma 3 1B',
-    quant: 'Q4_K_M',
-    repo: 'unsloth/gemma-3-1b-it-GGUF',
-    revision: 'f0b45be0aac41bd6a100a4b5734cad5f67255bfb',
-    file: 'gemma-3-1b-it-Q4_K_M.gguf',
-    bytes: 806058272,
-    minMemory: 1355 * MiB
-  },
-  {
-    id: 'aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223',
-    name: 'Qwen3.5 2B',
-    quant: 'Q4_K_M',
-    repo: 'unsloth/Qwen3.5-2B-GGUF',
-    revision: 'f6d5376be1edb4d416d56da11e5397a961aca8ae',
-    file: 'Qwen3.5-2B-Q4_K_M.gguf',
-    bytes: 1280835840,
-    minMemory: 1685 * MiB,
-    prefer: true
-  },
-  {
-    id: '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4',
-    name: 'Qwen3.5 4B',
-    quant: 'Q4_K_M',
-    repo: 'unsloth/Qwen3.5-4B-GGUF',
-    revision: 'e87f176479d0855a907a41277aca2f8ee7a09523',
-    file: 'Qwen3.5-4B-Q4_K_M.gguf',
-    bytes: 2740937888,
-    minMemory: 3237 * MiB,
-    prefer: true
-  }
-].map((model) => Object.freeze(model)))
 
 export const HF_ENDPOINT = 'https://huggingface.co'
 // A download leaves at least this much space on the phone.
@@ -124,10 +50,6 @@ export function modelsForBudget (budget, catalog = PHONE_MODELS) {
   return catalog.map((model) => ({ ...model, fits: fits.includes(model), recommended: model.id === best }))
 }
 
-export function catalogModel (id, catalog = PHONE_MODELS) {
-  return catalog.find((model) => model.id === id) || null
-}
-
 // The largest file a phone downloads, whatever its memory: no phone gives a
 // model more than this.
 export const MAX_PHONE_MODEL_BYTES = 8 * GiB
@@ -137,7 +59,6 @@ const REPO_FILE = /^(?:[A-Za-z0-9][A-Za-z0-9._ +-]{0,127}\/){0,3}[A-Za-z0-9][A-Z
 // Files that are no chat model of their own: a picture reader, a part of a
 // split model, a speed-up head, an importance matrix.
 const NOT_A_MODEL = /(?:^|[/._-])(?:mmproj|imatrix|mtp)(?:[._-]|$)|-\d{5}-of-\d{5}\.gguf$/i
-const QUANT = /(?:^|[-_.])((?:IQ|Q|TQ)\d(?:_[A-Z0-9]{1,4}){0,3}|F16|BF16|F32|MXFP4(?:_MOE)?)$/i
 
 /**
  * The memory a model of this many bytes needs on a phone, before its header
@@ -157,16 +78,6 @@ export function isHFRepo (repo) {
 /** A file in a repo that may be a model: a .gguf on its own, by a plain path. */
 export function isModelFile (path) {
   return typeof path === 'string' && REPO_FILE.test(path) && !path.split('/').some((part) => part === '.' || part === '..') && !NOT_A_MODEL.test(path)
-}
-
-/** "Qwen3.5-0.8B-Q4_K_M.gguf" -> { name: 'Qwen3.5 0.8B', quant: 'Q4_K_M' }. */
-export function nameOfModelFile (path) {
-  const base = String(path).split('/').pop().replace(/\.gguf$/i, '')
-  const match = QUANT.exec(base)
-  const quant = match ? match[1].toUpperCase() : ''
-  const stem = match ? base.slice(0, match.index) : base
-  const name = stem.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return { name: (name || base).slice(0, 96), quant: quant.slice(0, 16) }
 }
 
 /** A model found on Hugging Face, as the store keeps it, or null. */

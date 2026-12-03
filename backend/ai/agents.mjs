@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import b4a from 'b4a'
 import { aiError, cleanMessages, cleanWait, errorCode, readWait } from './chat.mjs'
 import { AGENT_CHAT_ID, AGENT_ID, cleanStepView, createAgentStore, MAX_CHAT_MESSAGES, MAX_DROPPED_CHARS, MAX_DROPPED_FILES, newAgentChatId } from './agent-store.mjs'
+import { modelName, modelNames } from './phone-models.mjs'
 import { AGENT_SITE_RULES, SITE_MAX_TOKENS, asksForSite, siteRecord } from './site-rules.mjs'
 
 // AI Chat's agents (docs/ai-mesh.md, Agents): a helper the person makes,
@@ -232,21 +233,25 @@ export function createAgents ({
   function toolModels (mesh) {
     const own = (model) => model && (model.local === true || (Array.isArray(model.peers) && model.peers.some((peer) => peer?.scope === 'private')))
     const seen = new Set()
-    const out = []
+    const kept = []
     for (const model of typeof mesh.models === 'function' ? mesh.models() : []) {
       if (!own(model) || model.tools === false) continue
       const name = oneLine(model.alias || model.name, 120)
       if (!name || seen.has(name)) continue
       seen.add(name)
-      out.push({ name, label: oneLine(model.name, 120) || name, local: model.local === true })
+      kept.push({ name, model })
+      if (kept.length === 64) break
     }
-    return out.slice(0, 64)
+    // Shown as the phone names its own models; asked for by its name.
+    const labels = modelNames(kept.map(({ model }) => model))
+    return kept.map(({ name, model }, i) => ({ name, label: oneLine(labels[i], 120) || name, local: model.local === true }))
   }
 
-  // The model an agent would run on now, for the screen's notes.
+  // The model an agent would run on now, for the screen's notes, named as
+  // the phone names its own models: "Qwen3.5 0.8B" from a computer too.
   function pick (mesh, sdk, agent) {
     const picked = sdk.agentModel(mesh, agent)
-    if (picked.ok) return { ok: true, name: oneLine(picked.name || picked.alias, 120), weak: picked.weak === true, local: picked.local === true, model: picked.model }
+    if (picked.ok) return { ok: true, name: oneLine(modelName({ id: picked.model, name: picked.name }) || picked.alias, 120), weak: picked.weak === true, local: picked.local === true, model: picked.model }
     return { ok: false, reason: picked.reason === 'unknown-model' ? 'unknown-model' : 'no-model', local: agent.model.kind === 'device' }
   }
 

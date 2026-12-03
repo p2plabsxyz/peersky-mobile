@@ -299,7 +299,8 @@ describe('agents on the phone', () => {
   let desktop = null
   let engine = null
   let code = ''
-  const model = fakeModel('Qwen3.5-4B', 'Q6_K', 8)
+  // Named by its file, as a computer's store names a model.
+  const model = fakeModel('Qwen3.5-4B-Q6_K', 'Q6_K', 8)
   const phones = []
   const folders = []
 
@@ -637,7 +638,7 @@ describe('agents on the phone', () => {
       const kept = await device.agent({ op: 'chat', agentId: mine.id, chatId })
       assert.deepEqual(kept.chat.messages.at(-1).memoryFrom, ['Studio Mac'])
       // The exchange goes to the person's memory, marked with the agent.
-      assert.deepEqual(memory.calls.keep, [{ agentId: mine.id, chatId, question: 'When is my flight?', answer: 'Your flight is on December 3.', model: 'Qwen3.5-4B' }])
+      assert.deepEqual(memory.calls.keep, [{ agentId: mine.id, chatId, question: 'When is my flight?', answer: 'Your flight is on December 3.', model: 'Qwen3.5 4B' }])
       // In the same chat, its own chat is left out of what it is given.
       engine.turns = [say('Yes.')]
       await send(device, mine, 'And the seat?', { chatId })
@@ -783,7 +784,8 @@ describe('agents on the phone', () => {
       const { result, chatId, model: ran } = await send(device, agent, 'What is on my reading list?')
       assert.deepEqual([result.status, result.finish, result.text], ['done', 'stop', 'You have Dune and Hyperion.'])
       assert.deepEqual(result.steps, [{ n: 1, kind: 'note', status: 'done', name: 'reading' }])
-      assert.deepEqual([ran.name, ran.weak, ran.local, result.device], ['Qwen3.5-4B', false, false, 'Studio Mac'])
+      // Named as the phone names its own models, not by the computer's file.
+      assert.deepEqual([ran.name, ran.weak, ran.local, result.device], ['Qwen3.5 4B', false, false, 'Studio Mac'])
       // The model got the note between the marks, as data.
       const second = engine.runs[1].body.messages
       const tool = second.find((message) => message.role === 'tool')
@@ -1545,8 +1547,8 @@ describe('agents on the phone', () => {
       assert.deepEqual(shown.pick, { ok: false, reason: 'no-model', local: true })
       // Auto finds the desktop's, and the picker lists it by name.
       const auto = await device.agent({ op: 'model', model: { kind: 'auto' } })
-      assert.deepEqual(auto.pick, { ok: true, name: 'Qwen3.5-4B', weak: false, local: false })
-      assert.deepEqual(auto.models.map((entry) => entry.label), ['Qwen3.5-4B'])
+      assert.deepEqual(auto.pick, { ok: true, name: 'Qwen3.5 4B', weak: false, local: false })
+      assert.deepEqual(auto.models.map((entry) => [entry.name, entry.label]), [['qwen3.5-4b:q6_k', 'Qwen3.5 4B']])
       assert.deepEqual((await device.agent({ op: 'model', model: { kind: 'name', name: 'no-such-model' } })).pick, { ok: false, reason: 'unknown-model', local: false })
     })
   })

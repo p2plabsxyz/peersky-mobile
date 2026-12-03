@@ -24,7 +24,6 @@ import { MeshLAN } from './lan.mjs'
 import { cleanAnswerNote, cleanChatMessages, hasPictures, withAnswerNote } from './parts.mjs'
 import { createImageJobs, imageModelsOf, picturePromptFor } from './media.mjs'
 import {
-  catalogModel,
   hfModelSpec,
   hfRepoUrl,
   hfSearchUrl,
@@ -34,6 +33,7 @@ import {
   shapeHFRepo,
   shapeHFSearch
 } from './models.mjs'
+import { catalogModel } from './phone-models.mjs'
 import { AI_MESH_FOLDER, createSealedMeshStorage } from './storage.mjs'
 import { isVoicePack, VoiceStore } from './voice.mjs'
 

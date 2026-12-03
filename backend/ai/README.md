@@ -5,6 +5,7 @@ The phone joins an AI mesh a desktop made, lists the mesh's devices and the mode
 - `mesh.mjs`: the client and the RPC handlers.
 - `engine.mjs`: the engine the Mesh asks for, which asks the app to run the model (`RPC_APP_AI_ENGINE`), the memory it gives a model, and when it lends.
 - `models.mjs`: the models a phone can download from Hugging Face, checked by SHA-256, under `Documents/ai-models/`.
+- `phone-models.mjs`: the models the phone recommends, and the name it gives a model (`modelName`), which the app uses too, so a model on a computer reads the same as on the phone: "Qwen3.5 0.8B", not its file name. In a list, two files of one model add their quants (`modelNames`).
 - `search.mjs`: the pages a web search reads, with the desktop's rules and the connection pinned to the addresses checked. When DuckDuckGo turns a search away, the SDK asks its lite page once (`lite.duckduckgo.com`, the same fetcher and rules); with nothing found, the answer gets a DuckDuckGo link for the same search, so a flight or a hotel ask still has a real link.
 - `links.mjs`: the links in a question, read with the same fetcher, and the pages the app sends back checked.
 - `chat.mjs`: what a chat may carry, and the reply buffer the app reads by offset.

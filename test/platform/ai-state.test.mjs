@@ -17,8 +17,10 @@ import {
   aiChatAvailability,
   aiDeviceLabel,
   aiDeviceName,
+  aiAnswerModelName,
   aiModelLabel,
   aiNoRouteReason,
+  aiRouteModelName,
   aiStatusStep,
   describeAIAnswerLine,
   describeAIDeviceConnection,
@@ -212,14 +214,47 @@ describe('status', () => {
     assert.equal(status.enabled, true)
     assert.deepEqual(status.meshes, [{ id: 'f'.repeat(64), name: 'Home' }])
     assert.deepEqual(status.devices, [
-      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, peerLlm: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: '' }], mark: null },
+      { id: STUDIO, name: 'Studio Mac', lan: true, phone: false, peerLlm: false, lending: true, models: [{ id: QWEN, name: 'Qwen3.5 0.8B', alias: '' }], mark: null },
       { id: LAPTOP, name: '', lan: false, phone: false, peerLlm: true, lending: false, models: [], mark: null },
       { id: PHONE, name: 'Pixel 8', lan: true, phone: true, peerLlm: false, lending: false, models: [], mark: null }
     ])
     assert.deepEqual(status.models, [
-      { id: QWEN, name: 'Qwen3.5-0.8B-Q4_0', alias: 'qwen3.5-0.8b:q4_0', quant: 'Q4_0', bytes: 563036064, local: false, devices: [{ id: STUDIO, name: 'Studio Mac' }] },
+      { id: QWEN, name: 'Qwen3.5 0.8B', alias: 'qwen3.5-0.8b:q4_0', quant: 'Q4_0', bytes: 563036064, local: false, devices: [{ id: STUDIO, name: 'Studio Mac' }] },
       { id: '3'.repeat(64), name: 'No size', alias: '', quant: '', bytes: 0, local: false, devices: [] }
     ])
+  })
+
+  // A computer names a model by its file: "Qwen3.5-0.8B-Q4_K_M" showed
+  // beside the phone's own "Qwen3.5 0.8B" for the same kind of model.
+  test('a model reads as the phone names its own, from any device', () => {
+    const PHONE_QWEN = 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517'
+    const status = shapeAIStatus({
+      ok: true,
+      peers: [{ id: STUDIO, scope: 'private', name: 'Studio Mac', roles: { delegate: true }, models: [{ id: QWEN, name: 'Qwen3.5-4B-Q4_K_M', quant: 'Q4_K_M' }, { id: LLAMA, name: 'Qwen3.5-4B-Q8_0', quant: 'Q8_0' }, { id: PHONE_QWEN, name: 'Qwen3.5-0.8B-Q4_K_M' }] }],
+      strangers: [{ id: STRANGER, scope: 'public', models: [{ id: LLAMA, name: 'Llama-3.2-3B-Instruct-Q4_K_M' }] }],
+      models: [
+        { id: QWEN, name: 'Qwen3.5-4B-Q4_K_M', alias: 'qwen3.5-4b:q4_k_m', quant: 'Q4_K_M', peers: [{ id: STUDIO, scope: 'private' }] },
+        { id: LLAMA, name: 'Qwen3.5-4B-Q8_0', alias: 'qwen3.5-4b:q8_0', quant: 'Q8_0', peers: [{ id: STUDIO, scope: 'private' }] },
+        // The phone's own file on the computer too: the phone's name for it.
+        { id: PHONE_QWEN, name: 'Qwen3.5-0.8B-Q4_K_M', alias: 'qwen3.5-0.8b:q4_k_m', local: true }
+      ]
+    })
+    // Two files of one model in a list are told apart by their quants.
+    assert.deepEqual(status.models.map((model) => model.name), ['Qwen3.5 4B Q4_K_M', 'Qwen3.5 4B Q8_0', 'Qwen3.5 0.8B'])
+    assert.deepEqual(status.devices[0].models.map((model) => model.name), ['Qwen3.5 4B Q4_K_M', 'Qwen3.5 4B Q8_0', 'Qwen3.5 0.8B'])
+    assert.deepEqual(status.strangers[0].models.map((model) => model.name), ['Llama 3.2 3B Instruct'])
+    assert.equal(describeAIDeviceModels(status.devices[0]), 'Qwen3.5 4B Q4_K_M, Qwen3.5 4B Q8_0, Qwen3.5 0.8B')
+
+    // An answer's line names its model the same way, from a plan or a route.
+    assert.equal(aiAnswerModelName({ id: QWEN, name: 'Qwen3.5-4B-Q4_K_M', alias: 'qwen3.5-4b:q4_k_m' }), 'Qwen3.5 4B')
+    assert.equal(aiAnswerModelName({ id: PHONE_QWEN, name: 'Qwen3.5-0.8B-Q4_K_M' }), 'Qwen3.5 0.8B')
+    assert.equal(aiRouteModelName({ choice: { model: { id: QWEN, name: 'Qwen3.5-4B-Q4_K_M' } } }), 'Qwen3.5 4B')
+    assert.equal(aiRouteModelName({ model: { name: 'Mistral-7B-Instruct-v0.3.Q4_K_M.gguf' } }), 'Mistral 7B Instruct v0.3')
+    assert.equal(describeAIAnswerLine(aiAnswerModelName({ name: 'Qwen3.5-4B-Q4_K_M' }), { executorName: 'Studio Mac' }), 'Qwen3.5 4B · On Studio Mac')
+    // With no name, the mesh's alias; with nothing, nothing.
+    assert.equal(aiAnswerModelName({ alias: 'gemma3:4b' }), 'gemma3:4b')
+    assert.equal(aiAnswerModelName({ name: 'Bad\u202e\nname' }), 'Bad name')
+    assert.equal(aiAnswerModelName(null), '')
   })
 
   test('marks, strangers and the public mesh\'s count are kept, checked', () => {

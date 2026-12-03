@@ -475,7 +475,8 @@ describe('the model', () => {
     assert.deepEqual(waiting.recovered, [])
     const other = answer('Before')
     const [started, untouched] = setAIAnswerModel([waiting, other], waiting.id, { id: 'a'.repeat(64), name: 'Qwen3.5-0.8B', alias: 'qwen3.5-0.8b:q4_0' })
-    assert.equal(started.model, 'Qwen3.5-0.8B')
+    // Named as the phone names its own models, wherever it runs.
+    assert.equal(started.model, 'Qwen3.5 0.8B')
     assert.equal(untouched, other)
     // An alias when it has no name; nothing for no model at all.
     assert.equal(setAIAnswerModel([waiting], waiting.id, { alias: 'gemma3:4b' })[0].model, 'gemma3:4b')
@@ -487,11 +488,11 @@ describe('the model', () => {
     const choice = { model: { id: 'b'.repeat(64), name: 'Qwen3-8B', alias: 'qwen3-8b:q4_k_m' }, tier: 2, level: 3, reasons: ['code'] }
     const route = { mode: 'delegate', executor: 'c'.repeat(64), executorName: 'Studio Mac', stages: [], choice }
     let result = applyAIChatRead(started, { ok: true, text: 'Hi', next: 2, done: false, route }, 0)
-    assert.equal(result.message.model, 'Qwen3-8B')
+    assert.equal(result.message.model, 'Qwen3 8B')
     // A read without a route keeps it; a route without a choice keeps the one planned on.
     result = applyAIChatRead(result.message, { ok: true, text: '!', next: 3, done: false }, 2)
-    assert.equal(result.message.model, 'Qwen3-8B')
-    assert.equal(applyAIChatRead(started, { ok: true, text: 'Hi', next: 2, route: { ...route, choice: undefined } }, 0).message.model, 'Qwen3.5-0.8B')
+    assert.equal(result.message.model, 'Qwen3 8B')
+    assert.equal(applyAIChatRead(started, { ok: true, text: 'Hi', next: 2, route: { ...route, choice: undefined } }, 0).message.model, 'Qwen3.5 0.8B')
     // Names from the mesh are one line.
     const odd = { ...route, choice: { model: { name: 'Bad\u202e\nname' } } }
     assert.equal(applyAIChatRead(waiting, { ok: true, text: '', next: 0, route: odd }, 0).message.model, 'Bad name')

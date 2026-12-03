@@ -6,20 +6,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import {
-  catalogModel,
   hfModelSpec,
   hfRepoUrl,
   hfSearchUrl,
   isModelFile,
   MAX_PHONE_MODEL_BYTES,
   modelsForBudget,
-  nameOfModelFile,
-  PHONE_MODELS,
   phoneModelNeed,
   PhoneModelStore,
   shapeHFRepo,
   shapeHFSearch
 } from '../../backend/ai/models.mjs'
+import { catalogModel, modelName, modelNames, nameOfModelFile, PHONE_MODELS } from '../../backend/ai/phone-models.mjs'
 import { modelBudget } from '../../backend/ai/engine.mjs'
 
 // The phone's model store against a local server that stands in for Hugging
@@ -99,6 +97,37 @@ describe('which models a phone is offered', () => {
       assert.equal(modelsForBudget(model.minMemory - 1).find((entry) => entry.id === model.id).fits, false)
       assert.equal(modelsForBudget(model.minMemory).find((entry) => entry.id === model.id).fits, true)
     }
+  })
+
+  // A computer names a model by its file: "Qwen3.5-0.8B-Q4_K_M" showed on
+  // the phone beside its own "Qwen3.5 0.8B".
+  it('names a model the way the phone names its own, wherever it runs', () => {
+    const gemma = PHONE_MODELS[0]
+    // The same file as one the phone recommends: that one's name.
+    assert.equal(modelName({ id: gemma.id, name: 'gemma-3-270m-it-Q4_K_M' }), 'Gemma 3 270M')
+    // Any other: as the phone names a file it downloads.
+    assert.equal(modelName({ id: 'f'.repeat(64), name: 'Qwen3.5-0.8B-Q4_K_M' }), 'Qwen3.5 0.8B')
+    assert.equal(modelName({ name: 'Llama-3.2-3B-Instruct-Q4_K_M.gguf' }), 'Llama 3.2 3B Instruct')
+    assert.equal(modelName({ name: 'Qwen3-8B' }), 'Qwen3 8B')
+    // A name already the phone's stays as it is.
+    for (const model of PHONE_MODELS) assert.equal(modelName({ name: model.name }), model.name)
+    assert.equal(modelName({ name: 'Qwen3.5 0.8B' }), 'Qwen3.5 0.8B')
+    // Nothing to name.
+    for (const model of [null, undefined, {}, { name: '  ' }, { name: 42 }, { id: 42 }]) assert.equal(modelName(model), '')
+
+    // In a list, two files of one model are told apart by their quants, the
+    // header's or the file name's, as Settings names a model.
+    const qwen = PHONE_MODELS.find((model) => model.name === 'Qwen3.5 0.8B')
+    assert.deepEqual(modelNames([
+      { id: qwen.id, name: 'Qwen3.5-0.8B-Q4_K_M' },
+      { id: 'a'.repeat(64), name: 'Qwen3.5-0.8B-Q8_0' },
+      { id: 'b'.repeat(64), name: 'Qwen3.5-0.8B', quant: 'f16' },
+      { id: 'c'.repeat(64), name: 'Gemma-3-4B-it-Q4_K_M' },
+      { id: 'd'.repeat(64), name: 'Mistral' },
+      { id: 'e'.repeat(64), name: 'Mistral', quant: 'not a quant!' },
+      { id: 'f'.repeat(64), name: '' }
+    ]), ['Qwen3.5 0.8B Q4_K_M', 'Qwen3.5 0.8B Q8_0', 'Qwen3.5 0.8B F16', 'Gemma 3 4B it', 'Mistral', 'Mistral', ''])
+    assert.deepEqual(modelNames([]), [])
   })
 })
 
