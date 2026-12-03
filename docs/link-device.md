@@ -10,6 +10,7 @@ It is the only way PeerSky data moves. The app keeps it out of iCloud, computer 
 - **Save a backup file** and **Restore from a backup file**.
 - **Get the desktop browser**.
 - **Remove my data from this phone**, for handing a phone on or finishing a move. Websites' cookies and storage go with it (and with a restore), so whoever gets the phone is not signed in anywhere as you. Settings, P2P Data, Clear all P2P data takes this phone's identity too (its Link Device keys, a desktop's identity and private files key, and the list of your other devices, which stop syncing with it), but keeps tabs, bookmarks, history, downloads and settings.
+- On an iPad or an Android tablet (`isTablet` in `app/tablet.ts`), the lines that say this phone say this device: the **This device** section with **Remove my data from this device**, the backup lines, and the ask before removing. Settings, P2P Data names that row the same way.
 
 ## What moves
 
@@ -74,6 +75,7 @@ payload              secretstream header, then [u32 LE length][ciphertext] frame
 ```
 
 - The key comes from the passphrase through Argon2id (64 MiB, 3 passes). The manifest carries the salt, the parameters, and a short keyed hash of the key, so a wrong passphrase is told apart from a damaged file.
+- The manifest also says what made the file: `platform` (ios or android), and `tablet: true` only on an iPad or an Android tablet, so a restore says "Made on an iPad" or "Made on an Android tablet". The format version stays: an older PeerSky reads only the fields it knows and opens such a file as before (`test/protocol/phone-backup.test.mjs`).
 - The payload is XChaCha20-Poly1305 secretstream: every 64 KiB frame is authenticated, and the last one is marked, so a file cut short is caught instead of half restored.
 - Inside the payload is a run of records, `[u32 LE header length][header JSON][file bytes]`, ending with `{ "type": "end" }`. Files stream from disk to disk and are never held in memory whole.
 
@@ -189,8 +191,8 @@ Once linked, private files no longer need a send to reach the desktop: the two m
 | `RPC_IDENTITY_RESTORE_FROM_HYPER` (31) | `{ hyperUrl }` | `{ ok, restoreId, source: 'desktop' \| 'phone', sas, restoredFiles, contents }` |
 | `RPC_IDENTITY_CONFIRM_RESTORE` (32) | `{ restoreId }` | `{ ok, requiresRestart: true, source, privateDriveRestored, ... }` |
 | `RPC_BACKUP_ESTIMATE` (33) | `{}` | `{ ok, bytes, contents }` |
-| `RPC_BACKUP_CREATE` (34) | `{ outPath, passphrase, peerskyVersion, platform }` | `{ ok, path, bytes, contents }` |
-| `RPC_BACKUP_INSPECT` (35) | `{ path }` | `{ ok, kind, createdAt, platform, contents, sizeBytes, needsPassphrase }` |
+| `RPC_BACKUP_CREATE` (34) | `{ outPath, passphrase, peerskyVersion, platform, tablet }` | `{ ok, path, bytes, contents }` |
+| `RPC_BACKUP_INSPECT` (35) | `{ path }` | `{ ok, kind, createdAt, platform, tablet, contents, sizeBytes, needsPassphrase }` |
 | `RPC_BACKUP_RESTORE_FILE` (36) | `{ path, passphrase }` | `{ ok, restoreId, restoredFiles, contents, about }` |
 | `RPC_IDENTITY_SEND` (37) | `{ pairingCode, peerskyVersion, platform }` | `{ ok, url, verificationCode, expiresAt, bytes, deviceType, sent }`; `sent` counts tabs, bookmarks, private drives and PeerChat rooms for a desktop |
 | `RPC_IDENTITY_SEND_STOP` (38) | `{}` | `{ ok }` |

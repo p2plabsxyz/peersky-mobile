@@ -18,7 +18,8 @@ const QUALITIES = [
     id: 'together',
     Icon: PeopleIcon,
     title: msg('Device to device'),
-    body: msg('Information goes straight between phones and computers. There is no server. Your phone is the server.')
+    body: msg('Information goes straight between phones and computers. There is no server. Your phone is the server.'),
+    tabletBody: msg('Information goes straight between phones and computers. There is no server. Your device is the server.')
   },
   {
     id: 'product',
@@ -36,7 +37,8 @@ const QUALITIES = [
     id: 'yours',
     Icon: DatabaseIcon,
     title: msg('Your data stays yours'),
-    body: msg('Everything lives on this phone first, and keeps working over a local network even when the internet is down.')
+    body: msg('Everything lives on this phone first, and keeps working over a local network even when the internet is down.'),
+    tabletBody: msg('Everything lives on this device first, and keeps working over a local network even when the internet is down.')
   },
   {
     id: 'open',

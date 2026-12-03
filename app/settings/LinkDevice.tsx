@@ -128,6 +128,8 @@ const DONE = '#1f9d55'
 // desktop app. Everything else stays out of the way.
 export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onRestartRequired, onOpenUrl }: LinkDeviceProps) {
   const isDark = useSettingsDarkMode()
+  // An iPad or an Android tablet says this device where a phone says this phone.
+  const tablet = isTablet()
   const [syncVisible, setSyncVisible] = useState(false)
   const [backupVisible, setBackupVisible] = useState(false)
   const [restoreFile, setRestoreFile] = useState<PickedBackup | null>(null)
@@ -256,7 +258,7 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
         path,
         name: asset.name || t('Backup'),
         needsPassphrase: info.needsPassphrase !== false,
-        origin: describeBackupOrigin({ createdAt: info.createdAt, platform: info.platform }),
+        origin: describeBackupOrigin({ createdAt: info.createdAt, platform: info.platform, tablet: info.tablet === true }),
         contents: describeBackupContents(info.contents),
         size: formatBackupSize(info.sizeBytes)
       })
@@ -272,8 +274,10 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
   // profile write the same chats and split them, so the old one lets go.
   function removeData () {
     Alert.alert(
-      t('Remove your data from this phone?'),
-      t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this phone is gone for good. Save a backup first if you need one.'),
+      tablet ? t('Remove your data from this device?') : t('Remove your data from this phone?'),
+      tablet
+        ? t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this device is gone for good. Save a backup first if you need one.')
+        : t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this phone is gone for good. Save a backup first if you need one.'),
       [
         { text: t('Cancel'), style: 'cancel' },
         {
@@ -310,7 +314,7 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
       <SettingsSection title={t('My devices')}>
         <LinkRow
           icon={PhoneIcon}
-          title={Platform.OS === 'ios' ? (Platform.isPad ? 'iPad' : 'iPhone') : isTablet() ? t('Android tablet') : t('Android phone')}
+          title={Platform.OS === 'ios' ? (Platform.isPad ? 'iPad' : 'iPhone') : tablet ? t('Android tablet') : t('Android phone')}
           trailing={t('This device')}
         />
         {sortLinkedDevices(linkedDevices).map((device: LinkedDevice) => (
@@ -346,7 +350,9 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
           chevron
           icon={DownloadIcon}
           title={t('Save a backup file')}
-          description={t('For when this phone is lost or broken. Keep it somewhere that is not this phone.')}
+          description={tablet
+            ? t('For when this device is lost or broken. Keep it somewhere that is not this device.')
+            : t('For when this phone is lost or broken. Keep it somewhere that is not this phone.')}
           onPress={() => {
             setRestoreFile(null)
             setBackupVisible(true)
@@ -358,7 +364,7 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
           busy={isPicking}
           icon={UploadIcon}
           title={t('Restore from a backup file')}
-          description={t('Bring a backup back, here or on a new phone.')}
+          description={tablet ? t('Bring a backup back, here or on a new device.') : t('Bring a backup back, here or on a new phone.')}
           onPress={() => void pickBackupFile()}
         />
       </SettingsSection>
@@ -373,12 +379,12 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
         />
       </SettingsSection>
 
-      <SettingsSection title={t('This phone')}>
+      <SettingsSection title={tablet ? t('This device') : t('This phone')}>
         <LinkRow
           danger
           icon={TrashIcon}
-          title={t('Remove my data from this phone')}
-          description={t('When you link to a new phone or give this one away.')}
+          title={tablet ? t('Remove my data from this device') : t('Remove my data from this phone')}
+          description={tablet ? t('When you link to a new device or give this one away.') : t('When you link to a new phone or give this one away.')}
           onPress={removeData}
         />
       </SettingsSection>
@@ -1214,7 +1220,9 @@ function BackupSheet ({
         outPath: toBareFsPath(file.uri),
         passphrase,
         peerskyVersion: PEERSKY_VERSION,
-        platform: Platform.OS
+        platform: Platform.OS,
+        // So a restore can say it was made on an iPad or an Android tablet.
+        tablet: isTablet()
       })
       if (!response.ok) throw new Error(response.error || t('Could not make the backup'))
       if (!visibleRef.current) {

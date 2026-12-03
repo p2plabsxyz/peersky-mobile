@@ -29,6 +29,7 @@ import RemoveIcon from '../../assets/icons/bootstrap/x-lg.svg'
 import { clearHyperdriveRecents } from '../hyperdrive/recents-store'
 import { viewerUrlFor } from '../hyperdrive/viewer-route.mjs'
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
+import { isTablet } from '../tablet'
 import { clearAllP2PData } from './clear-all-p2p-data'
 import { SettingsSection, useSettingsDarkMode } from './SettingsUI'
 
@@ -444,7 +445,10 @@ export function P2PStorage ({ downloadOnlyOnWifi, offlineNetworkAllowed, onCallR
       t('Clear all P2P data and this device\'s identity?'),
       [
         t('This permanently removes locally owned P2PMD and Hyperdrive files, PeerChat rooms and message history, downloaded Hyper data, folders kept offline, and signing keys from this device. You will permanently lose the ability to update previously shared Hyper URLs, leaving them frozen unless another peer retains their signing keys.'),
-        t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this phone\'s links to your other devices. Link Device forgets them and they stop syncing with this phone, as after Remove my data from this phone. Your tabs, bookmarks, history, downloads and settings stay.'),
+        // Named as Link Device names it on this device.
+        isTablet()
+          ? t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this device\'s links to your other devices. Link Device forgets them and they stop syncing with this device, as after Remove my data from this device. Your tabs, bookmarks, history, downloads and settings stay.')
+          : t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this phone\'s links to your other devices. Link Device forgets them and they stop syncing with this phone, as after Remove my data from this phone. Your tabs, bookmarks, history, downloads and settings stay.'),
         t('PeerSky needs a fresh start afterwards.')
       ].join('\n\n'),
       [
@@ -883,7 +887,9 @@ export function P2PStorage ({ downloadOnlyOnWifi, offlineNetworkAllowed, onCallR
               {t('Permanently remove owned app files and downloaded Hyper data from this device.')}
             </Text>
             <Text style={[styles.dangerNote, isDark ? darkStyles.dangerNote : null]}>
-              {t("This device's identity goes too: your PeerChat profile and keys, and this phone's links to your other devices in Link Device. Your chats, notes and files go as they would with Remove my data from this phone, but tabs, bookmarks, history, downloads and settings stay.")}
+              {isTablet()
+                ? t("This device's identity goes too: your PeerChat profile and keys, and this device's links to your other devices in Link Device. Your chats, notes and files go as they would with Remove my data from this device, but tabs, bookmarks, history, downloads and settings stay.")
+                : t("This device's identity goes too: your PeerChat profile and keys, and this phone's links to your other devices in Link Device. Your chats, notes and files go as they would with Remove my data from this phone, but tabs, bookmarks, history, downloads and settings stay.")}
             </Text>
           </View>
           <Pressable

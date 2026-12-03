@@ -69,6 +69,18 @@ test('the welcome screen leads with device to device', async () => {
     'Free and open source'
   ])
   assert.match(screen, /There is no server\. Your phone is the server\./)
+  // An iPad or an Android tablet is no phone: its own words (AppWelcome).
+  assert.match(screen, /body: msg\('Information goes [^']+ Your phone is the server\.'\),\n\s+tabletBody: msg\('Information goes straight between phones and computers\. There is no server\. Your device is the server\.'\)/)
+  assert.match(screen, /body: msg\('Everything lives on this phone first, [^']+'\),\n\s+tabletBody: msg\('Everything lives on this device first, and keeps working over a local network even when the internet is down\.'\)/)
+  const welcome = await readFile(new URL('../../app/AppWelcome.tsx', import.meta.url), 'utf8')
+  assert.match(welcome, /const tablet = isTablet\(\)\n\s+const words = \(phone: string, device\?: string\) => tKey\(tablet && device \? device : phone\)/)
+  assert.match(welcome, /\{words\(content\.lead, content\.tabletLead\)\}/)
+  assert.match(welcome, /\{words\(title, tabletTitle\)\}/)
+  assert.match(welcome, /\{words\(body, tabletBody\)\}/)
+  const apps = await readFile(new URL('../../app/app-welcomes.tsx', import.meta.url), 'utf8')
+  assert.match(apps, /title: msg\('Your phone is the server'\),\n\s+tabletTitle: msg\('Your device is the server'\)/)
+  assert.match(apps, /lead: msg\('Your files, shared straight from this phone\.'\),\n\s+tabletLead: msg\('Your files, shared straight from this device\.'\)/)
+  assert.match(apps, /tabletBody: msg\('Upload a file and send its link\. People open it straight from your device, with no server in between\.'\)/)
   // The apps are built in, so one app does what would otherwise take five.
   assert.match(screen, /Browser, chat, shared notes, music and file sharing, all built in\. One app instead of five/)
   assert.match(screen, /Anyone can read the code and improve it\./)

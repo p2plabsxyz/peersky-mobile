@@ -71,7 +71,7 @@ export function estimateBackup () {
   return { ok: true, bytes: plan.totalBytes, contents: plan.contents }
 }
 
-export function createBackupFile ({ outPath, passphrase, peerskyVersion, platform } = {}) {
+export function createBackupFile ({ outPath, passphrase, peerskyVersion, platform, tablet } = {}) {
   if (typeof outPath !== 'string' || !outPath.startsWith('/')) {
     return { ok: false, error: 'Missing a place to save the backup' }
   }
@@ -84,6 +84,7 @@ export function createBackupFile ({ outPath, passphrase, peerskyVersion, platfor
       passphrase,
       peerskyVersion,
       platform,
+      tablet: tablet === true,
       onProgress: progress('packing')
     }))
     return { ok: true, path: result.path, bytes: result.bytes, contents: result.contents }

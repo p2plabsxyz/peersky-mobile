@@ -27,7 +27,8 @@ import {
   planPhoneBackup,
   PHONE_BACKUP_FORMAT,
   resolvePhoneEntry,
-  stagePhoneBackupFile
+  stagePhoneBackupFile,
+  validatePhoneManifest
 } from '../../backend/backup/phone-backup.mjs'
 import { commitStagedRestore, RESTORE_STAGING_DIR } from '../../backend/backup/restore.mjs'
 import { getDeviceKeys } from '../../backend/backup/device-keys.mjs'
@@ -275,6 +276,37 @@ describe('phone backups', () => {
 
     writeFileSync(join(outDir, 'photo.jpg'), b4a.alloc(40000, 7))
     assert.throws(() => inspectPhoneBackupFile(join(outDir, 'photo.jpg')), /Not a PeerSky backup file/)
+  })
+})
+
+// A tablet's backup says so, for a restore to say iPad or Android tablet.
+// Nothing else changes: an older PeerSky checks the same version, format and
+// kind, reads only the fields it knows, and opens the file as before.
+describe('a backup made on a tablet', () => {
+  it('says so, and an older PeerSky opens it as a phone\'s', async (t) => {
+    const [phoneOne, phoneTwo, outDir] = await withTempDirs(t, 3)
+    await createPhone(phoneOne, t)
+    const tabletPath = join(outDir, 'tablet.peersky')
+    const phonePath = join(outDir, 'phone.peersky')
+    const made = { storagePath: phoneOne, passphrase: PASSPHRASE, peerskyVersion: '1.2.3', platform: 'android' }
+    await createPhoneBackup({ ...made, outPath: tabletPath, tablet: true })
+    await createPhoneBackup({ ...made, outPath: phonePath })
+
+    const tabletManifest = readBackupFileManifest(tabletPath)
+    const phoneManifest = readBackupFileManifest(phonePath)
+    assert.equal(tabletManifest.tablet, true)
+    assert.equal('tablet' in phoneManifest, false)
+    for (const field of ['version', 'format', 'kind', 'deviceType', 'platform', 'peerskyVersion']) {
+      assert.equal(tabletManifest[field], phoneManifest[field], field)
+    }
+    assert.equal(validatePhoneManifest(tabletManifest), 'peersky-encrypted-backup')
+
+    assert.equal(inspectPhoneBackupFile(tabletPath).tablet, true)
+    assert.equal(inspectPhoneBackupFile(phonePath).tablet, false)
+    const staged = await stagePhoneBackupFile({ filePath: tabletPath, stagingPath: join(phoneTwo, RESTORE_STAGING_DIR), passphrase: PASSPHRASE })
+    assert.equal(staged.about.tablet, true)
+    assert.equal(staged.about.platform, 'android')
+    assert.ok(staged.names.includes('browser-bookmarks.json'))
   })
 })
 
