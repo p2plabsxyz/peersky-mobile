@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { RPC_AI_MODEL_FIND } from '../../backend/rpc/commands.mjs'
 import type { AICallRpc, AIPhoneModel } from '../ai/ai-types'
+import { isAITablet } from '../ai/device-state'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { t } from '../i18n/i18n.mjs'
 import { useSettingsDarkMode } from './SettingsUI'
 import {
   aiDownloadPercent,
+  aiModelListWords,
   aiModelSections,
   describeAIModelError,
   formatAIDownloads,
@@ -141,12 +143,13 @@ export function AIModels ({
   const accent = isDark ? '#8fc1ff' : ACCENT
   const divider = isDark ? darkStyles.divider : null
   const onPhone = sections.onPhone
+  const words = aiModelListWords(isAITablet())
 
   return (
     <View>
       {onPhone.length > 0 && (
         <>
-          <Text style={[styles.subhead, { color: muted }]}>{t('On this phone')}</Text>
+          <Text style={[styles.subhead, { color: muted }]}>{words.on}</Text>
           <ChoiceRow
             title={t('Automatic')}
             detail={t('Picks a model for each question')}
@@ -207,16 +210,16 @@ export function AIModels ({
         </>
       )}
 
-      <Text style={[styles.subhead, { color: muted }]}>{t('Recommended for this phone')}</Text>
+      <Text style={[styles.subhead, { color: muted }]}>{words.recommended}</Text>
       {budget > 0 && (
-        <Text style={[styles.note, { color: muted }]}>{t('This phone has {size} of memory for a model now.', { size: formatAIModelSize(budget) })}</Text>
+        <Text style={[styles.note, { color: muted }]}>{words.memory(formatAIModelSize(budget))}</Text>
       )}
       {sections.recommended.length === 0
         ? (
           <Text style={[styles.note, { color: muted }]}>
             {onPhone.length > 0 || sections.coming.length > 0
-              ? t('You have the ones that fit this phone. Search for others below.')
-              : t('None of the recommended models fits this phone. Search for a smaller one.')}
+              ? words.haveAll
+              : words.noneFits}
           </Text>
           )
         : sections.recommended.map((model, index) => (
@@ -225,7 +228,7 @@ export function AIModels ({
             <View style={styles.copy}>
               <Text style={[styles.title, { color: text }]}>{modelTitle(model)}</Text>
               <Text style={[styles.detail, { color: muted }]}>
-                {[formatAIModelSize(model.bytes), model.recommended ? t('Best fit for this phone') : t('Fits this phone')].join(' · ')}
+                {[formatAIModelSize(model.bytes), model.recommended ? words.bestFit : words.fits].join(' · ')}
               </Text>
             </View>
             {busyId === model.id
@@ -251,7 +254,7 @@ export function AIModels ({
         value={query}
         onChangeText={setQuery}
       />
-      <Text style={[styles.note, { color: muted }]}>{t('Searches and downloads go to Hugging Face. Only GGUF models that fit this phone can be downloaded.')}</Text>
+      <Text style={[styles.note, { color: muted }]}>{words.searchNote}</Text>
       {searching && <ActivityIndicator style={styles.spinner} />}
       {!searching && searchError !== '' && <Text style={[styles.note, styles.error]}>{searchError}</Text>}
       {!searching && searchError === '' && results !== null && results.length === 0 && (
@@ -279,7 +282,7 @@ export function AIModels ({
             {open && repo?.loading && <ActivityIndicator style={styles.spinner} />}
             {open && repo && !repo.loading && repo.error !== '' && <Text style={[styles.note, styles.error]}>{repo.error}</Text>}
             {open && repo && !repo.loading && repo.error === '' && repo.files.length === 0 && (
-              <Text style={[styles.note, { color: muted }]}>{t('This repository has no GGUF model a phone can use.')}</Text>
+              <Text style={[styles.note, { color: muted }]}>{words.noGguf}</Text>
             )}
             {open && repo && !repo.loading && repo.files.map((file) => {
               const coming = models.some((model) => model.id === file.id && model.download && model.download.state !== 'failed')
@@ -290,11 +293,11 @@ export function AIModels ({
                     <Text style={[styles.title, { color: text }]}>{file.quant || file.name}</Text>
                     <Text style={[styles.detail, { color: muted }]}>{formatAIModelSize(file.bytes)}</Text>
                     <Text style={[styles.fit, file.fits ? styles.fitGood : styles.fitBad]}>
-                      {file.fits ? t('Fits this phone') : t('Too big for this phone')}
+                      {file.fits ? words.fits : words.tooBig}
                     </Text>
                   </View>
                   {have
-                    ? <CheckIcon width={18} height={18} color={accent} accessibilityLabel={t('On this phone')} />
+                    ? <CheckIcon width={18} height={18} color={accent} accessibilityLabel={words.on} />
                     : coming
                       ? <ActivityIndicator size='small' />
                       : (

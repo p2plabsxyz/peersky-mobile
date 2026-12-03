@@ -38,7 +38,9 @@ import {
   parseAIMeshCode,
   shapeAIStatus,
   aiFirstModels,
+  aiModelListWords,
   aiModelSections,
+  aiOnTablet,
   backendAISettings,
   DEFAULT_AI_PHONE_SETTINGS,
   describeAIModelError,
@@ -980,6 +982,73 @@ describe('models in Settings > Local AI', () => {
     const coming = { ...fresh, models: fresh.models.map((model) => model.name === 'Qwen3.5 0.8B' ? { ...model, download: { id: model.id, state: 'downloading', received: 3, total: 30 } } : model) }
     assert.deepEqual(aiFirstModels(coming).map((model) => model.name), ['Qwen3.5 0.8B', 'Qwen3.5 2B', 'Gemma 3 1B'])
     assert.deepEqual(aiFirstModels(null), [])
+  })
+
+  // On an iPad the list said "Recommended for this phone".
+  test('an iPad or an Android tablet, by the screen it has', () => {
+    assert.equal(aiOnTablet({ os: 'ios', pad: true, width: 1024, height: 1366 }), true)
+    assert.equal(aiOnTablet({ os: 'ios', pad: false, width: 440, height: 956 }), false)
+    // An iPhone held sideways, or a big one, is still a phone.
+    assert.equal(aiOnTablet({ os: 'ios', width: 956, height: 956 }), false)
+    // Android counts a tablet from a short side of 600 dp, either way up.
+    assert.equal(aiOnTablet({ os: 'android', width: 1280, height: 800 }), true)
+    assert.equal(aiOnTablet({ os: 'android', width: 600, height: 960 }), true)
+    assert.equal(aiOnTablet({ os: 'android', width: 412, height: 915 }), false)
+    assert.equal(aiOnTablet({ os: 'android', width: 915, height: 412 }), false)
+    assert.equal(aiOnTablet({ os: 'android', pad: true, width: 412, height: 915 }), false)
+    for (const odd of [undefined, {}, { os: 'android' }, { os: 'android', width: NaN, height: 900 }, { os: 'android', width: '800', height: '1280' }, { os: 'web', width: 1280, height: 800 }]) {
+      assert.equal(aiOnTablet(odd), false)
+    }
+  })
+
+  test('the model lists say this phone on a phone and this device on a tablet', () => {
+    const phone = aiModelListWords(false)
+    const tablet = aiModelListWords(true)
+    assert.deepEqual(Object.keys(tablet), Object.keys(phone))
+    assert.equal(phone.recommended, 'Recommended for this phone')
+    assert.equal(tablet.recommended, 'Recommended for this device')
+    assert.equal(phone.memory('3 GB'), 'This phone has 3 GB of memory for a model now.')
+    assert.equal(tablet.memory('3 GB'), 'This device has 3 GB of memory for a model now.')
+    assert.equal(tablet.on, 'On this device')
+    assert.equal(tablet.noGguf, 'This repository has no GGUF model this device can use.')
+    assert.equal(tablet.talk, 'Talk with AI Chat on this device')
+    assert.equal(tablet.title, 'Models on this device')
+    assert.equal(tablet.removed, 'It is deleted from this device. You can download it again.')
+    assert.equal(phone.title, 'Models on this phone')
+    for (const [key, text] of Object.entries(tablet)) {
+      const said = typeof text === 'function' ? text('3 GB') : text
+      assert.match(said, /\bthis device\b/i, key)
+      assert.doesNotMatch(said, /phone/i, key)
+      const own = typeof phone[key] === 'function' ? phone[key]('3 GB') : phone[key]
+      assert.match(own, /\bphone\b/i, key)
+    }
+    // Anything but a yes is a phone.
+    assert.deepEqual(Object.keys(aiModelListWords()), Object.keys(phone))
+    assert.equal(aiModelListWords('true').recommended, phone.recommended)
+  })
+
+  test('the tablet words in every language the app has', () => {
+    const codes = readdirSync(new URL('../../app/i18n/locales/', import.meta.url)).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5))
+    assert.equal(codes.length, 24)
+    const catalog = (code) => JSON.parse(readFileSync(new URL(`../../app/i18n/locales/${code}.json`, import.meta.url), 'utf8'))
+    registerCatalogs(Object.fromEntries(codes.map((code) => [code, () => catalog(code)])))
+    try {
+      for (const code of codes) {
+        setLanguage(code)
+        const phone = aiModelListWords(false)
+        const tablet = aiModelListWords(true)
+        for (const key of Object.keys(tablet)) {
+          const said = typeof tablet[key] === 'function' ? tablet[key]('3 GB') : tablet[key]
+          const own = typeof phone[key] === 'function' ? phone[key]('3 GB') : phone[key]
+          // Said in the language itself, not in English, and not as the phone says it.
+          assert.ok(said && !/\bdevice\b/.test(said), `${code} ${key}`)
+          assert.notEqual(said, own, `${code} ${key}`)
+          if (key === 'memory') assert.ok(said.includes('3 GB'), code)
+        }
+      }
+    } finally {
+      setLanguage('en')
+    }
   })
 
   test('a search of Hugging Face, and the models in one repo, checked', () => {

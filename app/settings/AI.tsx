@@ -31,6 +31,7 @@ import { agentCall } from '../ai/agents-client'
 import { getAIChatHistory, getAIMemory } from '../ai/ai-memory-store'
 import { aiEnablePayload, readAISettings, readAIStatus, saveAISetting, saveAISettings, sendAIConfig } from '../ai/ai-setting'
 import type { AICallRpc, AIDevice, AILeftMesh, AIListView, AIMesh, AIPhoneModel, AIPhoneSettings, AIRpcReply, AIStatus, AIStranger } from '../ai/ai-types'
+import { isAITablet } from '../ai/device-state'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { tapFeedback } from '../haptics'
 import { t } from '../i18n/i18n.mjs'
@@ -49,6 +50,7 @@ import {
   aiMeshDevices,
   aiMeshMemoryText,
   aiMeshName,
+  aiModelListWords,
   backendAISettings,
   describeAILeft,
   describeAIListFound,
@@ -344,7 +346,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   function confirmRemove (model: AIPhoneModel) {
     Alert.alert(
       t('Remove {name}?', { name: model.name }),
-      t('It is deleted from this phone. You can download it again.'),
+      aiModelListWords(isAITablet()).removed,
       [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Remove'), style: 'destructive', onPress: () => { void remove(model) } }
@@ -657,7 +659,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       </SettingsSection>
 
       {enabled && status?.ok && (
-        <SettingsSection title={t('Models on this phone')}>
+        <SettingsSection title={aiModelListWords(isAITablet()).title}>
           {!local?.engine
             ? (
               <AIRow

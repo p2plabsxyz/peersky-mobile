@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { RPC_AI_MEDIA } from '../../backend/rpc/commands.mjs'
-import { readAIDeviceState } from '../ai/device-state'
+import { isAITablet, readAIDeviceState } from '../ai/device-state'
 import type { AICallRpc } from '../ai/ai-types'
 import { recommendedStt, sttPackFor } from '../ai/voice/speech-text.mjs'
 import { voiceBuildInfo } from '../ai/voice/voice-native'
@@ -10,7 +10,7 @@ import { VOICE_NAMES, readVoicePacks, readVoiceSettings, saveVoiceSettings, type
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { t } from '../i18n/i18n.mjs'
 import { useSettingsDarkMode } from './SettingsUI'
-import { aiDownloadPercent, describeAIModelError, formatAIModelSize } from './ai-state.mjs'
+import { aiDownloadPercent, aiModelListWords, describeAIModelError, formatAIModelSize } from './ai-state.mjs'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import SoundwaveIcon from '../../assets/icons/soundwave.svg'
@@ -86,6 +86,7 @@ export function AIVoice ({ call, onOpenUrl }: { call: AICallRpc, onOpenUrl?: (ur
   // The one voice mode uses: the one picked when it is here, else one that is.
   const chosenStt = sttPackFor(stt, settings.stt)
   const ready = stt.some((pack) => pack.installed) && tts.some((pack) => pack.installed)
+  const words = aiModelListWords(isAITablet())
 
   return (
     <View>
@@ -99,7 +100,7 @@ export function AIVoice ({ call, onOpenUrl }: { call: AICallRpc, onOpenUrl?: (ur
         <View style={styles.headerCopy}>
           <Text style={[styles.title, { color: text }]}>{t('Voice')}</Text>
           <Text style={[styles.detail, { color: muted }]}>
-            {!speech ? t('Voice mode is not in this build of PeerSky.') : ready ? t('Ready for voice mode in AI Chat') : t('Talk with AI Chat on this phone')}
+            {!speech ? t('Voice mode is not in this build of PeerSky.') : ready ? t('Ready for voice mode in AI Chat') : words.talk}
           </Text>
         </View>
         <ChevronRightIcon width={14} height={14} color={muted} style={open ? styles.chevronOpen : null} />
@@ -118,7 +119,7 @@ export function AIVoice ({ call, onOpenUrl }: { call: AICallRpc, onOpenUrl?: (ur
                     accent={accent}
                     chosen={pack.installed && pack.id === chosenStt}
                     muted={muted}
-                    note={pack.id === recommended ? t('Recommended for this phone') : pack.id === 'whisper-base' ? t('Fast, good for clear speech in English') : t('Better in most languages, and still quick')}
+                    note={pack.id === recommended ? words.recommended : pack.id === 'whisper-base' ? t('Fast, good for clear speech in English') : t('Better in most languages, and still quick')}
                     pack={pack}
                     text={text}
                     onCancel={() => void act('voice-cancel', pack.id)}

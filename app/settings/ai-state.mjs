@@ -567,6 +567,57 @@ function isHFRepoName (value) {
 }
 
 /**
+ * Whether PeerSky runs on a tablet: an iPad, or an Android device whose
+ * short side is 600 dp or more, where Android counts a tablet from.
+ * @param {{ os?: string, pad?: boolean, width?: number, height?: number }} screen
+ */
+export function aiOnTablet ({ os, pad = false, width, height } = {}) {
+  if (os === 'ios') return pad === true
+  return os === 'android' && Number.isFinite(width) && Number.isFinite(height) && Math.min(width, height) >= 600
+}
+
+/**
+ * The words the model lists use for where a model runs: "this phone" on a
+ * phone, "this device" on a tablet (aiOnTablet), as the rest of the app
+ * says it on any device.
+ */
+export function aiModelListWords (tablet = false) {
+  return tablet === true
+    ? {
+        title: t('Models on this device'),
+        on: t('On this device'),
+        recommended: t('Recommended for this device'),
+        bestFit: t('Best fit for this device'),
+        fits: t('Fits this device'),
+        tooBig: t('Too big for this device'),
+        memory: (size) => t('This device has {size} of memory for a model now.', { size }),
+        haveAll: t('You have the ones that fit this device. Search for others below.'),
+        noneFits: t('None of the recommended models fits this device. Search for a smaller one.'),
+        searchNote: t('Searches and downloads go to Hugging Face. Only GGUF models that fit this device can be downloaded.'),
+        noGguf: t('This repository has no GGUF model this device can use.'),
+        downloadsOnce: t('It downloads once from Hugging Face, then runs on this device.'),
+        talk: t('Talk with AI Chat on this device'),
+        removed: t('It is deleted from this device. You can download it again.')
+      }
+    : {
+        title: t('Models on this phone'),
+        on: t('On this phone'),
+        recommended: t('Recommended for this phone'),
+        bestFit: t('Best fit for this phone'),
+        fits: t('Fits this phone'),
+        tooBig: t('Too big for this phone'),
+        memory: (size) => t('This phone has {size} of memory for a model now.', { size }),
+        haveAll: t('You have the ones that fit this phone. Search for others below.'),
+        noneFits: t('None of the recommended models fits this phone. Search for a smaller one.'),
+        searchNote: t('Searches and downloads go to Hugging Face. Only GGUF models that fit this phone can be downloaded.'),
+        noGguf: t('This repository has no GGUF model a phone can use.'),
+        downloadsOnce: t('It downloads once from Hugging Face, then runs on this phone.'),
+        talk: t('Talk with AI Chat on this phone'),
+        removed: t('It is deleted from this phone. You can download it again.')
+      }
+}
+
+/**
  * Settings > Local AI's model lists: the models on this phone, those coming
  * in, and the recommended ones it has the memory for and has not got yet.
  */

@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { RPC_AI_MODEL_CANCEL, RPC_AI_MODEL_DOWNLOAD } from '../../backend/rpc/commands.mjs'
 import { t } from '../i18n/i18n.mjs'
-import { aiDownloadPercent, aiFirstModels, describeAIModelError, formatAIModelSize } from '../settings/ai-state.mjs'
+import { aiDownloadPercent, aiFirstModels, aiModelListWords, describeAIModelError, formatAIModelSize } from '../settings/ai-state.mjs'
 import type { AICallRpc, AIPhoneModel } from './ai-types'
+import { isAITablet } from './device-state'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 
 type Colors = { text: string, muted: string, accent: string, border: string, surface: string, danger: string }
@@ -82,10 +83,12 @@ export function AIFirstModels ({
     onChanged()
   }
 
+  const words = aiModelListWords(isAITablet())
+
   return (
     <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <Text style={[styles.head, { color: colors.text }]}>{t('Get a model to start')}</Text>
-      <Text style={[styles.note, { color: colors.muted }]}>{t('It downloads once from Hugging Face, then runs on this phone.')}</Text>
+      <Text style={[styles.note, { color: colors.muted }]}>{words.downloadsOnce}</Text>
       {list.map((model, index) => {
         const job = model.download
         const failed = job?.state === 'failed'
@@ -96,7 +99,7 @@ export function AIFirstModels ({
             ? describeAIModelError(job?.error)
             : job
               ? t('Downloading, {percent}%', { percent })
-              : model.recommended ? t('Best fit for this phone') : t('Fits this phone')
+              : model.recommended ? words.bestFit : words.fits
         return (
           <View key={model.id} style={[styles.row, index > 0 ? { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth } : null]}>
             <View style={styles.copy}>

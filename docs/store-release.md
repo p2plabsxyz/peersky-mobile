@@ -76,9 +76,10 @@ release.
   until the person turns it on, and made pictures are checked on the phone
   before they show.
 - **Review notes for AI.** AI needs no account and no other device. In
-  Settings > Local AI, under Recommended for this phone, download Qwen3.5 0.8B
-  (508 MB), quick on Wi-Fi, then ask anything in AI Chat (the robot in the
-  home screen's search bar). AI Chat's own list starts with bigger models,
+  Settings > Local AI, under Recommended for this phone (Recommended for this
+  device on an iPad), download Qwen3.5 0.8B (508 MB), quick on Wi-Fi, then
+  ask anything in AI Chat (the robot in the home screen's search bar).
+  AI Chat's own list starts with bigger models,
   which answer better but take longer to download. Agents work best with
   Qwen3.5 4B (2.6 GB); with a smaller model they say they may not work well.
   The public mesh stays off until it is turned on in Settings > Local AI >

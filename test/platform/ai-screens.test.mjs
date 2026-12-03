@@ -445,7 +445,7 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(models, /call\(RPC_AI_MODEL_FIND, \{ op: 'files', repo \}\)/)
     assert.match(models, /placeholder=\{t\('Model name, such as qwen or gemma'\)\}/)
     assert.match(models, /disabled=\{!file\.fits \|\| repo\.gated \|\| budget <= 0\}/)
-    assert.match(models, /t\('Recommended for this phone'\)/)
+    assert.match(models, /\{words\.recommended\}/)
     assert.match(models, /<SmallButton label=\{t\('Stop'\)\} onPress=\{\(\) => onCancel\(model\.id\)\} \/>/)
     assert.match(settings, /call\(RPC_AI_MODEL_DOWNLOAD, 'id' in target \? \{ id: target\.id \} : \{ repo: target\.repo, file: target\.file \}\)/)
   })
@@ -484,7 +484,33 @@ describe('Settings > Local AI\'s models', () => {
   // What the phone says it can give a model, so a phone offered nothing
   // shows why.
   test('says how much memory the phone can give a model now', () => {
-    assert.match(models, /\{budget > 0 && \(\n\s+<Text style=\{\[styles\.note, \{ color: muted \}\]\}>\{t\('This phone has \{size\} of memory for a model now\.', \{ size: formatAIModelSize\(budget\) \}\)\}<\/Text>/)
+    assert.match(models, /\{budget > 0 && \(\n\s+<Text style=\{\[styles\.note, \{ color: muted \}\]\}>\{words\.memory\(formatAIModelSize\(budget\)\)\}<\/Text>/)
+  })
+
+  // On an iPad the list said "Recommended for this phone".
+  test('the model lists say this device on an iPad or an Android tablet', async () => {
+    const lists = {
+      'app/settings/AIModels.tsx': models,
+      'app/settings/AIVoice.tsx': await read('app/settings/AIVoice.tsx'),
+      'app/ai/AIFirstModels.tsx': await read('app/ai/AIFirstModels.tsx')
+    }
+    for (const [file, source] of Object.entries(lists)) {
+      assert.match(source, /const words = aiModelListWords\(isAITablet\(\)\)/, file)
+      // No phone of its own left on screen: each word comes from the one place.
+      assert.doesNotMatch(source, /\bt\('[^']*\bphone\b[^']*'/i, file)
+    }
+    assert.match(models, /model\.recommended \? words\.bestFit : words\.fits/)
+    assert.match(models, /\{file\.fits \? words\.fits : words\.tooBig\}/)
+    assert.match(models, /accessibilityLabel=\{words\.on\}/)
+    assert.match(lists['app/settings/AIVoice.tsx'], /note=\{pack\.id === recommended \? words\.recommended :/)
+    assert.match(lists['app/ai/AIFirstModels.tsx'], /\{words\.downloadsOnce\}/)
+    // The section the lists sit in, and what Remove asks, say it the same way.
+    assert.match(settings, /<SettingsSection title=\{aiModelListWords\(isAITablet\(\)\)\.title\}>/)
+    assert.match(settings, /t\('Remove \{name\}\?', \{ name: model\.name \}\),\n\s+aiModelListWords\(isAITablet\(\)\)\.removed,/)
+    assert.doesNotMatch(settings, /t\('Models on this phone'\)|t\('It is deleted from this phone/)
+    // An iPad by what iOS says it is, an Android tablet by its whole screen.
+    const device = await read('app/ai/device-state.ts')
+    assert.match(device, /export function isAITablet \(\): boolean \{\n\s+const \{ width, height \} = Dimensions\.get\('screen'\)\n\s+return aiOnTablet\(\{ os: Platform\.OS, pad: Platform\.OS === 'ios' && Platform\.isPad, width, height \}\)/)
   })
 })
 
