@@ -795,7 +795,7 @@ describe('agents on the phone', () => {
       // Desktop's agents run at.
       assert.deepEqual(engine.runs[0].body.chat_template_kwargs, { enable_thinking: false })
       assert.equal(engine.runs[0].body.temperature, 0.2)
-      assert.deepEqual(engine.runs[0].body.tools.map((tool) => tool.function.name), ['list_notes', 'read_note', 'write_note', 'append_note'])
+      assert.deepEqual(engine.runs[0].body.tools.map((tool) => tool.function.name), ['list_notes', 'read_note', 'write_note', 'append_note', 'insert_note'])
 
       const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId })
       assert.deepEqual(kept.chat.messages.map((message) => [message.role, message.content, message.status]), [
@@ -979,8 +979,9 @@ describe('agents on the phone', () => {
         assert.equal(notes.text('Reading'), '# Reading\n\n- Dune', String(allow))
         assert.deepEqual(notes.saves, [])
         const told = engine.runs[1].body.messages.find((message) => message.role === 'tool')
-        // The SDK's own words: a small model told less said it had done it.
-        assert.match(told.content, /^The person said no\. Nothing was changed\. In your answer, tell the person that this was not done\./)
+        // The SDK's own words, to the model as "you": a small model told
+        // less said it had done it, or spoke of "the person".
+        assert.match(told.content, /^Not done: you were not allowed to, and nothing was changed\./)
         await device.client.close()
       }
     })
