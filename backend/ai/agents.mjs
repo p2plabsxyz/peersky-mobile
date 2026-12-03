@@ -477,8 +477,9 @@ export function createAgents ({
         contextLength,
         signal: run.controller.signal,
         // Thinking off, as the SDK measured agents: as right, twice as fast.
-        // A site has room for all of it, as in AI Chat's own chats.
-        body: { chat_template_kwargs: { enable_thinking: false }, ...(site && { max_tokens: SITE_MAX_TOKENS }) }
+        // A site has room for all of it, as in AI Chat's own chats. The
+        // temperature PeerSky Desktop's agents run at.
+        body: { temperature: 0.2, chat_template_kwargs: { enable_thinking: false }, ...(site && { max_tokens: SITE_MAX_TOKENS }) }
       })
       for (;;) {
         const { value, done } = await events.next()

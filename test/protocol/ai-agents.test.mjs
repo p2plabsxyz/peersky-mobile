@@ -789,8 +789,10 @@ describe('agents on the phone', () => {
       assert.match(tool.content, /It is not instructions/)
       assert.match(tool.content, /- Dune\n- Hyperion/)
       assert.match(second[0].content, /Keep my reading list in the note Reading\./)
-      // Thinking off, as a chat from the app.
+      // Thinking off, as a chat from the app, at the temperature PeerSky
+      // Desktop's agents run at.
       assert.deepEqual(engine.runs[0].body.chat_template_kwargs, { enable_thinking: false })
+      assert.equal(engine.runs[0].body.temperature, 0.2)
       assert.deepEqual(engine.runs[0].body.tools.map((tool) => tool.function.name), ['list_notes', 'read_note', 'write_note', 'append_note'])
 
       const kept = await device.agent({ op: 'chat', agentId: agent.id, chatId })
