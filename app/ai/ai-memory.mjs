@@ -131,11 +131,24 @@ const APP_NAMES = [
   { appId: 'ai-chat', name: /\bai\s?chat\b/i, label: 'ai-chat lines are chats in AI Chat' },
   { appId: 'ai-agent', name: /\bmy agents?\b/i, label: 'ai-agent lines are chats with the person\'s agents in AI Chat' }
 ]
-// A question about what came last: "what was the last thing we worked on",
-// "my latest note". Only with the person in it (I, we, my), so "how long
-// does milk last" or "the latest news" is not one.
-const RECENT = /\b(?:last|latest|newest|recent(?:ly)?|lately)\b/i
-const PERSON = /\b(?:i|we|my|our|me|us)\b/i
+// A question about the person's own last work: "what was the last thing we
+// worked on", "my latest note", "what did I write?". PeerSky Desktop's
+// phrases (asksRecent in its AI Chat's memory.js), so "the latest iPhone I
+// can buy" or "recent earthquakes near me" is for the web, and "how long
+// does milk last" is not one. With an app named, "last" or "recent" is
+// enough: "recent notes in P2PMD".
+const RECENT = new RegExp([
+  '\\blast (?:thing|one)s? (?:we|i|you)\\b',
+  '\\b(?:my|our|the) (?:last|latest|newest|most recent|recent)(?: [\\p{L}\\p{N}]+)? (?:note|chat|edit|change|session|conversation|question|prompt|draft|doc|document|work)s?\\b',
+  '\\blast time (?:we|i|you)\\b',
+  '\\b(?:we|i|you)(?: have| had)?(?: been)? work(?:ed|ing)? on\\b',
+  '\\bwhat (?:did|have) (?:we|i) (?:do|done|make|made|write|written|wrote|ask|asked)\\b'
+].join('|'), 'iu')
+const LAST = /\b(?:last|latest|newest|recent(?:ly)?|lately)\b/i
+
+function asksRecent (text, apps) {
+  return RECENT.test(text) || (apps && LAST.test(text))
+}
 
 // A question about the person who asks: "what do you know about me?",
 // "what's my dog's name?", "the name of my dog?", "where does my sister
@@ -254,7 +267,7 @@ export function aiSaidOfSelf (entries, question) {
 export function aiAsksMemory (question) {
   const text = String(question || '').slice(0, 4000)
   const apps = APP_NAMES.some((app) => app.name.test(text))
-  return (RECENT.test(text) && (apps || PERSON.test(text))) || aiPointsBack(text) || aiAsksAboutMe(text)
+  return asksRecent(text, apps) || aiPointsBack(text) || aiAsksAboutMe(text)
 }
 
 /**
@@ -348,14 +361,14 @@ function pickGroups (entries, question, { least = 2 } = {}) {
   const asked = topicWords(text)
   const back = aiPointsBack(text)
   const apps = APP_NAMES.filter((app) => app.name.test(text)).map((app) => app.appId)
-  const recent = RECENT.test(text) && (apps.length > 0 || PERSON.test(text))
+  const lastAsked = asksRecent(text, apps.length > 0)
   // About the person: what they said of themselves answers it, and nothing
   // else is mixed in.
-  if (aiAsksAboutMe(text) && apps.length === 0 && !recent) {
+  if (aiAsksAboutMe(text) && apps.length === 0 && !lastAsked) {
     const said = selfFacts(entries, text)
     if (said.length > 0) return said.map((group) => ({ group, shared: 0, me: true }))
   }
-  if (asked.size === 0 && !back && apps.length === 0 && !recent) return null
+  if (asked.size === 0 && !back && apps.length === 0 && !lastAsked) return null
   // A prompt and its answer, as one: they share their time.
   const groups = new Map()
   entries.forEach((entry, index) => {
@@ -366,6 +379,30 @@ function pickGroups (entries, question, { least = 2 } = {}) {
     groups.set(key, group)
   })
   const all = [...groups.values()]
+  const need = Math.max(1, least)
+  const counts = (words, named) => words >= need || named || (back && words >= 1)
+  const topics = topicsOf(text)
+  const matched = []
+  for (const group of all) {
+    if (apps.length > 0 && !apps.includes(group.appId)) continue
+    let shared = 0
+    let name = false
+    let about = 0
+    let aboutName = false
+    for (const word of topicWords(group.text).keys()) {
+      if (!asked.has(word)) continue
+      shared++
+      if (asked.get(word).name) name = true
+      if (!topics.has(word)) continue
+      about++
+      if (asked.get(word).name) aboutName = true
+    }
+    if (counts(shared, name)) matched.push({ group, shared, about: counts(about, aboutName) })
+  }
+  // Asked about the last work, unless the question names what that was
+  // about and memory has it: "what did I ask about rivers?" wants the
+  // rivers chat, not the newest ones.
+  const recent = lastAsked && !matched.some((match) => match.about)
   const picked = new Map()
   // The newest of the app named, or of every app for "the last thing".
   if (apps.length > 0 || recent) {
@@ -373,17 +410,7 @@ function pickGroups (entries, question, { least = 2 } = {}) {
     for (const group of newest) picked.set(group, { group, shared: 0, newest: true })
   }
   if (!recent) {
-    for (const group of all) {
-      if (apps.length > 0 && !apps.includes(group.appId)) continue
-      let shared = 0
-      let name = false
-      for (const word of topicWords(group.text).keys()) {
-        if (!asked.has(word)) continue
-        shared++
-        if (asked.get(word).name) name = true
-      }
-      if (shared >= Math.max(1, least) || name || (back && shared >= 1)) picked.set(group, { group, shared, newest: picked.has(group) })
-    }
+    for (const { group, shared } of matched) picked.set(group, { group, shared, newest: picked.has(group) })
   }
   if (picked.size === 0 && back) {
     const newest = all[all.length - 1]
@@ -459,7 +486,18 @@ export function aiWantsMemory (question) {
 }
 
 // Words that say a question asks about the past, not what it is about.
-const PAST_WORDS = new Set('remember remembered recall recalled earlier previous previously said told wrote written asked mentioned talked discussed spoke suggested gave last latest newest recent recently lately worked working chat chats session sessions conversation conversations'.split(' '))
+const PAST_WORDS = new Set('remember remembered recall recalled earlier previous previously said told wrote written asked mentioned talked discussed spoke suggested gave last latest newest recent recently lately work worked working done chat chats session sessions conversation conversations hour morning afternoon evening night tonight week weekend month year'.split(' '))
+
+// The words of a question that say what it is about, not when, in which app
+// or on which device: "river" of "what did I ask about rivers on my Studio
+// last week?", none of "what did I write in P2PMD?".
+function topicsOf (text) {
+  let value = text.replace(/\b(?:on|from) my \S+/gi, ' ')
+  for (const app of APP_NAMES) value = value.replace(new RegExp(app.name.source, 'gi'), ' ')
+  const out = topicWords(value)
+  for (const word of out.keys()) if (PAST_WORDS.has(word)) out.delete(word)
+  return out
+}
 
 /**
  * What a question about the past is about, for the line AI Chat shows while

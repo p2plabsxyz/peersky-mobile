@@ -313,6 +313,34 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.match(chat, /withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :/)
   })
 
+  // "What is the latest iPhone I can buy?" was taken for a question about
+  // the person's own past, as it has "latest" and "I": never searched, with
+  // the globe on, and answered from the four newest exchanges. "My recent
+  // sourdough" got those four, not the one about sourdough.
+  test('a question about the latest of the world is for the web, and memory gives what a question names', () => {
+    for (const ask of ['What is the latest iPhone I can buy?', 'Any recent earthquakes near me?', "What's the latest news about my city?", 'My recent sourdough bread came out flat, why?']) {
+      assert.equal(aiAsksMemory(ask), false, ask)
+    }
+    for (const ask of ['Recent notes in P2PMD', 'What did I do this week?', 'What was my most recent question?']) {
+      assert.equal(aiAsksMemory(ask), true, ask)
+    }
+    let entries = []
+    const add = (prompt, answer, minute, sessionId = `s${minute}`) => { entries = addAIMemory(entries, { appId: 'ai-chat', sessionId, prompt, answer }, at(minute)) }
+    add('Why is my sourdough bread dense?', 'Your starter may be weak: feed it twice a day.', 0)
+    add('Name three rivers in Europe.', 'The Danube, the Rhine and the Seine.', 1)
+    add('What is the capital of France?', 'Paris.', 2)
+    add('Translate hello into Spanish.', 'Hola.', 3)
+    add('Plan a hiking trip near Pune.', 'Try Sinhagad fort.', 4)
+    add('Write a haiku about snow.', 'Snow falls softly now.', 5)
+    assert.match(aiMemoryContextFor(entries, 'My recent sourdough bread came out flat, why?'), /feed it twice a day/)
+    // A question about the last work that names what it was about gets that.
+    const rivers = aiMemoryContextFor(entries, 'What did I ask about rivers?')
+    assert.match(rivers, /Name three rivers in Europe/)
+    assert.doesNotMatch(rivers, /Snow falls|Sinhagad/)
+    // Naming nothing else, it gets the newest.
+    assert.match(aiMemoryContextFor(entries, 'What did I do this week?'), /Snow falls softly now/)
+  })
+
   // Told "My dog is called Biscuit", "I am allergic to peanuts" and where
   // they work, AI Chat was asked "What do you know about me?" in a new
   // chat: memory found nothing (the question shares no word with them),
