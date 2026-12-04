@@ -975,6 +975,8 @@ export function AIChatScreen ({
       const start = (system: string, own: boolean) => call(RPC_AI_CHAT_START, {
         messages: system ? [{ role: 'system', content: system }, ...messages] : messages,
         model,
+        // Today's date, which the backend adds to the chat (backend/ai/mesh.mjs).
+        today: true,
         ...(own ? { private: true } : {}),
         // Pages are asked for in the language PeerSky shows. A question with
         // files is about them, and is never searched: search words written

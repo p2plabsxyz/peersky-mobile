@@ -277,7 +277,7 @@ describe('questions with pictures', () => {
 
   test('the mesh client sends a question with pictures straight to a model that reads them', async () => {
     const mesh = await read('backend/ai/mesh.mjs')
-    assert.match(mesh, /const messages = cleanChatMessages\(payload\.messages\)/)
+    assert.match(mesh, /const sent = cleanChatMessages\(payload\.messages\)/)
     assert.match(mesh, /if \(!pictures && \(payload\.search === true \|\| payload\.autoSearch === true\)\)/)
     assert.match(mesh, /if \(pictures\) \{\n\s+pump\(running, stream, noted\(request, note\)\)/)
     // Pictures stop with the mesh, and when PeerSky goes to the background.

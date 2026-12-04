@@ -320,6 +320,11 @@ describe('a follow-up about a picture sent earlier, on the phone', () => {
     assert.match(chat, /: withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :/)
     // Pages reach no private file of the app.
     for (const page of ['app/ai/llm-page-host.ts', 'app/ai/page-ai.mjs']) assert.doesNotMatch(await read(page), /RPC_PRIVATE_APP_FILE/)
+    // AI Chat and P2PMD ask for today's date in the chat; a page's own chat
+    // goes as the page sent it (backend/ai/mesh.mjs today).
+    assert.match(chat, /call\(RPC_AI_CHAT_START, \{\n {8}messages: system \? \[\{ role: 'system', content: system \}, \.\.\.messages\] : messages,\n {8}model,\n(?: {8}\/\/.*\n)* {8}today: true,/)
+    assert.match(await read('app/ai/p2pmd-ai.ts'), /\{\n {8}messages,\n {8}think: false,\n(?: {8}\/\/.*\n)* {8}today: true,/)
+    for (const page of ['app/ai/llm-page-host.ts', 'app/ai/page-ai.mjs', 'app/ai/ai-page-chats.ts']) assert.doesNotMatch(await read(page), /today/)
   })
 })
 

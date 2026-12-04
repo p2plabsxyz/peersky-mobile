@@ -8,6 +8,7 @@ import { after, before, describe, it } from 'node:test'
 import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet.js'
 import { decodeInvite, encodeInvite, MemoryStorage, Mesh } from '@p2plabs/peer-llm'
+import { todayLine } from '@p2plabs/peer-llm/web'
 import {
   BACKGROUND_GRACE_MS,
   cancelAIChat,
@@ -456,6 +457,29 @@ describe('the phone in an AI mesh', () => {
     assert.deepEqual(await client.leave({ id: meshId, forget: true }), { ok: true, forgotten: true })
     assert.deepEqual((await client.status({})).left, [])
     assert.equal((await client.join({ id: meshId })).code, 'ERR_NOT_FOUND')
+  })
+
+  // Asked on a Thursday about a plan for that Saturday, a model that was
+  // never told the date said the plan was in the future. AI Chat and P2PMD
+  // ask for it (today: true); a page's own chat goes as the page sent it.
+  it('tells the model today\'s date when AI Chat or P2PMD asks, once, in the SDK\'s words', async () => {
+    const { client } = await joined()
+    const line = todayLine()
+    const sentWith = async (payload) => {
+      const started = await client.chatStart(payload)
+      assert.equal(started.ok, true, started.error)
+      await readAll(client, started.streamId)
+      return engine.runs.at(-1).body.messages
+    }
+    const brief = [{ role: 'system', content: 'Be brief.' }, ...HI]
+    assert.deepEqual(await sentWith({ messages: brief, today: true }), [{ role: 'system', content: `Be brief.\n\n${line}` }, ...HI])
+    assert.deepEqual(await sentWith({ messages: HI, today: true, private: true }), [{ role: 'system', content: line }, ...HI])
+    // Never twice.
+    const told = [{ role: 'system', content: `Be brief.\n\n${line}` }, ...HI]
+    assert.deepEqual(await sentWith({ messages: told, today: true }), told)
+    // Asked for in so many words, or not at all.
+    assert.deepEqual(await sentWith({ messages: brief, today: 'yes' }), brief)
+    assert.deepEqual(await sentWith({ messages: brief }), brief)
   })
 
   it('streams a reply by offset: reasoning, text, where it ran and how it ended', async () => {

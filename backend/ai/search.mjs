@@ -1,11 +1,12 @@
 import b4a from 'b4a'
-import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, mayBeOutOfDate, messageText, smallModel, webNeed, webSearch } from '@p2plabs/peer-llm/web'
+import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, mayBeOutOfDate, messageText, smallModel, webNeed, webSearch, withToday } from '@p2plabs/peer-llm/web'
 
 // Whether a question asks for a picture or audio to be made: the SDK's
 // words for it, for AI Chat to answer that a text model cannot. And whether
 // it is about a place, which gets a map and so the web. And whether a model
-// is a small one, which searches any question with the globe on.
-export { askedForPlace, askedToMake, smallModel }
+// is a small one, which searches any question with the globe on. And
+// today's date for a chat, in the SDK's words.
+export { askedForPlace, askedToMake, smallModel, withToday }
 
 // Web search for AI Chat: the network side, as PeerSky Desktop's
 // src/llm/search.js has it. The model and the steps are the SDK's

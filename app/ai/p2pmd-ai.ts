@@ -113,6 +113,8 @@ export async function handleP2pmdAIRequest (
       }, {
         messages,
         think: false,
+        // Today's date, which the backend adds to the chat, as for AI Chat.
+        today: true,
         maxTokens: Number.isInteger(payload.maxTokens) ? Math.min(payload.maxTokens as number, ANSWER_TOKENS) : ANSWER_TOKENS,
         ...(typeof payload.temperature === 'number' ? { temperature: payload.temperature } : {})
       })

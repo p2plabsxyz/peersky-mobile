@@ -959,7 +959,13 @@ export function createAIMeshClient (options = {}) {
 
   async function chatStart (payload) {
     const running = await ensureMesh()
-    const messages = cleanChatMessages(payload.messages)
+    // AI Chat and P2PMD ask for today's date in the chat (today: true), in
+    // the SDK's words, as the phone's agents and web search have it: asked
+    // on a Thursday about a plan for that Saturday, a model that was never
+    // told the date said the plan was in the future. A page's chat goes as
+    // the page sent it.
+    const sent = cleanChatMessages(payload.messages)
+    const messages = payload.today === true ? (await import('./search.mjs')).withToday(sent) : sent
     // A question with pictures is about them: no web search, and it goes to
     // a model that reads pictures (parts.mjs).
     const pictures = hasPictures(messages)
