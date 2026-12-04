@@ -1587,6 +1587,20 @@ export function AIChatScreen ({
   const firstModels = notReady && availability !== 'off' && availability !== 'error' && status?.local?.engine === true
     ? (status.local.models || []) as AIPhoneModel[]
     : []
+  // The way to that list, at the start of the header: over a chat, and with
+  // no model to ask yet.
+  const pastChats = (
+    <Pressable
+      ref={historyTargetRef}
+      accessibilityLabel={t('Past chats')}
+      accessibilityRole='button'
+      hitSlop={6}
+      style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
+      onPress={() => void openHistory()}
+    >
+      <HistoryIcon width={20} height={20} color={colors.accent} />
+    </Pressable>
+  )
   // The list of chats, over the plain chat and an agent's alike: a new plain
   // chat, the agents with their chats, then the past chats.
   const searchingChats = searchFocused || historyQuery.trim() !== ''
@@ -1783,11 +1797,19 @@ export function AIChatScreen ({
   }
 
   // With AI off, only the note and the way to the setting, even over a chat
-  // from before.
+  // from before. With AI on and no model to ask yet, the past chats and the
+  // agents are still there, as on the desktop: an old chat opens, and an
+  // agent added from an invite waits for a model.
   if (notReady && (messages.length === 0 || availability === 'off')) {
     const empty = describeEmptyState(availability, status, firstModels.length > 0)
+    const aiOn = availability !== 'off'
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {aiOn && (
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            {pastChats}
+          </View>
+        )}
         <ScrollView contentContainerStyle={styles.emptyContent}>
           <AIChatLogo width={64} height={64} />
           <Text style={[styles.emptyTitle, { color: colors.text }]}>{empty.title}</Text>
@@ -1807,6 +1829,8 @@ export function AIChatScreen ({
             <Text style={[styles.privacyLine, { color: colors.muted }]}>{aiPromptsLine({ publicMesh: status?.local?.settings?.publicUse === true, tablet })}</Text>
           )}
         </ScrollView>
+        {aiOn && chatList}
+        {aiOn && agentSheets}
       </View>
     )
   }
@@ -1844,16 +1868,7 @@ export function AIChatScreen ({
   return (
     <View ref={screenTargetRef} collapsable={false} style={[styles.screen, { backgroundColor: colors.background }]}>
       <View ref={headerTargetRef} collapsable={false} style={[styles.header, { borderBottomColor: colors.border }, typingSideways ? styles.aside : null]}>
-        <Pressable
-          ref={historyTargetRef}
-          accessibilityLabel={t('Past chats')}
-          accessibilityRole='button'
-          hitSlop={6}
-          style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
-          onPress={() => void openHistory()}
-        >
-          <HistoryIcon width={20} height={20} color={colors.accent} />
-        </Pressable>
+        {pastChats}
         <Pressable
           ref={modelTargetRef}
           accessibilityHint={t('Choose a model')}

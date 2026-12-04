@@ -173,6 +173,29 @@ describe('the chat screen', () => {
     assert.match(chat, /t\('Turn on Remember prompts and answers in Settings > Local AI to keep your chats here\.'\)/)
   })
 
+  // With no model and no mesh the screen had only its note: no old chat
+  // could be opened and no agent added from an invite. The desktop lists
+  // its agents and chats with no model; so does the phone now.
+  test('with no model to ask yet, the past chats and the agents are still a tap away', () => {
+    const button = chat.slice(chat.indexOf('const pastChats = ('), chat.indexOf('const chatList = ('))
+    assert.match(button, /accessibilityLabel=\{t\('Past chats'\)\}/)
+    assert.match(button, /onPress=\{\(\) => void openHistory\(\)\}/)
+    // The same button in a chat's header.
+    assert.match(chat, /<View ref=\{headerTargetRef\}[^\n]*>\n\s+\{pastChats\}\n/)
+    const empty = chat.slice(chat.indexOf("if (notReady && (messages.length === 0 || availability === 'off')) {"), chat.indexOf('// An edited question may be its files alone'))
+    assert.match(empty, /const aiOn = availability !== 'off'/)
+    assert.match(empty, /\{aiOn && \(\n\s+<View style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}\]\}>\n\s+\{pastChats\}\n\s+<\/View>\n\s+\)\}\n\s+<ScrollView contentContainerStyle=\{styles\.emptyContent\}>/)
+    // The list, with Add from an invite, and the sheets it opens.
+    assert.match(empty, /\{aiOn && chatList\}\n\s+\{aiOn && agentSheets\}\n\s+<\/View>/)
+    // How to get a model stays on the screen.
+    assert.match(empty, /<AIFirstModels call=\{call\}/)
+    assert.match(empty, /t\('Local AI settings'\)/)
+    // An agent added or opened shows its chat, which says when no model can
+    // run it, while AI is on.
+    assert.match(chat, /const agentShown = agentView !== null && shownAgent !== null && availability !== 'off'/)
+    assert.ok(chat.indexOf('if (agentShown && agentView && shownAgent) {') < chat.indexOf("if (notReady && (messages.length === 0 || availability === 'off')) {"))
+  })
+
   // The list's New chat dropped a chat kept nowhere (memory off, or
   // incognito) without the ask the header's New chat makes.
   test('New chat asks first for a chat kept nowhere, from the header and from the list of chats alike', () => {
@@ -216,7 +239,7 @@ describe('the chat screen', () => {
   })
 
   test('the ghost is only in a new, empty chat', () => {
-    const header = chat.slice(chat.indexOf("accessibilityLabel={t('Past chats')}"), chat.indexOf("accessibilityLabel={t('New chat')}"))
+    const header = chat.slice(chat.indexOf('<View ref={headerTargetRef}'), chat.indexOf("accessibilityLabel={t('New chat')}"))
     assert.match(header, /\{empty && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)
     assert.match(chat, /const empty = messages\.length === 0/)
     const toggle = chat.slice(chat.indexOf('function toggleIncognito'), chat.indexOf('async function openHistory'))
