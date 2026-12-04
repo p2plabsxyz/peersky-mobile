@@ -1005,6 +1005,27 @@ export function describeAIAnswerLine (model, route, devices = [], { tablet = fal
   return [typeof model === 'string' ? model : '', describeAIRoute(route, devices, { tablet })].filter(Boolean).join(' · ')
 }
 
+/**
+ * What a saved chat keeps of where an answer ran, so a chat opened again
+ * shows the line above each answer as describeAIRoute said it live: the
+ * device by name, never its key, whether it was this phone or a stranger's
+ * device, how many devices split it, and whether it read from disk.
+ */
+export function savedAIRoute (route) {
+  if (!route || typeof route !== 'object') return null
+  const id = cleanId(route.executor)
+  const out = { executorName: cleanText(route.executorName, MAX_NAME) || (id ? `Device ${id.slice(0, 6)}` : '') }
+  if (route.local === true) out.local = true
+  if (route.public === true) out.public = true
+  const served = route.served && typeof route.served === 'object' && typeof route.served.mode === 'string'
+    ? route.served
+    : route
+  const split = served.mode === 'pipeline' ? Math.min(countOf(served.stages), 16) : 0
+  if (split > 1) Object.assign(out, { mode: 'pipeline', stages: split })
+  if (route.storage === true) out.storage = true
+  return out
+}
+
 // The name the phone knows a device by, then the one the route carries. The
 // mesh names an unnamed device "Device" and the start of its key, in English.
 function routeDeviceName (route, devices) {

@@ -54,6 +54,8 @@ import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_
 import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
 import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, replyErrorCode } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
+import { aiAnswerRanOn } from '../../app/ai/report.mjs'
+import { describeAIAnswerLine } from '../../app/settings/ai-state.mjs'
 
 // What the phone's AI takes from pages and gives llama.cpp: window.llm on
 // hyper:// pages, Local AI in P2PMD, the memory both share, and the
@@ -1617,7 +1619,7 @@ describe('AI Chat\'s past chats', () => {
     assert.equal(aiChatTitle([createAIUserMessage('x'.repeat(200))]).length, 80)
   })
 
-  test('keeps what was asked and answered and the sources, not thinking or routes', () => {
+  test('keeps what was asked and answered and the sources, not thinking or device keys', () => {
     const answer = {
       ...createAIAnswerMessage(),
       content: 'Fast [1].',
@@ -1627,7 +1629,7 @@ describe('AI Chat\'s past chats', () => {
       search: { step: 'done', sources: [{ n: 1, url: 'https://example.com/a', title: 'A' }, { n: 2, url: 'javascript:alert(1)', title: 'B' }] }
     }
     const saved = savedAIMessage(answer)
-    assert.deepEqual(saved, { role: 'assistant', content: 'Fast [1].', status: 'done', sources: [{ n: 1, url: 'https://example.com/a', host: 'example.com', title: 'A' }] })
+    assert.deepEqual(saved, { role: 'assistant', content: 'Fast [1].', status: 'done', route: { executorName: 'Device aaaaaa' }, sources: [{ n: 1, url: 'https://example.com/a', host: 'example.com', title: 'A' }] })
     const [restored] = restoreAIMessages([saved])
     assert.equal(restored.content, 'Fast [1].')
     assert.equal(restored.search.step, 'done')
@@ -1647,6 +1649,33 @@ describe('AI Chat\'s past chats', () => {
     assert.deepEqual(restored.split.slice(0, 2), split)
     // One device ran it: nothing kept.
     assert.equal(savedAIMessage({ ...answer, split: [split[0]] }).split, undefined)
+  })
+
+  // A chat opened again showed "Qwen3.5 4B" over an answer that live said
+  // "Qwen3.5 4B · On Studio": where each answer ran is kept now, by name.
+  test('a chat opened again says where each answer ran, as it did live', () => {
+    const key = 'b'.repeat(64)
+    const studio = { mode: 'delegate', executor: key, executorName: 'Studio', local: false, stages: [{ id: key, name: 'Studio', layers: 32 }], devices: [{ id: key, name: 'Studio', bytes: 3e9 }] }
+    const split = { mode: 'delegate', executor: key, executorName: 'Studio', served: { mode: 'pipeline', stages: [{ id: key }, { id: 'c'.repeat(64) }], devices: [{ name: 'Studio', layers: 40 }, { name: 'Laptop', layers: 40 }] } }
+    const routes = [
+      studio,
+      split,
+      { mode: 'delegate', executor: 'd'.repeat(64), executorName: 'This device', local: true },
+      { mode: 'delegate', executor: 'e'.repeat(64), executorName: 'Device eeeeee', public: true },
+      { ...studio, storage: true }
+    ]
+    const messages = [createAIUserMessage('How do solar panels work? Two sentences.')]
+    for (const route of routes) messages.push({ ...createAIAnswerMessage(), content: 'Light frees electrons.', status: 'done', model: 'Qwen3.5 4B', route }, createAIUserMessage('More'))
+    const live = messages.filter((message) => message.role === 'assistant').map((message) => describeAIAnswerLine(message.model, message.route))
+    assert.deepEqual(live, ['Qwen3.5 4B · On Studio', 'Qwen3.5 4B · On Studio, split across 2 devices', 'Qwen3.5 4B · On this phone', 'Qwen3.5 4B · On Device eeeeee', 'Qwen3.5 4B · On Studio, from disk'])
+    const file = serializeAIChats(saveAIChat([], { id: 'solar', messages }))
+    for (const id of [key, 'c'.repeat(64), 'd'.repeat(64), 'e'.repeat(64)]) assert.ok(!file.includes(id))
+    const restored = restoreAIMessages(parseAIChats(file)[0].messages).filter((message) => message.role === 'assistant')
+    assert.deepEqual(restored.map((message) => describeAIAnswerLine(message.model, message.route)), live)
+    // A report of a reopened answer still says where it ran.
+    assert.deepEqual(restored.map((message) => aiAnswerRanOn(message)), ['own', 'own', 'phone', 'public', 'own'])
+    // Saved again, as a chat carried on is, it stays the same.
+    assert.deepEqual(restoreAIMessages(restored.map(savedAIMessage)).map((message) => message.route), restored.map((message) => message.route))
   })
 
   // A chat opened again lost its map. It is kept now, pictures and all, so
