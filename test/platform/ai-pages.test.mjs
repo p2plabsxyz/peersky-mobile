@@ -283,7 +283,8 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     // Few and short, whatever memory holds.
     for (let minute = 5; minute < 40; minute++) add('p2pmd', `P2PMD rooms note ${minute}`, 'P2PMD rooms sync over Hyperswarm. '.repeat(20), minute)
     const many = aiMemoryContextFor(entries, 'How do P2PMD rooms sync?')
-    assert.ok(many.length <= RELEVANT_CHARS + 200)
+    // The lines within their room, a long one with what the others left.
+    assert.ok(many.slice(many.indexOf('\n[')).length <= RELEVANT_CHARS + 2, String(many.length))
     assert.ok(many.split('\n').filter((line) => line.startsWith('[')).length <= RELEVANT_EXCHANGES * 2)
     assert.equal(aiMemoryContextFor([], 'How do P2PMD rooms sync?'), '')
   })
@@ -595,6 +596,60 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
 
   // Mesh memory: what this phone gives another of the person's devices that
   // asks what it remembers, and what AI Chat makes of what theirs send.
+  // "What did I plan for Saturday in Lisbon?" got Studio's memory of a long
+  // trip plan as "...Saturday: Bel…", 300 characters in quotes, and Qwen3.5
+  // 4B said the note was cut off. A device now sends as much as the mesh
+  // lets an item be, cut at a line or a sentence, and the one that asked
+  // gives a long answer the room the others leave, cut cleanly too, and
+  // says outside the quotes that it is the start of it, as on the desktop.
+  test('a long memory from another device comes cut at a line, with the room the others left', () => {
+    const plan = [
+      '## Lisbon, Thursday to Saturday',
+      ...['Thursday 2026-12-03', 'Friday 2026-12-04'].map((day) => `- ${day}: ` + 'Walk the old town and stop for coffee. '.repeat(14).trim()),
+      '- Saturday 2026-12-05: Belem in the morning, then lunch at the market by the river.',
+      '- Sunday: ' + 'Fly home after breakfast and a last walk by the water. '.repeat(30).trim()
+    ].join('\n')
+    const question = 'What did I plan for Saturday in Lisbon?'
+    const studio = addAIMemory([], { appId: 'ai-chat', sessionId: 'trip', prompt: 'Plan three days in Lisbon, Thursday to Saturday.', answer: plan }, at(30))
+    // Sent: as much as an item may be, ending at a line, then "…".
+    const items = aiMemoryPick(studio, question)
+    assert.deepEqual(items.map((item) => item.role), ['user', 'assistant'])
+    assert.ok(plan.length > 2000 && items[1].text.length <= 2000)
+    assert.ok(items[1].text.includes('\n- Saturday 2026-12-05: Belem in the morning, then lunch at the market by the river.\n'))
+    assert.match(items[1].text, /\.…$/)
+    // Asked: the room the others left, cut cleanly, said to be the start of it.
+    const device = { id: 'a'.repeat(64), name: 'Studio' }
+    const { text } = aiMemoryContextWith(aiMemoryFromDevices(items.map((item) => ({ ...item, device }))), question)
+    const line = text.split('\n').find((l) => l.includes('assistant'))
+    assert.ok(line.startsWith(`[ai-chat on Studio ${at(30).toISOString().slice(0, 16)}] assistant, the start of a longer answer: "## Lisbon`), line)
+    assert.ok(line.includes('Saturday 2026-12-05: Belem in the morning, then lunch at the market by the river.'), line)
+    assert.ok(!line.includes('…'), line)
+    assert.match(line, /\."$/)
+    // An older device's cut in the middle of a word goes back to a clean end,
+    // and one never cut reads as it came.
+    const old = aiMemoryFromDevices([
+      { text: 'Plan three days in Lisbon', role: 'user', app: 'ai-chat', at: 1, device },
+      { text: 'Thursday: the old town. Friday: Sintra. Saturday: Belem in the morning, lunch at Time Ou…', role: 'assistant', app: 'ai-chat', at: 1, device }
+    ])
+    assert.match(aiMemoryContextWith(old, question).text, /\] assistant, the start of a longer answer: "Thursday: the old town\. Friday: Sintra\. Saturday: Belem in the morning, lunch at Time"$/m)
+    assert.match(aiMemoryContextWith(aiMemoryFromDevices([{ ...old[1], text: 'Saturday: Belem.', device, app: 'ai-chat', role: 'assistant', at: 1 }]), question).text, /\] assistant: "Saturday: Belem\."$/m)
+    // An agent's line has no room to spare: cut at a word, said so.
+    const agent = aiMemoryLines(aiMemoryFromDevices(items.map((item) => ({ ...item, device }))), question).lines.find((l) => l.includes('assistant'))
+    assert.match(agent, /\] assistant, the start of a longer answer: "## Lisbon, Thursday to Saturday - Thursday 2026-12-03: (Walk the old town and stop for coffee\. )+Walk the old town and stop for coffee\."$/)
+  })
+
+  // Past the mesh's 16 KiB for one device, the mesh cuts the last items
+  // off: the newest. Three bytes a character, as Japanese takes.
+  test('another device gets the newest exchanges within the bytes one device may send', () => {
+    let entries = []
+    const words = 'リスボンの路面電車とタイル。'.repeat(150)
+    for (let i = 0; i < 8; i++) entries = addAIMemory(entries, { appId: 'ai-chat', sessionId: `s${i}`, prompt: `Lisbon tram ${i} ${words}`, answer: words }, at(i))
+    const items = aiMemoryPick(entries, 'Lisbon tram')
+    assert.ok(new TextEncoder().encode(JSON.stringify(items)).length <= 15 * 1024)
+    assert.ok(items.at(-2).text.startsWith('Lisbon tram 7 '))
+    assert.equal(items.at(-1).role, 'assistant')
+  })
+
   test('another device gets what the same question here would get, and the newest for an empty one', () => {
     let entries = []
     const add = (appId, prompt, answer, minute) => { entries = addAIMemory(entries, { appId, sessionId: `s${minute}`, prompt, answer }, at(minute)) }
@@ -610,7 +665,9 @@ describe('AI memory, shared by AI Chat and P2PMD', () => {
     assert.equal(aiMemoryPick(entries, '', { limit: 1 }).length, 1)
     // Cut short, and never what came from another device.
     entries = addAIMemory(entries, { appId: 'p2pmd', sessionId: 'long', prompt: 'P2PMD long note', answer: 'z'.repeat(5000) }, at(3))
-    assert.ok(aiMemoryPick(entries, 'P2PMD long note').every((item) => item.text.length <= 1200))
+    const long = aiMemoryPick(entries, 'P2PMD long note').slice(-2)
+    assert.deepEqual(long.map((item) => item.text.length), ['P2PMD long note'.length, 2000])
+    assert.ok(long[1].text.endsWith('z…'))
     const theirs = aiMemoryFromDevices([{ text: 'P2PMD from the Mac', role: 'user', app: 'p2pmd', at: 5, device: { id: 'a'.repeat(64), name: 'Studio' } }])
     assert.deepEqual(aiMemoryPick(theirs, 'P2PMD'), [])
   })
