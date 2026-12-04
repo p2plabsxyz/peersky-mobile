@@ -7,7 +7,8 @@ import vm from 'node:vm'
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
 import { createP2pmdAiEdit } from '../../backend/p2pmd/ai-edit.mjs'
 import { createP2pmdAiText } from '../../backend/p2pmd/ai-text.mjs'
-import { hasSlideBreaks, splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
+import { hasSlideBreaks, renderP2pmdPreview, splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
+import { P2PMD_TEMPLATES } from '../../backend/p2pmd/templates.mjs'
 import { getP2pmdEditorPage } from '../../backend/p2pmd/server.mjs'
 import {
   addAIMemory,
@@ -1076,7 +1077,7 @@ describe('Local AI in P2PMD', () => {
       const page = getP2pmdEditorPage({ hasNote: true })
       // Only a question, and only a note too long to go whole with a full answer.
       assert.match(page, /if \(mode === 'question' && draft\.length > aiText\.noteRoom\(8192, \{ answerTokens: maxTokens \}\)\) \{\n\s+fitted = aiText\.noteForQuestion\(prompt, draft, aiText\.noteRoom\(8192\)\)\n\s+maxTokens = aiText\.NOTE_ANSWER_TOKENS/)
-      assert.match(page, /aiText\.buildMessages\(mode, prompt, fitted \? fitted\.text : draft, \{ slides, parts: !!\(fitted && fitted\.cut\) \}\)/)
+      assert.match(page, /aiText\.buildMessages\(mode, prompt, fitted \? fitted\.text : draft, \{ format, parts: !!\(fitted && fitted\.cut\), makeOver \}\)/)
       // What memory keeps does not go with it: there is no room for both.
       assert.match(page, /memory: \(mode !== 'edit' && !fitted\) \|\| fromNews,/)
       assert.match(page, /This note is longer than the model reads at once, so it read the parts that match your question\. The note was not changed\./)
@@ -1105,11 +1106,11 @@ describe('Local AI in P2PMD', () => {
     assert.equal(ai.chooseMode('Add a table of costs', '# Trip'), 'edit')
     assert.equal(ai.chooseMode('What is the title?', '# Trip'), 'question')
     assert.equal(ai.chooseMode('Is this too long?', '# Trip'), 'question')
-    const [system, user] = ai.buildMessages('edit', 'Add a table', '# Trip', { slides: false })
+    const [system, user] = ai.buildMessages('edit', 'Add a table', '# Trip', { format: '' })
     assert.equal(system.role, 'system')
     assert.match(system.content, /Return ONLY the complete updated document/)
     assert.equal(user.content, 'Edit instruction: Add a table\n\nDocument:\n# Trip')
-    assert.match(ai.buildMessages('new', 'Slides about P2P', '', { slides: true })[0].content, /presentation slides/)
+    assert.match(ai.buildMessages('new', 'Slides about P2P', '', { format: 'slides' })[0].content, /presentation slides/)
   })
 
   test('keeps the thinking and stray slide marks out of the note', () => {
@@ -1200,7 +1201,7 @@ describe('Local AI in P2PMD', () => {
     test('only an answer that went into the note closes it: a question, a failure or a stop keeps the prompt there', () => {
       const finish = slice('async function finishAiJob(job, end) {', 'async function finishAiEdit(job, raw) {')
       assert.equal(finish.match(/closeAiAfterWrite\(\)/g).length, 1)
-      assert.match(finish, /setAiStatus\(mode === 'edit' \? 'Done\. Edited the note\.' : 'Done\. Wrote ' \+ words \+ \(words === 1 \? ' word\.' : ' words\.'\)\)\n\s+clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+showAiDeck\(job\)\n\s+\} else \{/)
+      assert.match(finish, /setAiStatus\(mode === 'edit' \? 'Done\. Edited the note\.' : 'Done\. Wrote ' \+ words \+ \(words === 1 \? ' word\.' : ' words\.'\)\)\n\s+clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+showAiMade\(job\)\n\s+\} else \{/)
       const question = finish.slice(finish.indexOf("if (mode === 'question') {"), finish.indexOf('await aiNoteEditable()'))
       assert.doesNotMatch(question, /closeAiAfterWrite|aiBackdrop\.hidden = true/)
       const stopped = finish.slice(0, finish.indexOf("if (mode === 'edit' && job.meta.scope) {"))
@@ -1208,7 +1209,7 @@ describe('Local AI in P2PMD', () => {
       const edit = slice('async function finishAiEdit(job, raw) {', 'function applyAiChange(start, end, text) {')
       assert.equal(edit.match(/closeAiAfterWrite\(\)/g).length, 1)
       assert.match(edit, /await aiNoteSynced\(\)\n\s+if \(!result\.count\) aiBackdrop\.hidden = false/)
-      assert.match(edit, /clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+showAiDeck\(job\)\n\s+settle\(\)\n\s+if \(aiMemoryOn\)/)
+      assert.match(edit, /clearAiPrompt\(\)\n\s+closeAiAfterWrite\(\)\n\s+showAiMade\(job\)\n\s+settle\(\)\n\s+if \(aiMemoryOn\)/)
       // Opening the panel, typing in the note, or AI going off ends the notice.
       assert.match(slice('async function openAiPanel() {', 'function closeAiPanel() {'), /hideAiDone\(\)/)
       assert.match(page, /input\.addEventListener\('focus', hideAiDone\)/)
@@ -1313,24 +1314,26 @@ describe('Local AI in P2PMD', () => {
       const at = NOTE.indexOf('- Offline')
       assert.equal(edit.editScope(NOTE, prompt, { selStart: at, selEnd: at + 10, wholeNote: true }).kind, 'selection')
       const run = slice('async function runAi() {', '// The app\'s run, as it goes')
-      assert.match(run, /const deck = aiText\.wantsSlides\(prompt\) && !hasSlideBreaks\(draft\)\n\s+const meta = \{ mode, slides, deck, sourceHash: aiText\.noteHash\(draft\) \}/)
-      assert.match(run, /aiEdit\.editScope\(draft, prompt, \{ \.\.\.freshAiSelection\(\), wholeNote: deck \}\)/)
+      assert.equal(ai.makesOver(prompt, NOTE, 'edit'), true)
+      assert.equal(ai.makesOver(prompt, '# Deck\n\n---\n\n## Two', 'edit'), false)
+      assert.match(run, /const makeOver = aiText\.makesOver\(prompt, draft, mode\)\n\s+const deck = slides && \(fresh \|\| !hasSlideBreaks\(draft\)\)/)
+      assert.match(run, /aiEdit\.editScope\(draft, prompt, \{ \.\.\.freshAiSelection\(\), wholeNote: makeOver \}\)/)
     })
 
     test('a deck written into a note that was no deck shows as slides', () => {
-      const code = slice('function showAiDeck(job) {', '// One change into the note')
+      const code = slice('function showAiMade(job) {', '// One change into the note')
       const shown = []
       const input = { value: '' }
       // eslint-disable-next-line no-new-func
-      const showAiDeck = new Function('input', 'hasSlideBreaks', 'setViewMode', `${code}; return showAiDeck`)(input, hasSlideBreaks, (mode) => shown.push(mode))
+      const showAiMade = new Function('input', 'hasSlideBreaks', 'setViewMode', 'aiText', `${code}; return showAiMade`)(input, hasSlideBreaks, (mode) => shown.push(mode), ai)
       input.value = '# Ideas\n\n---\n\n## Recipe swap'
-      showAiDeck({ meta: { deck: true } })
+      showAiMade({ meta: { deck: true } })
       assert.deepEqual(shown, ['slides'])
       // A note that was a deck already, an edit that asked for no slides, a
       // run from before this, or a model that wrote no slides: the view stays.
-      for (const meta of [{ deck: false }, {}]) showAiDeck({ meta })
+      for (const meta of [{ deck: false }, {}]) showAiMade({ meta })
       input.value = '# Ideas\n\nNo slides here'
-      showAiDeck({ meta: { deck: true } })
+      showAiMade({ meta: { deck: true } })
       assert.deepEqual(shown, ['slides'])
     })
   })
@@ -1345,7 +1348,7 @@ describe('Local AI in P2PMD', () => {
     }
 
     test('tells the model the exact format the slides view splits on', () => {
-      const [system] = ai.buildMessages('new', 'Create slides about bees', '', { slides: true })
+      const [system] = ai.buildMessages('new', 'Create slides about bees', '', { format: 'slides' })
       assert.match(system.content, /presentation slides/)
       assert.match(system.content, /a line with only --- on it, with an empty line before it and an empty line after it/)
       assert.match(system.content, /No front matter/)
@@ -1359,7 +1362,7 @@ describe('Local AI in P2PMD', () => {
       assert.doesNotMatch(sample, /Speaker notes/)
       assert.match(system.content, /Leave the comment out when there is nothing to say\./)
       assert.match(ai.EDIT_SLIDES, /empty line before it and an empty line after it/)
-      assert.doesNotMatch(ai.buildMessages('edit', 'Make it slides', '# Bees', { slides: true })[0].content, /Say who you are/)
+      assert.doesNotMatch(ai.buildMessages('edit', 'Make it slides', '# Bees', { format: 'slides' })[0].content, /Say who you are/)
     })
 
     test('takes a line copied from the sample, and the old sample line, out of what the model wrote', () => {
@@ -1500,6 +1503,238 @@ describe('Local AI in P2PMD', () => {
       const slides = server.slice(server.indexOf('function aiSlides('), server.indexOf('async function finishAiJob('))
       assert.match(slides, /if \(scope && scope\.kind === 'heading'\) return raw/)
       assert.match(slides, /const whole = !scope \|\| \(scope\.kind === 'note' && aiText\.wantsSlides\(job\.prompt\)\)/)
+    })
+  })
+
+  // "i asked to create a paper but it did not write in our paper format..
+  // also the slides": asked for a paper, a model wrote a plain note that
+  // showed as one, and asked for slides in a note with the slides template in
+  // it, it kept "Welcome to Your Presentation" and "Key Points" around its
+  // own. The same rules as the desktop's ai-text.js. The answers here are
+  // real runs with Qwen3.5 0.8B, cut short.
+  describe('papers from Local AI', () => {
+    const NOTE = '# Water notes\n\nWater goes up as vapor when the sun heats seas and lakes.\nIt cools high up and makes clouds.\n'
+    const PAPER = ai.PAPER_MARK + '\n\n## Bees\n\n**Your Name**\n\n### Abstract\n\nBees make honey.\n\n### 1. Introduction\n\nNectar comes first.'
+    const page = getP2pmdEditorPage()
+    const slice = (from, to) => {
+      const start = page.indexOf(from)
+      const end = page.indexOf(to, start)
+      assert.ok(start !== -1 && end > start, from)
+      return page.slice(start, end)
+    }
+
+    test('makes a note over into a paper with the mark on top, not under the note\'s old heading', () => {
+      // What the 0.8B wrote for "turn this into a research paper" on the scratch desktop, cut short.
+      const answer = '<!-- ieee -->\n\n## Water Notes\n\n**Your Name**\n\n### 1. Introduction\n\nWater goes up as vapor.\nIt falls as rain.\n\n### 2. Background\n\nThe cycle was debated.\n\n### 3. Conclusion\n\nWater moves.\n\n### References\n\n- [1] A book.'
+      const aiEdit = createP2pmdAiEdit(ai)
+      const scope = aiEdit.editScope(NOTE, 'turn this into a research paper', { wholeNote: true })
+      assert.equal(scope.kind, 'note')
+      const paper = ai.toPaper(answer, { whole: true, original: NOTE, prompt: 'turn this into a research paper' })
+      const plan = aiEdit.planEdit(NOTE, paper, { note: NOTE, kind: scope.kind, keepTail: false })
+      const made = plan.hunks.reduceRight((text, hunk) => text.slice(0, hunk.start) + hunk.text + text.slice(hunk.end), NOTE)
+      assert.equal(ai.hasPaperMark(made), true)
+      assert.doesNotMatch(made, /Water notes/)
+      // It had no abstract: its first section is one, and the rest are numbered anew.
+      assert.equal(made, '<!-- ieee -->\n\n## Water Notes\n\n**Your Name**\n\n### Abstract\n\nWater goes up as vapor.\nIt falls as rain.\n\n### 1. Background\n\nThe cycle was debated.\n\n### 2. Conclusion\n\nWater moves.\n\n### References\n\n- [1] A book.')
+      // A section edited keeps its heading when the model left only that out.
+      assert.equal(aiEdit.planEdit('## Plan\n\n- One', '- One\n- Two', { kind: 'section' }).text, '## Plan\n\n- One\n- Two')
+    })
+
+    test('gives a paper with no abstract the first paragraph of its first section as one', () => {
+      const answer = '## Bees\n\n### Introduction\n\nBees make honey.\n\nThey live in hives.\n\n### Results\n\nMore bees.\n\n#### Hives\n\nWax.'
+      assert.equal(ai.toPaper(answer, { prompt: 'a paper on bees' }), '<!-- ieee -->\n\n## Bees\n\n**Your Name**\n\n### Abstract\n\nBees make honey.\n\n### 1. Introduction\n\nThey live in hives.\n\n### 2. Results\n\nMore bees.\n\n#### 2.1 Hives\n\nWax.')
+      // A list is no abstract, and a year in a heading is no number.
+      assert.doesNotMatch(ai.toPaper('## Bees\n\n### Introduction\n\n- One\n- Two\n\n### End\n\nDone.', { prompt: 'a paper' }), /Abstract/)
+      assert.match(ai.toPaper('## Bees\n\n### 1. Intro\n\nBees.\n\n### 2. 2024 Results\n\nMore.', { prompt: 'a paper' }), /### 1\. 2024 Results/)
+      // Sections a model numbered 1, 2 and 4, as the 0.8B did, are numbered anew.
+      const skipped = '## Water\n\n### Abstract\n\nWater moves.\n\n### Introduction\n\n#### 1. Background\n\nOld.\n\n#### 2. Discussion\n\nTalk.\n\n#### 4. Conclusion\n\nEnd.'
+      assert.deepEqual(ai.toPaper(skipped, { prompt: 'a paper' }).split('\n').filter((line) => line.startsWith('#')), ['## Water', '### Abstract', '### 1. Introduction', '#### 1.1 Background', '#### 1.2 Discussion', '#### 1.3 Conclusion'])
+    })
+
+    test('never puts the mark into a part of a paper that had none', () => {
+      const part = '### 1. Introduction\n\nBees make honey.'
+      assert.equal(ai.toPaper('<!-- ieee -->\n\n### 1. Introduction\n\nBees make honey from nectar.', { whole: false, original: part }).trim(), '### 1. Introduction\n\nBees make honey from nectar.')
+      // The part's own line of it stays, and a part from the top gets the mark back.
+      const own = '### Markup\n\n```\n<!-- ieee -->\n```'
+      assert.equal(ai.toPaper(own + '\n\nMore.', { whole: false, original: own }), own + '\n\nMore.')
+      assert.equal(ai.toPaper('## Bees', { whole: false, original: ai.PAPER_MARK + '\n\n## Old' }), ai.PAPER_MARK + '\n\n## Bees')
+    })
+
+    test('drops slides written over again, as a 0.8B model in a loop wrote five of them twice', () => {
+      const run = '## Subduction Zones\n\n- One plate goes under another\n\n---\n\n## How Volcanoes Form\n\n---\n\n## The Role of Lava\n\n- Magma cools into rock'
+      const looped = '# Volcanoes\n\n---\n\n' + run + '\n\n---\n\n' + run + '\n\n---\n\n' + run + '\n\n---\n\n## Questions?'
+      assert.equal(ai.toSlides(looped), '# Volcanoes\n\n---\n\n' + run + '\n\n---\n\n## Questions?')
+      // Part of a deck keeps what it has.
+      assert.equal(ai.toSlides(run + '\n\n---\n\n' + run, { whole: false, original: run + '\n\n---\n\n' + run }), run + '\n\n---\n\n' + run)
+    })
+
+    test("gives the talk's title a slide of its own, as the 0.8B wrote it with the first slide", () => {
+      // The start of what the 0.8B wrote on the phone for "slides on the water cycle".
+      const written = "# The Water Cycle\n\n## What is Water?\n\n*   The planet's most abundant liquid\n*   A vital component of life\n\n---\n\n## How Water Moves\n\n*   Evaporation: Heat turns water into vapor"
+      assert.deepEqual(ai.toSlides(written).split('\n\n---\n\n').map((slide) => slide.split('\n')[0]), ['# The Water Cycle', '## What is Water?', '## How Water Moves'])
+      // A line under the title and a ## subtitle with nothing under it stay with it.
+      const subtitle = '# Water\n\nA short tour\n\n## For class five\n\n---\n\n## Rain\n\n- It falls'
+      assert.equal(ai.toSlides(subtitle), subtitle)
+      // A first slide the note had that way stays so, and so does part of a deck.
+      const own = '# Water\n\n## Plan\n\n- Rain\n\n---\n\n## End'
+      assert.equal(ai.toSlides(own, { original: own }), own)
+      assert.equal(ai.toSlides(written, { whole: false, original: written }), written)
+    })
+
+    test('never puts the date the model was told into the note, as a 0.8B model copied it into a deck', () => {
+      const today = 'Today is Friday 2026-12-04. The days after it: Sat 2026-12-05, Sun 2026-12-06, Mon 2026-12-07, Tue 2026-12-08, Wed 2026-12-09, Thu 2026-12-10.'
+      const written = '# How Volcanoes Form\n\n## The Building Blocks\n\n- Magma rises from deep below\n\n---\n\n## Daily Patterns of Activity\n\n' + today
+      const deck = ai.toSlides(ai.withoutChatter(written)).trim()
+      assert.doesNotMatch(deck, /Today is|days after it/)
+      assert.match(deck, /## Daily Patterns of Activity$/)
+      assert.equal(ai.withoutChatter('# Bees\n\n' + today + '\n\nBees make honey.'), '# Bees\n\nBees make honey.')
+      // The note's own line stays, and so does a day said in other words.
+      assert.equal(ai.withoutChatter('# Diary\n\n' + today, { original: today }), '# Diary\n\n' + today)
+      assert.equal(ai.withoutChatter('Today is Friday 2026-12-04. We went to the river.'), 'Today is Friday 2026-12-04. We went to the river.')
+    })
+
+    test('knows a paper asked for in the languages the app comes in, as its Research Paper template is called there', async () => {
+      const asks = [
+        'a short paper on how bees make honey', 'Write a research paper about rivers', 'Write a paper.', 'an IEEE style paper on tides', 'make this a scientific paper',
+        'Escribe un artículo de investigación sobre las abejas', 'Escreva um artigo científico sobre abelhas', 'Rédige un article de recherche sur les abeilles',
+        'Scrivi un articolo di ricerca sulle api', 'Schreibe eine Forschungsarbeit über Bienen', 'Schrijf een onderzoekspaper over bijen', 'Napisz pracę naukową o pszczołach',
+        'Напиши научную статью о пчёлах', 'Напиши наукову статтю про бджіл', 'Arılar hakkında bir araştırma makalesi yaz', 'Tulis makalah penelitian tentang lebah',
+        'Viết bài nghiên cứu về ong', 'ミツバチの研究論文を書いて', '写一篇关于蜜蜂的研究论文', '寫一篇關於蜜蜂的研究論文', '벌에 대한 연구 논문을 써 줘', 'เขียนงานวิจัยเรื่องผึ้ง',
+        'मधुमक्खियों पर एक रिसर्च पेपर लिखो', 'मधुमक्षिकाणां विषये शोधपत्रम् लिखतु', 'মৌমাছি নিয়ে একটি গবেষণাপত্র লেখো', 'اكتب ورقة بحثية عن النحل', 'یک مقاله پژوهشی درباره زنبور بنویس', 'شہد کی مکھیوں پر ایک تحقیقی مقالہ لکھیں'
+      ]
+      for (const prompt of asks) assert.equal(ai.askedFormat(prompt), 'paper', prompt)
+      for (const prompt of asks) assert.equal(ai.wantsPaper(prompt), true, prompt)
+      // Each language's own name for the template.
+      const { readdir } = await import('node:fs/promises')
+      const folder = new URL('../../app/i18n/locales/', import.meta.url)
+      for (const file of await readdir(folder)) {
+        const strings = JSON.parse(await readFile(new URL(file, folder), 'utf8'))
+        assert.equal(ai.askedFormat(strings['Research paper']), 'paper', file + ': ' + strings['Research paper'])
+      }
+      const others = ['make a paper plane', 'how much toilet paper do we need', 'fold my paper', 'fix the typos in the paper', 'a paper bag craft', 'read the newspaper', 'pick a wallpaper', 'a list of papers on bees', 'explain IEEE 754', 'A packing list for a hike']
+      for (const prompt of others) assert.equal(ai.askedFormat(prompt), '', prompt)
+      // What was named first: slides about a paper are slides.
+      assert.equal(ai.askedFormat('a presentation about my research paper'), 'slides')
+      assert.equal(ai.askedFormat('slides from this research paper'), 'slides')
+      assert.equal(ai.askedFormat('a research paper on presentation skills'), 'paper')
+      assert.equal(ai.wantsSlides('a research paper on presentation skills'), false)
+    })
+
+    test('makes a paper of a note when one is asked for, and answers a question about one', () => {
+      for (const prompt of ['a research paper from my notes', 'Escribe un artículo científico con esto', '研究論文にして']) assert.equal(ai.chooseMode(prompt, NOTE), 'edit', prompt)
+      for (const prompt of ['What is a research paper?', 'Summarize the paper', 'Is this a good paper?']) assert.equal(ai.chooseMode(prompt, NOTE), 'question', prompt)
+      assert.equal(ai.formatFor('a short paper on how bees make honey', '', 'new'), 'paper')
+      assert.equal(ai.formatFor('fix the typos', PAPER, 'edit'), 'paper')
+      assert.equal(ai.formatFor('fix the typos', NOTE, 'edit'), '')
+      assert.equal(ai.formatFor('a research paper from my notes', NOTE, 'question'), '')
+      assert.equal(ai.hasPaperMark('  <!--ieee-->\n## Bees'), true)
+      assert.equal(ai.hasPaperMark('## Bees\n\n<!-- ieee -->'), false)
+      assert.equal(ai.makesOver('a research paper from my notes', NOTE, 'edit'), true)
+      assert.equal(ai.makesOver('make the research paper shorter', PAPER, 'edit'), false)
+      assert.equal(ai.makesOver('fix the typos', NOTE, 'edit'), false)
+    })
+
+    test('tells the model the exact format, with a short sample the paper layout reads as a paper', () => {
+      const [system, user] = ai.buildMessages('new', 'a short paper on how bees make honey', '', { format: 'paper' })
+      assert.match(system.content, /The first line is <!-- ieee --> alone\./)
+      assert.match(system.content, /Under it, the author in bold: the name the user gave, or Your Name\./)
+      assert.match(system.content, /with only sources you are sure exist\./)
+      assert.equal(user.content, 'a short paper on how bees make honey')
+      const sample = system.content.slice(system.content.indexOf('never these:\n\n') + 'never these:\n\n'.length)
+      assert.ok(sample.length < 600)
+      assert.deepEqual(sample.split('\n').filter((line) => /^(?:<!--|#)/.test(line)), ['<!-- ieee -->', '## Title of the paper', '### Abstract', '### 1. Introduction', '### 2. Background', '### 3. Discussion', '### 4. Conclusion', '### References'])
+      assert.doesNotMatch(ai.toPaper(sample), /One paragraph that sums up the paper|A source the paper uses/)
+      assert.doesNotMatch(ai.buildMessages('new', 'A packing list for a hike', '', { format: '' })[0].content, /ieee|research paper|---/i)
+      // A paper edited stays one; a note made over goes as what to write it from.
+      const [edit] = ai.buildMessages('edit', 'fix the typos', PAPER, { format: 'paper' })
+      assert.ok(edit.content.endsWith(ai.EDIT_PAPER))
+      const [made, from] = ai.buildMessages('edit', 'a research paper from my notes', NOTE, { format: 'paper', makeOver: true })
+      assert.match(made.content, /^You write the document the user asks for/)
+      assert.equal(from.content, 'a research paper from my notes\n\nThe note to make it from:\n\n' + NOTE)
+    })
+
+    test('puts what a model wrote in the paper layout, whatever shape it came in', () => {
+      const kept = '<!-- ieee -->\n\n## Honey Production and Extraction\n\n**Katherine T. Smith**\n\n### Abstract\n\nThis paper outlines how bees turn nectar into honey.\n\n### 1. Introduction\n\nHoney is food for the hive.\n\n### References\n\n- [1] A book about bees.'
+      assert.equal(ai.toPaper(kept, { prompt: 'a short paper on how bees make honey' }), kept.replace('Katherine T. Smith', 'Your Name'))
+      const plain = '# How Bees Make Honey\n\nBees gather nectar from flowers and store it as honey, which feeds the colony through the winter months.\n\n### The Process of Pollination\nBees visit flowers for nectar.\n\n#### In the hive\nBees fan it dry.\n\n### Conclusion\nIn summary, bees make honey from nectar.'
+      const paper = ai.toPaper(plain, { prompt: 'a short paper on how bees make honey' })
+      assert.equal(paper, '<!-- ieee -->\n\n## How Bees Make Honey\n\n**Your Name**\n\n### Abstract\n\nBees gather nectar from flowers and store it as honey, which feeds the colony through the winter months.\n\n### 1. The Process of Pollination\nBees visit flowers for nectar.\n\n#### 1.1 In the hive\nBees fan it dry.\n\n### 2. Conclusion\nIn summary, bees make honey from nectar.')
+      // The preview lays it out as a paper: title, author, then the abstract.
+      const shown = renderP2pmdPreview({ content: paper, latexModeEnabled: true })
+      assert.equal(shown.ieee, true)
+      assert.ok(shown.html.indexOf('<h2') < shown.html.indexOf('<strong>Your Name</strong>') && shown.html.indexOf('<strong>Your Name</strong>') < shown.html.indexOf('Abstract</h3>'))
+      const byline = '# The Water Cycle\n\n**By Maya Rao**\n\nThe Earth is a living system, and the water cycle moves water through the air, the seas and the ground.\n\n### The Core Mechanism\nSunlight heats the water.'
+      assert.match(ai.toPaper(byline, { prompt: 'a short research paper on the water cycle by Maya Rao' }), /^<!-- ieee -->\n\n## The Water Cycle\n\n\*\*Maya Rao\*\*\n\n### Abstract\n\nThe Earth is a living system/)
+      const labels = '---\ntitle: "Tides"\nauthor: Sam Lee\n---\n\n**Abstract:** The moon pulls the sea.\n\n## Introduction\n\nTides rise twice a day.\n\n---\n\n## Method\n\n```\n# not a heading\n---\n```\n\nReferences:\n\n1. A tide table.'
+      assert.equal(ai.toPaper(labels, { prompt: 'a research paper on tides by Sam Lee' }), '<!-- ieee -->\n\n## Tides\n\n**Sam Lee**\n\n### Abstract\n\nThe moon pulls the sea.\n\n### 1. Introduction\n\nTides rise twice a day.\n\n### 2. Method\n\n```\n# not a heading\n---\n```\n\n### References\n\n1. A tide table.')
+      // Edited or written in part: as written, with the mark kept on top.
+      assert.equal(ai.toPaper('## Bees\n\nBetter words.', { whole: false, original: PAPER }), ai.PAPER_MARK + '\n\n## Bees\n\nBetter words.')
+      assert.equal(ai.toPaper('## Bees\n\nBetter words.', { whole: false, original: '## Bees' }), '## Bees\n\nBetter words.')
+    })
+
+    test('makes a slide of each part of a slide that holds the whole talk, and puts notes under a heading on the slide before', () => {
+      const outline = '# The Water Cycle\n\n---\n\n## How it works\n\n1. Evaporation\n   - The sun heats the sea\n   - Vapor rises\n2. Condensation\n   - Vapor cools into clouds\n3. Precipitation:\n   - Rain and snow fall'
+      assert.deepEqual(ai.toSlides(outline).split('\n\n---\n\n'), ['# The Water Cycle', '## How it works', '## Evaporation\n\n- The sun heats the sea\n- Vapor rises', '## Condensation\n\n- Vapor cools into clouds', '## Precipitation\n\n- Rain and snow fall'])
+      const parts = '# Water\n\n---\n\n## Key Processes Explained\n\n### 1. Evaporation\n- Sun heats the sea.\n- Vapor rises.\n\n### 2. Condensation\n- Vapor cools.\n- Clouds form.\n\n### 3. Precipitation\n- Rain falls.\n- Snow falls.'
+      assert.deepEqual(splitMarkdownSlides(ai.toSlides(parts)).map((slide) => slide.split('\n')[0]), ['# Water', '## Key Processes Explained', '## Evaporation', '## Condensation', '## Precipitation'])
+      const short = '# Talk\n\n---\n\n## Pros and cons\n\n### Pros\n\n- Fast\n\n### Cons\n\n- Loud'
+      assert.equal(ai.toSlides(short), short)
+      assert.equal(ai.toSlides(outline, { whole: false, original: outline }), outline)
+      const notes = '# The Heart\n\n---\n\n## Heart Function\n\n- It pumps blood\n\n---\n\n## Speaker notes:\n\n<!-- Speaker notes: An overview of the heart. -->\n\n---\n\n## Thank you\n\nQuestions?'
+      assert.equal(ai.toSlides(notes), '# The Heart\n\n---\n\n## Heart Function\n\n- It pumps blood\n\n<!-- Speaker notes: An overview of the heart. -->\n\n---\n\n## Thank you\n\nQuestions?')
+    })
+
+    test('writes a template just as it was put in anew, in its own kind', () => {
+      const slidesTemplate = JSON.parse(/const slidesTemplate = (".*")\n/.exec(page)[1])
+      // eslint-disable-next-line no-new-func
+      const isUntouchedTemplate = new Function('templates', 'slidesTemplate', `${slice('function isUntouchedTemplate(text) {', 'async function runAi() {')}; return isUntouchedTemplate`)(P2PMD_TEMPLATES, slidesTemplate)
+      assert.match(slidesTemplate, /^# Welcome to Your Presentation/)
+      assert.equal(isUntouchedTemplate(slidesTemplate), true)
+      for (const template of P2PMD_TEMPLATES) assert.equal(isUntouchedTemplate('\n' + template.content.replace(/\n/g, '\r\n') + '\n'), true, template.id)
+      assert.equal(isUntouchedTemplate(slidesTemplate.replace('Point 1', 'Bees')), false)
+      assert.equal(isUntouchedTemplate(''), false)
+      assert.equal(isUntouchedTemplate(NOTE), false)
+      assert.equal(ai.formatFor('the water cycle', slidesTemplate, 'new'), 'slides')
+      assert.equal(ai.formatFor('how bees make honey', P2PMD_TEMPLATES.find((template) => ai.hasPaperMark(template.content)).content, 'new'), 'paper')
+      const run = slice('async function runAi() {', '// The app\'s run, as it goes')
+      assert.match(run, /const fresh = isUntouchedTemplate\(draft\) && !aiText\.isQuestion\(prompt\)\n\s+const mode = aiText\.chooseMode\(prompt, fresh \? '' : draft\)/)
+      assert.match(run, /const format = aiText\.formatFor\(prompt, draft, mode\)\n\s+const slides = format === 'slides'/)
+      assert.match(run, /const paper = format === 'paper' && \(fresh \|\| !aiText\.hasPaperMark\(draft\)\)\n\s+const meta = \{ mode, format, slides, deck, paper, sourceHash: aiText\.noteHash\(draft\) \}/)
+      assert.match(run, /meta\.makeOver = scope\.kind === 'note' && makeOver\n\s+meta\.keepTail = !meta\.makeOver && !aiEdit\.asksForLess\(prompt\)/)
+    })
+
+    test('puts a paper in the note in the paper layout, and shows it as pages', () => {
+      // eslint-disable-next-line no-new-func
+      const aiPaper = new Function('aiText', `${slice('function aiPaper(job, raw) {', '// A run that ended')}; return aiPaper`)(ai)
+      const plain = '# Bees\n\nBees gather nectar from flowers and store it as honey, which feeds the colony through the winter months.\n\n## Nectar\n\nBees visit flowers.'
+      assert.match(aiPaper({ prompt: 'a paper on bees', meta: {} }, plain), /^<!-- ieee -->\n\n## Bees\n\n\*\*Your Name\*\*\n\n### Abstract\n\n/)
+      assert.match(aiPaper({ prompt: 'a research paper from my notes', meta: { scope: { kind: 'note' }, makeOver: true, part: NOTE } }, plain), /^<!-- ieee -->\n\n## Bees/)
+      assert.equal(aiPaper({ prompt: 'shorter', meta: { scope: { kind: 'section' }, part: PAPER } }, '## Bees\n\nShort.'), ai.PAPER_MARK + '\n\n## Bees\n\nShort.')
+      assert.equal(aiPaper({ prompt: 'shorter', meta: { scope: { kind: 'heading' }, part: '### 1. Introduction' } }, '### 1. Start'), '### 1. Start')
+      const finish = slice('async function finishAiJob(job, end) {', 'async function finishAiEdit(job, raw) {')
+      assert.match(finish, /if \(job\.meta\.format === 'paper'\) raw = aiPaper\(job, aiText\.withoutChatter\(raw, \{ original: job\.meta\.part \|\| '' \}\)\)\n\s+await finishAiEdit\(job, raw\)/)
+      assert.match(finish, /if \(mode !== 'question' && job\.meta\.format === 'paper'\) output = aiPaper\(job, output\)/)
+
+      const shown = []
+      const latex = []
+      const input = { value: '' }
+      const show = (roomRole) => {
+        // eslint-disable-next-line no-new-func
+        return new Function('input', 'hasSlideBreaks', 'setViewMode', 'aiText', 'roomRole', 'setLatexMode', `${slice('function showAiMade(job) {', '// One change into the note')}; return showAiMade`)(input, hasSlideBreaks, (mode) => shown.push(mode), ai, roomRole, (on) => latex.push(on))
+      }
+      input.value = PAPER
+      show('host')({ meta: { paper: true } })
+      assert.deepEqual(shown, ['preview'])
+      assert.deepEqual(latex, [true])
+      // A guest sees it as pages once the host has LaTeX mode on, as with the template.
+      show('guest')({ meta: { paper: true } })
+      assert.deepEqual(shown, ['preview', 'preview'])
+      assert.deepEqual(latex, [true])
+      // A paper edited, a run from before this, or a model that wrote no paper: the view stays.
+      for (const meta of [{ paper: false }, {}]) show('host')({ meta })
+      input.value = NOTE
+      show('host')({ meta: { paper: true } })
+      assert.deepEqual(shown, ['preview', 'preview'])
     })
   })
 

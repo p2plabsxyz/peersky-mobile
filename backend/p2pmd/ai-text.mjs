@@ -17,7 +17,8 @@ export function createP2pmdAiText () {
   //    count, find and the like, as its first word.
   // 4. An ask with a word for changing text is a change: rewrite, shorten,
   //    fix, translate, continue, add, make slides, replace... So is one that
-  //    names slides, in any language: "slides from my notes".
+  //    names slides or a paper, in any language: "slides from my notes", "a
+  //    research paper from this".
   // 5. Anything else is answered.
 
   // Rule 1.
@@ -53,8 +54,35 @@ export function createP2pmdAiText () {
   const anyWord = (list, script) => '(?<![\\p{L}\\p{N}])(?:' + list.join('|') + ')(?![\\p{L}\\p{N}])|' + script.join('|')
   // Slides themselves, which only a deck is made of.
   const SLIDES_NAMED = new RegExp(anyWord(SLIDE_WORDS, SLIDE_SCRIPT), 'iu')
-  const SLIDES_WORDS = new RegExp(SLIDES_NAMED.source + '|' + anyWord(TALK_WORDS, TALK_SCRIPT), 'iu')
+  const TALK_NAMED = new RegExp(anyWord(TALK_WORDS, TALK_SCRIPT), 'iu')
+  // A research paper, in so many words: in English and in the languages
+  // PeerSky comes in, as its Research paper template is called there. "A paper
+  // on bees" asks for one; "my paper" or "the paper" is the note itself, and a
+  // paper plane or toilet paper is no paper.
+  const PAPER_WORDS = [
+    '(?:research|academic|scientific|science|term|conference|journal|seminar|review|position|white)[ -]?papers?',
+    'ieee[ \\t-]+(?:format(?:ted)?|style|papers?|template|layout)',
+    '(?:a|an|one)[ \\t]+(?:[\\p{L}\\p{N}-]+[ \\t]+){0,2}?paper(?=[ \\t]*(?:[.,;:!?]|$)|[ \\t]+(?:on|about|regarding|explaining|describing|covering|discussing|exploring|examining|analy[sz]ing|for|that|which|in)(?![\\p{L}\\p{N}]))',
+    'art[íi]culos?[ \\t]+(?:de[ \\t]+investigaci[óo]n|cient[íi]fic[oa]s?|acad[ée]mic[oa]s?)',
+    'artigos?[ \\t]+(?:cient[íi]fic[oa]s?|acad[êe]mic[oa]s?|de[ \\t]+pesquisa)',
+    'articles?[ \\t]+(?:de[ \\t]+recherche|scientifiques?|acad[ée]miques?)',
+    'articol[oi][ \\t]+(?:di[ \\t]+ricerca|scientific[oi]|accademic[oi])',
+    'forschungsarbeit(?:en)?', 'wissenschaftliche[nrs]?[ \\t]+(?:arbeit(?:en)?|artikel|aufs[äa]tze?)', 'fachartikel',
+    'onderzoekspapers?', 'onderzoeksartikel(?:en)?', 'wetenschappelijke?[ \\t]+(?:artikel(?:en)?|papers?)',
+    'prac[aęy][ \\t]+naukow\\p{L}*', 'artyku\\p{L}*[ \\t]+naukow\\p{L}*',
+    'научн\\p{L}*[ \\t]+(?:стать\\p{L}*|работ\\p{L}*)', 'науков\\p{L}*[ \\t]+(?:стат\\p{L}*|робот\\p{L}*)',
+    '(?:ara[şs]t[ıi]rma|bilimsel|akademik)[ \\t]+makale\\p{L}*',
+    'makalah', 'karya[ \\t]+ilmiah', 'artikel[ \\t]+ilmiah',
+    'bài[ \\t]+(?:nghiên[ \\t]+cứu|báo[ \\t]+khoa[ \\t]+học)'
+  ]
+  const PAPER_SCRIPT = ['論文', '论文', '논문', 'บทความวิจัย', 'บทความวิชาการ', 'รายงานวิจัย', 'งานวิจัย', 'शोध पत्र', 'शोधपत्र', 'शोध-पत्र', 'रिसर्च पेपर', 'शोधनिबंध', 'গবেষণাপত্র', 'গবেষণা পত্র', 'ورقة بحثية', 'ورقة علمية', 'مقالة علمية', 'مقاله پژوهشی', 'مقاله علمی', 'تحقیقی مقال']
+  const PAPER_NAMED = new RegExp(anyWord(PAPER_WORDS, PAPER_SCRIPT), 'iu')
   const SLIDE_MARK = /^---$|^<!-- slide -->$/m
+  // What makes a note a research paper (preview.mjs, p2pmd-note-title.mjs):
+  // this mark on its first line. With LaTeX mode on, the preview and Export
+  // PDF lay it out as pages in two columns.
+  const PAPER_MARK = '<!-- ieee -->'
+  const PAPER_MARK_LINE = /^[ \t]*<!--[ \t]*ieee[ \t]*-->[ \t]*$/i
   // How P2PMD splits a note into slides: the slides view, Export slides and
   // Publish (preview.mjs here, p2p.js on the desktop) split at a line with
   // only --- on it and an empty line on each side. The model is told that
@@ -74,7 +102,35 @@ export function createP2pmdAiText () {
     '- What the speaker says may go at the end of its slide, in a comment that starts with <!-- Speaker notes: and ends with -->. Leave the comment out when there is nothing to say.\n' +
     '- No front matter, and no code fence around the slides.\n' +
     'Example of the format only. Write your own words, never these:\n\n' + SLIDES_SAMPLE
-  const PLACEHOLDER_LINE = new RegExp('^[ \\t]*(?:' + SAMPLE_LINES.map((l) => l.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')).join('|') + ')[ \\t]*$', 'i')
+  // A research paper as P2PMD lays it out (ieee-browser-entry.js here,
+  // noteEditor.js on the desktop): the mark on its first line, the title as
+  // the first heading, its authors on the lines under the title, then an
+  // Abstract heading, and the sections. Its Research Paper template has that
+  // shape, and so does the sample, short, as a small model follows a sample
+  // better than rules. Its section names make a sensible paper even when a
+  // model keeps them, and its other lines are taken out when one copies them
+  // as they stand.
+  const PAPER_SAMPLE_LINES = ['One paragraph that sums up the paper.', 'What the paper is about and why it matters.', 'What is known so far.', 'What it means.', 'What the paper found.', '- [1] A source the paper uses.']
+  const PAPER_SAMPLE = [
+    PAPER_MARK, '', '## Title of the paper', '', '**Your Name**', '', '### Abstract', '', PAPER_SAMPLE_LINES[0], '',
+    '### 1. Introduction', '', PAPER_SAMPLE_LINES[1], '', '### 2. Background', '', PAPER_SAMPLE_LINES[2], '',
+    '### 3. Discussion', '', PAPER_SAMPLE_LINES[3], '', '### 4. Conclusion', '', PAPER_SAMPLE_LINES[4], '',
+    '### References', '', PAPER_SAMPLE_LINES[5]
+  ].join('\n')
+  const PAPER_RULES = 'Write a research paper in Markdown, in this exact format:\n' +
+    '- The first line is ' + PAPER_MARK + ' alone.\n' +
+    '- The title is a ## heading. Under it, the author in bold: the name the user gave, or Your Name.\n' +
+    '- Then ### Abstract and one paragraph.\n' +
+    '- Then numbered ### sections, Introduction first and Conclusion last, each with paragraphs of full sentences. A part of a section is a #### heading.\n' +
+    '- Last, ### References: a list numbered [1], [2], with only sources you are sure exist.\n' +
+    '- No front matter, no --- lines, and no code fence around the paper.\n' +
+    'Example of the format only. Write your own words, never these:\n\n' + PAPER_SAMPLE
+  // A paper being edited keeps its shape; the code puts its mark back if a
+  // model drops it (toPaper).
+  const EDIT_PAPER = 'The document is a research paper. Keep its first line ' + PAPER_MARK + ', its ## title, its ### Abstract, its numbered ### sections and its ### References.'
+  const sampleLines = (list) => new RegExp('^[ \\t]*(?:' + list.map((l) => l.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')).join('|') + ')[ \\t]*$', 'i')
+  const PLACEHOLDER_LINE = sampleLines(SAMPLE_LINES)
+  const PAPER_PLACEHOLDER_LINE = sampleLines(PAPER_SAMPLE_LINES)
   // The line the old sample had, which notes written before may still get
   // back from a model that saw it in the note.
   const OLD_SAMPLE_LINE = /^[ \t]*<!--\s*Speaker notes:\s*Say who you are\.?\s*-->[ \t]*$/i
@@ -95,7 +151,7 @@ export function createP2pmdAiText () {
     const text = ask(prompt).replace(POLITE, '')
     if (INTO_NOTE.test(text)) return true
     if (READS.test(text)) return false
-    return CHANGES.test(text) || SLIDES_NAMED.test(text)
+    return CHANGES.test(text) || SLIDES_NAMED.test(text) || PAPER_NAMED.test(text)
   }
 
   // 'new' writes a note into an empty one, 'edit' changes the note, and
@@ -199,12 +255,50 @@ export function createP2pmdAiText () {
     return (String(text || '').match(/\S+/g) || []).length
   }
 
+  // What an ask wants written: 'slides', 'paper', or '' for a note as it
+  // comes. Slides named win; otherwise the one named first, so "a
+  // presentation about my research paper" is slides and "a research paper on
+  // presentation skills" a paper.
+  function askedFormat (prompt) {
+    const text = ask(prompt)
+    if (SLIDES_NAMED.test(text)) return 'slides'
+    const paper = text.search(PAPER_NAMED)
+    const talk = text.search(TALK_NAMED)
+    if (paper === -1) return talk === -1 ? '' : 'slides'
+    return talk !== -1 && talk < paper ? 'slides' : 'paper'
+  }
+
   function wantsSlides (prompt) {
-    return SLIDES_WORDS.test(ask(prompt))
+    return askedFormat(prompt) === 'slides'
+  }
+
+  function wantsPaper (prompt) {
+    return askedFormat(prompt) === 'paper'
   }
 
   function hasSlideMarks (text) {
     return SLIDE_MARK.test(String(text || ''))
+  }
+
+  function hasPaperMark (text) {
+    return /^\s*<!--\s*ieee\s*-->/i.test(String(text || ''))
+  }
+
+  // What a run writes: slides, a paper, or '' for a note as it comes. Asked
+  // for in words, or else what the note is already, when the run writes it:
+  // a paper stays a paper, a deck a deck. An answer to a question has none.
+  function formatFor (prompt, note, mode) {
+    if (mode === 'question') return ''
+    return askedFormat(prompt) || (hasPaperMark(note) ? 'paper' : hasSlideMarks(note) ? 'slides' : '')
+  }
+
+  // Whether a run makes the note over into the format asked: slides or a paper
+  // asked of a note that is not one yet. Then all of the note goes, as the
+  // thing to make it from, and the answer takes its place.
+  function makesOver (prompt, note, mode) {
+    if (mode !== 'edit') return false
+    const asked = askedFormat(prompt)
+    return asked === 'slides' ? !hasSlideMarks(note) : asked === 'paper' ? !hasPaperMark(note) : false
   }
 
   function isParagraphLine (line) {
@@ -248,7 +342,7 @@ export function createP2pmdAiText () {
   const SLIDE_NUMBER = /^slide[ \t]*#?[ \t]*\d+[ \t]*(?:$|[:.)|\u2013\u2014-][ \t]*)/i
   // A title that only says what kind of slide it is.
   const SLIDE_KIND = /^(?:title|title slide|cover|cover slide|opening slide|closing slide|final slide|end slide)$/i
-  const SPEAKER_NOTES = /^[ \t]*(?:>[ \t]?)?(?:[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*(?:speaker|presenter)(?:'s)?[ \t]+notes?[ \t]*(?:\*\*|__|\*|_)?[ \t]*:[ \t]*(?:\*\*|__|\*|_)?[ \t]*(.*)$/i
+  const SPEAKER_NOTES = /^[ \t]*(?:#{1,6}[ \t]+)?(?:>[ \t]?)?(?:[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*(?:speaker|presenter)(?:'s)?[ \t]+notes?[ \t]*(?:\*\*|__|\*|_)?[ \t]*:[ \t]*(?:\*\*|__|\*|_)?[ \t]*(.*)$/i
   // Speaker notes already a comment, and what they say.
   const NOTES_COMMENT = /^[ \t]*<!--[ \t]*(?:speaker|presenter)(?:'s)?[ \t]+notes?[ \t]*:?(.*?)-->[ \t]*$/i
   const SLIDE_TITLE = /^(?:\*\*|__)?[ \t]*title[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*(.+)$/i
@@ -283,6 +377,74 @@ export function createP2pmdAiText () {
     return /[\p{L}\p{N}]/u.test(words) ? '<!-- Speaker notes: ' + words + ' -->' : ''
   }
 
+  // Front matter a model put on top, as some deck and paper tools want: the
+  // lines without it, and the title and author it named.
+  function withoutFrontMatter (lines) {
+    let at = 0
+    while (at < lines.length && !lines[at].trim()) at++
+    if (lines[at] === undefined || lines[at].trim() !== '---') return { title: '', author: '', lines }
+    let end = at + 1
+    while (end < lines.length && end - at < 40 && !/^(?:---|\.\.\.)[ \t]*$/.test(lines[end])) end++
+    const inside = lines.slice(at + 1, end).filter((l) => l.trim())
+    if (end >= lines.length || end - at >= 40 || !inside.length || !inside.every((l) => /^[ \t]*[A-Za-z_][\w-]*[ \t]*:|^[ \t]+\S|^[ \t]*-[ \t]/.test(l))) return { title: '', author: '', lines }
+    const field = (name) => {
+      const found = inside.map((l) => new RegExp('^' + name + '[ \\t]*:[ \\t]*(.+)$', 'i').exec(l)).find(Boolean)
+      return found ? found[1].trim().replace(/^(["'])(.*)\1$/, '$2').trim() : ''
+    }
+    return { title: field('title'), author: field('author'), lines: lines.slice(end + 1) }
+  }
+
+  // A slide a small model wrote as the outline of the whole talk, more than
+  // one slide holds: its parts under headings of their own, below the slide's
+  // ("### 1. Evaporation"), or its top points, numbered or not, each with
+  // points of its own under it ("1. Evaporation", then "- Sunlight heats the
+  // water"). Each part is a slide of its own, titled with its words. A slide
+  // with code, or with any part that has nothing under it, stays as it is, and
+  // so does a slide with headings in it and no more points than a slide
+  // takes (SLIDES_RULES).
+  const OUTLINE_TOP = /^ ?(?:\d{1,9}[.)]|[-*+])[ \t]+(\S.{0,79})$/
+  const OUTLINE_UNDER = /^[ \t]{2,}(?:\d{1,9}[.)]|[-*+])[ \t]+\S/
+
+  function outlineSlides (slide) {
+    if (slide.some((line) => /^ {0,3}(?:`{3,}|~{3,})/.test(line))) return [slide]
+    const first = slide.findIndex((line) => line.trim())
+    const level = ATX.exec(slide[first] ?? '')?.[1].length ?? 0
+    const said = (line) => !!line.trim() && !ATX.test(line) && !/^[ \t]*<!--.*-->[ \t]*$/.test(line)
+    const endOf = (tops, k) => (k + 1 < tops.length ? tops[k + 1] : slide.length)
+    let tops = slide.flatMap((line, i) => (i !== first && (ATX.exec(line)?.[1].length ?? 0) > level ? [i] : []))
+    const byHeading = tops.length > 1 && slide.filter(said).length > 5 && tops.every((at, k) => slide.slice(at + 1, endOf(tops, k)).some(said))
+    if (!byHeading) {
+      tops = slide.flatMap((line, i) => (OUTLINE_TOP.test(line) ? [i] : []))
+      if (tops.length < 2 || !tops.every((at) => OUTLINE_UNDER.test(slide[at + 1] || ''))) return [slide]
+    }
+    const out = [slide.slice(0, tops[0])]
+    tops.forEach((at, k) => {
+      const words = byHeading ? ATX.exec(slide[at])[2] : OUTLINE_TOP.exec(slide[at])[1]
+      const title = unwrapped(words.replace(/^\d{1,9}[.)][ \t]+/, '').replace(/[:：][ \t]*$/, ''))
+      const body = slide.slice(at + 1, endOf(tops, k))
+      out.push(['## ' + title, '', ...(byHeading ? body : body.map((line) => line.replace(/^[ \t]{2,}(?=(?:\d{1,9}[.)]|[-*+])[ \t])/, '')))])
+    })
+    return out
+  }
+
+  // The talk's title and its first slide written as one, as the 0.8B wrote
+  // "# The Water Cycle", then "## What is Water?" and its points: the title
+  // gets a slide of its own, as SLIDES_SAMPLE has it. A ## line with nothing
+  // under it stays as the title's subtitle, and so does one the note had on
+  // its own first slide (`own`). A slide with code stays as it is.
+  function titleSlide (slide, own) {
+    if (slide.some((line) => /^ {0,3}(?:`{3,}|~{3,})/.test(line))) return [slide]
+    const first = slide.findIndex((line) => line.trim())
+    if (ATX.exec(slide[first] ?? '')?.[1].length !== 1) return [slide]
+    const said = (line) => !!line.trim() && !ATX.test(line) && !/^[ \t]*<!--.*-->[ \t]*$/.test(line)
+    const at = slide.findIndex((line, i) => {
+      if (i <= first || ATX.exec(line)?.[1].length !== 2 || own.has(line.trim())) return false
+      const next = slide.findIndex((l, j) => j > i && ATX.test(l))
+      return slide.slice(i + 1, next === -1 ? slide.length : next).some(said)
+    })
+    return at === -1 ? [slide] : [slide.slice(0, at), slide.slice(at)]
+  }
+
   // A deck as P2PMD shows it, whatever shape the model wrote it in: one
   // line of --- with empty lines around it between two slides, no front
   // matter, no "Slide 1" labels, speaker notes as comments, and no slide
@@ -299,8 +461,12 @@ export function createP2pmdAiText () {
   // What a model wrote for slides, without a line of the prompt's sample
   // copied as it stood.
   function withoutPlaceholders (text) {
+    return withoutLines(text, PLACEHOLDER_LINE, OLD_SAMPLE_LINE)
+  }
+
+  function withoutLines (text, ...patterns) {
     const lines = String(text ?? '').split('\n')
-    const kept = lines.filter((line) => !PLACEHOLDER_LINE.test(line) && !OLD_SAMPLE_LINE.test(line))
+    const kept = lines.filter((line) => !patterns.some((pattern) => pattern.test(line)))
     return kept.length === lines.length ? String(text ?? '') : kept.join('\n').replace(/\n{3,}/g, '\n\n')
   }
 
@@ -323,20 +489,7 @@ export function createP2pmdAiText () {
 
     // Front matter, as some deck tools want: gone, its title kept as one.
     let title = ''
-    if (whole) {
-      let at = 0
-      while (at < lines.length && !lines[at].trim()) at++
-      if (lines[at] !== undefined && lines[at].trim() === '---') {
-        let end = at + 1
-        while (end < lines.length && end - at < 40 && !/^(?:---|\.\.\.)[ \t]*$/.test(lines[end])) end++
-        const inside = lines.slice(at + 1, end).filter((l) => l.trim())
-        if (end < lines.length && end - at < 40 && inside.length && inside.every((l) => /^[ \t]*[A-Za-z_][\w-]*[ \t]*:|^[ \t]+\S|^[ \t]*-[ \t]/.test(l))) {
-          const named = inside.map((l) => /^title[ \t]*:[ \t]*(.+)$/i.exec(l)).find(Boolean)
-          if (named) title = named[1].trim().replace(/^(["'])(.*)\1$/, '$2').trim()
-          lines = lines.slice(end + 1)
-        }
-      }
-    }
+    if (whole) ({ title, lines } = withoutFrontMatter(lines))
 
     // Into slides at the lines between them, never in code or a comment.
     let slides = [[]]
@@ -415,7 +568,8 @@ export function createP2pmdAiText () {
           let words = notes[1]
           // Notes under a label of their own, down to an empty line.
           if (!words.trim()) {
-            while (i + 1 < slide.length && slide[i + 1].trim() && !ATX.test(slide[i + 1])) words += ' ' + slide[++i].replace(/^[ \t]*(?:>[ \t]?)?(?:[-*+][ \t]+)?/, '')
+            while (i + 1 < slide.length && !slide[i + 1].trim()) i++
+            while (i + 1 < slide.length && slide[i + 1].trim() && !ATX.test(slide[i + 1])) words += ' ' + (NOTES_COMMENT.exec(slide[++i])?.[1] ?? slide[i].replace(/^[ \t]*(?:>[ \t]?)?(?:[-*+][ \t]+)?/, ''))
           }
           const said = notesComment(words)
           if (said) out.push(said)
@@ -473,6 +627,14 @@ export function createP2pmdAiText () {
       }
     }
 
+    if (whole) {
+      slides = slides.flatMap(outlineSlides)
+      const at = slides.findIndex((slide) => slide.some((line) => line.trim()))
+      const end = given.findIndex((line) => SLIDE_BREAK.test(line))
+      const ownFirst = new Set(given.slice(0, end === -1 ? given.length : end).map((line) => line.trim()))
+      if (at !== -1) slides.splice(at, 1, ...titleSlide(slides[at], ownFirst))
+    }
+
     const trimmed = (slide) => {
       const out = [...slide]
       while (out.length && !out[0].trim()) out.shift()
@@ -491,8 +653,9 @@ export function createP2pmdAiText () {
         else deck.push(slide)
         continue
       }
-      // The same slide again, as a model caught in a loop writes it.
-      if (whole && deck.length && words(deck[deck.length - 1]) === words(slide)) continue
+      // A slide again, as a model caught in a loop writes it: the 0.8B wrote
+      // five slides over twice.
+      if (whole && deck.some((kept) => words(kept) === words(slide))) continue
       deck.push(slide)
     }
     if (whole && deck.length > 1 && onlyNotes(deck[0])) deck = [[...deck[1], '', ...deck[0]], ...deck.slice(2)]
@@ -505,6 +668,184 @@ export function createP2pmdAiText () {
     // show as slides at all.
     if (endsWithBreak || (whole && deck.length === 1)) result = result + '\n\n---'
     return result
+  }
+
+  // A section heading and the number it had ("1.", "2.3", "IV."), never a
+  // year, for toPaper to number the sections anew.
+  const SECTION_NUMBER = /^(#+)[ \t]+(?:(?:\d+(?:\.\d+)+\.?|\d+\.|[IVXLC]+\.)[ \t]+)?/
+
+  // A paper as P2PMD lays it out, whatever shape the model wrote it in (see
+  // PAPER_SAMPLE): the mark alone on its first line, the title a ## heading,
+  // the author under it, then ### Abstract, the sections at ### and their
+  // parts at ####, and no line across the page or slide mark. The layout
+  // takes the lines between the title and the Abstract heading for authors,
+  // so the abstract comes first and a paragraph a model put there is the
+  // abstract, as is the first paragraph of a paper with none. Sections are
+  // numbered anew, as the template's are. The author is the name the ask
+  // gave: one a model made up is Your Name, for the person to fill in. A
+  // small model gets some of this wrong whatever it is told. Code blocks are
+  // left as they are.
+  //
+  // `whole` is a paper written whole, new or in place of the note. Otherwise
+  // it is part of a paper, or a paper edited: as the model wrote it, with the
+  // mark back on top when `original` (what the model was given) had it
+  // there, and never in a part that had no such line, where the model copied
+  // it from the rules.
+  function toPaper (text, { whole = true, original = '', prompt = '' } = {}) {
+    const value = String(text ?? '').replace(/\r\n?/g, '\n')
+    if (!whole && !hasPaperMark(original)) return String(original ?? '').split('\n').some((line) => PAPER_MARK_LINE.test(line)) ? value : withoutLines(value, PAPER_MARK_LINE)
+    if (!whole) return hasPaperMark(value) ? value : PAPER_MARK + '\n\n' + value.replace(/^\s+/, '')
+    const front = withoutFrontMatter(withoutLines(value, PAPER_PLACEHOLDER_LINE).split('\n'))
+
+    // The lines, each marked as code or not, without the mark and any line
+    // across the page outside code.
+    let rows = []
+    let fence = null
+    for (const line of front.lines) {
+      const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      if (fence) {
+        if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null
+        rows.push({ line, code: true })
+      } else if (mark) {
+        fence = mark[1]
+        rows.push({ line, code: true })
+      } else if (!PAPER_MARK_LINE.test(line) && !SLIDE_BREAK.test(line)) {
+        rows.push({ line, code: false })
+      }
+    }
+    const at = (row) => (row.code ? null : ATX.exec(row.line))
+    const plain = (words) => unwrapped(String(words || '').replace(/[ \t]*#+[ \t]*$/, '')).replace(/^(?:title|research paper|paper|section[ \t]+\d+)[ \t]*[:\u2013\u2014-][ \t]*/i, '').trim()
+
+    // The title: the first line, when it is a heading or says it is the title.
+    let title = front.title
+    const first = rows.findIndex((row) => row.line.trim())
+    if (first !== -1 && !rows[first].code) {
+      const line = rows[first].line.trim()
+      const named = at(rows[first])?.[2] ?? SLIDE_TITLE.exec(line)?.[1] ?? /^(\*\*|__)(?!.*\1.)(.{1,200})\1$/.exec(line)?.[2]
+      if (named !== undefined) {
+        title = title || plain(named)
+        rows.splice(first, 1)
+      }
+    }
+    if (!title) title = topicOf(prompt)
+
+    // An abstract or references written as a label in bold or with a colon
+    // is a heading, with what followed it as its paragraph.
+    rows = rows.flatMap((row) => {
+      if (row.code) return [row]
+      const label = /^(?:(?:\*\*|__)(abstract|references)[ \t]*[:.\u2013\u2014-]?[ \t]*(?:\*\*|__)|(?:\*|_)?(abstract|references)(?:\*|_)?[ \t]*(?=[:\u2013\u2014]|$))[ \t]*[:.\u2013\u2014-]?[ \t]*(.*)$/i.exec(row.line.trim())
+      if (!label) return [row]
+      const heading = { line: '### ' + (label[1] || label[2]).replace(/^./, (c) => c.toUpperCase()), code: false }
+      return label[3] ? [heading, { line: '', code: false }, { line: label[3], code: false }] : [heading]
+    })
+
+    // A line alone in bold under the first heading is a heading as well, at
+    // the level of the top ones. Above it, it may be the author.
+    const firstHeading = rows.findIndex((row) => at(row))
+    if (firstHeading !== -1) {
+      const top = Math.min(...rows.map(at).filter(Boolean).map((h) => h[1].length))
+      rows = rows.map((row, i) => {
+        if (i <= firstHeading || row.code || rows[i - 1]?.line.trim() || rows[i + 1]?.line.trim()) return row
+        const bold = /^(\*\*|__)([^*_]{1,80}?)[ \t]*\1$/.exec(row.line.trim())
+        return bold && !/[.!?:]$/.test(bold[2]) ? { line: '#'.repeat(top) + ' ' + bold[2].trim(), code: false } : row
+      })
+    }
+
+    // Section levels: the top one at ###, the next at ####, and so on.
+    const kind = (words) => {
+      const name = plain(words).replace(/^(?:\d+(?:\.\d+)*\.?|[IVXLC]+\.)[ \t]+/, '').replace(/[:.]$/, '').toLowerCase()
+      return name === 'abstract' ? 'abstract' : /^(?:references|bibliography|works cited|sources)$/.test(name) ? 'references' : /^(?:acknowledg(?:e)?ments?|appendix\b.*)$/.test(name) ? 'other' : 'section'
+    }
+    const levels = rows.map(at).filter(Boolean).map((h) => h[1].length)
+    const base = levels.length ? Math.min(...levels) : 3
+    rows = rows.map((row) => {
+      const h = at(row)
+      if (!h) return row
+      const which = kind(h[2])
+      const level = which === 'section' ? Math.min(6, 3 + h[1].length - base) : 3
+      return { line: '#'.repeat(level) + ' ' + (which === 'abstract' ? 'Abstract' : plain(h[2])), code: false, level, which }
+    })
+
+    // What came between the title and the first heading: the author on its
+    // short lines, then maybe a paragraph that is the abstract.
+    const firstSection = rows.findIndex((row) => row.level)
+    const lead = rows.slice(0, firstSection === -1 ? rows.length : firstSection)
+    rows = rows.slice(lead.length)
+    const said = lead.findIndex((row) => row.code || row.line.trim().length > 80 || /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]/.test(row.line))
+    const byline = said === -1 ? lead : lead.slice(0, lead.slice(0, said).map((row) => !row.line.trim()).lastIndexOf(true) + 1)
+    const prose = lead.slice(byline.length)
+    const asked = new Set(String(prompt || '').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])
+    const given = (name) => {
+      const words = name.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []
+      return words.length > 0 && words.every((word) => asked.has(word))
+    }
+    const nameOf = (line) => unwrapped(unwrapped(line.trim().replace(/[ \t]*\[\d+\]$/, '')).replace(/^(?:\*\*|__)?(?:authors?|by|written by)(?:\*\*|__)?[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]+/i, ''))
+    const names = byline.map((row) => nameOf(row.line)).filter((name) => name && given(name))
+    if (!names.length && front.author && given(front.author)) names.push(front.author)
+
+    // The abstract right under the title and author, or the layout takes all
+    // that comes before it for the author. A paragraph under the title is the
+    // abstract when the paper has none, else the start of what follows it.
+    let abstract = rows.findIndex((row) => row.which === 'abstract')
+    if (abstract > 0) {
+      const end = sectionEnd(rows, abstract)
+      rows = [...rows.slice(abstract, end), { line: '', code: false }, ...rows.slice(0, abstract), ...rows.slice(end)]
+      abstract = 0
+    }
+    const abstractRows = (paragraph) => [{ line: '### Abstract', code: false, level: 3, which: 'abstract' }, { line: '', code: false }, ...paragraph, { line: '', code: false }]
+    if (prose.length && abstract === -1) rows = [...abstractRows(prose), ...rows]
+    else if (prose.length) rows.splice(sectionEnd(rows, 0), 0, { line: '', code: false }, ...prose)
+    else if (abstract === -1) {
+      // No abstract at all, and the layout needs one to set the author apart
+      // from the columns: the first paragraph of the first section is the
+      // abstract. A section left with nothing goes.
+      const start = rows.findIndex((row) => row.which === 'section')
+      const end = start === -1 ? -1 : sectionEnd(rows, start)
+      let from = start + 1
+      while (from < end && !rows[from].code && !rows[from].line.trim()) from++
+      let to = from
+      while (to < end && !rows[to].code && !rows[to].level && rows[to].line.trim()) to++
+      // A paragraph, not a list or a table.
+      if (to > from && !/^[ \t]*(?:[-*+>|]|\d{1,9}[.)])/.test(rows[from].line)) {
+        const paragraph = rows.slice(from, to)
+        const emptied = !rows.slice(to, end).some((row) => row.line.trim())
+        rows = emptied ? [...abstractRows(paragraph), ...rows.slice(0, start), ...rows.slice(end)] : [...abstractRows(paragraph), ...rows.slice(0, from), ...rows.slice(to)]
+      }
+    }
+
+    // The sections numbered as the template's are, anew: a small model
+    // numbered some and skipped others.
+    let top = 0
+    let sub = 0
+    for (const row of rows) {
+      if (row.which !== 'section') continue
+      if (row.level === 3) {
+        top++
+        sub = 0
+        row.line = row.line.replace(SECTION_NUMBER, '$1 ' + top + '. ')
+      } else if (row.level === 4 && top) {
+        row.line = row.line.replace(SECTION_NUMBER, '$1 ' + top + '.' + (++sub) + ' ')
+      }
+    }
+
+    const author = (names.length ? names : ['Your Name']).map((name) => '**' + name + '**').join('  \n')
+    return [PAPER_MARK, '', '## ' + title, '', author, '', ...rows.map((row) => row.line)].join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  }
+
+  // Where a section that starts at rows[start] ends: at the next heading as
+  // high as its own, or the end.
+  function sectionEnd (rows, start) {
+    for (let i = start + 1; i < rows.length; i++) if (rows[i].level && rows[i].level <= rows[start].level) return i
+    return rows.length
+  }
+
+  // A title from the ask, for a paper a model wrote without one: the words
+  // after "on" or "about", or the ask itself.
+  function topicOf (prompt) {
+    const text = ask(prompt).replace(/[.!?]+$/, '')
+    const about = /(?:^|\s)(?:on|about|regarding)\s+(.+)$/i.exec(text)
+    const words = (about ? about[1] : text).trim().slice(0, 120)
+    return words ? words[0].toUpperCase() + words.slice(1) : 'Untitled'
   }
 
   // What a model says to the person around a document, which never belongs
@@ -560,6 +901,12 @@ export function createP2pmdAiText () {
     return heading && more
   }
 
+  // The date PeerSky tells the model at the end of the system message (the
+  // SDK's todayLine, backend/ai/mesh.mjs): "Today is Friday 2026-12-04. The
+  // days after it: Sat 2026-12-05, ...". A small model copied it into a deck
+  // as a slide of its own.
+  const TODAY_LINE = /^[ \t]*(?:[-*+>][ \t]+)?Today is [A-Z][a-z]+day \d{4}-\d{2}-\d{2}\.[ \t]+The days after it:/
+
   // The answer without what was said around it. `original` is the text the
   // model was given to change: a line in it is the person's own and always
   // stays. `final` is false while the answer still streams in: its first
@@ -568,7 +915,15 @@ export function createP2pmdAiText () {
     const value = String(text ?? '').replace(/\r\n?/g, '\n')
     const own = new Set(String(original || '').split('\n').map((line) => line.trim()).filter(Boolean))
     const theirs = (line) => own.has(line.trim())
-    let lines = value.split('\n')
+    // The date the model was told, with the empty line above it.
+    let lines = []
+    for (const line of value.split('\n')) {
+      if (TODAY_LINE.test(line) && !theirs(line)) {
+        if (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+      } else {
+        lines.push(line)
+      }
+    }
     const skipBlank = () => {
       while (lines.length && !lines[0].trim()) lines.shift()
     }
@@ -753,14 +1108,19 @@ export function createP2pmdAiText () {
     return { text: joined, cut: true }
   }
 
-  // What the model is told, in the desktop's words. How slides are written
-  // goes in only when slides were asked for, or the note is slides.
-  function buildMessages (mode, prompt, draft, { slides = false, parts = false } = {}) {
+  // What the model is told, in the desktop's words. How slides or a paper
+  // are written goes in only when they were asked for, or the note is one. A
+  // note made over into slides or a paper (makesOver) goes as what to make
+  // the new one from, not as a draft to edit: told to edit it, a small model
+  // kept the note and added to it.
+  function buildMessages (mode, prompt, draft, { format = '', parts = false, makeOver = false } = {}) {
     let system
     let user
-    if (mode === 'edit') {
+    const rules = format === 'slides' ? NEW_SLIDES : format === 'paper' ? PAPER_RULES : ''
+    if (mode === 'edit' && !makeOver) {
       system = "You are a document editor. Apply the user's edit instruction to the draft below. Return ONLY the complete updated document. Do not add explanations, commentary, or any text outside the document."
-      if (slides) system += '\n\n' + EDIT_SLIDES
+      if (format === 'slides') system += '\n\n' + EDIT_SLIDES
+      else if (format === 'paper') system += '\n\n' + EDIT_PAPER
       user = 'Edit instruction: ' + prompt + '\n\nDocument:\n' + draft
     } else if (mode === 'question') {
       system = 'The user has a document and wants to ask a question. Answer the question concisely. Do NOT include or repeat the document in your response.'
@@ -770,8 +1130,8 @@ export function createP2pmdAiText () {
       user = 'Question: ' + prompt + (parts ? '\n\nParts of the document:\n' : '\n\nDocument for context:\n') + draft
     } else {
       system = 'You write the document the user asks for, as a Markdown note. Return ONLY the document itself, ready to use: no introduction before it, no notes or offers after it, and no code fence around it. Write it in Markdown, not as HTML, unless the user asks for code.'
-      if (slides) system += '\n\n' + NEW_SLIDES
-      user = prompt
+      if (rules) system += '\n\n' + rules
+      user = makeOver ? prompt + '\n\nThe note to make it from:\n\n' + draft : prompt
     }
     return [
       { role: 'system', content: system },
@@ -802,5 +1162,5 @@ export function createP2pmdAiText () {
     return ''
   }
 
-  return { chooseMode, isEditRequest, isQuestion, READ_VERBS, CHANGE_WORDS, stripThink, countWords, wantsSlides, hasSlideMarks, withoutSlideMarks, toSlides, withoutPlaceholders, withoutChatter, noteHash, buildMessages, noteRoom, noteForQuestion, NOTE_ANSWER_TOKENS, historyRows, useBlocked, EDIT_SLIDES }
+  return { chooseMode, isEditRequest, isQuestion, READ_VERBS, CHANGE_WORDS, stripThink, countWords, askedFormat, wantsSlides, wantsPaper, hasSlideMarks, hasPaperMark, formatFor, makesOver, withoutSlideMarks, toSlides, toPaper, withoutPlaceholders, withoutChatter, noteHash, buildMessages, noteRoom, noteForQuestion, NOTE_ANSWER_TOKENS, historyRows, useBlocked, EDIT_SLIDES, EDIT_PAPER, PAPER_MARK }
 }

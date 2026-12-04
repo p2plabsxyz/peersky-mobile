@@ -15,8 +15,9 @@
 //
 // One function, so the editor page runs this very code (server.mjs embeds it
 // with toString) and the tests run it in Node. It takes the chatter rules of
-// ai-text.mjs, so what the model says around its part never goes in.
-export function createP2pmdAiEdit ({ withoutChatter = (text) => String(text ?? '') } = {}) {
+// ai-text.mjs, so what the model says around its part never goes in, and its
+// paper mark.
+export function createP2pmdAiEdit ({ withoutChatter = (text) => String(text ?? ''), hasPaperMark = () => false } = {}) {
   // Above this many separate changes the part goes in as one.
   const MAX_HUNKS = 40
   // Lines either side of this many are compared at most, cell by cell.
@@ -259,7 +260,9 @@ item items entry entries about called named name each all every please also only
 
   // The model's words as the part's new text: without what it says around
   // them and the code fence it may wrap them in, and with the part's
-  // heading back when it left only that out.
+  // heading back when it left only that out. A paper's mark comes before its
+  // own title: a note made over into a paper kept its old heading above the
+  // mark, and showed as no paper.
   function cleanRewrite (part, output) {
     let text = withoutChatter(String(output ?? '').replace(/\r\n?/g, '\n'), { original: part })
     const fenced = /^\s*```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/.exec(text)
@@ -267,7 +270,7 @@ item items entry entries about called named name each all every please also only
     text = text.replace(/^\n+/, '').trimEnd()
     const lines = String(part ?? '').split('\n')
     const first = text.split('\n').find((line) => line.trim()) || ''
-    if (isHeading(lines[0]) && text && !isHeading(first)) {
+    if (isHeading(lines[0]) && text && !isHeading(first) && !hasPaperMark(text)) {
       // The heading, and the blank lines under it, as they were.
       let body = 1
       while (body < lines.length && !lines[body].trim()) body++

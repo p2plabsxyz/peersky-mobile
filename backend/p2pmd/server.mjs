@@ -4963,6 +4963,14 @@ export function getP2pmdEditorPage () {
       // about the memory, so the memory goes with it.
       let aiFromNews = false
 
+      // A template just as the Slides button or the template menu put it in.
+      // Asked for anything, Local AI writes it anew in the template's kind,
+      // rather than keeping the template's sample lines.
+      function isUntouchedTemplate(text) {
+        const value = String(text || '').replace(/\\r\\n?/g, '\\n').trim()
+        return !!value && (value === slidesTemplate.trim() || templates.some((template) => template.content.trim() === value))
+      }
+
       async function runAi() {
         const fromNews = aiFromNews
         aiFromNews = false
@@ -4974,12 +4982,20 @@ export function getP2pmdEditorPage () {
         }
         if (aiJob || aiStarting) return
         const draft = input.value
-        const mode = aiText.chooseMode(prompt, draft)
-        const slides = aiText.wantsSlides(prompt) || (mode === 'edit' && aiText.hasSlideMarks(draft))
-        // Slides asked of a note that is no deck yet: all of it becomes one,
-        // and the slides show once it is written.
-        const deck = aiText.wantsSlides(prompt) && !hasSlideBreaks(draft)
-        const meta = { mode, slides, deck, sourceHash: aiText.noteHash(draft) }
+        // A template just as it was put in is written anew, in its own kind.
+        const fresh = isUntouchedTemplate(draft) && !aiText.isQuestion(prompt)
+        const mode = aiText.chooseMode(prompt, fresh ? '' : draft)
+        // The note turns into slides or a paper only when one was asked for,
+        // or it is one already.
+        const format = aiText.formatFor(prompt, draft, mode)
+        const slides = format === 'slides'
+        // Slides or a paper asked of a note that is not one yet: all of it
+        // becomes one, made from the note as it is, and shows as one once it
+        // is written.
+        const makeOver = aiText.makesOver(prompt, draft, mode)
+        const deck = slides && (fresh || !hasSlideBreaks(draft))
+        const paper = format === 'paper' && (fresh || !aiText.hasPaperMark(draft))
+        const meta = { mode, format, slides, deck, paper, sourceHash: aiText.noteHash(draft) }
         let maxTokens = 4096
         // A question about a note too long to go whole with a full answer
         // (a phone's model reads 8192 tokens at once) goes with the parts
@@ -4991,11 +5007,11 @@ export function getP2pmdEditorPage () {
           maxTokens = aiText.NOTE_ANSWER_TOKENS
           if (fitted.cut) meta.parts = true
         }
-        let messages = aiText.buildMessages(mode, prompt, fitted ? fitted.text : draft, { slides, parts: !!(fitted && fitted.cut) })
+        let messages = aiText.buildMessages(mode, prompt, fitted ? fitted.text : draft, { format, parts: !!(fitted && fitted.cut), makeOver })
         if (mode === 'edit') {
           // An edit is kept to the part of the note it is about: the model
           // writes that part again, and only what differs goes in.
-          const scope = aiEdit.editScope(draft, prompt, { ...freshAiSelection(), wholeNote: deck })
+          const scope = aiEdit.editScope(draft, prompt, { ...freshAiSelection(), wholeNote: makeOver })
           const part = draft.slice(scope.start, scope.end)
           if (scope.kind !== 'note') {
             messages = aiEdit.editMessages(prompt, part, '', { heading: scope.kind === 'heading', slides: slides ? aiText.EDIT_SLIDES : '' })
@@ -5004,7 +5020,10 @@ export function getP2pmdEditorPage () {
           meta.scope = { kind: scope.kind, start: scope.start, end: scope.end, label: scope.label }
           meta.part = part
           meta.lead = draft.slice(Math.max(0, scope.start - 40), scope.start)
-          meta.keepTail = !aiEdit.asksForLess(prompt)
+          // A note made over is all new: an answer shorter than the note is
+          // not one that ran out of room.
+          meta.makeOver = scope.kind === 'note' && makeOver
+          meta.keepTail = !meta.makeOver && !aiEdit.asksForLess(prompt)
         }
         const run = ++aiFollow
         aiStarting = true
@@ -5103,6 +5122,14 @@ export function getP2pmdEditorPage () {
         return aiText.toSlides(raw, { original: scope ? job.meta.part || '' : '', whole }).trim()
       }
 
+      // A paper as the preview lays it out (ai-text.mjs): made whole when it
+      // was asked for whole, else with its mark kept on top.
+      function aiPaper(job, raw) {
+        const scope = job.meta.scope
+        if (scope && scope.kind === 'heading') return raw
+        return aiText.toPaper(raw, { whole: !scope || job.meta.makeOver === true, original: scope ? job.meta.part || '' : '', prompt: job.prompt }).trim()
+      }
+
       // A run that ended: into the note, the panel, or kept as stopped.
       // A finished one goes into the note once: claimed first, and when a
       // page that claimed it went before the note had it, the next one sees
@@ -5128,12 +5155,14 @@ export function getP2pmdEditorPage () {
           let raw = aiText.stripThink(job.text).trim()
           if (!job.meta.slides) raw = aiText.withoutSlideMarks(raw)
           else raw = aiSlides(job, aiText.withoutChatter(raw, { original: job.meta.part || '' }))
+          if (job.meta.format === 'paper') raw = aiPaper(job, aiText.withoutChatter(raw, { original: job.meta.part || '' }))
           await finishAiEdit(job, raw)
           return
         }
         let output = aiWritten(job, true).trim()
         if (mode !== 'question' && !job.meta.slides) output = aiText.withoutSlideMarks(output)
         else if (mode !== 'question') output = aiSlides(job, output)
+        if (mode !== 'question' && job.meta.format === 'paper') output = aiPaper(job, output)
         if (!output) {
           if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
           setAiStatus('The model gave no answer. Try again.', { error: true })
@@ -5173,7 +5202,7 @@ export function getP2pmdEditorPage () {
           setAiStatus(mode === 'edit' ? 'Done. Edited the note.' : 'Done. Wrote ' + words + (words === 1 ? ' word.' : ' words.'))
           clearAiPrompt()
           closeAiAfterWrite()
-          showAiDeck(job)
+          showAiMade(job)
         } else {
           // The note changed while the model wrote, or the host went away:
           // what it wrote waits here rather than going over the note.
@@ -5275,15 +5304,21 @@ export function getP2pmdEditorPage () {
         }
         clearAiPrompt()
         closeAiAfterWrite()
-        showAiDeck(job)
+        showAiMade(job)
         settle()
         if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
       }
 
-      // A deck Local AI wrote into a note that was no deck shows as slides,
-      // as the Slides button shows it.
-      function showAiDeck(job) {
-        if (job.meta.deck && hasSlideBreaks(input.value)) setViewMode('slides')
+      // What Local AI made of a note that was something else shows as that: a
+      // deck as slides, as the Slides button shows it, and a paper as its
+      // pages, with LaTeX mode on as the Research Paper template turns it on.
+      function showAiMade(job) {
+        if (job.meta.deck && hasSlideBreaks(input.value)) {
+          setViewMode('slides')
+        } else if (job.meta.paper && aiText.hasPaperMark(input.value)) {
+          if (roomRole === 'host') setLatexMode(true)
+          setViewMode('preview')
+        }
       }
 
       // One change into the note, the way typing goes in, without the
