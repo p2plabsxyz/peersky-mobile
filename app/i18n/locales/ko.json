@@ -327,6 +327,7 @@
   "That is the other device's code for receiving. Switch to Send from here to send to it?": "그 코드는 다른 기기가 받을 때 쓰는 코드예요. '여기서 보내기'로 전환해 그 기기로 보낼까요?",
   "This code is not valid.": "유효한 코드가 아니에요.",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "PeerSky 데스크톱에서 PeerChat을 쓰고 있나요? 여기서도 같은 이름과 채팅을 쓰려면 데스크톱에서 기기 연결을 열고 여기서 보내기를 고른 다음 이 휴대폰의 코드를 스캔하세요.",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "PeerChat이 데스크톱에서 넘어오지 않았습니다. 데스크톱에서 다시 보내세요.",
   "Violent or graphic pictures": "폭력적이거나 잔인한 사진",
   "Violent or graphic pictures: Off": "폭력적이거나 잔인한 사진: 꺼짐",
   "Violent or graphic pictures: On": "폭력적이거나 잔인한 사진: 켜짐",

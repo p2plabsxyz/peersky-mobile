@@ -327,6 +327,7 @@
   "That is the other device's code for receiving. Switch to Send from here to send to it?": "هذا رمز الجهاز الآخر للاستلام. هل تنتقل إلى «الإرسال من هنا» للإرسال إليه؟",
   "This code is not valid.": "هذا الرمز غير صالح.",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "تستخدم PeerChat على PeerSky لسطح المكتب؟ ليكون لك الاسم نفسه والمحادثات نفسها هنا، افتح «ربط جهاز» على سطح المكتب، واختر «الإرسال من هنا»، وامسح رمز هذا الهاتف.",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "لم يصل PeerChat من سطح المكتب. أرسله مرة أخرى من سطح المكتب.",
   "Violent or graphic pictures": "الصور العنيفة أو الصادمة",
   "Violent or graphic pictures: Off": "الصور العنيفة أو الصادمة: متوقف",
   "Violent or graphic pictures: On": "الصور العنيفة أو الصادمة: مفعّل",

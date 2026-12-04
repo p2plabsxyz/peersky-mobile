@@ -498,7 +498,9 @@ export async function routeRpcRequest (req) {
         unreadTotal: peerChat.getUnreadTotal(),
         pendingDirectMessages: peerChat.listPendingDirectMessages(),
         blockedPeers: peerChat.listBlockedPeers(),
-        version: peerChat.version
+        version: peerChat.version,
+        // A desktop's PeerChat a restore brought that did not come through.
+        missedTransfer: peerChat.hasMissedTransfer()
       })
       return
     }
@@ -554,7 +556,9 @@ export async function routeRpcRequest (req) {
         unreadTotal: peerChat.getUnreadTotal(),
         pendingDirectMessages: peerChat.listPendingDirectMessages(),
         blockedPeers: peerChat.listBlockedPeers(),
-        version: peerChat.version
+        version: peerChat.version,
+        // A desktop's PeerChat a restore brought that did not come through.
+        missedTransfer: peerChat.hasMissedTransfer()
       })
       return
     }

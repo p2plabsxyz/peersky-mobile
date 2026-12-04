@@ -327,6 +327,7 @@
   "That is the other device's code for receiving. Switch to Send from here to send to it?": "सः अन्यस्य उपकरणस्य स्वीकरणसङ्केतः। तत् प्रति प्रेषयितुं ‘इतः प्रेषयतु’ इति प्रति गच्छतु वा?",
   "This code is not valid.": "अयं सङ्केतः अमान्यः।",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "PeerSky-सङ्गणके PeerChat उपयुङ्क्ते किम्? अत्र अपि तदेव नाम ते एव संवादाः च भवितुं, सङ्गणके उपकरणयोजनम् उद्घाट्य, इतः प्रेषयतु इति चित्वा, अस्याः दूरवाण्याः सङ्केतं पठतु।",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "PeerChat सङ्गणकात् न आगतम्। सङ्गणकात् पुनः प्रेषयतु।",
   "Violent or graphic pictures": "हिंस्राणि बीभत्सानि वा चित्राणि",
   "Violent or graphic pictures: Off": "हिंस्राणि बीभत्सानि वा चित्राणि: निष्क्रियम्",
   "Violent or graphic pictures: On": "हिंस्राणि बीभत्सानि वा चित्राणि: सक्रियम्",

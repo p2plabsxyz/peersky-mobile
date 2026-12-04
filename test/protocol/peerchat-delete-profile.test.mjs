@@ -87,6 +87,9 @@ test('deleting the PeerChat profile leaves every room and removes what it kept',
   await mkdir(cache, { recursive: true })
   await writeFile(path.join(cache, 'photo.jpg'), 'decrypted bytes')
   assert.equal(existsSync(service.stateFilePath), true)
+  // A desktop's PeerChat kept for the next start, which would bring it back.
+  service.incomingPath = path.join(storagePath, 'peerchat-incoming.json')
+  await writeFile(service.incomingPath, '{}')
 
   const leaves = []
   const relay = service.relayToRoom.bind(service)
@@ -111,6 +114,7 @@ test('deleting the PeerChat profile leaves every room and removes what it kept',
   assert.equal(await sent.blobs.core.has(0), false)
   assert.equal(sent.writable, true)
   assert.equal(existsSync(service.stateFilePath), false)
+  assert.equal(existsSync(service.incomingPath), false)
   assert.equal(existsSync(cache), false)
 
   // The next PeerChat to open here has no profile, no rooms, and no blocks.

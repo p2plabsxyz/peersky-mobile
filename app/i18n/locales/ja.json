@@ -327,6 +327,7 @@
   "That is the other device's code for receiving. Switch to Send from here to send to it?": "それは相手のデバイスが受信するためのコードです。「ここから送信」に切り替えて、そちらへ送信しますか？",
   "This code is not valid.": "このコードは無効です。",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "PeerSkyデスクトップでPeerChatを使っていますか？ここでも同じ名前とチャットを使うには、デスクトップで「デバイスをリンク」を開き、「ここから送信」を選んで、このスマートフォンのコードをスキャンしてください。",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "PeerChat はデスクトップから届きませんでした。デスクトップからもう一度送信してください。",
   "Violent or graphic pictures": "暴力的・残虐な画像",
   "Violent or graphic pictures: Off": "暴力的・残虐な画像：オフ",
   "Violent or graphic pictures: On": "暴力的・残虐な画像：オン",

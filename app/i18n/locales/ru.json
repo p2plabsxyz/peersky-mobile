@@ -327,6 +327,7 @@
   "That is the other device's code for receiving. Switch to Send from here to send to it?": "Это код другого устройства для получения. Переключиться на «Отправить отсюда», чтобы отправить на него?",
   "This code is not valid.": "Этот код недействителен.",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "Пользуетесь PeerChat в PeerSky на компьютере? Чтобы здесь были то же имя и те же чаты, откройте на компьютере «Привязка устройства», выберите «Отправить отсюда» и отсканируйте код этого телефона.",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "PeerChat не пришёл с компьютера. Отправьте его ещё раз с компьютера.",
   "Violent or graphic pictures": "Жестокие или шокирующие изображения",
   "Violent or graphic pictures: Off": "Жестокие или шокирующие изображения: выкл.",
   "Violent or graphic pictures: On": "Жестокие или шокирующие изображения: вкл.",

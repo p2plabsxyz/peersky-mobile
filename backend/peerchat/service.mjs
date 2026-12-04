@@ -343,6 +343,9 @@ export class PeerChatService {
     this.device = { label: '' }
     this.deviceLabels = []
     this.link = null
+    // A transfer from another of this person's devices brought no name, or
+    // could not be taken. Kept until a name is set. See takeIncomingTransfer.
+    this.missedTransfer = false
     // The topic this person's devices meet under, joined while there is a
     // link. See devicesTopic in device-link.mjs.
     this.devicesTopicHex = ''
@@ -3172,8 +3175,12 @@ export class PeerChatService {
     }
   }
 
-  // A transfer a restore left here. Taken once, before the rooms are joined:
-  // the file goes whether or not it could be used.
+  // A transfer a restore left here, taken before the rooms are joined. The
+  // file goes only once what it brought is saved: one that could not be read
+  // or put in place, or whose PeerChat could not be written, is taken again
+  // at the next start. It used to go either way, and a phone whose save
+  // failed lost the desktop's PeerChat for good. When no name came, PeerChat
+  // says so on its first screen (missedTransfer).
   takeIncomingTransfer () {
     if (!this.incomingPath || !existsSync(this.incomingPath)) return
     try {
@@ -3181,14 +3188,23 @@ export class PeerChatService {
         readSealedJson(this.incomingPath)?.value,
         { maxAvatar: MAX_PEERCHAT_AVATAR_LENGTH }
       )
-      if (transfer) {
-        this.applyTransfer(transfer)
-        this.persistNow()
-      }
+      if (transfer) this.applyTransfer(transfer)
     } catch (error) {
-      console.warn(`[peerchat] Unable to take PeerChat from another device: ${error.message}`)
+      this.missedTransfer = !this.profile.username
+      console.warn(`[peerchat] PeerChat from another device was not taken, and is kept for the next start: ${error.message}`)
+      return
+    }
+    this.missedTransfer = !this.profile.username
+    if (!this.persistNow()) {
+      console.warn('[peerchat] PeerChat from another device was not saved, and is kept for the next start')
+      return
     }
     try { rmSync(this.incomingPath, { force: true }) } catch {}
+  }
+
+  // A transfer brought no PeerChat name here and none has been set since.
+  hasMissedTransfer () {
+    return this.missedTransfer && !this.profile.username
   }
 
   sendRoomMeta (peer, roomKey) {
@@ -5432,6 +5448,7 @@ export class PeerChatService {
       this.device = { label: normalizeLabel(parsed?.device?.label) }
       this.deviceLabels = mergeLabels(parsed?.deviceLabels)
       this.link = normalizeLink(parsed?.link)
+      this.missedTransfer = parsed?.missedTransfer === true
       for (const value of this.link && Array.isArray(parsed?.siblings) ? parsed.siblings.slice(0, MAX_SIBLINGS) : []) {
         const id = normalizePeerChatPeerId(value)
         if (id && id !== this.localId) this.siblings.add(id)
@@ -5608,7 +5625,8 @@ export class PeerChatService {
         rooms: [...this.rooms.values()],
         pendingDirectMessages: this.listPendingDirectMessages(),
         blockedPeers: this.listBlockedPeers(),
-        logKey: this.logKey
+        logKey: this.logKey,
+        ...(this.hasMissedTransfer() && { missedTransfer: true })
       }, { seal: CHAT_SEAL })
       mkdirSync(this.storagePath, { recursive: true })
       writeFileSync(temporaryPath, text, { mode: 0o600 })
