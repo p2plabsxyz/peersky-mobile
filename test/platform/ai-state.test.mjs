@@ -713,7 +713,7 @@ describe('errors', () => {
   // nothing more to say, and Go on then asks the question again.
   const TOLD_TO_THE_MODEL = new Set([
     'ERR_BAD_ARGUMENTS', 'ERR_BAD_STATE', 'ERR_BLOCKED', 'ERR_DRIVE', 'ERR_NOTE', 'ERR_NOTE_AWAY', 'ERR_NOTE_CLOSED', 'ERR_NOTE_NAME',
-    'ERR_NOT_TEXT', 'ERR_NO_FILE', 'ERR_NO_NOTE', 'ERR_NO_PREVIEW', 'ERR_NO_TOOL', 'ERR_OFFLINE', 'ERR_PAGE', 'ERR_STEP_LIMIT', 'ERR_TAB', 'ERR_TOOL'
+    'ERR_NOT_TEXT', 'ERR_NO_FILE', 'ERR_NO_NOTE', 'ERR_NO_PREVIEW', 'ERR_NO_TOOL', 'ERR_OFFLINE', 'ERR_PAGE', 'ERR_STEP_KEPT', 'ERR_STEP_LIMIT', 'ERR_TAB', 'ERR_TOOL'
   ])
   const saidOfAgents = (code) => [describeAgentError(code), describeAgentSaveError({ code, field: 'name', reason: 'missing' }), describeAgentInviteError({ code })]
     .some((words) => words !== 'Something went wrong')
