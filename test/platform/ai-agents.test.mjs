@@ -244,6 +244,11 @@ describe('the notes about the model, and why something was refused', () => {
     assert.equal(describeAgentModel(null), '')
     assert.equal(describeAgentError('ERR_NO_ROUTE', 'no-model', { why: 'local' }), 'This device has no model that can use tools.')
     assert.equal(describeAgentError('ERR_NO_ROUTE', 'no-model', {}), 'No model in your mesh can use tools. Add a bigger one in Settings.')
+    // With no model at all yet, in no mesh and none here: get one, said
+    // the same whatever the agent runs on.
+    assert.equal(describeAgentModel({ ok: false, reason: 'no-model', local: false, none: true }), 'There is no model on your devices yet. Get one in Settings.')
+    assert.equal(describeAgentModel({ ok: false, reason: 'no-model', local: true, none: true }), 'There is no model on your devices yet. Get one in Settings.')
+    assert.equal(describeAgentError('ERR_NO_ROUTE', 'no-model', { why: 'none' }), 'There is no model on your devices yet. Get one in Settings.')
     for (const code of ['ERR_NOT_AGENT_ROUTE', 'ERR_PUBLIC_ROUTE']) assert.equal(describeAgentError(code), 'This agent stopped: the answer was not kept on your own devices.')
     assert.equal(describeAgentError('ERR_NOT_LOCAL'), 'This agent runs on this device only, and this device could not run it now.')
     assert.equal(describeAgentError('ERR_CLOSED'), 'PeerSky left the screen, so the agent stopped.')

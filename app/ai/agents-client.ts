@@ -74,7 +74,7 @@ export type AgentAsk = {
   again: boolean
 }
 
-export type AgentModelPick = { ok: true, name: string, weak: boolean, local: boolean } | { ok: false, reason: string, local: boolean }
+export type AgentModelPick = { ok: true, name: string, weak: boolean, local: boolean } | { ok: false, reason: string, local: boolean, none?: boolean }
 
 export type AgentMessage =
   | { role: 'user', content: string }

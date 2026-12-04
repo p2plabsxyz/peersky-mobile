@@ -294,11 +294,13 @@ export function describeAgentAsk (ask) {
 /**
  * The note about the model an agent would run on now, or '' when there is
  * nothing to say. pick: the backend's { ok, weak, local } or { ok: false,
- * reason, local }.
+ * reason, local, none }, none when there is no model at all yet: no mesh,
+ * and none on this device.
  */
 export function describeAgentModel (pick) {
   if (!pick || typeof pick !== 'object') return ''
   if (pick.ok === true) return pick.weak === true ? t('Only a small model is available. This agent may not work well.') : ''
+  if (pick.none === true) return t('There is no model on your devices yet. Get one in Settings.')
   if (pick.local === true) return t('This device has no model that can use tools.')
   if (pick.reason === 'unknown-model') return t('That model is not on your devices now. Choose another one.')
   return t('No model in your mesh can use tools. Add a bigger one in Settings.')
@@ -313,7 +315,7 @@ export function describeAgentModel (pick) {
 export function describeAgentError (code, reason = '', detail = null) {
   const bare = typeof code === 'string' ? code.replace(/^ERR_/, '') : ''
   if (bare === 'NO_ROUTE' && (reason === 'no-model' || reason === 'unknown-model')) {
-    return describeAgentModel({ ok: false, reason, local: detail?.why === 'local' })
+    return describeAgentModel({ ok: false, reason, local: detail?.why === 'local', none: detail?.why === 'none' })
   }
   if (bare === 'NOT_AGENT_ROUTE' || bare === 'PUBLIC_ROUTE') return t('This agent stopped: the answer was not kept on your own devices.')
   if (bare === 'NOT_LOCAL') return t('This agent runs on this device only, and this device could not run it now.')

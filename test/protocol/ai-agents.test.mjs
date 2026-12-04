@@ -1575,6 +1575,18 @@ describe('agents on the phone', () => {
       assert.deepEqual(auto.models.map((entry) => [entry.name, entry.label]), [['qwen3.5-4b:q6_k', 'Qwen3.5 4B']])
       assert.deepEqual((await device.agent({ op: 'model', model: { kind: 'name', name: 'no-such-model' } })).pick, { ok: false, reason: 'unknown-model', local: false })
     })
+
+    it('with no model at all yet, in no mesh and none here, says there is none to get, not a bigger one', async () => {
+      const device = await phone({ join: false })
+      const agent = await made(device)
+      const reply = await device.agent({ op: 'send', agentId: agent.id, text: 'Hello' })
+      assert.deepEqual([reply.ok, reply.code, reply.reason, reply.why], [false, 'ERR_NO_ROUTE', 'no-model', 'none'])
+      assert.deepEqual((await device.agent({ op: 'model', id: agent.id })).pick, { ok: false, reason: 'no-model', local: false, none: true })
+      // "Only this device" too: there is no model anywhere to run it.
+      const here = await made(device, { name: 'Here', model: { kind: 'device' } })
+      assert.deepEqual((await device.agent({ op: 'model', id: here.id })).pick, { ok: false, reason: 'no-model', local: true, none: true })
+      assert.equal((await device.agent({ op: 'send', agentId: here.id, text: 'Hello' })).why, 'none')
+    })
   })
 
   describe('after the app was closed in the middle', () => {

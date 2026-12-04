@@ -259,10 +259,16 @@ export function createAgents ({
 
   // The model an agent would run on now, for the screen's notes, named as
   // the phone names its own models: "Qwen3.5 0.8B" from a computer too.
+  // none: no model at all yet, in no mesh and none here, so the screen says
+  // to get one, not a bigger one.
   function pick (mesh, sdk, agent) {
     const picked = sdk.agentModel(mesh, agent)
     if (picked.ok) return { ok: true, name: oneLine(modelName({ id: picked.model, name: picked.name }) || picked.alias, 120), weak: picked.weak === true, local: picked.local === true, model: picked.model }
-    return { ok: false, reason: picked.reason === 'unknown-model' ? 'unknown-model' : 'no-model', local: agent.model.kind === 'device' }
+    const reason = picked.reason === 'unknown-model' ? 'unknown-model' : 'no-model'
+    const meshes = typeof mesh.meshes === 'function' ? mesh.meshes() : []
+    const models = typeof mesh.models === 'function' ? mesh.models() : []
+    const none = reason === 'no-model' && meshes.length === 0 && !models.some((model) => model?.local === true)
+    return { ok: false, reason, local: agent.model.kind === 'device', ...(none ? { none: true } : {}) }
   }
 
   // Why an invite was refused: not one at all, or one that is cut, changed
@@ -678,7 +684,7 @@ export function createAgents ({
     if (offline()) throw aiError('ERR_CLOSED', 'PeerSky is in the background')
     if (liveRuns() >= maxRuns) throw aiError('ERR_TOO_MANY_STREAMS', 'Too many agents are working at once')
     const picked = pick(mesh, sdk, agent)
-    if (!picked.ok) throw aiError('ERR_NO_ROUTE', 'No model that can use tools', { reason: picked.reason, ...(picked.local ? { why: 'local' } : {}) })
+    if (!picked.ok) throw aiError('ERR_NO_ROUTE', 'No model that can use tools', { reason: picked.reason, ...(picked.none ? { why: 'none' } : picked.local ? { why: 'local' } : {}) })
 
     let chat = id ? await store.chat(agent.id, id) : null
     if (id && !chat) throw aiError('ERR_NOT_FOUND', 'That chat is gone')
