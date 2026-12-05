@@ -487,8 +487,8 @@ describe('the app\'s own files with chats and notes', () => {
   })
 
   // What is typed in AI Chat's chats and agents' and not sent: locked as the
-  // chats are, and gone with Clear all P2P data.
-  it('keep the drafts of AI Chat\'s chats locked, and clear them with the rest', async (t) => {
+  // chats are, and kept by Clear all P2P data as the chats are.
+  it('keep the drafts of AI Chat\'s chats locked, and keep them through Clear all P2P data', async (t) => {
     setChatSealKey(CHAT_KEY)
     const documentsPath = await tempDir(t, 'documents-drafts')
     const drafts = JSON.stringify({ v: 1, drafts: { 'ai/new': 'half a question' } })
@@ -496,13 +496,13 @@ describe('the app\'s own files with chats and notes', () => {
     assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-drafts.json')), true)
     assert.equal(readFileSync(path.join(documentsPath, 'ai-drafts.json'), 'utf8').includes('half a question'), false)
     assert.equal((await readPrivateAppFile({ name: 'ai-drafts.json' }, { documentsPath })).text, drafts)
-    assert.ok(P2P_IDENTITY_ENTRIES.includes('ai-drafts.json'))
+    assert.equal(P2P_IDENTITY_ENTRIES.includes('ai-drafts.json'), false)
   })
 
   // The copies of the pictures sent in AI Chat's chats, for follow-ups:
-  // locked as the chats are, at the largest the app writes, and gone with
-  // Clear all P2P data.
-  it('keep the pictures sent in AI Chat\'s chats locked, and clear them with the rest', async (t) => {
+  // locked as the chats are, at the largest the app writes, and kept by
+  // Clear all P2P data as the chats are.
+  it('keep the pictures sent in AI Chat\'s chats locked, and keep them through Clear all P2P data', async (t) => {
     setChatSealKey(CHAT_KEY)
     const documentsPath = await tempDir(t, 'documents-pictures')
     const pictures = JSON.stringify({ version: 1, pictures: [{ id: 'att-1', chat: 'c1', at: 1, url: 'data:image/jpeg;base64,' + 'QmlzY3VpdA'.repeat(180 * 1024), width: 1024, height: 768 }] })
@@ -511,7 +511,7 @@ describe('the app\'s own files with chats and notes', () => {
     assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-sent-pictures.json')), true)
     assert.equal(readFileSync(path.join(documentsPath, 'ai-sent-pictures.json'), 'utf8').includes('QmlzY3VpdA'), false)
     assert.equal((await readPrivateAppFile({ name: 'ai-sent-pictures.json' }, { documentsPath })).text, pictures)
-    assert.ok(P2P_IDENTITY_ENTRIES.includes('ai-sent-pictures.json'))
+    assert.equal(P2P_IDENTITY_ENTRIES.includes('ai-sent-pictures.json'), false)
   })
 
   it('wait for the unlock rather than read or write without the key', async (t) => {

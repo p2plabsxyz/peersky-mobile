@@ -2,8 +2,9 @@
 // the chat key like the past chats (hyper/sealed-file.mjs). Only the backend
 // reads and writes them (agent-store.mjs): the app's private-file calls do
 // not serve them, so nothing reaches an agent but through RPC_AI_AGENT and
-// its checks. Clear all P2P data takes them (hyper/p2p-reset.mjs); backups,
-// transfers and device sync leave them out, as they leave out the chats.
+// its checks. Clear all P2P data leaves them, as it leaves the chats
+// (hyper/p2p-reset.mjs), and Remove my data from this phone takes them with
+// the rest; backups, transfers and device sync leave them out.
 
 // The agents themselves, the names they gave the notes they made, and the
 // notes P2PMD's Recent notes has not taken yet.

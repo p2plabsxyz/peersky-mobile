@@ -54,6 +54,8 @@ test('Clear all P2P data says in red that this device\'s identity and its links 
   // On an iPad or an Android tablet, Link Device's row as it is named there.
   assert.match(row, /\? t\("This device's identity goes too: your PeerChat profile and keys, and this device's links to your other devices in Link Device\. Your chats, notes and files go as they would with Remove my data from this device, but/)
   assert.match(row, /tabs, bookmarks, history, downloads and settings stay/)
+  // AI chats and models are not P2P data: they stay, and the row says so.
+  assert.match(row, /\{' '\}\{t\('AI chats and downloaded AI models stay too\.'\)\}/)
   assert.match(screen, /dangerNote: \{\s*color: '#bd3552'/)
   assert.match(screen, /dangerNote: \{\s*color: '#ff8278'/)
 
@@ -63,6 +65,7 @@ test('Clear all P2P data says in red that this device\'s identity and its links 
   assert.match(dialog, /Link Device forgets them and they stop syncing with this phone, as after Remove my data from this phone/)
   assert.match(dialog, /isTablet\(\)\n\s+\? t\('This device\\'s identity goes too: [^\n]+this device\\'s links to your other devices\. Link Device forgets them and they stop syncing with this device, as after Remove my data from this device\./)
   assert.match(dialog, /Your tabs, bookmarks, history, downloads and settings stay/)
+  assert.match(dialog, /settings stay\.'\),\n\s+t\('AI chats and downloaded AI models stay too\.'\)\n\s+\]\.join\(' '\)/)
   assert.match(dialog, /PeerSky needs a fresh start afterwards/)
 })
 

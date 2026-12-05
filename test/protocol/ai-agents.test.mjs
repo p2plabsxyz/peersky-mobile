@@ -216,8 +216,9 @@ describe('where agents are kept', () => {
     assert.equal(RPC_APP_AI_AGENT, 109)
     assert.deepEqual([...AGENT_FILES], ['ai-agents.json', 'ai-agent-chats.json', 'ai-agent-runs.json', 'ai-agent-memory.json', 'ai-agent-files.json'])
     assert.deepEqual(PRIVATE_BACKEND_FILES, AGENT_FILES)
-    // Clear all P2P data takes every one of them.
-    for (const name of AGENT_FILES) assert.ok(P2P_IDENTITY_ENTRIES.includes(name), name)
+    // Clear all P2P data keeps every one of them, as it keeps the chats:
+    // Remove my data from this phone takes them.
+    for (const name of AGENT_FILES) assert.equal(P2P_IDENTITY_ENTRIES.includes(name), false, name)
   })
 
   // Only the backend reads and writes them, through RPC_AI_AGENT and its

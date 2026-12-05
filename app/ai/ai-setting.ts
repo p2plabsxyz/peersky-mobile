@@ -5,6 +5,7 @@ import { AppState } from 'react-native'
 import { RPC_AI_CONFIGURE, RPC_AI_ENABLE, RPC_AI_STATUS } from '../../backend/rpc/commands.mjs'
 import {
   AI_MESH_FOLDER_NAME,
+  AI_MODEL_FOLDER_NAMES,
   AI_OFF_FILE_NAME,
   AI_ON_FILE_NAME,
   AI_SETTINGS_FILE_NAME,
@@ -90,6 +91,22 @@ export function saveAISettings (settings: AIPhoneSettings) {
     if (!file.exists) file.create()
     file.write(JSON.stringify(settings))
   } catch {}
+}
+
+/**
+ * The space the chat and voice models downloaded to this phone take, parts
+ * still coming included, for Remove my data to say. A few files, read at
+ * once, whether AI is on or off.
+ */
+export function downloadedAIModelBytes () {
+  let bytes = 0
+  for (const name of AI_MODEL_FOLDER_NAMES) {
+    try {
+      const folder = new Directory(Paths.document, name)
+      if (folder.exists) bytes += folder.size ?? 0
+    } catch {}
+  }
+  return bytes
 }
 
 /**

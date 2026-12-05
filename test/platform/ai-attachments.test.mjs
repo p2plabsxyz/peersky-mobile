@@ -298,9 +298,9 @@ describe('a follow-up about a picture sent earlier, on the phone', () => {
     assert.deepEqual(parseKeptPictures(files.get(AI_CHAT_PICTURES_FILE)), [])
   })
 
-  test('kept like the chats: locked with the chat key, cleared with all P2P data, never backed up', async () => {
+  test('kept like the chats: locked with the chat key, kept by Clear all P2P data, never backed up', async () => {
     assert.ok(PRIVATE_APP_FILES.includes(AI_CHAT_PICTURES_FILE))
-    assert.ok(P2P_IDENTITY_ENTRIES.includes(AI_CHAT_PICTURES_FILE))
+    assert.equal(P2P_IDENTITY_ENTRIES.includes(AI_CHAT_PICTURES_FILE), false)
     assert.doesNotMatch(await read('backend/backup/phone-backup.mjs'), /ai-sent-pictures/)
     // The settings' Clear takes the chats and their pictures (history.clear).
     assert.match(await read('app/settings/AI.tsx'), /void getAIChatHistory\(\)\.clear\(\)/)

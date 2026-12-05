@@ -67,7 +67,7 @@ describe('keeping the stores shut while Link Device works on them', () => {
     assert.ok(helper.indexOf('release()') < helper.indexOf('await getHyperRuntime()'))
     // The only way into a maintenance window is through that helper.
     assert.equal((source.match(/withHyperRuntimeMaintenance\(/g) || []).length, 1)
-    for (const step of ['createPhoneBackup({', 'createPhoneTransfer({', 'commitStagedRestore({', 'rmSync(target, { recursive: true, force: true })']) {
+    for (const step of ['createPhoneBackup({', 'createPhoneTransfer({', 'commitStagedRestore({', 'removeAllData([storagePath, syncedPrivatePath])']) {
       const at = source.indexOf(step)
       assert.ok(at > -1, step)
       assert.ok(source.lastIndexOf('withStoresClosed(', at) > source.lastIndexOf('\nexport ', at), `${step} runs outside withStoresClosed`)

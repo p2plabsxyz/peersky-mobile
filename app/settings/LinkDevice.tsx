@@ -40,6 +40,7 @@ import {
   RPC_IDENTITY_SEND_STATUS,
   RPC_IDENTITY_SEND_STOP
 } from '../../backend/rpc/commands.mjs'
+import { downloadedAIModelBytes } from '../ai/ai-setting'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { removeAllWebsiteData } from '../browser-data.mjs'
 import { tapFeedback } from '../haptics'
@@ -61,6 +62,7 @@ import {
   describeSendProgress,
   formatBackupSize,
   MIN_BACKUP_PASSPHRASE_LENGTH,
+  removedAIModelsNote,
   toBareFsPath
 } from './link-device-state.mjs'
 import { type LinkDeviceProgress, subscribeLinkDeviceProgress } from './link-device-progress'
@@ -273,11 +275,16 @@ export function LinkDeviceSettings ({ deviceSyncRevision = 0, onCallRpc, onResta
   // The other half of moving to a new phone. Two phones with the same
   // profile write the same chats and split them, so the old one lets go.
   function removeData () {
+    // The AI models downloaded here go too, and can take gigabytes.
+    const models = removedAIModelsNote(downloadedAIModelBytes())
     Alert.alert(
       tablet ? t('Remove your data from this device?') : t('Remove your data from this phone?'),
-      tablet
-        ? t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this device is gone for good. Save a backup first if you need one.')
-        : t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this phone is gone for good. Save a backup first if you need one.'),
+      [
+        tablet
+          ? t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this device is gone for good. Save a backup first if you need one.')
+          : t('This deletes everything PeerSky keeps here: tabs, bookmarks, history, settings, chats, notes and files. Anything that is only on this phone is gone for good. Save a backup first if you need one.'),
+        models
+      ].filter(Boolean).join('\n\n'),
       [
         { text: t('Cancel'), style: 'cancel' },
         {

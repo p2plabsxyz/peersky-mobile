@@ -52,6 +52,9 @@ export const AI_MESH_FOLDER_NAME = 'ai-mesh'
 // The rest of Settings > AI, kept the same way: lending, the public mesh and
 // memory, as JSON in Documents.
 export const AI_SETTINGS_FILE_NAME = 'ai-settings.json'
+// Where the chat and voice models downloaded to this phone are, in
+// Documents (AI_MODELS_FOLDER and AI_VOICE_FOLDER in backend/ai/mesh.mjs).
+export const AI_MODEL_FOLDER_NAMES = Object.freeze(['ai-models', 'ai-voice'])
 
 // Lending to the person's own devices is on, on battery too unless the
 // person asks for only while charging. Strangers get nothing unless the

@@ -187,7 +187,7 @@ Burn closes every tab and deletes your browsing and search history and cached we
 1. Tap the fire button in the middle of the bar at the bottom (it is in the tab list too).
 2. Tap "Burn".
 
-More in Settings: "Data Clearing" clears cached website data and cookies, "P2P Data", "Clear all P2P data" deletes this phone's P2P data and its PeerChat profile, and "Link Device", "Remove my data from this phone" deletes everything.
+More in Settings: "Data Clearing" clears cached website data and cookies, "P2P Data", "Clear all P2P data" deletes this phone's P2P data and its PeerChat profile but keeps AI chats and AI models, and "Link Device", "Remove my data from this phone" deletes everything, AI chats and AI models too.
 
 ## Settings: change the search engine, theme or language
 

@@ -42,39 +42,31 @@ export const P2P_IDENTITY_ENTRIES = Object.freeze([
   'p2pmd-incoming.json',
   '.peersky-transfer',
   // What the apps keep about the data that goes: PeerChat's open chats and
-  // drafts, the name P2PMD shows and its recent notes, and Hyperdrive's
-  // recent files.
+  // drafts, the name P2PMD shows, its recent notes and which of them AI
+  // wrote from memory (app/ai/p2pmd-ai.ts), and Hyperdrive's recent files.
   'peerchat-ui-state.json',
   'p2pmd-profile.json',
   'p2pmd-room-history.json',
+  'p2pmd-ai-notes.json',
   'hyperdrive-recents.json',
   // The AI mesh's node keys, the meshes it joined with their secrets, and
   // how the other devices answered (backend/ai/storage.mjs). Left behind,
   // the phone was the same device in the same meshes after a clear, its
   // files locked with a key whose check goes below.
   'ai-mesh',
-  // What AI Chat and P2PMD remembered of the prompts and answers, when
-  // memory is on (app/ai/ai-memory.mjs), as the desktop clears its llm.json,
-  // AI Chat's past chats and the pictures sent in them (app/ai/ai-chats.mjs),
-  // what is typed in its chats and agents' and not sent (app/ai/
-  // chat-drafts.mjs), and which notes AI wrote from memory (app/ai/
-  // p2pmd-ai.ts).
-  'ai-memory.json',
-  'ai-chats.json',
-  'ai-sent-pictures.json',
-  'ai-drafts.json',
-  'p2pmd-ai-notes.json',
-  // AI Chat's agents, their chats, where their runs got to, what they
-  // remember and the files dropped on them (ai/agent-files.mjs). The two
-  // agents PeerSky comes with are made again the next time AI Chat opens.
-  'ai-agents.json',
-  'ai-agent-chats.json',
-  'ai-agent-runs.json',
-  'ai-agent-memory.json',
-  'ai-agent-files.json',
+  // The rest of what AI keeps is not P2P data, and stays: AI Chat's past
+  // chats, the pictures sent in them and what is typed and not sent
+  // (app/ai/ai-chats.mjs, chat-drafts.mjs), what memory keeps
+  // (app/ai/ai-memory.mjs), the agents (ai/agent-files.mjs), the chat and
+  // voice models downloaded (ai/mesh.mjs), and the AI settings with the
+  // model chosen (app/settings/ai-state.mjs). Remove my data from this phone
+  // takes them with everything else (backup/remove-data.mjs).
   // The checks that say a seal key and a chat key were made here. Nothing
-  // they locked is left, so a phone whose key was lost may make a new one
-  // (app/privacy/local-seal-key-state.mjs).
+  // the seal key locked is left, so a phone whose key was lost may make a
+  // new one (app/privacy/local-seal-key-state.mjs). The chat key locks the
+  // AI files that stay, but the key itself stays in the Keychain or the
+  // Keystore, so they open as before: only a phone that had already lost it
+  // makes a new one, and those files were shut to it either way.
   'local-seal-key-check.json',
   'chat-seal-key-check.json'
 ])

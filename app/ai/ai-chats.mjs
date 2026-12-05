@@ -3,8 +3,9 @@
 // while memory is on in Settings > Local AI, as the desktop lists its
 // history only then, and never for an incognito chat. The file is one of
 // the app's private files, locked with the chat key (backend/hyper/
-// private-app-files.mjs), so a locked phone shows none of it, and Clear all
-// P2P data and Clear AI memory take it with them.
+// private-app-files.mjs), so a locked phone shows none of it. Clear AI
+// memory and Remove my data from this phone take it; Clear all P2P data
+// leaves it, as AI chats are not P2P data.
 //
 // The pictures sent in them are kept beside them the same way, a copy of
 // each at the size models read (attachments.mjs KEPT_SIDE), so a follow-up
