@@ -21,13 +21,22 @@ export function createPairingCode (encryptionPublicKey, nonce, deviceType = 'mob
   return `${PAIRING_CODE_PREFIX}${key}?nonce=${value}&deviceType=${deviceType}&chat=1&notes=1&link=1`
 }
 
+// A code sent by mail comes back changed: "&not" in "&notes=1" is the HTML
+// name of the sign ¬, so the mail shows "¬es=1", and a long code is broken
+// over lines. Read as it is, the code no longer asks for PeerChat or notes,
+// and the send goes without them. No code holds ¬ or a space of its own, so
+// both are put back as they were.
+export function repairPairingCode (text) {
+  return String(text || '').replace(/\s+/g, '').replace(/¬/g, '&not')
+}
+
 /**
  * Returns { encryptionPublicKey, nonce, deviceType, chat, notes, link }, or null when the text is
  * not a pairing code at all. Throws when it is one but something in it is off,
  * so the person hears what is wrong rather than "not a PeerSky code".
  */
 export function parsePairingCode (text) {
-  const value = String(text || '').trim()
+  const value = repairPairingCode(text)
   if (!value.toLowerCase().startsWith(PAIRING_CODE_PREFIX)) return null
 
   const rest = value.slice(PAIRING_CODE_PREFIX.length)

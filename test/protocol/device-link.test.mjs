@@ -8,7 +8,7 @@ import { deviceSyncLink, tookMark } from '../../backend/hyper/device-sync-protoc
 import { classifyDesktopEntry } from '../../backend/backup/restore.mjs'
 import { PHONE_BACKUP_FILES } from '../../backend/backup/phone-backup.mjs'
 import { parsePairingCode } from '../../backend/backup/pairing-code.mjs'
-import { createMobilePairingCode } from '../../app/settings/identity-pairing.mjs'
+import { classifyLinkDeviceCode, createMobilePairingCode } from '../../app/settings/identity-pairing.mjs'
 
 async function folder (t) {
   const dir = await mkdtemp(join(tmpdir(), 'peersky-device-link-'))
@@ -50,4 +50,16 @@ test('the link travels: kept from a desktop send, in a backup, and asked for in 
   const code = createMobilePairingCode('aa'.repeat(32), 'bb'.repeat(16))
   assert.equal(parsePairingCode(code).link, true)
   assert.equal(parsePairingCode(`peersky-identity:${'aa'.repeat(32)}?nonce=${'bb'.repeat(16)}&deviceType=mobile`).link, false)
+})
+
+// He mailed a phone's code to himself: the mail showed "&notes=1" as "¬es=1",
+// and a send read from it asked for no PeerChat and no notes.
+test('a code that came through a mail app reads as the device made it', () => {
+  const made = createMobilePairingCode('aa'.repeat(32), 'bb'.repeat(16))
+  const mailed = made.replace('&notes', '¬es').replace('&deviceType', '\n&deviceType').replace('&link', ' &link')
+  assert.notEqual(new URLSearchParams(mailed.split('?')[1]).get('chat'), '1')
+  assert.deepEqual(parsePairingCode(mailed), parsePairingCode(made))
+  assert.equal(parsePairingCode(mailed).chat, true)
+  assert.equal(parsePairingCode(mailed).notes, true)
+  assert.equal(classifyLinkDeviceCode(mailed).kind, 'pairing')
 })
