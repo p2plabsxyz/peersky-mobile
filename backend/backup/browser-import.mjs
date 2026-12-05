@@ -71,7 +71,19 @@ export function isImportableUrl (url) {
   return /^(?:https?|hyper):\/\/[^\s]+$/i.test(url)
 }
 
-function normalizeEntry (url, title) {
+// The desktop shows a hyper:// folder in its Hyperdrive app, and a tab there
+// keeps the app's address: peersky://p2p/hyperdrive/<view>/<drive><folder>.
+// The phone opens the folder itself, so it comes across as that hyper://
+// address. Only a drive key or a DNS name stands for the drive.
+const DESKTOP_DRIVE_VIEW = /^peersky:\/\/p2p\/hyperdrive\/(?:files|photos|videos)\/([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(\/[^?#\s]*)?(?:[?#][^\s]*)?$/i
+
+function phoneUrlOf (url) {
+  const view = typeof url === 'string' && url.length <= MAX_URL_LENGTH ? DESKTOP_DRIVE_VIEW.exec(url) : null
+  return view ? `hyper://${view[1].toLowerCase()}${view[2] || '/'}` : url
+}
+
+function normalizeEntry (desktopUrl, title) {
+  const url = phoneUrlOf(desktopUrl)
   if (!isImportableUrl(url)) return null
   const cleanTitle = typeof title === 'string'
     ? Array.from(title.replace(/\s+/g, ' ').trim()).slice(0, MAX_TITLE_LENGTH).join('')
