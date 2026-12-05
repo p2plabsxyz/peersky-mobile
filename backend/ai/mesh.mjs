@@ -1033,30 +1033,40 @@ export function createAIMeshClient (options = {}) {
     // A note from AI Chat for this answer: after the question, never in
     // what the web search writes its queries from (parts.mjs withAnswerNote).
     const note = cleanAnswerNote(payload.note)
+    // A question for places around the person ("a pizza place near me"):
+    // searched for where they said they are in the chat, or as it is, with
+    // the globe off too, and answered for that place or asking for one
+    // (search.mjs nearbyAsk). The app's map is of that place.
+    let nearby = null
     if (pictures) {
       pump(running, stream, noted(request, note))
     } else if (linked.pages.length > 0) {
       stream.setSearch({ step: 'done', searched: false, reason: null, queries: [], sources: linked.pages.map((p) => ({ n: p.n, title: p.title || p.url, url: p.url })) })
       pump(running, stream, noted({ ...request, body: { ...request.body, messages: linked.messages } }, note))
-    } else if (payload.search === true) {
-      stream.setSearch({ step: 'queries' })
-      // A small model knows too little to say no search would help.
-      searchFirst(running, stream, request, locale, { about, note, small: await smallModelFor(plan.model) })
-    } else if (payload.autoSearch === true) {
-      // The globe is off: only a question that clearly needs the web is
-      // searched (the SDK's strict search), and the app turns the globe on
-      // once it sees the search begin. A question about a place is one: it
-      // gets a map, and the pages about the place with it.
+    } else if (payload.search === true || payload.autoSearch === true) {
       const web = await import('./search.mjs')
-      const place = web.askedForPlace(lastQuestion(messages))?.sure === true
-      if (place) stream.setSearch({ step: 'queries' })
-      // A model too small to say whether a question needs the web is not
-      // asked: the question's own words decide (search.mjs decidesSearch).
-      searchFirst(running, stream, request, locale, { strict: !place, about, note, small: await smallModelFor(plan.model), decides: web.decidesSearch(sizedModel(running, plan.model)) })
+      nearby = web.nearbyAsk(messages)
+      const said = nearby ? [note, web.nearbyNote(nearby.place)].filter(Boolean).join(' ') : note
+      if (payload.search === true) {
+        stream.setSearch({ step: 'queries' })
+        // A small model knows too little to say no search would help.
+        searchFirst(running, stream, request, locale, { about, note: said, nearby, small: await smallModelFor(plan.model) })
+      } else {
+        // The globe is off: only a question that clearly needs the web is
+        // searched (the SDK's strict search), and the app turns the globe on
+        // once it sees the search begin. A question about a place is one: it
+        // gets a map, and the pages about the place with it. So is one for
+        // places around the person.
+        const place = nearby !== null || web.askedForPlace(lastQuestion(messages))?.sure === true
+        if (place) stream.setSearch({ step: 'queries' })
+        // A model too small to say whether a question needs the web is not
+        // asked: the question's own words decide (search.mjs decidesSearch).
+        searchFirst(running, stream, request, locale, { strict: !place, about, note: said, nearby, small: await smallModelFor(plan.model), decides: web.decidesSearch(sizedModel(running, plan.model)) })
+      }
     } else {
       pump(running, stream, noted(request, note))
     }
-    return { streamId: stream.id, model: plan.model }
+    return { streamId: stream.id, model: plan.model, ...(nearby?.place && { place: nearby.place }) }
   }
 
   // The request with the note after its last question.
@@ -1070,7 +1080,7 @@ export function createAIMeshClient (options = {}) {
   // search; P2PMD and window.llm never do, so no page can make the phone
   // open web pages. The queries and the page requests are all that leave:
   // the question and the answer stay with the person's own model.
-  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true } = {}) {
+  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true, nearby = null } = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
     let began = !strict
@@ -1098,6 +1108,7 @@ export function createAIMeshClient (options = {}) {
         small,
         decides,
         about,
+        nearby,
         onStep: (step) => {
           if (!began && step.step !== 'searching') return
           began = true
@@ -1113,7 +1124,9 @@ export function createAIMeshClient (options = {}) {
       stream.fail(errorCode(short), short.message || 'Your devices are short of memory', short.why)
       return
     }
-    if (began) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources })
+    // where: the search was for places around the person, who has not said
+    // where they are: AI Chat asks for their city or area under the answer.
+    if (began) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources, ...(nearby && !nearby.place && result.searched === true && { where: true }) })
     // Not searched with the globe off, though the answer may be out of date
     // without the web: the app says so under it, and leaves the globe off.
     else if (result.stale === true) stream.setSearch({ step: 'done', searched: false, stale: true, reason: null, queries: [], sources: [] })

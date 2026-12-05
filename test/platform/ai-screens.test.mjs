@@ -713,6 +713,10 @@ describe('AI Chat on a phone in the hand', () => {
   })
 
   test('a map that did not load still shows its place, and a map is saved with its chat', () => {
+    // A question for places around the person: its map is of where they
+    // said they are, which the backend found in the chat.
+    const ask = chat.slice(chat.indexOf('async function ask ('), chat.indexOf('async function askForPicture'))
+    assert.match(ask, /run\.streamId = reply\.streamId\n\s+if \(typeof reply\.place === 'string' && reply\.place\.trim\(\)\) \{\n\s+run\.question = reply\.place\.slice\(0, 200\)\n\s+run\.reply = true\n\s+\}\n\s+if \(search && run\.question && !withFiles && !linked && !help\) void findMap\(answerId, run\.question, run\.reply\)/)
     const find = chat.slice(chat.indexOf('async function findMap'), chat.indexOf('async function ask ('))
     assert.match(find, /map = reply\?\.ok \? shapeAIMap\(reply\.map\) : null/)
     assert.match(find, /updateMessages\([^\n]+\{ \.\.\.message, map \}[^\n]+\n\s+saveChat\(\)/)

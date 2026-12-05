@@ -5,6 +5,7 @@ import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { splitThink } from './thinking.mjs'
 import { textTokens } from './attachments.mjs'
 import { SITE_RULES, asksForSite } from './site.mjs'
+import { asksNearby } from '../../backend/ai/nearby.mjs'
 import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAISplit, shapeAIWaiting } from '../settings/ai-state.mjs'
 
 // The longest a read waits for more of an answer. The backend caps it here.
@@ -294,7 +295,9 @@ export function shapeAISearch (raw) {
     reason: SEARCH_REASONS.has(raw.reason) ? raw.reason : '',
     version: Number.isSafeInteger(raw.version) && raw.version > 0 ? raw.version : 0,
     // Not searched with the globe off, though the answer may be out of date.
-    ...(raw.stale === true && raw.searched !== true ? { stale: true } : {})
+    ...(raw.stale === true && raw.searched !== true ? { stale: true } : {}),
+    // Searched for places around the person, who has not said where they are.
+    ...(raw.where === true && raw.searched === true ? { where: true } : {})
   }
 }
 
@@ -528,9 +531,17 @@ export function aiStatusFileName (name) {
   return value.slice(0, 16).join('') + '…' + value.slice(-11).join('')
 }
 
-/** Why an answer has no sources, when the search found none, or ''. */
+/**
+ * The line under an answer: why it has no sources, when the search found
+ * none, or for places around the person, the ask for where they are. Or ''.
+ */
 export function describeAISearchNote (search) {
-  if (!search || search.sources.length > 0 || (search.step !== 'answering' && search.step !== 'done')) return ''
+  if (!search || (search.step !== 'answering' && search.step !== 'done')) return ''
+  // "A pizza place near me": the phone does not know where the person is,
+  // and a small model seldom asks. The reply that names a place is searched
+  // for it (backend/ai/search.mjs nearbyAsk).
+  if (search.where === true && search.searched === true) return t('Say which city or area you are in to see places near you.')
+  if (search.sources.length > 0) return ''
   // Who someone is, what something is, how it stands now: with the globe off
   // the model answers alone, from what it learned.
   if (search.stale === true && search.searched !== true) return t('This answer is from the model alone, so it may be out of date. Turn on the globe to search the web for questions like this.')
@@ -875,11 +886,14 @@ const PERSONAL = new RegExp('^(?:(?:hey|hi|hello|ok|okay|please|pls|can you|coul
  * Whether a question is the person's own plan or choice with too little
  * said to answer it well, so the model asks one short question first.
  * Short asks only: one that already gives details ("... for two beginners
- * near Pune on Sunday") is answered, and so is one that names a place.
+ * near Pune on Sunday") is answered, and so is one that names a place, or
+ * asks for places around the person ("find me a cafe near me"): that is
+ * searched at once, and its answer asks where they are when the chat has
+ * not said (backend/ai/nearby.mjs).
  */
 export function aiNeedsDetails (question) {
   const text = String(question ?? '').normalize('NFKC').toLowerCase().replace(/[‘’`´]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')
-  if (!text || text.length > 120) return false
+  if (!text || text.length > 120 || asksNearby(text)) return false
   // Details given: numbers, a price, or many words.
   if (/\d|[$€£₹¥]/.test(text) || text.split(' ').length > 10) return false
   // A place named: answered (with a map and the web), not asked about.

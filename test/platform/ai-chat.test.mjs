@@ -668,6 +668,22 @@ describe('an answer from the web', () => {
     assert.equal(describeAISearchNote(shapeAISearch({ step: 'done', searched: false })), '')
   })
 
+  // "A pizza place near me": the phone does not know where the person is,
+  // and a small model seldom asks, so the line under the answer does.
+  test('asks under an answer for places near the person which city or area they are in', () => {
+    const ask = 'Say which city or area you are in to see places near you.'
+    const where = shapeAISearch({ step: 'done', searched: true, where: true, sources })
+    assert.equal(where.where, true)
+    assert.equal(describeAISearchNote(where), ask)
+    assert.equal(describeAISearchNote({ ...where, step: 'answering' }), ask)
+    // Not while it still searches, and only when the backend says so of a
+    // search that was done: a place named, or none searched, is no ask.
+    assert.equal(describeAISearchNote({ ...where, step: 'reading' }), '')
+    assert.equal(shapeAISearch({ step: 'done', searched: false, where: true }).where, undefined)
+    assert.equal(shapeAISearch({ step: 'done', searched: true, where: 'yes', sources }).where, undefined)
+    assert.equal(describeAISearchNote(shapeAISearch({ step: 'done', searched: true, sources })), '')
+  })
+
   test('links each [n] that names a source, and leaves the rest as text', () => {
     const shaped = shapeAISearch({ step: 'done', sources }).sources
     assert.deepEqual(splitAICitations('Cheetahs [1]. Falcons [2, 1][3], see [x] and [12].', shaped), [
@@ -834,6 +850,12 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     }
     for (const plain of ['What is the capital of France?', 'Write a haiku about the first snow of winter.', 'plan a hike near Seattle', 'plan a trip to Goa', 'Plan five simple vegetarian dinners for a week, with one shopping list.', 'Make a two-week study plan to learn the basics of Python.', 'Suggest ten names for a small community library.', 'best cafes in Pune', 'hi', '']) {
       assert.equal(aiNeedsDetails(plain), false, plain)
+    }
+    // Places around the person: searched at once, and the answer asks where
+    // they are when the chat has not said, never a question first with no
+    // search (backend/ai/nearby.mjs).
+    for (const nearby of ['find me a pizza place near me', 'Help me find a pharmacy nearby.', 'recommend a cafe nearby', 'where should I eat near me', 'suggest a good restaurant near me', 'find me the closest pharmacy', 'help me find a bakery around here']) {
+      assert.equal(aiNeedsDetails(nearby), false, nearby)
     }
     assert.equal(aiSystemText({}), '')
     assert.equal(aiSystemText({ memory: ' Likes tea. ' }), 'Likes tea.')

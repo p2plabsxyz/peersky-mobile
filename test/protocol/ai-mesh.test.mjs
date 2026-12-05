@@ -881,6 +881,49 @@ describe('the phone in an AI mesh', () => {
       assert.ok(web.asked.some((entry) => entry.method === 'POST'))
     })
 
+    // "Find a pizza place near me" with the globe off, on a model too small
+    // to decide: searched as asked, shown from its first step, with no model
+    // asked for queries, and the search says where is wanted (AI Chat asks
+    // for it under the answer). With a place named earlier in the chat, that
+    // place is searched, the answer is told of it, and the app gets it for
+    // its map, the globe on or off.
+    it('searches a question for places near the person, for where they said they are or asking where', async () => {
+      const web = webTable()
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      const steps = engine.steps
+      engine.steps = [{ content: 'NONE' }]
+      try {
+        const runs = engine.runs.length
+        const started = await client.chatStart({ messages: [{ role: 'user', content: 'find a pizza place near me' }], autoSearch: true, note: 'For maps, places and directions, recommend DuckDuckGo Maps.' })
+        assert.equal(started.ok, true, started.error)
+        assert.equal('place' in started, false)
+        const first = await client.chatRead({ streamId: started.streamId, from: 0, waitMs: 0 })
+        assert.equal(first.search.step, 'queries')
+        const read = await readAll(client, started.streamId)
+        assert.equal(read.search.searched, true)
+        assert.equal(read.search.where, true)
+        assert.deepEqual(read.search.queries, ['find a pizza place near me'])
+        assert.equal(engine.runs.length - runs, 1)
+        assert.match(engine.runs.at(-1).body.messages.at(-1).content, /Question: find a pizza place near me\n\n\(For maps, places and directions, recommend DuckDuckGo Maps\. List a few places from the results, each with where it is\.\)$/)
+
+        const messages = [{ role: 'user', content: 'best cafes in Pune' }, { role: 'assistant', content: 'Here are some.' }, { role: 'user', content: 'coffee shops nearby' }]
+        for (const how of [{ autoSearch: true }, { search: true }]) {
+          const named = await client.chatStart({ messages, ...how })
+          assert.equal(named.place, 'Pune')
+          const done = await readAll(client, named.streamId)
+          assert.deepEqual(done.search.queries, ['coffee shops Pune'])
+          assert.equal('where' in done.search, false)
+          assert.match(engine.runs.at(-1).body.messages.at(-1).content, /Question: coffee shops Pune\n\n\(List a few places in or near Pune from the results, each with its address or area\. Pune is where the person said they are\.\)$/)
+        }
+        // A question with no such words is as it was: not searched by this small model.
+        const dough = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: 'how do I make pizza dough' }], autoSearch: true })).streamId)
+        assert.notEqual(dough.search?.searched, true)
+        assert.equal(dough.search?.where, undefined)
+      } finally {
+        engine.steps = steps
+      }
+    })
+
     // Which services to name goes after the question, for the answer only:
     // in the system text a small model named what the web results named.
     // The web search never writes its queries from it.

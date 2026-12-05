@@ -1,5 +1,6 @@
 import b4a from 'b4a'
 import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, mayBeOutOfDate, messageText, smallModel, webNeed, webSearch, withToday } from '@p2plabs/peer-llm/web'
+import { asksNearby, nearbySearch } from './nearby.mjs'
 
 // Whether a question asks for a picture or audio to be made: the SDK's
 // words for it, for AI Chat to answer that a text model cannot. And whether
@@ -462,6 +463,91 @@ export function decidesSearch (model) {
   return true
 }
 
+// The person's turns a place they named still counts for: a few back.
+const PLACE_TURNS = 6
+// "I live in Pune", "we're in Goa": where the person says they are.
+const SAYS_WHERE = /^(?:(?:and|also|ok|okay|well|so|btw)[, ]+)*(?:i|we)(?:'m| am|'re| are)? (?:in|at|near|live in|living in|stay in|staying in|based in|located in)(?![\p{L}\p{N}])/iu
+// The reply to "Which city or area are you in?": a few words, no question.
+const MAX_REPLY_WORDS = 8
+
+function replies (text) {
+  return !/[?？؟]/u.test(text) && text.trim().split(/\s+/).length <= MAX_REPLY_WORDS
+}
+
+// The place as the person put it, with its town: "Koregaon Park, Pune",
+// where the SDK finds "Koregaon Park".
+function placeAsSaid (text, place) {
+  const at = text.indexOf(place)
+  const said = at < 0 ? place : text.slice(at).replace(/[\s.!]+$/u, '')
+  return (/^[^,]+(?:, ?\p{Lu}[\p{L}\p{M} .'-]*){1,2}$/u.test(said) ? said : place).slice(0, 100)
+}
+
+/**
+ * A question for places around the person ("a pizza place near me", "the
+ * closest pharmacy", nearby.mjs), as the last turn of a chat, or the reply
+ * naming where they are to the answer that asked: { place, search }, or
+ * null for anything else. place: where they said they are, the last few
+ * turns back ('' when they have not said: AI Chat then asks for it). search:
+ * what is searched for, its words with that place for "near me". A
+ * question that names its own place is not one: it is a place, and the SDK
+ * searches it as one.
+ * @param {object[]} messages
+ * @returns {{ place: string, search: string } | null}
+ */
+export function nearbyAsk (messages) {
+  const asked = (Array.isArray(messages) ? messages : []).filter((message) => message?.role === 'user').slice(-PLACE_TURNS).map((message) => messageText(message).slice(0, 2000).trim())
+  let place = ''
+  // The ask the last answer asked where for, when it had no place.
+  let ask = ''
+  for (const [i, text] of asked.entries()) {
+    const last = i === asked.length - 1
+    const named = askedForPlace(text)
+    if (named?.sure) {
+      if (last) return null
+      place = named.place
+      ask = ''
+      continue
+    }
+    // Writing, small talk or code with such words ("a poem about the park
+    // near me") needs no web.
+    const nearby = asksNearby(text) && webNeed(text) !== 'no'
+    const where = (ask && !nearby && replies(text)) || SAYS_WHERE.test(text.replace(/[‘’]/g, "'")) ? askedForPlace(text, { reply: true }) : null
+    if (where) place = placeAsSaid(text, String(where.place))
+    if (last) {
+      if (nearby) return { place, search: nearbySearch(text, place) }
+      return where && ask ? { place, search: nearbySearch(ask, place) } : null
+    }
+    ask = nearby && !place ? text : ''
+  }
+  return null
+}
+
+/**
+ * What the answer to such an ask is told, after the question (parts.mjs
+ * withAnswerNote): to list places with where each is, in or near the place
+ * the person named. With none, AI Chat asks for their city or area under
+ * the answer (the search's where), not the model: told to ask, Qwen3.5 0.8B
+ * seldom did; told the person had not said where they are, it said it could
+ * not answer; told to say nothing of it, it wrote about the rule instead.
+ * @param {string} place
+ */
+export function nearbyNote (place) {
+  return place
+    ? `List a few places in or near ${place} from the results, each with its address or area. ${place} is where the person said they are.`
+    : 'List a few places from the results, each with where it is.'
+}
+
+// The chat with its last question in other words, the words it is
+// searched and answered for.
+function askedAs (messages, text) {
+  const list = Array.isArray(messages) ? messages.slice() : []
+  let last = list.length - 1
+  while (last >= 0 && list[last]?.role !== 'user') last--
+  if (last < 0 || typeof list[last].content !== 'string' || list[last].content === text) return list
+  list[last] = { ...list[last], content: text }
+  return list
+}
+
 /**
  * The web search before an answer: resolves with the SDK's { searched,
  * queries, sources, messages, reason, stale? }. strict: the person's globe is
@@ -469,10 +555,20 @@ export function decidesSearch (model) {
  * too little to say no search would help. decides: false for a model that
  * cannot say whether a question needs the web (decidesSearch): with the
  * globe off it is not asked, and the question's own words decide.
+ * nearby: nearbyAsk's { search }, for a question for places around the
+ * person, searched as that and answered for it, whatever the globe.
  * chatOnce(messages, { maxTokens, temperature, signal }) gives a whole short
  * reply's text. onStep hears each step, as shownStep has it.
  */
-export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, decides = true, about = '', date = new Date() }) {
+export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, decides = true, about = '', nearby = null, date = new Date() }) {
+  // Not left to the SDK's English words, which left "the closest pharmacy"
+  // unsearched with the globe off on a small model, nor to the model's
+  // queries: its words, with the place, are the query, and the answer
+  // starts one model run sooner.
+  if (typeof nearby?.search === 'string' && nearby.search) {
+    const search = nearby.search.slice(0, 2000)
+    return webSearch({ messages: askedAs(messages, search), chat: async () => search, fetchText, signal, date, small: small === true, onStep: (step) => onStep?.(shownStep(step)) })
+  }
   if (strict && decides === false) {
     const list = Array.isArray(messages) ? messages : []
     const question = messageText([...list].reverse().find((message) => message?.role === 'user')).trim()

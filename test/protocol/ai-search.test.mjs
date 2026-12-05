@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import { describe, it } from 'node:test'
-import { decidesSearch, makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, pinnedLookup, publicAddresses, searchTheWeb, shownStep } from '../../backend/ai/search.mjs'
+import { decidesSearch, makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, nearbyAsk, nearbyNote, pinnedLookup, publicAddresses, searchTheWeb, shownStep } from '../../backend/ai/search.mjs'
+import { asksNearby, nearbySearch } from '../../backend/ai/nearby.mjs'
 import { createIconCache } from '../../backend/ai/favicons.mjs'
 import { readFile } from 'node:fs/promises'
 import { createMapCache, placeLanguages } from '../../backend/ai/maps.mjs'
@@ -528,9 +529,115 @@ describe('the globe off, with a model too small to say what needs the web', () =
   it('is what a chat with the globe off goes by', async () => {
     const mesh = await readFile(new URL('../../backend/ai/mesh.mjs', import.meta.url), 'utf8')
     // The plan names the model; its size is read from the mesh's list.
-    assert.match(mesh, /searchFirst\(running, stream, request, locale, \{ strict: !place, about, note, small: await smallModelFor\(plan\.model\), decides: web\.decidesSearch\(sizedModel\(running, plan\.model\)\) \}\)/)
+    assert.match(mesh, /searchFirst\(running, stream, request, locale, \{ strict: !place, about, note: said, nearby, small: await smallModelFor\(plan\.model\), decides: web\.decidesSearch\(sizedModel\(running, plan\.model\)\) \}\)/)
     assert.match(mesh, /return running\.models\(\)\.find\(\(entry\) => entry\.id === model\?\.id\) \|\| model/)
     // The globe on: the search the person asked for is the model's to write.
-    assert.match(mesh, /searchFirst\(running, stream, request, locale, \{ about, note, small: await smallModelFor\(plan\.model\) \}\)/)
+    assert.match(mesh, /searchFirst\(running, stream, request, locale, \{ about, note: said, nearby, small: await smallModelFor\(plan\.model\) \}\)/)
+    // Places around the person count as a place, and their answer is told where.
+    assert.match(mesh, /const place = nearby !== null \|\| web\.askedForPlace\(lastQuestion\(messages\)\)\?\.sure === true/)
+    assert.match(mesh, /const said = nearby \? \[note, web\.nearbyNote\(nearby\.place\)\]\.filter\(Boolean\)\.join\(' '\) : note/)
+  })
+})
+
+// "Find a pizza place near me" with the globe off. The phone never reads
+// where it is, so the answer is for where the person said they are in the
+// chat, or it says what the search found and asks.
+describe('a question for places around the person', () => {
+  const user = (content) => ({ role: 'user', content })
+  const assistant = (content) => ({ role: 'assistant', content })
+  // A model that would write no queries at all, and the web, which keeps
+  // what was searched for.
+  const model = () => {
+    const calls = []
+    return { calls, chatOnce: async (messages) => { calls.push(messages); return 'NONE' } }
+  }
+  const web = () => {
+    const searched = []
+    return {
+      searched,
+      fetchText: async (url, { body } = {}) => {
+        if (body) searched.push(new URLSearchParams(body).get('q'))
+        throw new Error('offline')
+      }
+    }
+  }
+
+  it('knows the words for one, in English and in the languages PeerSky speaks', () => {
+    for (const question of [
+      'find a pizza place near me', 'coffee shops nearby', 'pharmacy open now near me', 'Where is the closest pharmacy?',
+      'directions to the train station', 'restaurants around here', 'find a bakery close by', 'any parks in my area',
+      'the nearest bus stop', "what's open now", 'is the pharmacy open now', 'cafes within walking distance',
+      'Find a pizza place near my location', 'FIND A PIZZA PLACE NEAR ME', 'find a café near me',
+      '¿Dónde hay una farmacia cerca de mí?', 'pizzaria perto de mim', 'une boulangerie près de moi', 'Apotheke in meiner Nähe',
+      'farmacia qui vicino', 'apotheek in de buurt', 'apteka w pobliżu', 'аптека рядом со мной', 'аптека поблизу',
+      'yakınımda eczane', 'صيدلية بالقرب مني', 'داروخانه نزدیک من', 'میرے قریب فارمیسی', 'मेरे नज़दीक दवा की दुकान',
+      'माझ्या जवळ कॅफे', 'আমার আশেপাশে ফার্মেসি', 'apotek dekat saya', 'nhà thuốc gần tôi', 'ร้านขายยาใกล้ฉัน',
+      '近くの薬局', '最寄りの駅', '내 근처 약국', '附近的药店', '離我最近的咖啡店'
+    ]) assert.equal(asksNearby(question), true, question)
+  })
+
+  it('leaves the same words alone where they are about no place to go', () => {
+    for (const question of [
+      'how do I make pizza dough', 'what is a pizza stone', 'what is the closest planet to the sun', 'what is the nearest star',
+      'round 2.6 to the nearest integer', 'who is my closest friend', 'the closest thing to a pizza', 'nearest neighbor algorithm',
+      'show me nearby devices', 'how do I find nearby PeerSky devices', 'what are the nearby stars', 'is the file open now',
+      'what tabs are open now', 'research in this area of physics', 'Cafés in der Nähe von Berlin', 'à proximité de la gare',
+      'best cafes in Pune', 'What is the capital of France?', '', null
+    ]) assert.equal(asksNearby(question), false, String(question))
+  })
+
+  it('searches its words, with the place the person named for the words that say where they are', () => {
+    assert.equal(nearbySearch('find a pizza place near me'), 'find a pizza place near me')
+    assert.equal(nearbySearch('find a pizza place near me', 'Pune'), 'find a pizza place Pune')
+    assert.equal(nearbySearch('Coffee shops nearby?', 'Pune'), 'Coffee shops Pune')
+    // "Open now" and "the closest" stay: they are what is asked for.
+    assert.equal(nearbySearch('pharmacy open now near me', 'Koregaon Park, Pune'), 'pharmacy open now Koregaon Park, Pune')
+    assert.equal(nearbySearch('where is the closest pharmacy', 'Pune'), 'where is the closest pharmacy Pune')
+    assert.equal(nearbySearch('¿Dónde hay una farmacia cerca de mí?', 'Pune'), '¿Dónde hay una farmacia Pune')
+    assert.equal(nearbySearch('near me', 'Pune'), 'Pune')
+  })
+
+  it('finds where the person said they are, a few turns back, or asks', () => {
+    assert.deepEqual(nearbyAsk([user('find a pizza place near me')]), { place: '', search: 'find a pizza place near me' })
+    // Named earlier: as a place asked about, or as where they are.
+    assert.deepEqual(nearbyAsk([user('best cafes in Pune'), assistant('Here are some.'), user('find a pizza place near me')]), { place: 'Pune', search: 'find a pizza place Pune' })
+    assert.deepEqual(nearbyAsk([user('I’m in Kothrud, Pune'), assistant('Nice.'), user('coffee shops nearby')]), { place: 'Kothrud, Pune', search: 'coffee shops Kothrud, Pune' })
+    // The reply to the answer that asked where: the first ask, for that place.
+    const asked = [user('pharmacy open now near me'), assistant('Here is what I found. Which city or area are you in?')]
+    assert.deepEqual(nearbyAsk([...asked, user('Koregaon Park, Pune')]), { place: 'Koregaon Park, Pune', search: 'pharmacy open now Koregaon Park, Pune' })
+    assert.deepEqual(nearbyAsk([...asked, user('Pune'), assistant('Here are some in Pune.'), user('coffee shops nearby')]), { place: 'Pune', search: 'coffee shops Pune' })
+    // Anything else after it is no reply, and no ask.
+    for (const next of ['thanks', 'what about cheaper ones?', 'how do I make pizza dough']) assert.equal(nearbyAsk([...asked, user(next)]), null, next)
+    // Not one: a place of its own, no such words, writing, a place said alone.
+    for (const chat of [[user('coffee shops near Pune')], [user('what is a pizza stone')], [user('write a poem about the park near me')], [user('I live in Pune')], [], null]) {
+      assert.equal(nearbyAsk(chat), null, JSON.stringify(chat))
+    }
+    // The answer lists places with where each is, for the place named. With
+    // none, AI Chat asks for it under the answer.
+    assert.equal(nearbyNote(''), 'List a few places from the results, each with where it is.')
+    assert.equal(nearbyNote('Koregaon Park, Pune'), 'List a few places in or near Koregaon Park, Pune from the results, each with its address or area. Koregaon Park, Pune is where the person said they are.')
+  })
+
+  it('is searched with the globe off and a model too small to decide, with no model asked for queries', async () => {
+    for (const [messages, query] of [
+      [[user('Where is the closest pharmacy?')], 'Where is the closest pharmacy?'],
+      [[user('best cafes in Pune'), assistant('Here are some.'), user('find a pizza place near me')], 'find a pizza place Pune']
+    ]) {
+      const llm = model()
+      const net = web()
+      const nearby = nearbyAsk(messages)
+      const result = await searchTheWeb({ messages, chatOnce: llm.chatOnce, fetchText: net.fetchText, strict: false, small: true, decides: false, nearby })
+      assert.equal(result.searched, true, query)
+      assert.deepEqual(result.queries, [query])
+      assert.deepEqual(net.searched, [query])
+      assert.equal(llm.calls.length, 0)
+      // The answer is asked for what was searched.
+      assert.ok(result.messages.at(-1).content.endsWith(query))
+    }
+    // Without it, the words that leave it open are not searched with the globe off.
+    const unsure = web()
+    const plain = await searchTheWeb({ messages: [user('Where is the closest pharmacy?')], chatOnce: model().chatOnce, fetchText: unsure.fetchText, strict: true, small: true, decides: false })
+    assert.equal(plain.searched, false)
+    assert.deepEqual(unsure.searched, [])
   })
 })

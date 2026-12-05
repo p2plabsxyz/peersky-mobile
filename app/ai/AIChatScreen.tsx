@@ -167,8 +167,12 @@ type AnswerRun = {
   // Sent with the globe off: the backend searches only a question that
   // clearly needs the web, and the globe goes on once it does.
   auto: boolean
+  // What its map is of: the question, or the place a question for places
+  // around the person is about, where they said they are (the backend's
+  // nearbyAsk).
   question: string
-  // The question answers AI Chat's own ("Where?"), after an ask-first turn.
+  // The question answers AI Chat's own ("Where?"), after an ask-first turn,
+  // or is such a place.
   reply: boolean
   // A picture asked of one of the person's desktops, once it has a job.
   pictureJob: string
@@ -1035,6 +1039,10 @@ export function AIChatScreen ({
         return
       }
       run.streamId = reply.streamId
+      if (typeof reply.place === 'string' && reply.place.trim()) {
+        run.question = reply.place.slice(0, 200)
+        run.reply = true
+      }
       if (search && run.question && !withFiles && !linked && !help) void findMap(answerId, run.question, run.reply)
       // The model it was planned on, until the answer's route says.
       updateMessages((current) => setAIAnswerModel(current, answerId, reply.model) as AIMessage[])

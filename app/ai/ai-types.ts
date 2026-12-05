@@ -150,6 +150,8 @@ export type AISearch = {
   version: number
   // Not searched with the globe off, though the answer may be out of date.
   stale?: true
+  // Searched for places around the person, who has not said where they are.
+  where?: true
 }
 
 export type AISplitDevice = {
