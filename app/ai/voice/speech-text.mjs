@@ -45,6 +45,15 @@ const FIRST_SPLIT_FROM = 90
 const FIRST_SPLIT_AT = 40
 const FIRST_SPLIT = /\s(?=(?:and|but|or|so|which|because|while|with|that|when|where)\s)/gi
 const MAX_SENTENCE = 300
+// Links and addresses, where a piece is never cut: cut inside one, the voice
+// read the rest of an address letter by letter, or a link's brackets. A link
+// still coming at the end runs to the end.
+const LINKS = /!?\[[^\]\n]{0,200}\]\([^)\s]{0,2048}\)|!?\[[^\]\n]{0,200}(?:\](?:\([^)\s]{0,2048})?)?$|\b(?:https?|hyper|ipfs|ipns|peersky|file):\/\/\S+|\bwww\.\S+/gi
+
+// Where each link or address runs in text, as [start, end].
+function linkSpans (text) {
+  return Array.from(text.matchAll(LINKS), (m) => [m.index, m.index + m[0].length])
+}
 
 /**
  * Text that streams in, given back a sentence at a time as each one ends.
@@ -81,21 +90,30 @@ export class SentenceFeed {
         continue
       }
       const before = fence === -1 ? this.buffer : this.buffer.slice(0, fence)
+      // One at the end may still be coming: nothing is cut at its end yet.
+      const links = linkSpans(before)
+      const inLink = (at) => links.find(([start, end]) => at > start && (at < end || end === before.length))
       END.lastIndex = 0
-      const m = END.exec(before)
+      let m = END.exec(before)
+      while (m && inLink(m.index + m[0].length)) m = END.exec(before)
       let cut = m ? m.index + m[0].length : -1
       if (this.sent === 0) {
-        const comma = before.indexOf(', ', FIRST_COMMA_AT - 1)
+        let comma = before.indexOf(', ', FIRST_COMMA_AT - 1)
+        while (comma !== -1 && inLink(comma + 1)) comma = before.indexOf(', ', comma + 1)
         if (comma !== -1 && (cut === -1 || comma + 1 < cut)) cut = comma + 1
         if (cut === -1 && before.length >= FIRST_SPLIT_FROM) {
           FIRST_SPLIT.lastIndex = FIRST_SPLIT_AT
-          const word = FIRST_SPLIT.exec(before)
+          let word = FIRST_SPLIT.exec(before)
+          while (word && inLink(word.index)) word = FIRST_SPLIT.exec(before)
           if (word && word.index < FIRST_SPLIT_FROM) cut = word.index
         }
       }
       if (cut === -1 && before.length >= MAX_SENTENCE) {
         const space = before.lastIndexOf(' ', MAX_SENTENCE)
         cut = space > 40 ? space : MAX_SENTENCE
+        // Before the link, or after it once it has ended.
+        const link = inLink(cut)
+        if (link) cut = link[0] > 0 ? link[0] : link[1] < before.length ? link[1] : -1
       }
       if (cut === -1 && fence !== -1) cut = fence
       if (cut === -1) {
@@ -148,6 +166,9 @@ export function heardWords (text) {
   return /[\p{L}\p{N}]/u.test(s) && s.length >= 2 ? s : ''
 }
 
+// An address with no scheme: "www.example.com", "example.com/notebooks".
+const BARE_ADDRESS = /^[("'“‘[]*(?:www\.|(?:[a-z0-9-]+\.)+[a-z]{2,}\/)/i
+
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}|\u{200D}/gu
 
 /**
@@ -161,11 +182,13 @@ export function cleanForSpeech (text) {
     .replace(/```[\s\S]*?(```|$)/g, '\n')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>\n]{1,200}>/g, ' ')
+    // An address is shown, never read out: with or without its scheme.
     .replace(/\b(?:https?|hyper|ipfs|ipns|peersky|file):\/\/\S+/gi, '')
+    .replace(/\S+/g, (word) => BARE_ADDRESS.test(word) ? '' : word)
     // A web answer's [n] marks, and what is left of "(Source: [2], [3])".
     .replace(/\[\d{1,3}\]/g, '')
     .replace(/\(\s*(?:sources?|see)?\s*:?[\s,;]*\)/gi, '')
-    .replace(/<[^>\n]{1,200}>/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s{0,3}#{1,6}\s+(.*)$/gm, '$1.')
     .replace(/^\s*[-*+•]\s+/gm, '')

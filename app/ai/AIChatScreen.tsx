@@ -800,11 +800,10 @@ export function AIChatScreen ({
   // asks the mesh for as model 'auto'. search: the web first. With it off,
   // a question that clearly needs the web turns it on (autoSearch).
   // voice: asked in voice mode, where the answer is read aloud. It is
-  // short, with thinking off, and searched only when it clearly needs the
-  // web, as with the globe off: a search first kept a phone busy long
-  // before the first word was said.
+  // short, with thinking off, and searched as a typed question is, by the
+  // globe, as PeerSky Desktop does: never searched with the globe on, "find
+  // a link to buy a notebook" got "I can't find it" in voice mode alone.
   async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = [], { voice = false } = {}) {
-    if (voice) search = false
     const question = history[history.length - 1]?.content || ''
     const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '', left: false }
     runRef.current = run
@@ -1874,6 +1873,10 @@ export function AIChatScreen ({
   const voiceSlow = voiceAnswer ? isSlowAnswer(voiceAnswer as ChatMessage, askedAtRef.current.get(voiceAnswer.id), clock) : false
   // And what it does meanwhile, in the same words as here.
   const voiceTask = voiceAnswer ? describeAIVoiceStatus(voiceAnswer) : ''
+  // The sources of the answer it shows, until the next question: its [n]
+  // open them there too.
+  const voiceShown = voiceVisible && voiceAskedRef.current ? messages.find((message) => message.id === voiceAskedRef.current?.answerId) : undefined
+  const voiceSources = answerSources(voiceShown?.search)
 
   return (
     <View ref={screenTargetRef} collapsable={false} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -2242,6 +2245,7 @@ export function AIChatScreen ({
         whenIdle={whenIdle}
         slow={voiceSlow}
         task={voiceTask}
+        sources={voiceSources}
         onClose={() => setVoiceVisible(false)}
         onOpenSettings={() => {
           setVoiceVisible(false)
@@ -2347,6 +2351,12 @@ type ChatColors = typeof lightColors
 const NO_SOURCES: NonNullable<ChatMessage['search']>['sources'] = []
 const NO_LINKS: AISiteLink[] = []
 
+// A web answer's sources, once its pages are read: cards in the chat, and
+// what its [n] open, in the chat and in voice mode.
+function answerSources (search: ChatMessage['search'] | undefined) {
+  return search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : NO_SOURCES
+}
+
 // Drawn again only when what it shows changed (sameAIAnswerRow): a word
 // arriving in the last answer does not draw the answers above it again.
 const AnswerBubble = memo(function AnswerBubble ({
@@ -2401,7 +2411,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   const thinking = message.reasoning !== '' && message.content === '' && message.status === 'streaming'
   const search = message.search
   const searchNote = describeAISearchNote(search)
-  const sources = search && (search.step === 'reading' || search.step === 'answering' || search.step === 'done') ? search.sources : NO_SOURCES
+  const sources = answerSources(search)
   // Still coming, or cut off before its end (stopped, the device went
   // away, or it hit the length limit): what the model opened and never
   // closed is closed for it, so a cut answer shows no "**" either.

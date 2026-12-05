@@ -70,6 +70,8 @@ type Props = {
   // What the answer is doing while it thinks, in typed chat's words
   // ("Searching the web for ..."), or '' for none.
   task?: string
+  // The web sources of the answer shown: its [n] open them, as in the chat.
+  sources?: Array<{ n: number, url: string, title: string }>
   onClose: () => void
   onOpenSettings: () => void
   // A link in an answer: voice mode ends and it opens in PeerSky.
@@ -83,9 +85,10 @@ type SetupDownload = { ids: string[], percent: number, checking: boolean }
 const DOWNLOAD_POLL_MS = 1000
 
 const KEEP_AWAKE_TAG = 'peersky-ai-voice'
+const NO_SOURCES: Array<{ n: number, url: string, title: string }> = []
 const ORB = 168
 
-export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, slow, task = '', onClose, onOpenSettings, onOpenUrl }: Props) {
+export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, slow, task = '', sources = NO_SOURCES, onClose, onOpenSettings, onOpenUrl }: Props) {
   const colors = isDark ? dark : light
   const [view, setView] = useState<View_>({ state: 'starting', heard: '', said: '', muted: false, error: '' })
   const [reduceMotion, setReduceMotion] = useState(false)
@@ -404,7 +407,7 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
           {view.said !== '' && (
             <AIMarkdown
               colors={{ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.button, code: colors.button }}
-              sources={[]}
+              sources={sources}
               streaming={state === 'thinking' || state === 'speaking'}
               text={view.said}
               textStyle={styles.said}

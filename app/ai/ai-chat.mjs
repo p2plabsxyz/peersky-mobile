@@ -910,8 +910,10 @@ export const AI_ANSWER_NOW = 'The person has answered your question. Give the an
 // What the model is told for a question asked in voice mode, where the
 // answer is read aloud as it comes, and how long that answer may be: a
 // spoken reply is a few sentences, and a long one kept the phone busy and
-// the person waiting.
-export const AI_VOICE = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in one to three short sentences of plain speech. No lists, headings, tables, code or links.'
+// the person waiting. PeerSky Desktop's words. Links are allowed: told
+// none, a model asked for a link said it could not find one. A link shows
+// on the voice screen to tap, and is never read out (speech-text.mjs).
+export const AI_VOICE = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in one to three short sentences of plain speech. No lists, headings, tables or code.'
 export const AI_VOICE_MAX_TOKENS = 256
 
 // The services an answer points to (PeerSky's rule, in PeerSky Desktop's
@@ -935,7 +937,7 @@ export const AI_PRIVACY_PUBLIC = 'The public mesh is on, so when their own devic
 // app in PeerSky (internal-apps-registry.mjs). Settings has no address on
 // the phone, so its steps are words.
 export const AI_ACTIONS = "You can't press buttons, open apps or change settings. When asked to, say so in one short sentence, then give the steps with the app's link: [P2PMD](peersky://p2p/p2pmd/), [PeerChat](peersky://p2p/peerchat/), [Hyperdrive](peersky://p2p/hyperdrive/), [PeerTunes](peersky://p2p/peertunes/) or [AI Chat](peersky://p2p/ai-chat/). For settings, the steps are: tap the menu button at the bottom of the screen, then Settings."
-// The voice note for such an ask: links are allowed, for those steps.
+// The voice note for such an ask: steps, each with its app's link.
 export const AI_VOICE_ACTIONS = 'The person is talking with you out loud, and your answer is read to them by a voice. Answer in plain speech, with no headings, tables or code.'
 
 // Questions where an answer names a service: maps, places and directions,

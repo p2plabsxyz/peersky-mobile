@@ -1230,7 +1230,7 @@ describe('asked to do something in the browser', () => {
       // Each link is one the answer can show.
       assert.equal(parseInline(link)[0].type, 'link', link)
     }
-    // In voice mode, links are allowed for those steps, and only then.
+    // In voice mode, the steps come with their apps' links.
     const voice = aiSystemText({ voice: true, question: 'Open P2PMD' })
     assert.equal(voice.split('\n\n')[0], AI_VOICE_ACTIONS)
     assert.ok(voice.includes(AI_ACTIONS))

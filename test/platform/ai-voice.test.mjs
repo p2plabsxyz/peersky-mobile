@@ -54,6 +54,41 @@ describe('voice mode words', () => {
     assert.equal(spokenSentence('Paris is the capital [1]. (Source: [2], [3])', 'en'), 'Paris is the capital.')
   })
 
+  // A link in a spoken answer shows on the screen to tap; aloud, a link is
+  // its words and an address is left out, never read letter by letter.
+  test('a link is said as its words, and an address is never read out', () => {
+    assert.equal(spokenSentence('Buy one at [Example Paper](https://example.com/notebooks/a5?ref=9x2k).', 'en'), 'Buy one at Example Paper.')
+    for (const address of ['https://example.com/notebooks/a5?ref=9x2k', 'www.example.com', 'www.example.com/notebooks', 'example.com/notebooks/a5', 'shop.example.co.uk/a5-ruled', '<https://example.com/a5>', '(example.com/a5)']) {
+      assert.equal(spokenSentence(`See ${address} for one.`, 'en'), 'See for one.', address)
+    }
+    assert.equal(spokenSentence('See [example.com/notebooks](https://example.com/notebooks) for one.', 'en'), 'See for one.')
+    // A site's name alone is said as a person says it, and words with a
+    // slash stay.
+    assert.equal(spokenSentence('Example.com sells them, and/or a shop near you, 24/7.', 'en'), 'Example.com sells them, and/or a shop near you, twenty-four/seven.')
+  })
+
+  test('a piece of speech is never cut inside a link or an address', () => {
+    const pieces = (text, step) => {
+      const feed = new SentenceFeed()
+      const out = []
+      for (let i = 0; i < text.length; i += step) out.push(...feed.push(text.slice(i, i + step)))
+      return [...out, ...feed.flush()]
+    }
+    for (const step of [1, 7, 1000]) {
+      // The first piece goes at a comma, but not one in the link's words.
+      assert.deepEqual(pieces('You can find a ruled one at [Paper, Pens and More](https://example.com/notebooks/a5), and it costs $4.', step),
+        ['You can find a ruled one at [Paper, Pens and More](https://example.com/notebooks/a5),', 'and it costs $4.'], String(step))
+      // Nor before an "and" in them, nor at a dot in them.
+      assert.deepEqual(pieces('A good place to look for a plain paper notebook today is the [Paper and Notebook Co. Store](https://example.com/a5) online. It ships.', step),
+        ['A good place to look for a plain paper notebook today is the [Paper and Notebook Co. Store](https://example.com/a5) online.', 'It ships.'], String(step))
+      // A long address goes whole, after the words before it.
+      const address = 'https://example.com/notebooks/' + 'a5'.repeat(160)
+      const said = pieces(`Buy it here: ${address} today.`, step)
+      assert.deepEqual(said, ['Buy it here:', address, 'today.'], String(step))
+      assert.deepEqual(said.map((piece) => spokenSentence(piece, 'en')), ['Buy it here:', '', 'today.'])
+    }
+  })
+
   test('the voice reads text in the language its script says, else the one heard, else English', () => {
     assert.equal(speechLang('Привет'), 'ru')
     assert.equal(speechLang('नमस्ते'), 'hi')
@@ -319,15 +354,28 @@ describe('voice mode on a phone with little memory', () => {
     assert.match(view, /letGo: \(\) => \{ if \(!keep\) void releaseSpeechToText\(\) \}/)
   })
 
-  test('a spoken question gets a short spoken answer, thinking off, searched only when it clearly needs the web', async () => {
+  // "In voice mode, find and give me a link for it says it cannot find it.
+  // Typed, the same question finds it and gives the link." With the globe
+  // on, voice mode never searched, and was told to give no links.
+  test('a spoken question gets a short spoken answer, thinking off, searched as the globe is set, links allowed', async () => {
     assert.equal(AI_VOICE_MAX_TOKENS, 256)
     assert.match(AI_VOICE, /one to three short sentences/)
+    // PeerSky Desktop's words (voice-mode.js VOICE_ANSWERS): links are allowed.
+    assert.match(AI_VOICE, /No lists, headings, tables or code\.$/)
+    assert.doesNotMatch(AI_VOICE, /link/i)
     assert.equal(aiSystemText({ voice: true }), AI_VOICE)
     assert.equal(aiSystemText({ voice: true, ask: 'first', memory: 'x' }).split('\n\n')[0], AI_VOICE)
     assert.doesNotMatch(aiSystemText({ ask: 'first' }), /talking with you out loud/)
     const chat = await read('app/ai/AIChatScreen.tsx')
     assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{\n\s+voice: true,/)
-    assert.match(chat, /if \(voice\) search = false/)
+    // The globe goes with a spoken question as with a typed one: only a
+    // question about the past, or one that asks first, is not searched.
+    const ask = chat.slice(chat.indexOf('  async function ask ('), chat.indexOf('  async function askForPicture'))
+    assert.doesNotMatch(ask, /voice[^\n]*search = false|search = [^\n]*voice/)
+    assert.equal(ask.match(/search = false/g).length, 2)
+    assert.match(ask, /if \(fromMemory\) \{\n\s+search = false/)
+    assert.match(ask, /if \(askMode === 'first'\) \{\n\s+run\.auto = false\n\s+search = false/)
+    assert.match(ask, /: search && askMode !== 'answer' \? \{ search: true, locale: getLanguage\(\) \} : \{ autoSearch: true, locale: getLanguage\(\) \}/)
     assert.match(chat, /aiSystemText\(\{\n\s+ask: askMode,\n\s+voice,/)
     assert.match(chat, /\.\.\.\(voice \? \{ maxTokens: AI_VOICE_MAX_TOKENS, think: false \} : asksForSite\(question\) \? \{ maxTokens: SITE_MAX_TOKENS \} : \{\}\)/)
   })
@@ -710,7 +758,14 @@ describe('voice mode on the phone', () => {
   test('links in a spoken answer open in PeerSky, and the chat keeps them', async () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /<AIMarkdown[\s\S]{0,400}text=\{view\.said\}[\s\S]{0,120}onOpenUrl=\{onOpenUrl\}/)
+    // A web answer's [n] open its pages there too, as in the chat, until
+    // the next question.
+    assert.match(view, /<AIMarkdown[^>]+sources=\{sources\}/)
+    assert.doesNotMatch(view, /sources=\{\[\]\}/)
     const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /const voiceShown = voiceVisible && voiceAskedRef\.current \? messages\.find\(\(message\) => message\.id === voiceAskedRef\.current\?\.answerId\) : undefined\n\s+const voiceSources = answerSources\(voiceShown\?\.search\)/)
+    assert.match(chat, /<VoiceMode[\s\S]{0,400}sources=\{voiceSources\}/)
+    assert.match(chat, /const sources = answerSources\(search\)/)
     assert.match(chat, /onOpenUrl=\{\(url\) => \{\n\s+setVoiceVisible\(false\)\n\s+onOpenUrl\(url\)\n\s+\}\}/)
     // The answer is heard from the start: PeerSky's own answer ends at once,
     // and voice mode waited in Thinking for good when it was told too late.
