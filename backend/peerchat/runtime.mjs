@@ -149,7 +149,7 @@ export async function deletePeerChatProfile ({
   run = RUN_ID
 } = {}) {
   const peerChat = await getService()
-  const { sdk, stateFilePath, storagePath } = peerChat
+  const { sdk, stateFilePath, storagePath, incomingPath } = peerChat
   const roomKeys = await peerChat.leaveAllRooms()
   // Rooms left earlier kept their messages here too, so every room log on
   // the phone goes, not only the rooms in the list.
@@ -169,6 +169,8 @@ export async function deletePeerChatProfile ({
   for (const roomKey of known) await clearRoomDrive(sdk, roomKey)
   if (emptied.length > 0) rememberEmptiedRoomLogs(storagePath, emptied, run)
   removeFile(stateFilePath)
+  // A desktop's PeerChat kept for the next start would bring it all back.
+  if (incomingPath) removeFile(incomingPath)
   removeFile(getAttachmentCacheDirectory(storagePath))
   return { ok: true }
 }

@@ -354,6 +354,7 @@
   "This code is not valid.": "Bu kod geçerli değil.",
   "This opens an email to the people who build PeerSky, with your prompt and what Local AI wrote. Nothing is sent until you send it.": "Bu, PeerSky'ı geliştirenlere isteminizi ve yerel yapay zekânın yazdıklarını içeren bir e-posta açar. Siz göndermedikçe hiçbir şey gönderilmez.",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "PeerChat'i PeerSky Masaüstü'nde mi kullanıyorsunuz? Burada aynı ad ve sohbetler olsun diye masaüstünde Cihaz bağla'yı açın, Buradan gönder'i seçin ve bu telefonun kodunu tarayın.",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "PeerChat masaüstünden gelmedi. Masaüstünden yeniden gönderin.",
   "Violent or graphic pictures": "Şiddet içeren veya rahatsız edici resimler",
   "Violent or graphic pictures: Off": "Şiddet içeren veya rahatsız edici resimler: Kapalı",
   "Violent or graphic pictures: On": "Şiddet içeren veya rahatsız edici resimler: Açık",

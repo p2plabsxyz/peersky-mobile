@@ -10,6 +10,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { PeerChatService } from '../../backend/peerchat/service.mjs'
+import { resetChatSealKey, setChatSealKey } from '../../backend/hyper/sealed-file.mjs'
 import { derivePeerChatTopic } from '../../backend/peerchat/protocol.mjs'
 import { roomProof } from '../../backend/peerchat/room-proof.mjs'
 import {
@@ -157,6 +158,77 @@ test('a desktop\'s PeerChat left by a restore is taken once: its name with @mobi
   assert.equal(restarted.getProfile().displayName, 'ada@mobile')
   assert.equal(restarted.link.key, link.key)
   await restarted.close()
+})
+
+// His desktop's PeerChat went missing on his phone after Link Device, and the
+// file it came in was gone by then: it went whether or not what it brought
+// was saved.
+test('a desktop\'s PeerChat that could not be saved stays for the next start', async (t) => {
+  const storagePath = await tempDir(t)
+  const incomingPath = path.join(storagePath, PEERCHAT_INCOMING_FILE)
+  await writeFile(incomingPath, JSON.stringify(makeTransfer({
+    link: createLink('desktop'),
+    label: 'mobile',
+    profile: { username: 'ada', bio: '', avatar: null, at: 100 },
+    rooms: [{ roomKey: DESKTOP_ROOM, name: 'Desktop room', createdAt: 10 }]
+  })))
+  t.after(resetChatSealKey)
+
+  // No chat key, as on a phone whose key is held back: nothing is written.
+  setChatSealKey('', { state: 'locked' })
+  const first = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(first.getProfile().displayName, 'ada@mobile')
+  assert.equal(existsSync(incomingPath), true)
+  await first.close()
+
+  resetChatSealKey()
+  const second = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(second.getProfile().displayName, 'ada@mobile')
+  assert.equal(second.rooms.has(DESKTOP_ROOM), true)
+  assert.equal(second.hasMissedTransfer(), false)
+  assert.equal(existsSync(incomingPath), false)
+  await second.close()
+
+  const third = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(third.getProfile().displayName, 'ada@mobile')
+  await third.close()
+})
+
+test('a desktop\'s PeerChat that cannot be read is never removed unread, and PeerChat says it did not come', async (t) => {
+  const storagePath = await tempDir(t)
+  const incomingPath = path.join(storagePath, PEERCHAT_INCOMING_FILE)
+  await writeFile(incomingPath, '{"version":1,"label":')
+
+  const service = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(existsSync(incomingPath), true)
+  assert.equal(service.hasMissedTransfer(), true)
+  await service.close()
+})
+
+test('a transfer that brought no name says so until a name is set', async (t) => {
+  const storagePath = await tempDir(t)
+  const incomingPath = path.join(storagePath, PEERCHAT_INCOMING_FILE)
+  await writeFile(incomingPath, JSON.stringify({
+    ...makeTransfer({ link: createLink('desktop'), label: 'mobile', profile: null, rooms: [] }),
+    profile: { username: 'not <a> name' }
+  }))
+
+  const service = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(service.getProfile().username, '')
+  assert.equal(service.hasMissedTransfer(), true)
+  // Read and saved: nothing more to take from it.
+  assert.equal(existsSync(incomingPath), false)
+  await service.close()
+
+  const restarted = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(restarted.hasMissedTransfer(), true)
+  restarted.setProfile({ username: 'ada' })
+  assert.equal(restarted.hasMissedTransfer(), false)
+  await restarted.close()
+
+  const named = await new PeerChatService({ sdk: createFakeSdk(), storagePath, incomingPath }).start()
+  assert.equal(named.hasMissedTransfer(), false)
+  await named.close()
 })
 
 test('sends its name with the label and a proof only the person\'s devices can check', async (t) => {

@@ -354,6 +354,7 @@
   "This code is not valid.": "此代码无效。",
   "This opens an email to the people who build PeerSky, with your prompt and what Local AI wrote. Nothing is sent until you send it.": "这会打开一封发给 PeerSky 开发者的电子邮件，里面有你的提示词和本地 AI 写的内容。在你发送之前，不会发送任何内容。",
   "Using PeerChat on PeerSky Desktop? To have the same name and chats here, open Link Device on the desktop, choose Send from here and scan this phone's code.": "在 PeerSky 桌面版上用 PeerChat？要在这里使用同一个名字和同样的聊天，请在电脑上打开“关联设备”，选择“从这里发送”，然后扫描这部手机的代码。",
+  "PeerChat did not come over from the desktop. Send it again from the desktop.": "PeerChat 没有从电脑传过来。请在电脑上再发送一次。",
   "Violent or graphic pictures": "暴力或血腥图片",
   "Violent or graphic pictures: Off": "暴力或血腥图片：关闭",
   "Violent or graphic pictures: On": "暴力或血腥图片：开启",

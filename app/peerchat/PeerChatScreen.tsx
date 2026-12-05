@@ -394,6 +394,8 @@ export type PeerChatResponse = {
   pendingDirectMessages?: PeerChatDirectInvite[]
   blockedPeers?: PeerChatBlockedPeer[]
   unreadTotal?: number
+  // A desktop's PeerChat a restore brought did not come through.
+  missedTransfer?: boolean
   mediaType?: 'image' | 'video' | 'audio'
   mediaUrl?: string
   localUri?: string
@@ -601,6 +603,8 @@ export function PeerChatScreen ({
   const [showIntro, setShowIntro] = useState(false)
   const [isReady, setIsReady] = useState(false)
   const [isInitialized, setIsInitialized] = useState(false)
+  // A desktop's PeerChat that a restore brought did not come through.
+  const [missedTransfer, setMissedTransfer] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [moderationWarning, setModerationWarning] = useState<string | null>(null)
@@ -1092,6 +1096,7 @@ export function PeerChatScreen ({
         setPendingDirectMessages(response.pendingDirectMessages || [])
         setBlockedPeers(response.blockedPeers || [])
         versionRef.current = Number.isSafeInteger(response.version) ? response.version as number : -1
+        setMissedTransfer(response.missedTransfer === true)
         setIsInitialized(true)
         setIsReady(true)
       })
@@ -1337,6 +1342,7 @@ export function PeerChatScreen ({
         if (Number.isSafeInteger(response.version)) versionRef.current = response.version as number
         if (!response.rooms) return
         if (response.profile) setProfile((current) => mergePeerChatProfile(current, response.profile))
+        setMissedTransfer(response.missedTransfer === true)
         setRooms(response.rooms)
         setPendingDirectMessages(response.pendingDirectMessages || [])
         setBlockedPeers(response.blockedPeers || [])
@@ -2951,6 +2957,16 @@ export function PeerChatScreen ({
     )
   }
 
+  // Said on both first screens, where the person looks for the desktop's
+  // chats after a restore.
+  const missedTransferNote = missedTransfer && !profile?.username
+    ? (
+      <Text accessibilityRole='alert' style={[styles.missedTransfer, { color: colors.danger }]}>
+        {t('PeerChat did not come over from the desktop. Send it again from the desktop.')}
+      </Text>
+      )
+    : null
+
   if (showIntro) {
     // The link sits wherever the language puts it in the sentence.
     const [termsBefore, termsAfter] = textAround(
@@ -2962,6 +2978,7 @@ export function PeerChatScreen ({
         <ScrollView contentContainerStyle={styles.introContent}>
           <Image source={PEERCHAT_ICON} style={styles.introLogo} />
           <Text style={[styles.introTitle, { color: colors.text }]}>{t('Chat directly with your peers')}</Text>
+          {missedTransferNote}
           <View style={styles.introPoints}>
             {PEERCHAT_INTRO_POINTS.map((point, index) => (
               <View key={point} style={styles.introPointRow}>
@@ -3023,6 +3040,7 @@ export function PeerChatScreen ({
         >
           <Image source={PEERCHAT_ICON} style={styles.onboardingLogo} />
           <Text style={[styles.onboardingTitle, { color: colors.text }]}>{t('Set up your profile')}</Text>
+          {missedTransferNote}
           <Text style={[styles.onboardingHelper, { color: colors.muted }]}>{t('Choose the name other peers will see in rooms and direct messages.')}</Text>
           {/* PeerChat comes to a phone only when a desktop sends to it, not
               when the phone sends: a name made here would be a second person. */}
@@ -6388,6 +6406,7 @@ const styles = StyleSheet.create({
   actionSubmitText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
   disabled: { opacity: 0.45 },
   error: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  missedTransfer: { alignSelf: 'center', fontSize: 14, fontWeight: '700', lineHeight: 20, marginBottom: 16, marginTop: 8, maxWidth: 340, textAlign: 'center' },
   sectionHeading: { alignItems: 'center', columnGap: 10, flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 },
   requestsButton: { marginLeft: 'auto', paddingVertical: 2 },
   requestsButtonText: { fontSize: 13, fontWeight: '700' },
