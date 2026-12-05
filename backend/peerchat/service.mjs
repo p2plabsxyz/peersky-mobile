@@ -4183,9 +4183,10 @@ export class PeerChatService {
         this.bumpVersion()
         return
       }
+      let last
       if (entry?.type === 'reaction' && entry.emoji) {
         const sender = String(entry.sender || '').slice(0, 200)
-        room.lastMessage = {
+        last = {
           sender,
           senderName: sender.toLowerCase() === this.localId
             ? 'You'
@@ -4193,20 +4194,28 @@ export class PeerChatService {
           message: `reacted ${entry.emoji}`,
           timestamp: normalizePeerChatTimestamp(entry.ts)
         }
-        this.schedulePersist()
-        this.bumpVersion()
-        return
+      } else {
+        if (!entry?.ct) return
+        const message = this.entryToMessage(entry, roomKey)
+        last = {
+          sender: message.sender,
+          senderName: message.senderName,
+          // A file's message is its hyper:// address, which says nothing in a
+          // chat list or a notification. See attachment-label.mjs.
+          message: message.fileName ? attachmentLabel(message.fileName).slice(0, 120) : message.message.slice(0, 120),
+          timestamp: message.timestamp
+        }
       }
-      if (!entry?.ct) return
-      const message = this.entryToMessage(entry, roomKey)
-      room.lastMessage = {
-        sender: message.sender,
-        senderName: message.senderName,
-        // A file's message is its hyper:// address, which says nothing in a
-        // chat list or a notification. See attachment-label.mjs.
-        message: message.fileName ? attachmentLabel(message.fileName).slice(0, 120) : message.message.slice(0, 120),
-        timestamp: message.timestamp
-      }
+      // The list shows a chat's newest message, and sorts by it. One that
+      // comes late, as history does from a device that was away, is older:
+      // it goes in the chat and leaves the list as it is. A sender's clock
+      // ahead of this phone's counts as now, or it would hold its chat above
+      // newer ones. A preview from someone blocked since then gives way.
+      const now = Date.now()
+      last.timestamp = Math.min(last.timestamp, now)
+      const shownNow = room.lastMessage
+      if (shownNow && Math.min(shownNow.timestamp, now) > last.timestamp && !this.isPeerBlocked(shownNow.sender)) return
+      room.lastMessage = last
       this.schedulePersist()
       this.bumpVersion()
     } catch {}
