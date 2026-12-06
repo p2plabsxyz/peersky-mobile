@@ -164,6 +164,42 @@ describe('mobile platform runtime configuration', () => {
     assert.equal(infoPlist?.ITSAppUsesNonExemptEncryption, false)
   })
 
+  // Apple granted the managed default browser entitlement for
+  // xyz.p2plabs.peersky. It comes with rules: http and https in the
+  // Info.plist, no Universal Links of its own, and none of the Info.plist keys
+  // below, which Apple rejects a browser for.
+  it('can be the default browser on iOS, within Apple\'s rules for one', async () => {
+    const appJson = JSON.parse(await readFile(repoFile('app.json'), 'utf8'))
+    const ios = appJson.expo?.ios
+    assert.equal(ios?.entitlements?.['com.apple.developer.web-browser'], true)
+    assert.equal(ios?.entitlements?.['com.apple.developer.associated-domains'], undefined)
+    assert.equal(ios?.associatedDomains, undefined)
+    for (const key of [
+      'NSPhotoLibraryUsageDescription',
+      'NSLocationAlwaysUsageDescription',
+      'NSLocationAlwaysAndWhenInUseUsageDescription',
+      'NSHomeKitUsageDescription',
+      'NSBluetoothAlwaysUsageDescription',
+      'NSBluetoothPeripheralUsageDescription',
+      'NSHealthShareUsageDescription',
+      'NSHealthUpdateUsageDescription',
+      'NSHealthClinicalHealthRecordsShareUsageDescription'
+    ]) {
+      assert.equal(ios?.infoPlist?.[key], undefined, key)
+    }
+    assert.ok(appJson.expo.plugins.includes('./plugins/with-hyper-links'))
+    const { addWebSchemesToInfoPlist } = require('../../plugins/with-hyper-links.js')
+    const schemes = addWebSchemesToInfoPlist({}).CFBundleURLTypes.flatMap((type) => type.CFBundleURLSchemes)
+    assert.deepEqual(schemes, ['http', 'https'])
+
+    // Settings > General > Default browser is on both phones. iOS has no
+    // link to the choice itself, so the row opens the Settings app, where
+    // Apps, Default Apps, Browser App lists PeerSky (checked on iOS 26.5).
+    const general = await readFile(repoFile('app/settings/General.tsx'), 'utf8')
+    assert.match(general, /\{\(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\) && \(\s*<SettingsSection title=\{t\('Default browser'\)\}>/)
+    assert.match(general, /if \(Platform\.OS === 'ios'\) await Linking\.openSettings\(\)\s*else await Linking\.sendIntent\('android\.settings\.MANAGE_DEFAULT_APPS_SETTINGS'\)/)
+  })
+
   it('includes store build profiles and user-facing policy links', async () => {
     const easJson = JSON.parse(await readFile(repoFile('eas.json'), 'utf8'))
     const settings = await readFile(repoFile('app/settings/SettingsScreen.tsx'), 'utf8')

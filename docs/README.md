@@ -78,6 +78,7 @@
     - PeerSky in the share sheet: a link shared from another app opens in it
     - Add to Home Screen, which puts a page on the home screen with its own icon
   - [x] iPhone
+    - PeerSky as the default browser
     - An App Store link opens the App Store, a site sending you there included, after asking unless you tapped it
     - Home screen widgets: PeerSky, with web search, the P2P apps and your bookmarks; Local AI, the bar that opens AI Chat ready for a question; and PeerTunes, with what is playing
     - Quick actions on the app icon: Paste and Go, New Tab, New Incognito Tab and App Icon
