@@ -42,6 +42,15 @@ describe('PeerSky help on the phone: what it answers', () => {
     for (const [question, heading] of cases) assert.equal(headings(question)[0], heading, question)
   })
 
+  // iOS got the default browser entitlement in 1.1.0 (build 9), so the
+  // steps are for both phones, with the iPhone's last taps in its Settings app
+  // (checked on iOS 26.5: Apps, Default Apps, Browser App).
+  test('says how to make PeerSky the default browser on an iPhone too', () => {
+    const help = aiPeerskyHelp('how do I make PeerSky my default browser on my iPhone')
+    assert.match(help, /- Default browser: "General", "Default browser", "Choose"\. On an iPhone or iPad that opens the Settings app: tap "Apps", "Default Apps", "Browser App", then "PeerSky"\./)
+    assert.doesNotMatch(help, /Default browser \(Android\)/)
+  })
+
   // Two of the person's devices that can't reach each other go through a
   // computer of theirs (peer-llm's relay), as PRIVACY.md says: only
   // computers do it, and a split never runs that way.

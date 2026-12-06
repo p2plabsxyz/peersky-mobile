@@ -195,7 +195,7 @@ Tap the menu button (three dots) at the bottom, then "Settings".
 - Search engine: "General", "Search engine".
 - Language: "General", "Language".
 - Theme: "Appearance", "Theme" ("System default", "Light" or "Dark"). "Address bar" puts it at the top or bottom.
-- Default browser (Android): "General", "Default browser".
+- Default browser: "General", "Default browser", "Choose". On an iPhone or iPad that opens the Settings app: tap "Apps", "Default Apps", "Browser App", then "PeerSky".
 
 ## Ads and trackers
 
