@@ -27,11 +27,12 @@ import {
   planPhoneBackup,
   PHONE_BACKUP_FORMAT,
   resolvePhoneEntry,
-  stagePhoneBackupFile
+  stagePhoneBackupFile,
+  validatePhoneManifest
 } from '../../backend/backup/phone-backup.mjs'
 import { commitStagedRestore, RESTORE_STAGING_DIR } from '../../backend/backup/restore.mjs'
 import { getDeviceKeys } from '../../backend/backup/device-keys.mjs'
-import { parsePairingCode, createPairingCode } from '../../backend/backup/pairing-code.mjs'
+import { parsePairingCode, parseTransferLink, createPairingCode } from '../../backend/backup/pairing-code.mjs'
 import { classifyLinkDeviceCode, createMobilePairingCode } from '../../app/settings/identity-pairing.mjs'
 
 const SWARM_OFF = { bootstrap: [], port: 0 }
@@ -278,6 +279,37 @@ describe('phone backups', () => {
   })
 })
 
+// A tablet's backup says so, for a restore to say iPad or Android tablet.
+// Nothing else changes: an older PeerSky checks the same version, format and
+// kind, reads only the fields it knows, and opens the file as before.
+describe('a backup made on a tablet', () => {
+  it('says so, and an older PeerSky opens it as a phone\'s', async (t) => {
+    const [phoneOne, phoneTwo, outDir] = await withTempDirs(t, 3)
+    await createPhone(phoneOne, t)
+    const tabletPath = join(outDir, 'tablet.peersky')
+    const phonePath = join(outDir, 'phone.peersky')
+    const made = { storagePath: phoneOne, passphrase: PASSPHRASE, peerskyVersion: '1.2.3', platform: 'android' }
+    await createPhoneBackup({ ...made, outPath: tabletPath, tablet: true })
+    await createPhoneBackup({ ...made, outPath: phonePath })
+
+    const tabletManifest = readBackupFileManifest(tabletPath)
+    const phoneManifest = readBackupFileManifest(phonePath)
+    assert.equal(tabletManifest.tablet, true)
+    assert.equal('tablet' in phoneManifest, false)
+    for (const field of ['version', 'format', 'kind', 'deviceType', 'platform', 'peerskyVersion']) {
+      assert.equal(tabletManifest[field], phoneManifest[field], field)
+    }
+    assert.equal(validatePhoneManifest(tabletManifest), 'peersky-encrypted-backup')
+
+    assert.equal(inspectPhoneBackupFile(tabletPath).tablet, true)
+    assert.equal(inspectPhoneBackupFile(phonePath).tablet, false)
+    const staged = await stagePhoneBackupFile({ filePath: tabletPath, stagingPath: join(phoneTwo, RESTORE_STAGING_DIR), passphrase: PASSPHRASE })
+    assert.equal(staged.about.tablet, true)
+    assert.equal(staged.about.platform, 'android')
+    assert.ok(staged.names.includes('browser-bookmarks.json'))
+  })
+})
+
 describe('phone to phone transfer', () => {
   async function pair (t) {
     const [phoneOne, phoneTwo, outDir] = await withTempDirs(t, 3)
@@ -372,9 +404,9 @@ describe('phone to phone transfer', () => {
     const key = 'ab'.repeat(32)
     const nonce = 'cd'.repeat(16)
 
-    assert.deepEqual(parsePairingCode(`peersky-identity:${key}?nonce=${nonce}&deviceType=mobile`), { encryptionPublicKey: key, nonce, deviceType: 'mobile', chat: false, notes: false })
+    assert.deepEqual(parsePairingCode(`peersky-identity:${key}?nonce=${nonce}&deviceType=mobile`), { encryptionPublicKey: key, nonce, deviceType: 'mobile', chat: false, notes: false, link: false })
     // The desktop puts deviceType first.
-    assert.deepEqual(parsePairingCode(`peersky-identity:${key.toUpperCase()}?deviceType=desktop&nonce=${nonce}`), { encryptionPublicKey: key, nonce, deviceType: 'desktop', chat: false, notes: false })
+    assert.deepEqual(parsePairingCode(`peersky-identity:${key.toUpperCase()}?deviceType=desktop&nonce=${nonce}`), { encryptionPublicKey: key, nonce, deviceType: 'desktop', chat: false, notes: false, link: false })
     // A device that takes PeerChat or P2PMD notes in a transfer says so, this
     // phone included.
     assert.equal(parsePairingCode(`peersky-identity:${key}?deviceType=desktop&nonce=${nonce}&chat=1`).chat, true)
@@ -382,6 +414,8 @@ describe('phone to phone transfer', () => {
     assert.equal(parsePairingCode(`peersky-identity:${key}?deviceType=desktop&notes=1&nonce=${nonce}`).notes, true)
     assert.equal(parsePairingCode(createPairingCode(key, nonce, 'mobile')).chat, true)
     assert.equal(parsePairingCode(createPairingCode(key, nonce, 'mobile')).notes, true)
+    // And a device link in place of the private drive key.
+    assert.equal(parsePairingCode(createPairingCode(key, nonce, 'mobile')).link, true)
     assert.equal(parsePairingCode('hyper://abc'), null)
     assert.throws(() => parsePairingCode(`peersky-identity:${key}?nonce=short`), /damaged/)
     assert.equal(createPairingCode(key, nonce, 'tablet'), '')
@@ -391,6 +425,18 @@ describe('phone to phone transfer', () => {
     assert.equal(classifyLinkDeviceCode('https://example.com').kind, 'invalid')
     assert.equal(classifyLinkDeviceCode(`peersky-identity:${key}?nonce=xyz`).kind, 'invalid')
     assert.equal(classifyLinkDeviceCode('').kind, 'empty')
+
+    // A link is checked by its real form before anything is fetched: he gave
+    // it hyper://abcd, and it failed only once fetched.
+    const drive = 'yhdoqba8yhdoqba8yhdoqba8yhdoqba8yhdoqba8yhdoqba8yhdo'
+    assert.equal(parseTransferLink(` hyper://${drive}/transfer.peersky\n`), `hyper://${drive}/transfer.peersky`)
+    assert.equal(parseTransferLink(`hyper://${drive}/backup.zip`), `hyper://${drive}/backup.zip`)
+    assert.equal(parseTransferLink(`hyper://${'0f'.repeat(32)}`), `hyper://${'0f'.repeat(32)}`)
+    for (const text of ['hyper://abcd', 'hyper://abcd/transfer.peersky', `hyper://${drive}y`, `hyper://${drive.slice(0, 51)}l`, `hyperr://${drive}`, `https://${drive}`, `hyper://${drive}/a b`, `hyper://${drive}/${'a'.repeat(5000)}`]) {
+      assert.equal(parseTransferLink(text), null, text)
+      assert.deepEqual(classifyLinkDeviceCode(text), { kind: 'invalid', error: 'This code is not valid.' }, text)
+    }
+    assert.deepEqual(classifyLinkDeviceCode(`peersky-identity:${key}?nonce=xyz`), { kind: 'invalid', error: 'This code is not valid.' })
   })
 })
 

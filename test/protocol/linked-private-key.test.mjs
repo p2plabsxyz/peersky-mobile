@@ -138,7 +138,9 @@ describe('private uploads use the key the desktop sent', () => {
     const gate = screen.slice(screen.indexOf('function choosePrivate'), screen.indexOf('async function uploadFile'))
     assert.match(gate, /if \(hasLinkedIdentity\(\)\) \{\s*void uploadFile\('private', source\)/)
     assert.match(gate, /'Link PeerSky Desktop first'/)
-    assert.match(gate, /\{ text: t\('This device only'\), onPress: \(\) => void uploadFile\('device', source\) \}/)
+    // Only Cancel or Link Device: This device only is not offered in its place.
+    assert.doesNotMatch(gate, /This device only/)
+    assert.match(gate, /\{ text: t\('Cancel'\), style: 'cancel' \}/)
     assert.match(gate, /\{ text: t\('Link Device'\), onPress: onOpenLinkDevice \}/)
 
     const app = await read('app/index.tsx')

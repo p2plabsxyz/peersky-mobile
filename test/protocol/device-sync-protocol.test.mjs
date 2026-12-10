@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
+  checkDeviceSyncLinkProof,
   checkDeviceSyncProof,
+  deviceSyncLink,
+  deviceSyncLinkProof,
   deviceSyncProof,
   deviceSyncTopic,
   helloFrame,
   MAX_ANNOUNCED_DRIVES,
   MAX_DEVICE_SYNC_FRAME_BYTES,
   parseDeviceSyncFrame,
-  proofFrame
+  proofFrame,
+  readDeviceSyncLink,
+  tookMark
 } from '../../backend/hyper/device-sync-protocol.mjs'
 
 const KEY = '0f'.repeat(32)
@@ -23,6 +28,37 @@ describe('device sync protocol', () => {
     assert.equal(deviceSyncTopic(KEY).toString('hex'), 'e702b30ef6aaa58eb3694a8888c6ddeda12383813d5121dec0db65df9b9c3cc8')
     assert.equal(deviceSyncProof(KEY, HANDSHAKE, SENDER), '8beb43aaede8fa35e6b0558e88ebeae7c1b3e809c00a68ec98e698fdae438c6c')
     assert.equal(deviceSyncTopic(Buffer.from(KEY, 'hex')).toString('hex'), deviceSyncTopic(KEY).toString('hex'))
+  })
+
+  // A device link is the topic and the proof key, so a phone with one makes
+  // the very proof a phone with the key makes. The desktop pins the same.
+  test('a device link makes the same proof, and the took mark matches the desktop', () => {
+    const link = deviceSyncLink(KEY)
+    assert.equal(link.topic.toString('hex'), 'e702b30ef6aaa58eb3694a8888c6ddeda12383813d5121dec0db65df9b9c3cc8')
+    assert.equal(link.proofKey.toString('hex'), '2f4a72e27e93b162ada67603c2a50ba4674d042a435575db9e5bbb5bb3f60957')
+    assert.equal(deviceSyncLinkProof(link.proofKey, HANDSHAKE, SENDER), '8beb43aaede8fa35e6b0558e88ebeae7c1b3e809c00a68ec98e698fdae438c6c')
+    assert.equal(checkDeviceSyncLinkProof(link.proofKey, HANDSHAKE, SENDER, deviceSyncProof(KEY, HANDSHAKE, SENDER)), true)
+    assert.equal(checkDeviceSyncLinkProof(link.proofKey, HANDSHAKE, OTHER, deviceSyncProof(KEY, HANDSHAKE, SENDER)), false)
+    assert.equal(tookMark(OTHER), '103416ed6c48d159d18c8933f404abddac99ae97b2baf3ae086a95f871b67e15')
+    assert.equal(tookMark('nope'), '')
+    // Neither half gives the key back.
+    assert.notEqual(link.proofKey.toString('hex'), KEY)
+
+    const read = readDeviceSyncLink({ topic: link.topic.toString('hex'), proofKey: link.proofKey.toString('hex') })
+    assert.equal(read.topic.toString('hex'), link.topic.toString('hex'))
+    assert.equal(read.proofKey.toString('hex'), link.proofKey.toString('hex'))
+    assert.equal(readDeviceSyncLink({ topic: 'aa' }), null)
+    assert.equal(readDeviceSyncLink(null), null)
+  })
+
+  test('a proof says when the device has a link, and a hello which send it took', () => {
+    const proof = deviceSyncProof(KEY, HANDSHAKE, SENDER)
+    assert.deepEqual(parseDeviceSyncFrame(proofFrame(proof, { link: true })), { t: 'proof', proof, link: true })
+    assert.deepEqual(parseDeviceSyncFrame(JSON.stringify({ t: 'proof', proof, link: 'yes' })), { t: 'proof', proof })
+    const took = tookMark(OTHER)
+    assert.deepEqual(parseDeviceSyncFrame(helloFrame({ device: 'phone', took })), { t: 'hello', device: 'phone', drives: [], metered: false, took })
+    assert.equal(JSON.parse(helloFrame({ device: 'phone', took: 'x'.repeat(64) })).took, undefined)
+    assert.deepEqual(parseDeviceSyncFrame(JSON.stringify({ t: 'hello', device: 'phone', drives: [], took: 42 })), { t: 'hello', device: 'phone', drives: [], metered: false })
   })
 
   test('the topic is not the key, and another key meets elsewhere', () => {

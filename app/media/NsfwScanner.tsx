@@ -16,15 +16,16 @@ import {
   SAFETY_SCRIPT_FILE
 } from './nsfw-scanner-page.mjs'
 import {
-  combineMediaVerdicts,
   MEDIA_UNSCANNED,
-  verdictFromPredictions,
-  verdictFromSafety
+  mediaVerdict,
+  settleWithin
 } from './media-moderation.mjs'
-import { setUploadScanner, type UploadAsset } from './upload-gate'
+import { setUploadScanner, type MediaChecks, type UploadAsset } from './upload-gate'
 
 // A phone should not be stuck on a picture that will not decode. The gate
-// treats a timeout as unscanned, the same as a classifier that fell over.
+// treats a timeout as unscanned, the same as a classifier that fell over. One
+// deadline for the whole check, from the moment it is asked for: waiting for
+// the classifier to start, shrinking the picture, and the classifier.
 const SCAN_TIMEOUT_MS = 20_000
 // Above this it is almost certainly not a photo a canvas can take, and pushing
 // tens of megabytes of base64 across the bridge would stall the app.
@@ -35,17 +36,38 @@ type Pending = {
   timer: ReturnType<typeof setTimeout>
   // What goes to the page, kept so it can go again to a page that restarted.
   request: string
+  checks?: MediaChecks
 }
 
 // Module scope on purpose. The send path screens what you are about to upload
 // and the receive path screens what arrived, and a peer running a modified
 // build is exactly why the second one has to exist. Both go through here.
 let liveWebView: WebView | null = null
-// Whether the page has said its classifier is loaded. A picture posted to a
-// page that is not listening is never answered, so it waits for this.
-let classifierReady = false
+// Whether the classifier page is on its way, loaded, or not coming. A picture
+// posted to a page that is not listening is never answered, so it waits for
+// 'ready'. One asked about while the page starts, as a picture arriving in a
+// chat opened just after launch is, waits for it too: it used to go through
+// unchecked. With no page coming there is nothing to wait for.
+type ScannerState = 'off' | 'starting' | 'ready' | 'failed'
+let scannerState: ScannerState = 'off'
 const pending = new Map<string, Pending>()
 let nextId = 0
+
+function timeLeft (deadline: number) {
+  return Math.max(0, deadline - Date.now())
+}
+
+// Posting can fail while a page is torn down. The scan then waits for the next
+// page, or for its deadline.
+function post (request: string) {
+  try {
+    liveWebView?.postMessage(request)
+  } catch {}
+}
+
+function settleAll (verdict: string) {
+  for (const id of [...pending.keys()]) settle(id, verdict)
+}
 
 function settle (id: string, verdict: string) {
   const entry = pending.get(id)
@@ -55,31 +77,71 @@ function settle (id: string, verdict: string) {
   entry.resolve(verdict)
 }
 
+/**
+ * The verdict on a picture: allowed, blocked, graphic or unscanned. It always
+ * answers, by SCAN_TIMEOUT_MS after it was asked at the latest, and never
+ * throws. A picture someone sent shows "Checking this picture" until this
+ * answers, so a check that never ended kept it there for good, through every
+ * refresh. checks is what mediaChecksFor gives; left out, both run.
+ */
 export async function scanMedia (asset: {
   uri?: string
   base64?: string
   mimeType?: string
   size?: number
-}) {
+}, checks?: MediaChecks) {
+  const deadline = Date.now() + SCAN_TIMEOUT_MS
+  try {
+    return await scanBefore(asset, deadline, checks)
+  } catch {
+    return MEDIA_UNSCANNED
+  }
+}
+
+async function scanBefore (asset: {
+  uri?: string
+  base64?: string
+  mimeType?: string
+  size?: number
+}, deadline: number, checks?: MediaChecks) {
   // Video needs frames pulled out of it, which needs a decoder this does not
   // have yet. Pictures are what actually get posted.
   const declared = asset.mimeType || ''
   if (declared.startsWith('video/') || declared === 'image/svg+xml') return MEDIA_UNSCANNED
   if ((asset.size ?? 0) > MAX_SCANNED_BYTES) return MEDIA_UNSCANNED
-  if (!liveWebView) return MEDIA_UNSCANNED
+  if (scannerState === 'off' || scannerState === 'failed') return MEDIA_UNSCANNED
 
-  // Files and bare bytes both go through the decoder. It turns anything the
-  // platform can open into one JPEG, so a HEIC is judged, not waved through,
-  // and shrinks it to the model's size before it crosses the bridge. P2PMD
-  // hands over whole photos as base64, and posting those at full size outlasted
-  // the scan timeout, so they went through unscanned.
+  // Within the deadline too. The decoder had no end of its own: a picture it
+  // could not finish reading kept the check waiting before its timer started.
+  const base64 = await settleWithin(shrinkForClassifier(asset), timeLeft(deadline), '')
+  if (!base64) return MEDIA_UNSCANNED
+
+  const id = String(++nextId)
+  return await new Promise<string>((resolve) => {
+    const timer = setTimeout(() => {
+      pending.delete(id)
+      resolve(MEDIA_UNSCANNED)
+    }, timeLeft(deadline))
+    const request = JSON.stringify({ id, dataUrl: `data:image/jpeg;base64,${base64}` })
+    pending.set(id, { resolve, timer, request, checks })
+    if (scannerState === 'ready') post(request)
+  })
+}
+
+// Files and bare bytes both go through the decoder. It turns anything the
+// platform can open into one JPEG, so a HEIC is judged, not waved through,
+// and shrinks it to the model's size before it crosses the bridge. P2PMD
+// hands over whole photos as base64, and posting those at full size outlasted
+// the scan timeout, so they went through unscanned. The JPEG as base64, or ''
+// for anything it cannot open. It tidies up after itself even when the scan
+// stopped waiting for it.
+async function shrinkForClassifier (asset: { uri?: string, base64?: string }) {
   let scratch: File | null = null
   let jpegUri = ''
-  let base64 = ''
   try {
     let sourceUri = asset.uri || ''
     if (!sourceUri) {
-      if (!asset.base64) return MEDIA_UNSCANNED
+      if (!asset.base64) return ''
       scratch = new File(Paths.cache, `nsfw-scan-${Date.now().toString(36)}-${++nextId}`)
       if (scratch.exists) scratch.delete()
       scratch.create()
@@ -91,28 +153,16 @@ export async function scanMedia (asset: {
       .renderAsync()
     const jpeg = await rendered.saveAsync({ base64: true, compress: 0.9, format: SaveFormat.JPEG })
     jpegUri = jpeg.uri
-    base64 = jpeg.base64 || ''
+    return jpeg.base64 || ''
   } catch {
     // Not something the platform can decode, so not something it can judge.
-    return MEDIA_UNSCANNED
+    return ''
   } finally {
     try { scratch?.delete() } catch {}
     // The manipulator always writes the JPEG to a file as well. For a picture
     // someone sent, that copy outlived the chat, Clear all P2P data included.
     try { if (jpegUri) new File(jpegUri).delete() } catch {}
   }
-  if (!base64) return MEDIA_UNSCANNED
-
-  const id = String(++nextId)
-  return await new Promise<string>((resolve) => {
-    const timer = setTimeout(() => {
-      pending.delete(id)
-      resolve(MEDIA_UNSCANNED)
-    }, SCAN_TIMEOUT_MS)
-    const request = JSON.stringify({ id, dataUrl: `data:image/jpeg;base64,${base64}` })
-    pending.set(id, { resolve, timer, request })
-    if (classifierReady) liveWebView?.postMessage(request)
-  })
 }
 
 // All of them are .txt, which Metro already treats as an asset. Giving the
@@ -175,12 +225,13 @@ export const NsfwScanner = memo(function NsfwScanner () {
   // is ready.
   const [generation, setGeneration] = useState(0)
   const restart = useCallback(() => {
-    classifierReady = false
+    scannerState = 'starting'
     setGeneration((value) => value + 1)
   }, [])
 
   useEffect(() => {
     let cancelled = false
+    scannerState = 'starting'
 
     void stageScannerFiles()
       .then((staged) => {
@@ -192,16 +243,19 @@ export const NsfwScanner = memo(function NsfwScanner () {
         // Without the model nothing can be judged. Uploads still work; they are
         // simply unscanned, which is what the gate already assumes.
         console.warn('[nsfw] could not stage the classifier:', error)
+        scannerState = 'failed'
+        settleAll(MEDIA_UNSCANNED)
       })
 
     return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
-    setUploadScanner((asset: UploadAsset) => scanMedia(asset))
+    setUploadScanner((asset: UploadAsset, checks?: MediaChecks) => scanMedia(asset, checks))
     return () => {
       setUploadScanner(null)
-      for (const id of [...pending.keys()]) settle(id, MEDIA_UNSCANNED)
+      scannerState = 'off'
+      settleAll(MEDIA_UNSCANNED)
     }
   }, [])
 
@@ -245,11 +299,12 @@ export const NsfwScanner = memo(function NsfwScanner () {
               console.log('[nsfw] classifier ready')
               // Explicit pictures are still caught without it.
               if (message.safety === false) console.warn('[nsfw] violent or graphic check failed to start:', message.safetyError)
-              classifierReady = true
-              for (const entry of pending.values()) liveWebView?.postMessage(entry.request)
+              scannerState = 'ready'
+              for (const entry of pending.values()) post(entry.request)
             } else {
               console.warn('[nsfw] classifier failed to start:', message.error)
-              for (const id of [...pending.keys()]) settle(id, MEDIA_UNSCANNED)
+              scannerState = 'failed'
+              settleAll(MEDIA_UNSCANNED)
             }
             return
           }
@@ -258,7 +313,7 @@ export const NsfwScanner = memo(function NsfwScanner () {
           // A classifier that could not read the picture has not cleared it.
           settle(message.id, message.error
             ? MEDIA_UNSCANNED
-            : combineMediaVerdicts(verdictFromPredictions(message.predictions), verdictFromSafety(typeof message.safety === 'object' ? message.safety : null)))
+            : mediaVerdict(message.predictions, typeof message.safety === 'object' ? message.safety : null, pending.get(message.id)?.checks))
         }}
         onError={(event) => {
           console.warn('[nsfw] classifier page failed:', event.nativeEvent.description)

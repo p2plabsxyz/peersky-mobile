@@ -30,6 +30,8 @@ type BrowserNavBarProps = {
   canGoBack: boolean
   canGoForward: boolean
   desktopView: boolean
+  // The phone is on its side and a page is open.
+  fullScreenAvailable: boolean
   isBookmarked: boolean
   isDark: boolean
   isHome: boolean
@@ -57,6 +59,7 @@ type BrowserNavBarProps = {
   onBack: () => void
   onBurnTabs: () => void
   onCloseMenu: () => void
+  onEnterFullScreen: () => void
   onForward: () => void
   onGoHome: () => void
   onNewTab: () => void
@@ -94,6 +97,7 @@ export function BrowserNavBar ({
   canGoBack,
   canGoForward,
   desktopView,
+  fullScreenAvailable,
   isBookmarked,
   isDark,
   isHome,
@@ -110,6 +114,7 @@ export function BrowserNavBar ({
   onBack,
   onBurnTabs,
   onCloseMenu,
+  onEnterFullScreen,
   onForward,
   onGoHome,
   onNewTab,
@@ -277,6 +282,7 @@ export function BrowserNavBar ({
         }}
         // With another button in its place on the bar, burning moves here.
         {...(burnsFromMenu(toolbarButton) ? { onBurnTabs: () => afterMenuCloses(onBurnTabs) } : {})}
+        {...(fullScreenAvailable ? { onEnterFullScreen: () => afterMenuCloses(onEnterFullScreen) } : {})}
         onNewTab={onNewTab}
         onNewIncognitoTab={onNewIncognitoTab}
         onOpenBookmarks={onOpenBookmarks}

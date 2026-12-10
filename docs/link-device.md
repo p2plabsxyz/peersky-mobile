@@ -6,10 +6,11 @@ It is the only way PeerSky data moves. The app keeps it out of iCloud, computer 
 
 ## The screen
 
-- **This device**, the person's other devices, then **Sync with another device**. The other devices are the ones met under the private files key, listed as Desktop or Phone with when each was last online (see Private files on your other devices in [hyper.md](hyper.md)). **Sync with another device** is one sheet for both directions. *Receive here* shows this phone's pairing code; *Send from here* is for scanning the other device's. The scan decides what happens either way: a pairing code (`peersky-identity:`) means "send this phone there", and a `hyper://` code is a transfer another device has ready for this one. A desktop's pairing code sends the tabs and bookmarks to that desktop.
+- **This device**, named as what it is: iPhone, iPad, Android phone, or Android tablet on an Android device whose short side is 600 dp or more (`isTablet` in `app/tablet.ts`). Then the person's other devices, then **Sync with another device**. The other devices are the ones met under the private files key, listed as Desktop or Phone with when each was last online (see Private files on your other devices in [hyper.md](hyper.md)). **Sync with another device** is one sheet for both directions. *Receive here* shows this phone's pairing code; *Send from here* is for scanning the other device's. The scan decides what happens either way: a pairing code (`peersky-identity:`) means "send this phone there", and a `hyper://` code is a transfer another device has ready for this one. A desktop's pairing code sends the tabs and bookmarks to that desktop. Copy code instead marks the first step done, as going to scan does, and it stays done while that code works (15 minutes), after the sheet is closed or PeerSky restarted: the backend keeps the mark beside the code (`markPairingNonceTaken` in `backend/backup/pairing-nonce.mjs`), and a new code starts undone. Tapping the done step shows the code again, to copy or scan. A code meant for the other tab asks first ("Looks like you want to send from this device") and switches only on Switch. For a desktop's code it also says what each way does: sending from the phone gives the desktop its pages and bookmarks, and the desktop's PeerChat, private files and identity reach a phone only when the desktop sends. PeerChat's name form says the same, so a name made there is not mistaken for the desktop's. One that is neither, `hyper://abcd` say, says "This code is not valid." right above Scan code and Paste code: a link must be `hyper://` and a drive key of 52 z-base-32 or 64 hex characters (`parseTransferLink` in `backend/backup/pairing-code.mjs`), which the backend checks again.
 - **Save a backup file** and **Restore from a backup file**.
 - **Get the desktop browser**.
 - **Remove my data from this phone**, for handing a phone on or finishing a move. Websites' cookies and storage go with it (and with a restore), so whoever gets the phone is not signed in anywhere as you. Settings, P2P Data, Clear all P2P data takes this phone's identity too (its Link Device keys, a desktop's identity and private files key, and the list of your other devices, which stop syncing with it), but keeps tabs, bookmarks, history, downloads and settings.
+- On an iPad or an Android tablet (`isTablet` in `app/tablet.ts`), the lines that say this phone say this device: the **This device** section with **Remove my data from this device**, the backup lines, and the ask before removing. Settings, P2P Data names that row the same way.
 
 ## What moves
 
@@ -29,7 +30,7 @@ A phone backup restored somewhere, or a phone-to-phone transfer, carries the Hyp
 
 ## One phone per identity
 
-Two phones holding the same identity write the same chat feeds and split them. After moving to a new phone, remove your data from the old one. The sheet says so once a send is done.
+Two phones holding the same identity write the same chat feeds and split them. After you link a new phone, remove your data from the old one (Link Device, Remove my data from this phone). The sheet says so once a send is done.
 
 ## P2PMD notes on your phone and desktops
 
@@ -74,6 +75,7 @@ payload              secretstream header, then [u32 LE length][ciphertext] frame
 ```
 
 - The key comes from the passphrase through Argon2id (64 MiB, 3 passes). The manifest carries the salt, the parameters, and a short keyed hash of the key, so a wrong passphrase is told apart from a damaged file.
+- The manifest also says what made the file: `platform` (ios or android), and `tablet: true` only on an iPad or an Android tablet, so a restore says "Made on an iPad" or "Made on an Android tablet". The format version stays: an older PeerSky reads only the fields it knows and opens such a file as before (`test/protocol/phone-backup.test.mjs`).
 - The payload is XChaCha20-Poly1305 secretstream: every 64 KiB frame is authenticated, and the last one is marked, so a file cut short is caught instead of half restored.
 - Inside the payload is a run of records, `[u32 LE header length][header JSON][file bytes]`, ending with `{ "type": "end" }`. Files stream from disk to disk and are never held in memory whole.
 
@@ -148,10 +150,11 @@ Once linked, private files no longer need a send to reach the desktop: the two m
 - Everything is decrypted into `Documents/.peersky-restore-staging` first. Cancelling the confirmation deletes it.
 - A staged restore carries an id, and confirming or cancelling names it, so a dialog that has gone stale can never put a different restore in place.
 - On confirm, only the restored top-level entries are swapped in, all or nothing, with the old ones put back if any move fails. Everything else in Documents stays where it is. This used to rename the whole documents folder away and keep a short list, and that folder also holds bookmarks, history, settings and downloads.
-- A journal is written before the first move. If the app is killed part way, the next start undoes the swap before any store is opened. Once every entry is in place the old copies are renamed to a trash folder, which marks the restore finished, so a crash while deleting them is not mistaken for a restore to undo.
+- A journal is written before the first move. If the app is killed part way, the next start undoes the swap before any store is opened, and what was placed goes back to staging. Once every entry is in place the old copies are renamed to a trash folder, which marks the restore finished, so a crash while deleting them is not mistaken for a restore to undo.
+- Confirming a desktop's transfer marks its staging folder confirmed (`.confirmed.json`) before any store closes. They take a moment to close, and iOS stops the backend the moment PeerSky leaves the screen, so a phone closed before the swap used to throw the restore away on its next start, and a desktop's PeerChat never came. Now the next start puts a confirmed restore in place whole, before any store opens, and finishes it as a confirm does (private drives adopted, the pairing code used up, the desktop told). One not confirmed, or missing a part, is still thrown away. A phone restore is not marked: it brings the app's own files (tabs, settings, history), which the app has read by the time the backend starts and would write back over the new ones.
 - Restoring a store also clears what depends on it: the offline list beside it, and the adopted store beside the private one.
 - Each restored store gets a fresh `CORESTORE` device file. A copied one refuses to open ("Invalid device file, was moved unsafely"), and with none at all the storage layer takes the folder for an old layout and moves everything it does not recognise into `db/`, including PeerChat's state and the P2PMD snapshots.
-- The app switches to a screen asking for a restart before the data is replaced, not after: the screens on show hold the old data, and PeerChat writes its state as it closes. The screen stays until the app is started again. iOS cannot restart an app, and on newer Android `BackHandler.exitApp()` only sends it to the background.
+- The app switches to a screen asking for a restart before the data is replaced, not after: the screens on show hold the old data, and PeerChat writes its state as it closes. It says Working... and to keep PeerSky open until the backend is done, and only then to close PeerSky. The screen stays until the app is started again. iOS cannot restart an app, and on newer Android `BackHandler.exitApp()` only sends it to the background.
 
 ## Keeping it safe while it runs
 
@@ -188,8 +191,8 @@ Once linked, private files no longer need a send to reach the desktop: the two m
 | `RPC_IDENTITY_RESTORE_FROM_HYPER` (31) | `{ hyperUrl }` | `{ ok, restoreId, source: 'desktop' \| 'phone', sas, restoredFiles, contents }` |
 | `RPC_IDENTITY_CONFIRM_RESTORE` (32) | `{ restoreId }` | `{ ok, requiresRestart: true, source, privateDriveRestored, ... }` |
 | `RPC_BACKUP_ESTIMATE` (33) | `{}` | `{ ok, bytes, contents }` |
-| `RPC_BACKUP_CREATE` (34) | `{ outPath, passphrase, peerskyVersion, platform }` | `{ ok, path, bytes, contents }` |
-| `RPC_BACKUP_INSPECT` (35) | `{ path }` | `{ ok, kind, createdAt, platform, contents, sizeBytes, needsPassphrase }` |
+| `RPC_BACKUP_CREATE` (34) | `{ outPath, passphrase, peerskyVersion, platform, tablet }` | `{ ok, path, bytes, contents }` |
+| `RPC_BACKUP_INSPECT` (35) | `{ path }` | `{ ok, kind, createdAt, platform, tablet, contents, sizeBytes, needsPassphrase }` |
 | `RPC_BACKUP_RESTORE_FILE` (36) | `{ path, passphrase }` | `{ ok, restoreId, restoredFiles, contents, about }` |
 | `RPC_IDENTITY_SEND` (37) | `{ pairingCode, peerskyVersion, platform }` | `{ ok, url, verificationCode, expiresAt, bytes, deviceType, sent }`; `sent` counts tabs, bookmarks, private drives and PeerChat rooms for a desktop |
 | `RPC_IDENTITY_SEND_STOP` (38) | `{}` | `{ ok }` |

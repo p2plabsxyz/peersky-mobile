@@ -65,6 +65,8 @@
   - [x] Reader View: a page's article on its own, in one column, at a text size you pick, with nothing from the page running
   - [x] Page zoom per tab, website text size, and pinch zoom on sites that block it
   - [x] Desktop view, printing and sharing a page
+  - [x] Full screen, from the menu with the phone on its side: the address bar, the bottom bar and the status bar go, and on Android its own bars too. A tap on the page shows the way out, and going back (the edge swipe, or Back on Android) leaves full screen first
+    - A site's own full screen button works as it does in the phone's own browser, on an iPad too
   - [x] Send to Your Devices: puts the page in your PeerChat chat with yourself, for your desktop or another phone
   - [x] Press and hold a link, a picture or a video: open it in a new or background tab, preview it, download it, copy or share it
   - [x] Burn Tabs and Data: closes every tab and clears history and cached data in one press
@@ -75,6 +77,8 @@
     - PeerSky in the share sheet: a link shared from another app opens in it
     - Add to Home Screen, which puts a page on the home screen with its own icon
   - [x] iPhone
+    - PeerSky as the default browser
+    - An App Store link opens the App Store, a site sending you there included, after asking unless you tapped it
     - Home screen widgets: PeerSky, with search, the P2P apps and your bookmarks, and PeerTunes, with what is playing
     - Quick actions on the app icon: Paste and Go, New Tab, New Incognito Tab and App Icon
 
@@ -115,6 +119,8 @@
   - [x] Keep a folder offline, with pause, resume and progress, and an option to download only on Wi-Fi
   - [x] Recent, with what you uploaded and fetched
   - [x] From your devices: private files from your other devices show up here on their own, and this phone's show up there, with a copy kept on your desktop
+  - [x] What your other devices add shows New, with a count on the Hyperdrive shortcut until you look
+  - [x] Show files, folders or both, and search by name once a list passes ten
 
 - [x] P2PMD (`peersky://p2p/p2pmd/`):
 
@@ -145,7 +151,7 @@
     - Whoever made a room can remove anyone from it, and the removal reaches everyone in the room
     - Removing somebody moves the room to a new key that everyone else follows on their own, so the person removed cannot read on
     - Block or report anyone, from a message or their profile
-    - Groups hold back threats, slurs and adult links, and refuse explicit, violent or graphic pictures before they are sent
+    - Groups hold back threats, slurs and adult links, and refuse explicit, violent or graphic pictures before they are sent; whoever made a group picks which of these checks it keeps
   - [x] Works on the same Wi-Fi with no internet
   - [x] The same profile and rooms on your phone and desktops, each device named after you
   - [x] A chat per browser tab
@@ -192,7 +198,10 @@ and owns the browser's state. A Bare worklet (`backend/`) runs the
 peer-to-peer side: one Hyper node that every feature shares, the PeerChat
 service, the Holesail tunnel, and small HTTP servers that only listen on
 `127.0.0.1`. The two talk over `bare-rpc`, with the command IDs in
-`backend/rpc/commands.mjs`.
+`backend/rpc/commands.mjs`. As published, `bare-rpc` kept every request it had
+sent, and its answer, for as long as the app ran: with a busy PeerChat room
+open, about 40 MB a minute. `patches/bare-rpc+0.2.13.patch` lets a request go
+once it is answered.
 
 ```mermaid
 flowchart TB

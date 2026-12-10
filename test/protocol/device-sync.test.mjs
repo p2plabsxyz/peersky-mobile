@@ -8,8 +8,8 @@ import { create as createSDK } from 'hyper-sdk'
 import createTestnet from 'hyperdht/testnet.js'
 import Hyperdrive from 'hyperdrive'
 import { attachDeviceSync, listDriveTop } from '../../backend/hyper/device-sync.mjs'
-import { deviceSyncTopic } from '../../backend/hyper/device-sync-protocol.mjs'
-import { readDeviceSyncState, resetDeviceSyncStateCache } from '../../backend/hyper/device-sync-state.mjs'
+import { deviceSyncLink, deviceSyncTopic, tookMark } from '../../backend/hyper/device-sync-protocol.mjs'
+import { newDeviceFileCount, readDeviceSyncState, resetDeviceSyncStateCache } from '../../backend/hyper/device-sync-state.mjs'
 
 const hex = (buffer) => Buffer.from(buffer).toString('hex')
 
@@ -122,12 +122,17 @@ test('a phone and a desktop with one private key find each other and keep each o
   // What is in the other's private drive, without opening anything by hand.
   await until(() => listing(phone, desktop.id).some((item) => item.name === 'report.pdf'), { what: 'the desktop file on the phone' })
   await until(() => listing(desktop, phone.id).some((item) => item.name === 'hello.txt'), { what: 'the phone file on the desktop' })
-  assert.deepEqual(listing(desktop, phone.id)[0], { type: 'file', name: 'hello.txt', path: '/hello.txt', byteLength: 14 })
+  assert.deepEqual(listing(desktop, phone.id)[0], { type: 'file', name: 'hello.txt', path: '/hello.txt', byteLength: 14, addedAt: 0 })
+  // What the phone had when they met is not new to the desktop.
+  assert.equal(newDeviceFileCount(desktop.stateDirectory), 0)
 
   // A new private upload shows up on its own, newest first.
   const photo = randomBytes(64 * 1024)
   await phone.drive.put('/photo.jpg', photo)
   await until(() => listing(desktop, phone.id)[0]?.name === 'photo.jpg', { what: 'a new phone upload on the desktop' })
+  // A new one is, until the desktop's Hyperdrive app shows it.
+  assert.equal(newDeviceFileCount(desktop.stateDirectory), 1)
+  assert.deepEqual(listing(desktop, phone.id).map((item) => [item.name, item.addedAt > 0]), [['photo.jpg', true], ['hello.txt', false]])
 
   // The desktop keeps a copy of the phone's files, to open with the phone gone.
   const copyOnDesktop = await desktop.opened.get(phone.id)
@@ -246,6 +251,16 @@ test('the top of a drive lists newest first and stops at its limits', async (t) 
   const limited = await listDriveTop(drive, { maxItems: 2 })
   assert.equal(limited.items.length, 2)
   assert.equal(limited.truncated, true)
+
+  // Where each item sits in the drive, and how long the drive was: what is
+  // written after a listing sits at its version or later.
+  const before = await listDriveTop(drive, { keepSeq: true })
+  assert.equal(before.version, drive.version)
+  assert.ok(before.items.every((item) => item.seq < before.version))
+  await drive.put('/c.txt', Buffer.from('c'))
+  const after = await listDriveTop(drive, { keepSeq: true })
+  assert.ok(after.items.find((item) => item.name === 'c.txt').seq >= before.version)
+  assert.ok(after.items.find((item) => item.name === 'b.txt').seq < before.version)
 })
 
 test('two devices that join at the same moment still find each other', { timeout: 60000 }, async (t) => {
@@ -391,4 +406,68 @@ test('it looks for the other devices only while none is connected', { timeout: 6
   phoneSync.announce()
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(looks, before)
+})
+
+// He left private files out of a desktop's send, and the phone never met the
+// desktop: it had no key to meet under, so My devices said not connected for
+// good. With a device link the two meet, and no drive goes either way.
+test('a phone with a device link meets the desktop, says which send it took, and nothing private goes either way', { timeout: 60000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'peersky-device-link-'))
+  const testnet = await createTestnet(3)
+  const key = randomBytes(32)
+  const closers = []
+  t.after(async () => {
+    for (const close of closers.reverse()) await close().catch(() => {})
+    await testnet.destroy()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  const phone = await makeDevice(root, 'phone', testnet, randomBytes(32))
+  closers.push(() => phone.sdk.close())
+  const desktop = await makeDevice(root, 'desktop', testnet, key)
+  closers.push(() => desktop.sdk.close())
+  await desktop.drive.put('/report.pdf', Buffer.from('from the desktop'))
+
+  const made = deviceSyncLink(key)
+  const mark = tookMark('0c'.repeat(32))
+  const phoneSync = attachDeviceSync(phone.sdk, {
+    link: { topic: made.topic.toString('hex'), proofKey: made.proofKey.toString('hex') },
+    stateDirectory: phone.stateDirectory,
+    device: 'phone',
+    // Never listed with a link.
+    ownDrives: () => [{ id: phone.id, key: 'cd'.repeat(32) }],
+    openDrive: (id, driveKey) => phone.openDrive(id, driveKey),
+    took: () => mark,
+    logger: { warn () {} }
+  })
+  assert.notEqual(phoneSync, null)
+  closers.push(() => phoneSync.close())
+  await phoneSync.flushed()
+  const heard = []
+  const desktopSync = attachDeviceSync(desktop.sdk, {
+    identityKey: key,
+    stateDirectory: desktop.stateDirectory,
+    device: 'desktop',
+    ownDrives: () => [{ id: desktop.id }],
+    openDrive: (id, driveKey) => desktop.openDrive(id, driveKey),
+    mirror: true,
+    onTook: (took, from) => heard.push({ took, type: from.type }),
+    logger: { warn () {} }
+  })
+  closers.push(() => desktopSync.close())
+
+  const [seenByPhone] = await until(() => devicesSeenBy(phone).length ? devicesSeenBy(phone) : null, { what: 'the phone to meet the desktop' })
+  assert.equal(seenByPhone.type, 'desktop')
+  assert.equal(seenByPhone.files, false)
+  assert.deepEqual(seenByPhone.drives, [], 'the desktop listed its private drive to a phone with a link')
+  const [seenByDesktop] = await until(() => devicesSeenBy(desktop).length ? devicesSeenBy(desktop) : null, { what: 'the desktop to meet the phone' })
+  assert.equal(seenByDesktop.type, 'phone')
+  assert.equal(seenByDesktop.files, false)
+  assert.deepEqual(seenByDesktop.drives, [])
+  await until(() => phoneSync.online.size === 1 && desktopSync.online.size === 1, { what: 'both to be online' })
+  await until(() => heard.length > 0, { what: 'the desktop to hear the phone took its send' })
+  assert.deepEqual(heard[0], { took: mark, type: 'phone' })
+  await new Promise((resolve) => setTimeout(resolve, 800))
+  assert.equal(phone.opened.size, 0)
+  assert.equal(desktop.opened.size, 0)
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 
+import { burnGeometry, burnMotion, burnPlan, PLACE_WAIT_MS, startAfter } from './burn-plan.mjs'
 import { tapFeedback } from './haptics'
 import { t } from './i18n/i18n.mjs'
 
@@ -16,15 +17,6 @@ import { t } from './i18n/i18n.mjs'
 const BURN_BIRD = require('../assets/images/burn-bird.png')
 
 const BIRD_SIZE = 168
-// How long the fire takes to come up the screen. It keeps that speed on up and
-// off the top.
-const RISE_MS = 650
-// How far up the fire is when the tabs burn: the screen is all but covered, so
-// they go under it rather than in view.
-const BURN_AT = 0.85
-// Below the fire's body, embers fading to nothing, so the screen comes back
-// from the bottom up as the fire leaves rather than under a hard edge.
-const TAIL = 220
 
 // One flame in a 100 by 140 box: a round belly, a tip that leans and curls,
 // and a smaller tongue breaking away on one side. The heart is its hot core.
@@ -46,8 +38,6 @@ const FRONT_ROW: Flame[] = [
   [0, 112, true, 1], [52, 130, false, 2], [108, 104, true, 0], [162, 136, false, 1],
   [218, 114, true, 2], [272, 128, false, 0], [330, 108, true, 1], [386, 122, false, 2]
 ]
-// Where the fire's body starts once it is up, as a share of the screen.
-const FIRE_TOP = 0.3
 // Sparks: [across the tile, size, how far up it drifts, which beat carries it].
 const SPARKS: Array<[number, number, number, number]> = [
   [30, 4, 190, 0], [88, 3, 150, 1], [140, 5, 230, 2], [204, 3, 170, 0],
@@ -60,35 +50,58 @@ const SPARKS: Array<[number, number, number, number]> = [
  * fire goes on up and off the top, leaving the tabs gone behind it.
  *
  * `onBurn` runs once the fire covers the screen, so the old tabs are never seen
- * going. With Reduce Motion on there is nothing to watch: it burns at once.
+ * going, and the fire goes once what it did is on the screen. With Reduce
+ * Motion or Remove animations on, it fades in and out where it stands
+ * (app/burn-plan.mjs).
  */
 export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone: () => void }) {
   const { height, width } = useWindowDimensions()
+  // Up the screen, then off the top, each from 0 to 1. Apart, so the going
+  // can be started while the coming is still on its way.
+  const rise = useRef(new Animated.Value(0)).current
+  const away = useRef(new Animated.Value(0)).current
   // 0 below the screen, 1 covering it, 2 gone off the top.
-  const travel = useRef(new Animated.Value(0)).current
+  const travel = useRef(Animated.add(rise, away)).current
+  // The whole fire, faded in and out when it stands still, else always 1.
+  const presence = useRef(new Animated.Value(1)).current
   const bird = useRef(new Animated.Value(0)).current
   const shake = useRef(new Animated.Value(0)).current
   const beats = useRef([0, 1, 2].map(() => new Animated.Value(0))).current
   const drifts = useRef([0, 1, 2].map(() => new Animated.Value(0))).current
   const callbacks = useRef({ onBurn, onDone })
   callbacks.current = { onBurn, onDone }
-  const fireTop = Math.round(height * FIRE_TOP)
-  const bodyHeight = height - fireTop + TAIL
-  // How far the fire goes to be off the top, all of it, tail included.
-  const leave = -(fireTop + bodyHeight)
-  // The two legs of the trip, up the screen and off the top, in points.
-  const legs = useRef({ rise: height, away: -leave })
-  legs.current = { rise: height, away: -leave }
+  const { fireTop, bodyHeight, leave } = burnGeometry(height)
+  const heightRef = useRef(height)
+  heightRef.current = height
+  // Whether the fire has been laid out on the screen yet, and what waits on it.
+  const placed = useRef<{ done: boolean, then: (() => void) | null }>({ done: false, then: null })
+  // Set with the burn, so it lands in the same render as the tabs going, and
+  // the fire's going is started after that render: see burnPlan.
+  const [burned, setBurned] = useState(false)
+  const goRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    if (burned) goRef.current?.()
+  }, [burned])
 
   useEffect(() => {
     let active = true
-    let animation: Animated.CompositeAnimation | null = null
+    let lit = false
+    const running: Animated.CompositeAnimation[] = []
+    const run = (animation: Animated.CompositeAnimation, done?: () => void) => {
+      running.push(animation)
+      animation.start(done)
+    }
     let burnTimer: ReturnType<typeof setTimeout> | null = null
-    let burned = false
+    let placeWait: ReturnType<typeof setTimeout> | null = null
     const burn = () => {
-      if (burned || !active) return
-      burned = true
-      callbacks.current.onBurn()
+      if (lit || !active) return
+      lit = true
+      try {
+        callbacks.current.onBurn()
+      } finally {
+        setBurned(true)
+      }
     }
     // Three flickers of different lengths, so no two flames keep step.
     const flickering = Animated.parallel(beats.map((beat, index) => Animated.loop(Animated.sequence([
@@ -100,70 +113,115 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
       Animated.timing(drift, { duration: 900, easing: Easing.out(Easing.quad), toValue: 1, useNativeDriver: true }),
       Animated.timing(drift, { duration: 0, toValue: 0, useNativeDriver: true })
     ]))))
+    const finish = () => {
+      flickering.stop()
+      drifting.stop()
+      if (active) callbacks.current.onDone()
+    }
+    // The fire's clock starts once it is on the screen and a frame has gone
+    // by. Started as it mounted, a slow first frame (the first burn after
+    // PeerSky opens, a busy phone) used up the rise before anything was
+    // drawn, and all that showed was its tail leaving, or nothing.
+    const onScreen = (start: () => void) => {
+      let started = false
+      const go = () => {
+        if (started || !active) return
+        started = true
+        if (placeWait) clearTimeout(placeWait)
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (active) start() }))
+      }
+      // Never left waiting: the tabs only burn under the fire.
+      placeWait = setTimeout(go, PLACE_WAIT_MS)
+      if (placed.current.done) go()
+      else placed.current.then = go
+    }
 
     void AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
       .then((reduceMotion) => {
         if (!active) return
-        if (reduceMotion) {
-          callbacks.current.onBurn()
-          callbacks.current.onDone()
-          return
-        }
+        const motion = burnMotion({ reduceMotion })
+        onScreen(() => {
+          const plan = burnPlan({ height: heightRef.current, motion })
+          const startedAt = Date.now()
+          burnTimer = setTimeout(burn, plan.burnAt)
+          setTimeout(() => { if (active) tapFeedback('heavy') }, plan.shakeAt)
+          // Picks up where the coming ends, or at once if the burn took longer.
+          goRef.current = () => {
+            goRef.current = null
+            const wait = Math.max(0, plan.goAt - (Date.now() - startedAt))
+            const fading = plan.motion === 'still'
+            // Faded in by now; the value the fade starts from is set, since
+            // only the native side knows where an animation left it.
+            if (fading) presence.setValue(1)
+            run(Animated.timing(fading ? presence : away, {
+              duration: wait + plan.go,
+              easing: startAfter(wait, plan.go),
+              toValue: fading ? 0 : 1,
+              useNativeDriver: true
+            }), finish)
+          }
 
-        flickering.start()
-        drifting.start()
-        // Up the screen and off the top at one speed, as one animation on the
-        // native side. It used to slow to a stop, wait, and set off again, and
-        // the wait grew with the burn itself: the second half could only start
-        // once the JS thread was done closing tabs and clearing data.
-        const { rise, away } = legs.current
-        const riseShare = rise / (rise + away)
-        const steady = (time: number) => time <= riseShare
-          ? time / riseShare / 2
-          : 0.5 + (time - riseShare) / (1 - riseShare) / 2
-        animation = Animated.timing(travel, { duration: RISE_MS / riseShare, easing: steady, toValue: 2, useNativeDriver: true })
-        Animated.sequence([
-          Animated.delay(RISE_MS * 0.35),
-          Animated.spring(bird, { friction: 5, tension: 120, toValue: 1, useNativeDriver: true })
-        ]).start()
-        Animated.sequence([
-          Animated.delay(RISE_MS * 0.45),
-          Animated.timing(shake, { duration: 70, toValue: 1, useNativeDriver: true }),
-          Animated.timing(shake, { duration: 70, toValue: -1, useNativeDriver: true }),
-          Animated.timing(shake, { duration: 70, toValue: 0.6, useNativeDriver: true }),
-          Animated.timing(shake, { duration: 70, toValue: 0, useNativeDriver: true })
-        ]).start()
-        setTimeout(() => { if (active) tapFeedback('heavy') }, RISE_MS * 0.45)
-        burnTimer = setTimeout(burn, RISE_MS * BURN_AT)
-        animation.start(() => {
-          // In case the fire got there before the timer did.
-          burn()
-          flickering.stop()
-          drifting.stop()
-          if (active) callbacks.current.onDone()
+          if (plan.motion === 'still') {
+            // Up and in place before the first frame, then only faded: no
+            // rising, flickering, sparks or shaking.
+            presence.setValue(0)
+            rise.setValue(1)
+            bird.setValue(1)
+            run(Animated.timing(presence, { duration: plan.come, toValue: 1, useNativeDriver: true }))
+            return
+          }
+
+          // Up the screen at one speed, on the native side, so a busy JS
+          // thread cannot hold it up.
+          run(Animated.timing(rise, { duration: plan.come, easing: Easing.linear, toValue: 1, useNativeDriver: true }))
+          flickering.start()
+          drifting.start()
+          run(Animated.sequence([
+            Animated.delay(plan.birdAt),
+            Animated.spring(bird, { friction: 5, tension: 120, toValue: 1, useNativeDriver: true })
+          ]))
+          run(Animated.sequence([
+            Animated.delay(plan.shakeAt),
+            Animated.timing(shake, { duration: 70, toValue: 1, useNativeDriver: true }),
+            Animated.timing(shake, { duration: 70, toValue: -1, useNativeDriver: true }),
+            Animated.timing(shake, { duration: 70, toValue: 0.6, useNativeDriver: true }),
+            Animated.timing(shake, { duration: 70, toValue: 0, useNativeDriver: true })
+          ]))
         })
       })
 
     return () => {
       active = false
+      goRef.current = null
+      placed.current.then = null
+      if (placeWait) clearTimeout(placeWait)
       if (burnTimer) clearTimeout(burnTimer)
-      animation?.stop()
+      for (const animation of running) animation.stop()
       flickering.stop()
       drifting.stop()
     }
-  }, [beats, bird, drifts, shake, travel])
+  }, [away, beats, bird, drifts, presence, rise, shake])
 
   // Where the body's colours sit when it covers the screen, the tail below.
   const shown = (height - fireTop) / bodyHeight
   const tiles = Array.from({ length: Math.ceil(width / TILE_WIDTH) }, (_, index) => index * TILE_WIDTH)
+  // Only what reaches the screen is drawn: on a phone wider than a tile most
+  // of the second one is past the right edge, and each flame is a drawing of
+  // its own that the first frame has to make.
+  const reachesScreen = (left: number, [middle, size]: Flame) => left + middle - size * FLAME_WIDTH_PER_HEIGHT / 2 < width
 
   return (
     <Animated.View
       accessibilityLabel={t('Burning tabs')}
       accessibilityLiveRegion='polite'
       pointerEvents='none'
-      style={[StyleSheet.absoluteFill, styles.overlay]}
+      style={[StyleSheet.absoluteFill, styles.overlay, { opacity: presence }]}
+      onLayout={() => {
+        if (placed.current.done) return
+        placed.current.done = true
+        placed.current.then?.()
+      }}
     >
       {/* Darkens the whole screen as the fire comes up. Once it covers the
           screen, the dark goes with the fire instead, above its flames, so the
@@ -186,7 +244,7 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
             top: -height
           }]}
         />
-        {tiles.map((left) => BACK_ROW.map(([middle, size, mirrored, beat], index) => (
+        {tiles.map((left) => BACK_ROW.filter((flame) => reachesScreen(left, flame)).map(([middle, size, mirrored, beat], index) => (
           <FlickeringFlame
             key={`back-${left}-${index}`}
             beat={beats[beat]}
@@ -212,7 +270,7 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
             <Rect fill='url(#burn-body)' height='100' width='10' />
           </Svg>
         </View>
-        {tiles.map((left) => SPARKS.map(([across, size, drift, beat], index) => (
+        {tiles.map((left) => SPARKS.filter(([across]) => left + across < width).map(([across, size, drift, beat], index) => (
           <Animated.View
             key={`spark-${left}-${index}`}
             style={[styles.spark, {
@@ -226,7 +284,7 @@ export function BurnAnimation ({ onBurn, onDone }: { onBurn: () => void, onDone:
             }]}
           />
         )))}
-        {tiles.map((left) => FRONT_ROW.map(([middle, size, mirrored, beat], index) => (
+        {tiles.map((left) => FRONT_ROW.filter((flame) => reachesScreen(left, flame)).map(([middle, size, mirrored, beat], index) => (
           <FlickeringFlame
             key={`front-${left}-${index}`}
             beat={beats[beat]}

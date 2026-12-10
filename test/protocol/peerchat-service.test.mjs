@@ -91,7 +91,10 @@ test('PeerChat persists basic rooms and returns version-aware message snapshots'
   assert.equal(firstSdk.joined.length, 1)
   assert.equal(firstSdk.joined[0], derivePeerChatTopic(room.roomKey).toString('hex'))
   assert.notEqual(firstSdk.joined[0], room.roomKey)
-  assert.equal(snapshot.profile.username, 'Alice Mobile')
+  // The profile is not in it: the screen reads it once, and with its picture
+  // it weighed on every read.
+  assert.equal('profile' in snapshot, false)
+  assert.equal(service.getProfile().username, 'Alice Mobile')
   assert.equal(snapshot.room.name, 'Mobile Room')
   assert.equal(snapshot.messages.length, 1)
   assert.equal(snapshot.messages[0].id, sent.id)
@@ -103,7 +106,8 @@ test('PeerChat persists basic rooms and returns version-aware message snapshots'
     roomKey: room.roomKey,
     version: snapshot.version
   })
-  assert.equal(unchanged.messages, null)
+  // Nothing changed since that version, so nothing comes back.
+  assert.deepEqual(unchanged, { version: snapshot.version })
 
   await service.close()
   const persisted = JSON.parse(await readFile(path.join(storagePath, 'peerchat-mobile.json'), 'utf8'))
@@ -506,20 +510,20 @@ test('PeerChat exposes participant profiles from desktop profile and join frames
     bio: 'Desktop bio',
     avatar
   })
-  assert.deepEqual(service.listRooms()[0].members, [
+  assert.deepEqual(listedMembers(service), [
     { id: service.localId, username: 'Alice Mobile', bio: '', avatar: null, self: true, online: true },
     { id: 'deadbeef', username: 'Desktop User', bio: 'Desktop bio', avatar, self: false, online: true }
   ])
 
   await service.handlePeerMessage(peer, { type: 'profile', username: '<invalid>', bio: '', avatar: null })
-  assert.equal(service.listRooms()[0].members[1].username, 'Desktop User')
-  assert.equal(service.listRooms()[0].members[1].avatar, null)
+  assert.equal(listedMembers(service)[1].username, 'Desktop User')
+  assert.equal(listedMembers(service)[1].avatar, null)
   service.peers.delete(peer.connection)
-  assert.equal(service.listRooms()[0].members[1].online, false)
+  assert.equal(listedMembers(service)[1].online, false)
   await service.close()
 
   const restarted = await new PeerChatService({ sdk: createFakeSdk(), storagePath }).start()
-  assert.deepEqual(restarted.listRooms()[0].members.map(({ id, username, online }) => ({ id, username, online })), [
+  assert.deepEqual(listedMembers(restarted).map(({ id, username, online }) => ({ id, username, online })), [
     { id: restarted.localId, username: 'Alice Mobile', online: true },
     { id: 'deadbeef', username: 'Desktop User', online: false }
   ])
@@ -635,7 +639,10 @@ test('PeerChat persists and synchronizes host-owned room moderation settings', a
   assert.deepEqual(room.moderation, {
     abuseFilter: false,
     nsfwFilter: true,
-    spamRateLimit: 15
+    spamRateLimit: 15,
+    adultDomainFilter: true,
+    explicitMediaFilter: true,
+    graphicMediaFilter: true
   })
 
   const peer = createFakePeer('desktop-peer', 'Desktop', frames)
@@ -660,9 +667,11 @@ test('PeerChat persists and synchronizes host-owned room moderation settings', a
   await client.handlePeerMessage(stranger, {
     type: 'room-meta',
     roomKey: room.roomKey,
-    moderation: { abuseFilter: false, nsfwFilter: false, spamRateLimit: 50 }
+    moderation: { abuseFilter: false, nsfwFilter: false, spamRateLimit: 50, adultDomainFilter: false }
   })
-  assert.deepEqual(client.listRooms()[0].moderation, { abuseFilter: true, nsfwFilter: true, spamRateLimit: 10 })
+  assert.deepEqual(client.listRooms()[0].moderation, {
+    abuseFilter: true, nsfwFilter: true, spamRateLimit: 10, adultDomainFilter: true, explicitMediaFilter: true, graphicMediaFilter: true
+  })
   const hostPeer = createFakePeer('07070707', 'Host')
   hostPeer.rooms = [room.roomKey]
   await client.handlePeerMessage(hostPeer, {
@@ -864,7 +873,7 @@ test('PeerChat lists everyone who has spoken in a room, not just the connected p
 
   await service.close()
   const restarted = await new PeerChatService({ sdk: createFakeSdk(), storagePath }).start()
-  assert.equal(restarted.listRooms()[0].members.some((member) => member.username === 'Bob'), true)
+  assert.equal(listedMembers(restarted).some((member) => member.username === 'Bob'), true)
   assert.equal(restarted.peerJoinedAt(ROOM_KEY, peer.id), null)
   await restarted.close()
 })
@@ -925,7 +934,7 @@ test('PeerChat exchanges room member lists with peers the desktop way', async (t
     }
   })
 
-  const names = service.listRooms()[0].members.map((member) => member.username).sort()
+  const names = listedMembers(service).map((member) => member.username).sort()
   assert.deepEqual(names, ['Alice', 'Carol', 'Dave'])
 
   // A third party does not get to set a join time: that decides which history
@@ -933,7 +942,7 @@ test('PeerChat exchanges room member lists with peers the desktop way', async (t
   assert.equal(service.peerJoinedAt(ROOM_KEY, 'cc00cc00'), null)
 
   // Pictures ride along, so an offline member is not a grey circle.
-  assert.equal(service.listRooms()[0].members.find((m) => m.id === 'cc00cc00').avatar, CAROL_AVATAR)
+  assert.equal(listedMembers(service).find((m) => m.id === 'cc00cc00').avatar, CAROL_AVATAR)
 
   // Someone already lifted out of the feed has a name and nothing else. A peer
   // that knows them fills in the rest rather than being ignored as a duplicate.
@@ -943,7 +952,7 @@ test('PeerChat exchanges room member lists with peers the desktop way', async (t
     roomKey: ROOM_KEY,
     members: { 11002200: { username: 'Eve', bio: 'Back again', avatar: CAROL_AVATAR } }
   })
-  const eve = service.listRooms()[0].members.find((m) => m.id === '11002200')
+  const eve = listedMembers(service).find((m) => m.id === '11002200')
   assert.equal(eve.avatar, CAROL_AVATAR)
   assert.equal(eve.bio, 'Back again')
 
@@ -953,7 +962,7 @@ test('PeerChat exchanges room member lists with peers the desktop way', async (t
     roomKey: ROOM_KEY,
     members: { 11002200: { username: 'Eve', bio: 'Stale', avatar: null } }
   })
-  assert.equal(service.listRooms()[0].members.find((m) => m.id === '11002200').bio, 'Back again')
+  assert.equal(listedMembers(service).find((m) => m.id === '11002200').bio, 'Back again')
 
   // And we hand ours back the same way.
   service.shareMembers(peer, ROOM_KEY)
@@ -1021,13 +1030,13 @@ test('PeerChat keeps everyone who has been in a room, with no limit, after a res
     roomKey: ROOM_KEY,
     members: { cc00cc00: { username: 'JustSomeGuy', bio: '' } }
   })
-  const listed = service.listRooms()[0].members
+  const listed = listedMembers(service)
   assert.equal(listed.length, 253, 'Alice, 250 ghosts, the live peer and the newcomer')
   assert.ok(listed.some((member) => member.username === 'JustSomeGuy'))
   await service.close()
 
   const restarted = await new PeerChatService({ sdk: createFakeSdk(), storagePath }).start()
-  const again = restarted.listRooms()[0].members
+  const again = listedMembers(restarted)
   assert.equal(again.length, 253)
   assert.ok(again.some((member) => member.username === 'JustSomeGuy'))
   await restarted.close()
@@ -2238,7 +2247,7 @@ test('removing somebody takes them out of the member list and keeps them out', a
   })
   assert.deepEqual(service.listRoomMembers(roomKey).map((m) => m.username), ['Akhilesh'])
 
-  const snapshot = service.listRooms().find((room) => room.roomKey === roomKey)
+  const snapshot = service.publicRoom(service.rooms.get(roomKey))
   assert.deepEqual(snapshot.members.map((m) => m.username), ['Akhilesh'])
   assert.equal(snapshot.bans.length, 1)
   await service.close()
@@ -2613,6 +2622,12 @@ test('PeerChat writes nothing once it has closed, so a cleared folder stays gone
   service.setProfile({ username: 'Ada again' })
   await assert.rejects(readFile(path.join(storagePath, 'peerchat-mobile.json'), 'utf8'), { code: 'ENOENT' })
 })
+
+// The people of the first room a list shows, as that room has them open.
+// Lists carry no people (listRooms).
+function listedMembers (service) {
+  return service.publicRoom(service.rooms.get(service.listRooms()[0].roomKey)).members
+}
 
 function createFakeSdk (feeds = new Map(), publicKeyByte = 7) {
   const swarm = new EventEmitter()

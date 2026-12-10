@@ -125,13 +125,13 @@ describe('mobile platform runtime configuration', () => {
       'android.permission.CAMERA',
       'android.permission.CHANGE_WIFI_MULTICAST_STATE',
       'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
       'android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING',
       'android.permission.RECORD_AUDIO'
     ])
     // Template and library permissions nothing in the app uses. Each one is a
     // question a store review asks.
     assert.deepEqual(android?.blockedPermissions, [
-      'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.REQUEST_INSTALL_PACKAGES',
       'android.permission.SYSTEM_ALERT_WINDOW',
@@ -162,6 +162,42 @@ describe('mobile platform runtime configuration', () => {
     // which US export rules leave out. Saying true makes App Store Connect
     // refuse the upload (ITMS-90592) until it has approved documentation.
     assert.equal(infoPlist?.ITSAppUsesNonExemptEncryption, false)
+  })
+
+  // Apple granted the managed default browser entitlement for
+  // xyz.p2plabs.peersky. It comes with rules: http and https in the
+  // Info.plist, no Universal Links of its own, and none of the Info.plist keys
+  // below, which Apple rejects a browser for.
+  it('can be the default browser on iOS, within Apple\'s rules for one', async () => {
+    const appJson = JSON.parse(await readFile(repoFile('app.json'), 'utf8'))
+    const ios = appJson.expo?.ios
+    assert.equal(ios?.entitlements?.['com.apple.developer.web-browser'], true)
+    assert.equal(ios?.entitlements?.['com.apple.developer.associated-domains'], undefined)
+    assert.equal(ios?.associatedDomains, undefined)
+    for (const key of [
+      'NSPhotoLibraryUsageDescription',
+      'NSLocationAlwaysUsageDescription',
+      'NSLocationAlwaysAndWhenInUseUsageDescription',
+      'NSHomeKitUsageDescription',
+      'NSBluetoothAlwaysUsageDescription',
+      'NSBluetoothPeripheralUsageDescription',
+      'NSHealthShareUsageDescription',
+      'NSHealthUpdateUsageDescription',
+      'NSHealthClinicalHealthRecordsShareUsageDescription'
+    ]) {
+      assert.equal(ios?.infoPlist?.[key], undefined, key)
+    }
+    assert.ok(appJson.expo.plugins.includes('./plugins/with-hyper-links'))
+    const { addWebSchemesToInfoPlist } = require('../../plugins/with-hyper-links.js')
+    const schemes = addWebSchemesToInfoPlist({}).CFBundleURLTypes.flatMap((type) => type.CFBundleURLSchemes)
+    assert.deepEqual(schemes, ['http', 'https'])
+
+    // Settings > General > Default browser is on both phones. iOS has no
+    // link to the choice itself, so the row opens the Settings app, where
+    // Apps, Default Apps, Browser App lists PeerSky (checked on iOS 26.5).
+    const general = await readFile(repoFile('app/settings/General.tsx'), 'utf8')
+    assert.match(general, /\{\(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\) && \(\s*<SettingsSection title=\{t\('Default browser'\)\}>/)
+    assert.match(general, /if \(Platform\.OS === 'ios'\) await Linking\.openSettings\(\)\s*else await Linking\.sendIntent\('android\.settings\.MANAGE_DEFAULT_APPS_SETTINGS'\)/)
   })
 
   it('includes store build profiles and user-facing policy links', async () => {
@@ -229,8 +265,8 @@ describe('mobile platform runtime configuration', () => {
     ])
     assert.equal(hasExpoPlugin(plugins, EXPO_AUDIO_PLUGIN), true)
     // PeerTunes plays through its WebView. iOS keeps it going with the audio
-    // background mode; Android never starts expo-audio's media service, so it
-    // does not declare one Google Play would ask about.
+    // background mode, Android with PeerTunes' own playback service
+    // (plugins/with-audio-route.js), so expo-audio's media service stays off.
     const audioPlugin = plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === EXPO_AUDIO_PLUGIN)
     assert.equal(audioPlugin?.[1]?.enableBackgroundPlayback, false)
     assert.deepEqual(appJson.expo?.ios?.infoPlist?.UIBackgroundModes, ['audio'])

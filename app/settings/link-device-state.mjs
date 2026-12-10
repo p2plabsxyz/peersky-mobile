@@ -62,19 +62,23 @@ export function describeBackupContents (names) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// Whole phrases for each kind of phone, since the words around the device
-// change with it in other languages.
-export function describeBackupOrigin ({ createdAt, platform } = {}) {
+/**
+ * Whole phrases for each kind of phone or tablet, since the words around the
+ * device change with it in other languages. tablet: the backup says it was
+ * made on an iPad or an Android tablet (older backups never do).
+ * @param {{ createdAt?: string | null, platform?: string, tablet?: boolean }} [backup]
+ */
+export function describeBackupOrigin ({ createdAt, platform, tablet = false } = {}) {
   const date = new Date(createdAt)
   if (!createdAt || Number.isNaN(date.getTime())) {
-    if (platform === 'ios') return t('Made on an iPhone')
-    if (platform === 'android') return t('Made on an Android phone')
+    if (platform === 'ios') return tablet ? t('Made on an iPad') : t('Made on an iPhone')
+    if (platform === 'android') return tablet ? t('Made on an Android tablet') : t('Made on an Android phone')
     return t('Made on a phone')
   }
   // In the phone's region, as every other date in the app.
   const day = date.toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' })
-  if (platform === 'ios') return t('Made on an iPhone, {date}', { date: day })
-  if (platform === 'android') return t('Made on an Android phone, {date}', { date: day })
+  if (platform === 'ios') return tablet ? t('Made on an iPad, {date}', { date: day }) : t('Made on an iPhone, {date}', { date: day })
+  if (platform === 'android') return tablet ? t('Made on an Android tablet, {date}', { date: day }) : t('Made on an Android phone, {date}', { date: day })
   return t('Made on a phone, {date}', { date: day })
 }
 

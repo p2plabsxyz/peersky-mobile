@@ -16,8 +16,11 @@ import {
   MEDIA_BLOCKED,
   MEDIA_GRAPHIC,
   MEDIA_UNSCANNED,
+  mediaChecksFor,
+  mediaVerdict,
   normalizeMediaVerdict,
   screenUploadBatch,
+  settleWithin,
   verdictFromPredictions,
   verdictFromSafety,
   videoSampleTimes
@@ -93,6 +96,39 @@ test('the scanner page runs the safety model on the engine nsfwjs brought', () =
   assert.match(page, /reply\(\{ id: request\.id, predictions: results\[0\], safety: results\[1\] \}\)/)
   assert.match(page, /reply\(\{ ready: true, safety: !!models\[1\], safetyError: safetyError \}\)/)
   assert.match(page, /return null/)
+})
+
+test('a send into a group runs the picture checks its creator left on, and everything else runs both', async () => {
+  const explicit = [{ className: 'Porn', probability: 0.9 }, { className: 'Neutral', probability: 0.1 }]
+  const clean = [{ className: 'Neutral', probability: 0.95 }]
+  const gory = { NSFL: 0.8, NSFW: 0.05, SFW: 0.15 }
+  const calm = { NSFL: 0.02, NSFW: 0.02, SFW: 0.96 }
+  assert.equal(mediaVerdict(explicit, gory), MEDIA_BLOCKED)
+  // Explicit off: a picture that is also violent is still refused for that.
+  assert.equal(mediaVerdict(explicit, gory, { explicit: false, graphic: true }), MEDIA_GRAPHIC)
+  assert.equal(mediaVerdict(explicit, calm, { explicit: false, graphic: true }), MEDIA_ALLOWED)
+  assert.equal(mediaVerdict(clean, gory, { explicit: true, graphic: false }), MEDIA_ALLOWED)
+  assert.equal(mediaVerdict(explicit, gory, { explicit: false, graphic: false }), MEDIA_UNSCANNED)
+
+  const group = (moderation) => ({ isDM: false, moderation })
+  assert.deepEqual(mediaChecksFor(group(undefined)), { explicit: true, graphic: true })
+  assert.deepEqual(mediaChecksFor(group({ explicitMediaFilter: false })), { explicit: false, graphic: true })
+  assert.deepEqual(mediaChecksFor(group({ graphicMediaFilter: false })), { explicit: true, graphic: false })
+  assert.equal(mediaChecksFor(group({ explicitMediaFilter: false, graphicMediaFilter: false })), null)
+  assert.equal(mediaChecksFor({ isDM: true }), null)
+
+  // The checks go from the attach button through the gate to the classifier's
+  // answer; a profile, room, Hyperdrive or P2PMD picture asks for both.
+  const screen = await readFile(new URL('../../app/peerchat/PeerChatScreen.tsx', import.meta.url), 'utf8')
+  const gate = await readFile(new URL('../../app/media/upload-gate.ts', import.meta.url), 'utf8')
+  const host = await readFile(new URL('../../app/media/NsfwScanner.tsx', import.meta.url), 'utf8')
+  assert.match(screen, /screen: mediaChecksFor\(activeRoom\),/)
+  assert.match(gate, /return await screenAssets\(picked, screen === true \? undefined : screen\)/)
+  assert.match(gate, /verdict: await scanAsset\(asset, checks\)/)
+  assert.match(gate, /return await scanner\(asset, checks\)/)
+  assert.match(host, /pending\.set\(id, \{ resolve, timer, request, checks \}\)/)
+  assert.match(host, /mediaVerdict\(message\.predictions, typeof message\.safety === 'object' \? message\.safety : null, pending\.get\(message\.id\)\?\.checks\)/)
+  assert.match(screen, /const \[asset\] = await pickUploads\(\{ source, type: 'image\/\*' \}\)/)
 })
 
 test('one refused file stops the whole batch', () => {
@@ -177,22 +213,23 @@ test('the classifier page answers tfjs out of memory instead of the network', as
 test('a classifier that cannot answer never clears an upload', async () => {
   const host = await readFile(new URL('../../app/media/NsfwScanner.tsx', import.meta.url), 'utf8')
 
-  // Timeout, oversized file, unreadable picture, missing WebView, wrong type:
-  // every one of them is unscanned, never allowed.
+  // Timeout, oversized file, unreadable picture, no classifier coming, wrong
+  // type: every one of them is unscanned, never allowed.
   for (const guard of [
     /if \(declared\.startsWith\('video\/'\).*\) return MEDIA_UNSCANNED/,
     /if \(!base64\) return MEDIA_UNSCANNED/,
-    /if \(!asset\.base64\) return MEDIA_UNSCANNED/,
+    /if \(!asset\.base64\) return ''/,
     /if \(\(asset\.size \?\? 0\) > MAX_SCANNED_BYTES\) return MEDIA_UNSCANNED/,
-    /if \(!liveWebView\) return MEDIA_UNSCANNED/,
-    /resolve\(MEDIA_UNSCANNED\)\n {4}\}, SCAN_TIMEOUT_MS\)/,
-    /message\.error\s*\?\s*MEDIA_UNSCANNED\s*:\s*combineMediaVerdicts\(verdictFromPredictions/
+    /if \(scannerState === 'off' \|\| scannerState === 'failed'\) return MEDIA_UNSCANNED/,
+    /resolve\(MEDIA_UNSCANNED\)\n {4}\}, timeLeft\(deadline\)\)/,
+    /message\.error\s*\?\s*MEDIA_UNSCANNED\s*:\s*mediaVerdict\(message\.predictions/
   ]) {
     assert.match(host, guard)
   }
 
-  // A file the decoder cannot open is a file it cannot judge.
-  assert.match(host, /catch \{[\s\S]{0,160}return MEDIA_UNSCANNED/)
+  // A file the decoder cannot open gives no picture, and no picture is a
+  // picture it cannot judge.
+  assert.match(host, /\} catch \{\n {4}\/\/ Not something the platform can decode, so not something it can judge\.\n {4}return ''/)
   // A re-encode that produced nothing is not a clean picture either.
   assert.match(host, /if \(!base64\) return MEDIA_UNSCANNED/)
 
@@ -298,10 +335,11 @@ test('what arrives is screened too, not only what is sent', async () => {
   // One scan core, reachable from both directions. A peer running a modified
   // build is exactly why the receiving side has to have its own say.
   assert.match(host, /export async function scanMedia \(/)
-  assert.match(host, /setUploadScanner\(\(asset: UploadAsset\) => scanMedia\(asset\)\)/)
+  assert.match(host, /setUploadScanner\(\(asset: UploadAsset, checks\?: MediaChecks\) => scanMedia\(asset, checks\)\)/)
 
   const attachment = screen.slice(screen.indexOf('const [hiddenAs'), screen.indexOf('if (mediaUrl && mediaKind === \'image\')'))
-  assert.match(attachment, /void scanMedia\(\{ uri: mediaUrl/)
+  // With both checks, whatever the group's creator turned off for sending.
+  assert.match(attachment, /void scanMedia\(\{ uri: mediaUrl, mimeType: getPeerChatAttachmentMimeType\(item\.fileName \|\| ''\), size: item\.fileSize \}\)\n/)
   // Your own upload was already screened on the way out.
   assert.match(attachment, /if \(!mediaUrl \|\| item\.self \|\| mediaKind !== 'image'\) return/)
 
@@ -312,6 +350,62 @@ test('what arrives is screened too, not only what is sent', async () => {
   assert.match(screen, /if \(mediaUrl && mediaKind === 'image' && \(isScreening \|\| \(hiddenAs && !isRevealed\)\)\)/)
   assert.match(screen, /Hidden: this looks explicit/)
   assert.match(screen, /hiddenAs === MEDIA_GRAPHIC \? t\('Hidden: this looks violent or graphic'\)/)
+})
+
+// A picture someone sent shows "Checking this picture" until its check
+// answers. One check that never ended kept it there for good, through every
+// refresh, and one that ended with an error did too.
+test('a picture someone sent never waits on its check for good', async () => {
+  const host = await readFile(new URL('../../app/media/NsfwScanner.tsx', import.meta.url), 'utf8')
+  const screen = await readFile(new URL('../../app/peerchat/PeerChatScreen.tsx', import.meta.url), 'utf8')
+  const scan = host.slice(host.indexOf('export async function scanMedia ('), host.indexOf('async function stageScannerFiles'))
+
+  // One deadline, taken when the check is asked for, and nothing thrown.
+  assert.match(scan, /const deadline = Date\.now\(\) \+ SCAN_TIMEOUT_MS\n {2}try \{\n {4}return await scanBefore\(asset, deadline, checks\)\n {2}\} catch \{\n {4}return MEDIA_UNSCANNED/)
+  // Shrinking the picture used to have no end, and the timer only started
+  // after it. It counts against the same deadline now.
+  assert.match(scan, /await settleWithin\(shrinkForClassifier\(asset\), timeLeft\(deadline\), ''\)/)
+  assert.ok(scan.indexOf('settleWithin(shrinkForClassifier') < scan.indexOf('new Promise<string>'))
+  assert.doesNotMatch(scan, /\}, SCAN_TIMEOUT_MS\)/)
+  // A post to a page being torn down cannot fail the check either.
+  assert.match(host, /function post \(request: string\) \{\n {2}try \{\n {4}liveWebView\?\.postMessage\(request\)\n {2}\} catch \{\}/)
+  assert.doesNotMatch(host, /liveWebView\?\.postMessage\(entry\.request\)/)
+
+  // And the picture leaves "Checking this picture" whatever the check did.
+  const attachment = screen.slice(screen.indexOf('const [hiddenAs'), screen.indexOf('if (mediaUrl && mediaKind === \'image\')'))
+  assert.match(attachment, /void scanMedia\(\{ uri: mediaUrl[^\n]*\)\n {6}\.catch\(\(\) => MEDIA_UNSCANNED\)\n {6}\.then\(\(verdict\) => \{/)
+})
+
+// A chat opened just after launch shows pictures before the classifier page
+// has loaded. They went through unchecked then, and so did an upload.
+test('a picture asked about while the classifier starts waits for it', async () => {
+  const host = await readFile(new URL('../../app/media/NsfwScanner.tsx', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(host, /if \(!liveWebView\) return MEDIA_UNSCANNED/)
+  assert.match(host, /if \(scannerState === 'ready'\) post\(request\)/)
+  // Starting from the first moment the scanner is there, and again when a
+  // page that died is replaced.
+  assert.match(host, /let cancelled = false\n {4}scannerState = 'starting'/)
+  assert.match(host, /const restart = useCallback\(\(\) => \{\n {4}scannerState = 'starting'/)
+  // With no page coming there is nothing to wait for: what waits is answered.
+  assert.match(host, /scannerState = 'failed'\n {8}settleAll\(MEDIA_UNSCANNED\)/)
+  assert.match(host, /scannerState = 'failed'\n {14}settleAll\(MEDIA_UNSCANNED\)/)
+  assert.match(host, /scannerState = 'off'\n {6}settleAll\(MEDIA_UNSCANNED\)/)
+  assert.match(host, /scannerState = 'ready'\n {14}for \(const entry of pending\.values\(\)\) post\(entry\.request\)/)
+})
+
+test('a wait with an end gives the answer in time, or the fallback after', async () => {
+  assert.equal(await settleWithin(Promise.resolve('allowed'), 1000, 'late'), 'allowed')
+  assert.equal(await settleWithin('allowed', 1000, 'late'), 'allowed')
+  // Never answers, or answers too late.
+  assert.equal(await settleWithin(new Promise(() => {}), 20, 'late'), 'late')
+  assert.equal(await settleWithin(new Promise((resolve) => setTimeout(() => resolve('allowed'), 200)), 20, 'late'), 'late')
+  // Fails.
+  assert.equal(await settleWithin(Promise.reject(new Error('decoder')), 1000, 'late'), 'late')
+  // No time left, or no sense of time at all.
+  assert.equal(await settleWithin(new Promise(() => {}), 0, 'late'), 'late')
+  assert.equal(await settleWithin(new Promise(() => {}), -5, 'late'), 'late')
+  assert.equal(await settleWithin(new Promise(() => {}), Number.NaN, 'late'), 'late')
 })
 
 test('an attachment upload can never lock the composer forever', async () => {
@@ -616,16 +710,16 @@ test('the classifier page comes back after its process is ended, and gets only w
   assert.match(host, /onContentProcessDidTerminate=\{restart\}/)
   assert.match(host, /onRenderProcessGone=\{restart\}/)
   assert.match(host, /key=\{generation\}/)
-  assert.match(host, /classifierReady = false\s*setGeneration\(\(value\) => value \+ 1\)/)
-  assert.match(host, /if \(classifierReady\) liveWebView\?\.postMessage\(request\)/)
+  assert.match(host, /scannerState = 'starting'\s*setGeneration\(\(value\) => value \+ 1\)/)
+  assert.match(host, /if \(scannerState === 'ready'\) post\(request\)/)
   // Waiting scans go to the page as soon as it is ready, or give up at once if
   // it failed to start.
-  assert.match(host, /classifierReady = true\s*for \(const entry of pending\.values\(\)\) liveWebView\?\.postMessage\(entry\.request\)/)
-  assert.match(host, /for \(const id of \[\.\.\.pending\.keys\(\)\]\) settle\(id, MEDIA_UNSCANNED\)\s*\}\s*return/)
+  assert.match(host, /scannerState = 'ready'\s*for \(const entry of pending\.values\(\)\) post\(entry\.request\)/)
+  assert.match(host, /scannerState = 'failed'\s*settleAll\(MEDIA_UNSCANNED\)\s*\}\s*return/)
 
   // And the screen says a picture is being checked, rather than looking stuck.
   const gate = await readFile(new URL('../../app/media/upload-gate.ts', import.meta.url), 'utf8')
-  assert.match(gate, /onPicked\?\.\(picked\)\s*return await screenAssets\(picked\)/)
+  assert.match(gate, /onPicked\?\.\(picked\)\s*return await screenAssets\(picked, screen === true \? undefined : screen\)/)
   const chat = await readFile(new URL('../../app/peerchat/PeerChatScreen.tsx', import.meta.url), 'utf8')
   assert.match(chat, /onPicked: \(picked\) => onStatus\(/)
 })

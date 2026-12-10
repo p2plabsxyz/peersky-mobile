@@ -28,7 +28,10 @@ export type UploadAsset = {
   folder?: string
 }
 
-export type UploadScanner = (asset: UploadAsset) => Promise<string>
+// Which picture checks a send runs (media-moderation.mjs, mediaChecksFor).
+export type MediaChecks = { explicit: boolean, graphic: boolean }
+
+export type UploadScanner = (asset: UploadAsset, checks?: MediaChecks) => Promise<string>
 
 /**
  * Where a batch came from. The Files browser cannot reach the camera roll on
@@ -159,18 +162,18 @@ export function setUploadScanner (next: UploadScanner | null) {
  * over from inside a WebView as base64, so there is no file to point at, but
  * the same gate has to apply or that becomes the way around it.
  */
-export async function screenUploadBytes (asset: Omit<UploadAsset, 'uri'> & { uri?: string }) {
+export async function screenUploadBytes (asset: Omit<UploadAsset, 'uri'> & { uri?: string }, checks?: MediaChecks) {
   const decision = screenUploadBatch([{
     fileName: asset.name,
-    verdict: await scanAsset({ uri: '', ...asset })
+    verdict: await scanAsset({ uri: '', ...asset }, checks)
   }])
   if (!decision.allowed) throw new Error(decision.reason)
 }
 
-async function scanAsset (asset: UploadAsset) {
+async function scanAsset (asset: UploadAsset, checks?: MediaChecks) {
   if (!scanner) return MEDIA_UNSCANNED
   try {
-    return await scanner(asset)
+    return await scanner(asset, checks)
   } catch {
     // A classifier that fell over tells us nothing, so the file is unscanned
     // rather than cleared.
@@ -270,8 +273,9 @@ export async function pickUploadFolder (): Promise<UploadAsset[]> {
  * half a send behind. Returns [] when the picker is cancelled, and throws a
  * sentence worth showing when a file is refused.
  *
- * @param screen Whether to run the classifier. It is for rooms, where a picture
- *   lands in front of everyone at once. A direct message goes to one person
+ * @param screen Whether to run the classifier, or which checks to run. It is
+ *   for rooms, where a picture lands in front of everyone at once, with the
+ *   checks the room's creator left on. A direct message goes to one person
  *   who can block the sender, so screening it protects nobody.
  * @param onPicked Told what was picked before it is screened, so the screen
  *   can say it is being checked rather than look stuck.
@@ -284,7 +288,7 @@ export async function pickUploads ({
   onPicked
 }: {
   multiple?: boolean
-  screen?: boolean
+  screen?: boolean | MediaChecks | null
   source?: UploadSource
   type?: string | string[]
   onPicked?: (assets: UploadAsset[]) => void
@@ -301,7 +305,7 @@ export async function pickUploads ({
 
   if (!screen) return picked
   onPicked?.(picked)
-  return await screenAssets(picked)
+  return await screenAssets(picked, screen === true ? undefined : screen)
 }
 
 async function pickFromFiles (multiple: boolean, type?: string | string[]): Promise<UploadAsset[]> {
@@ -357,10 +361,22 @@ function nameFromUri (uri: string, mimeType?: string) {
   return `${fromPath || 'photo'}.${extension.split('+')[0]}`
 }
 
-async function screenAssets (assets: UploadAsset[]): Promise<UploadAsset[]> {
+/**
+ * The same gate for files that came some other way than a picker: what
+ * another app shared to PeerSky (app/peerchat/shared-files.mjs). The batch is
+ * bounded and screened whole, and one refusal throws before any of it goes.
+ */
+export async function screenUploads (assets: UploadAsset[], checks?: MediaChecks): Promise<UploadAsset[]> {
+  if (isTooManyFiles(assets.length)) {
+    throw new Error(describeTooManyFiles(assets.length, MAX_UPLOAD_BATCH))
+  }
+  return await screenAssets(assets, checks)
+}
+
+async function screenAssets (assets: UploadAsset[], checks?: MediaChecks): Promise<UploadAsset[]> {
   const screened = await Promise.all(assets.map(async (asset) => ({
     fileName: asset.name,
-    verdict: await scanAsset(asset)
+    verdict: await scanAsset(asset, checks)
   })))
   const decision = screenUploadBatch(screened)
   if (!decision.allowed) throw new Error(decision.reason)

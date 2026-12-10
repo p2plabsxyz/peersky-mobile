@@ -23,6 +23,16 @@ Only supported schemes reach the browser renderer. External app schemes are
 handled separately by the permission flow, and unsupported schemes are
 blocked.
 
+On iOS an App Store app page (`apps.apple.com` or `itunes.apple.com`,
+`/app/.../id<number>`) goes to the App Store app as its `itms-apps:` link, as
+Safari sends it there (`getAppStoreAppLink` in `app/browser-permissions.mjs`).
+A tapped link goes straight there. A page that sends the tab there by itself,
+as the install page does for an iPhone, asks first. Nothing is left blank
+behind it: WebKit stops a page that sends itself on while it is still
+loading, so the app asks that page whether any of it is on screen, and a
+blank one goes from the tab's history as a file's step does. With links to
+other apps set to Block in Settings it stays a web page.
+
 ## Browser state
 
 `app/index.tsx` coordinates the active browser state and renders the selected
@@ -54,6 +64,17 @@ Web pages use `react-native-webview`. Navigation callbacks synchronize the
 current URL, title, history entry, back/forward state, favicon, and tab preview.
 The Android system Back action first consumes WebView or tab history before it
 can leave the app.
+
+A WebView is sent to an address only when the app sends the tab somewhere: an
+address typed, a link the app takes over, or a step built again. A step the
+page made itself, a link, a redirect or its own Back, is recorded where the
+page went, and the WebView keeps the address it was last sent to
+(`getBrowserWebViewSource` in `app/browser-shell.mjs`). Sent the recorded
+address instead, a page that had moved on by the time it arrived was pulled
+back: a search box that steps back off its own history entry as it starts a
+search landed on the page it stepped back to. The address the WebView was last sent
+to, asked for again after the page went on from there, goes in a new WebView,
+since the same address would not move it.
 
 The native WebView component is exposed through
 `app/downloads/PeerSkyWebView.ts`. It falls back to the stock WebView when the
@@ -145,6 +166,19 @@ model but do not load arbitrary remote HTML as an app screen.
 The current internal routes include P2PMD, Hyperdrive, PeerTunes, and Holesail
 diagnostics. Protocol details are documented separately in [P2PMD](p2pmd.md),
 [PeerTunes](peertunes.md), [Hyper](hyper.md), and [Holesail](holesail.md).
+
+## Burn
+
+Burn Tabs and Data closes every tab and clears history and cached website
+files under a wall of flame (`app/BurnAnimation.tsx`, its timeline in
+`app/burn-plan.mjs`). The fire comes up from the bottom, the tabs go once it
+covers the screen, and it goes on up and off the top once the burn is on the
+screen: on a busy phone it waits over the screen until then, so the old tabs
+are never seen going. Its clock starts once it is laid out and a frame has
+gone by, so a slow first frame (the first burn after PeerSky opens, a busy
+phone) cannot use up the rise before anything shows. With Reduce Motion on iOS
+or Remove animations on Android it does not move: it fades in where it stands,
+the tabs burn under it, and it fades out once the burn is on the screen.
 
 ## Settings and privacy
 

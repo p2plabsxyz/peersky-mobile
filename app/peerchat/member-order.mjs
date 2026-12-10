@@ -28,16 +28,20 @@ export function peerChatMemberKey (member) {
  */
 export function holdPeerChatMemberOrder (heldKeys, members) {
   const list = Array.isArray(members) ? members : []
-  if (!Array.isArray(heldKeys)) return { members: list, keys: list.map(peerChatMemberKey) }
+  // Each key worked out once: a big room has thousands of people, and the
+  // sort used to work them out again for every comparison.
+  const keys = list.map(peerChatMemberKey)
+  if (!Array.isArray(heldKeys)) return { members: list, keys }
 
   const place = new Map(heldKeys.map((key, index) => [key, index]))
   const kept = []
   const added = []
-  for (const member of list) {
-    if (place.has(peerChatMemberKey(member))) kept.push(member)
-    else added.push(member)
-  }
-  kept.sort((left, right) => place.get(peerChatMemberKey(left)) - place.get(peerChatMemberKey(right)))
+  list.forEach((member, index) => {
+    const at = place.get(keys[index])
+    if (at === undefined) added.push({ member, key: keys[index] })
+    else kept.push({ member, key: keys[index], at })
+  })
+  kept.sort((left, right) => left.at - right.at)
   const shown = [...kept, ...added]
-  return { members: shown, keys: shown.map(peerChatMemberKey) }
+  return { members: shown.map((entry) => entry.member), keys: shown.map((entry) => entry.key) }
 }

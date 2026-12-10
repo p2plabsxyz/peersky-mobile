@@ -129,7 +129,11 @@ export function General ({
   async function openDefaultBrowserSettings () {
     setDefaultBrowserError(null)
     try {
-      await Linking.sendIntent('android.settings.MANAGE_DEFAULT_APPS_SETTINGS')
+      // iOS has no link to the choice itself, so this opens the Settings
+      // app. Apps, Default Apps, Browser App lists PeerSky there, since
+      // Apple granted the entitlement (app.json).
+      if (Platform.OS === 'ios') await Linking.openSettings()
+      else await Linking.sendIntent('android.settings.MANAGE_DEFAULT_APPS_SETTINGS')
     } catch {
       setDefaultBrowserError(t('Unable to open default browser settings.'))
     }
@@ -157,7 +161,7 @@ export function General ({
       {/* Which app opens a web link is a preference, not a permission: it
           grants nothing and revokes nothing. It sat under Permissions, where
           nobody looking for it would think to check. */}
-      {Platform.OS === 'android' && (
+      {(Platform.OS === 'android' || Platform.OS === 'ios') && (
         <SettingsSection title={t('Default browser')}>
           <View style={styles.settingRow}>
             <SettingCopy

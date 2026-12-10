@@ -120,6 +120,7 @@ import {
   ensureLANDiscovery,
   forgetDeviceSyncDevice,
   getDeviceSyncSnapshot,
+  markDeviceSyncFilesSeen,
   getHyperStoragePath,
   getLANDiscoveryStatus,
   refreshDeviceSync,
@@ -128,7 +129,7 @@ import {
   withHyperRuntimeOperation,
   sealPrivateFilesAtRest
 } from '../hyper/runtime.mjs'
-import { getOrCreatePairingNonceRecord } from '../backup/pairing-nonce.mjs'
+import { getOrCreatePairingNonceRecord, markPairingNonceTaken } from '../backup/pairing-nonce.mjs'
 import { clearAllP2pData, clearP2pCache, deleteP2pAppData, listP2pAppData, measureP2pStorageSummary, removeP2pArchiveEntry } from '../hyper/storage.mjs'
 import { readP2pResetId } from '../hyper/p2p-reset.mjs'
 
@@ -244,7 +245,11 @@ export async function routeRpcRequest (req) {
       await ensureDeviceSync().catch((error) => {
         console.warn('[device sync] Did not start:', error?.message || error)
       })
-      replyJson(req, { ok: true, ...getDeviceSyncSnapshot() })
+      // The list as it was, with what is new marked, and then, when the
+      // Hyperdrive screen shows it, nothing new any more.
+      const snapshot = getDeviceSyncSnapshot()
+      const seen = parseJsonMessage(req.data)?.markSeen === true && markDeviceSyncFilesSeen()
+      replyJson(req, { ok: true, ...snapshot, seen })
       return
     }
 
@@ -326,12 +331,15 @@ export async function routeRpcRequest (req) {
     if (req.command === RPC_IDENTITY_GET_KEY) {
       const identityStoragePath = getDefaultIdentityStoragePath()
       const keys = await getDeviceKeys(identityStoragePath)
+      const { taken } = parseJsonMessage(req.data) || {}
+      if (taken !== undefined) markPairingNonceTaken(identityStoragePath, taken)
       const pairing = getOrCreatePairingNonceRecord(identityStoragePath)
       replyJson(req, {
         ok: true,
         encryptionPublicKey: getEncryptionPublicKeyHex(keys),
         nonce: pairing.nonce,
-        expiresAt: pairing.expiresAt
+        expiresAt: pairing.expiresAt,
+        taken: pairing.taken === true
       })
       return
     }
@@ -490,7 +498,9 @@ export async function routeRpcRequest (req) {
         unreadTotal: peerChat.getUnreadTotal(),
         pendingDirectMessages: peerChat.listPendingDirectMessages(),
         blockedPeers: peerChat.listBlockedPeers(),
-        version: peerChat.version
+        version: peerChat.version,
+        // A desktop's PeerChat a restore brought that did not come through.
+        missedTransfer: peerChat.hasMissedTransfer()
       })
       return
     }
@@ -531,16 +541,24 @@ export async function routeRpcRequest (req) {
 
     if (req.command === RPC_PEERCHAT_ROOMS) {
       const peerChat = await getPeerChatService()
+      const { members, version } = parseJsonMessage(req.data) || {}
+      // Nothing changed since that version, so nothing to send.
+      if (Number.isSafeInteger(version) && version === peerChat.version) {
+        replyJson(req, { ok: true, version })
+        return
+      }
       replyJson(req, {
         ok: true,
         profile: peerChat.getProfile(),
-        rooms: peerChat.listRooms(),
+        rooms: peerChat.listRooms({ withMembers: typeof members === 'string' ? members : '' }),
         // Where each room that moved to a new key went. See peerchat/room-move.mjs.
         movedRooms: peerChat.movedRoomsMap(),
         unreadTotal: peerChat.getUnreadTotal(),
         pendingDirectMessages: peerChat.listPendingDirectMessages(),
         blockedPeers: peerChat.listBlockedPeers(),
-        version: peerChat.version
+        version: peerChat.version,
+        // A desktop's PeerChat a restore brought that did not come through.
+        missedTransfer: peerChat.hasMissedTransfer()
       })
       return
     }

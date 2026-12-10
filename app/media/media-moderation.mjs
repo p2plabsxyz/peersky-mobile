@@ -114,6 +114,25 @@ export function combineMediaVerdicts (...verdicts) {
   return MEDIA_UNSCANNED
 }
 
+// The verdict from both models' answers, for the checks asked for. A group's
+// creator can turn either check off for sending there; a picture that
+// arrives, and a profile or room picture, gets both.
+export function mediaVerdict (predictions, safetyScores, checks) {
+  return combineMediaVerdicts(
+    checks?.explicit === false ? MEDIA_UNSCANNED : verdictFromPredictions(predictions),
+    checks?.graphic === false ? MEDIA_UNSCANNED : verdictFromSafety(safetyScores)
+  )
+}
+
+// The picture checks a send into this chat runs, or null for none. A direct
+// message reaches one person, who can block the sender, so it runs none.
+export function mediaChecksFor (room) {
+  if (room?.isDM) return null
+  const explicit = room?.moderation?.explicitMediaFilter !== false
+  const graphic = room?.moderation?.graphicMediaFilter !== false
+  return explicit || graphic ? { explicit, graphic } : null
+}
+
 export function isRefusedMedia (verdict) {
   const value = normalizeMediaVerdict(verdict)
   return value === MEDIA_BLOCKED || value === MEDIA_GRAPHIC
@@ -163,4 +182,25 @@ export function videoSampleTimes (duration, samples = VIDEO_FRAME_SAMPLES) {
   const count = Math.max(1, Math.min(samples, Math.ceil(length)))
   const step = length / (count + 1)
   return Array.from({ length: count }, (_, index) => Number((step * (index + 1)).toFixed(3)))
+}
+
+/**
+ * What promise gives, or fallback once ms have gone by, whichever comes first.
+ * A promise that fails gives fallback too. For a wait with an end: a picture
+ * on screen waits on its check.
+ */
+export function settleWithin (promise, ms, fallback) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), Math.max(0, Number(ms) || 0))
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(fallback)
+      }
+    )
+  })
 }

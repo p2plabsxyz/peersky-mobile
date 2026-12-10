@@ -116,9 +116,9 @@ test('Select picks messages, Forward sends them on a moment apart, files sealed 
   assert.match(forward, /if \(note\) showChatNote\(note, true\)/)
   assert.match(forward, /callRpc\(RPC_PEERCHAT_SEND, \{\s+roomKey: target\.roomKey,\s+message: item\.text,\s+forwarded: true\s+\}\)/)
   // A file is opened and sealed again for the chat it goes to, and a picture
-  // or video going to a group is screened first.
-  assert.match(forward, /if \(!target\.isDM && getPeerChatAttachmentMediaKind\(file\.fileName, file\.url\)\) \{/)
-  assert.match(forward, /await screenUploadBytes\(\{/)
+  // or video going to a group is screened first, with the checks it keeps on.
+  assert.match(forward, /const checks = mediaChecksFor\(target\)\n\s+if \(checks && getPeerChatAttachmentMediaKind\(file\.fileName, file\.url\)\) \{/)
+  assert.match(forward, /await screenUploadBytes\(\{[^}]*\}, checks\)/)
   assert.match(forward, /callRpc\(RPC_PEERCHAT_ATTACHMENT_FORWARD, \{\s+roomKey: target\.roomKey,\s+fromRoomKey: sourceRoomKey,/)
   assert.match(forward, /fileEnc: true,\s+\.\.\.\(upload\.item\.fileKey && \{ fileKey: upload\.item\.fileKey \}\),\s+forwarded: true/)
   assert.ok(forward.indexOf('screenUploadBytes') < forward.indexOf('RPC_PEERCHAT_ATTACHMENT_FORWARD'), 'screened before it is sealed')

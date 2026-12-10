@@ -64,3 +64,20 @@ test('Room info holds its order while open, sorts afresh each time it opens, and
   const rows = screen.slice(screen.indexOf('{visibleMembers.map((member) => ('), screen.indexOf('{visibleMembers.length === 0 &&'))
   assert.match(rows, /key=\{peerChatMemberKey\(member\)\}/)
 })
+
+// A room with thousands of people: each person's key is worked out once, not
+// for every comparison of the sort, and only while Room info is open.
+test('a big room is ordered with one key per person, only while Room info is open', () => {
+  let reads = 0
+  const counted = (index) => ({ id: `${index}`, get username () { reads++; return `Member ${index}` } })
+  const list = Array.from({ length: 3000 }, (_, index) => counted(index))
+  const held = holdPeerChatMemberOrder(null, list).keys.reverse()
+  reads = 0
+  const shown = holdPeerChatMemberOrder(held, list)
+  assert.equal(shown.members[0].id, '2999')
+  assert.equal(shown.keys[0], 'member 2999')
+  assert.ok(reads <= list.length, `${reads} reads for ${list.length} people`)
+
+  assert.match(screen, /if \(showRoomInfo\) \{\s+const heldOrder = /)
+  assert.match(screen, /const roomInfoMembers = roomInfoMembersRef\.current/)
+})

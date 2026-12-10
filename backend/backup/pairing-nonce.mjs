@@ -32,10 +32,15 @@ function readNonceRecord (storagePath) {
     const nonce = String(parsed?.nonce || '').toLowerCase()
     const expiresAt = Number(parsed?.expiresAt)
     if (!HEX_NONCE.test(nonce) || !Number.isSafeInteger(expiresAt)) return null
-    return { nonce, expiresAt }
+    return { nonce, expiresAt, taken: parsed?.taken === true }
   } catch {
     return null
   }
+}
+
+function writeNonceRecord (storagePath, record) {
+  mkdirSync(storagePath, { recursive: true })
+  writeFileSync(noncePath(storagePath), JSON.stringify(record))
 }
 
 /**
@@ -48,16 +53,35 @@ export function getOrCreatePairingNonceRecord (storagePath, now = Date.now()) {
   const existing = readNonceRecord(storagePath)
   if (existing && now < existing.expiresAt) return existing
 
-  const record = { nonce: b4a.toString(randomBytes(16), 'hex'), expiresAt: now + PAIRING_NONCE_TTL_MS }
+  const record = { nonce: b4a.toString(randomBytes(16), 'hex'), expiresAt: now + PAIRING_NONCE_TTL_MS, taken: false }
   try {
-    mkdirSync(storagePath, { recursive: true })
-    writeFileSync(noncePath(storagePath), JSON.stringify(record))
+    writeNonceRecord(storagePath, record)
   } catch {
     // Unwritable storage means the nonce cannot outlive this call. The restore
     // will fail its check and say the code expired, which is the honest
     // outcome and still safe.
   }
   return record
+}
+
+/**
+ * Says the code with this nonce went to the other device: it was copied, or
+ * the person went on to scan or paste what that device shows. Link Device
+ * then shows that step done for as long as the code works, the sheet closed
+ * and opened again or PeerSky restarted. Only the code showing now is
+ * marked, so a new one starts as not handed over.
+ */
+export function markPairingNonceTaken (storagePath, nonce, now = Date.now()) {
+  if (typeof nonce !== 'string' || !HEX_NONCE.test(nonce)) return false
+  const existing = readNonceRecord(storagePath)
+  if (!existing || now >= existing.expiresAt || existing.nonce !== nonce) return false
+  if (existing.taken) return true
+  try {
+    writeNonceRecord(storagePath, { ...existing, taken: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function getOrCreatePairingNonce (storagePath, now = Date.now()) {

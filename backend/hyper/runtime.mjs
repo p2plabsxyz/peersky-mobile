@@ -44,7 +44,7 @@ import {
   HYPERDRIVE_DEVICE_DRIVE_NAME,
   HYPERDRIVE_PRIVATE_DRIVE_NAME
 } from './storage-core.mjs'
-import { refreshHyperRuntimeNetwork } from './network-refresh.mjs'
+import { refreshHyperRuntimeNetwork, restartHyperRuntimeNetwork, watchHyperRuntimeWake } from './network-refresh.mjs'
 import { shareDriveOpens } from './shared-drive-opens.mjs'
 import { blockReportedDrives } from './blocked-drives.mjs'
 import {
@@ -55,10 +55,13 @@ import {
 } from './linked-private-drives.mjs'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
 import { attachDeviceSync } from './device-sync.mjs'
+import { DEVICE_LINK_FILE, readDeviceLink, recentTook } from './device-link.mjs'
 import { createHyperUrl } from './url.mjs'
 import {
   DEVICE_SYNC_FILE,
   forgetSyncedDevice,
+  markDeviceFilesSeen,
+  newDeviceFileCount,
   readDeviceSyncState,
   resetDeviceSyncStateCache
 } from './device-sync-state.mjs'
@@ -86,6 +89,8 @@ const linkedPrivateDrivesById = new Map()
 const adoptingLinkedDrives = new Map()
 const privateDriveWarnings = new Map()
 let networkRefresh = null
+let networkRestart = null
+let stopWakeWatch = null
 let deviceSync = null
 let deviceSyncMetered = false
 const runtimeCoordinator = createRuntimeCoordinator()
@@ -310,6 +315,10 @@ export async function getHyperRuntime () {
         await startLANDiscovery(runtime).catch((error) => {
           console.warn('[LAN] Local discovery did not start:', error?.message || error)
         })
+        // Woken after the phone stopped the app, the network starts over
+        // (restartHyperNetworking).
+        stopWakeWatch?.()
+        stopWakeWatch = watchHyperRuntimeWake(runtime, () => restartHyperNetworking(runtime))
         sdk = runtime
         return runtime
       })
@@ -594,6 +603,8 @@ export function ensureLANDiscovery () {
 }
 
 export function refreshHyperNetworking () {
+  // A restart refreshes everything as well.
+  if (networkRestart) return networkRestart
   if (!networkRefresh) {
     networkRefresh = withHyperRuntimeOperation(async (runtime) => {
       // On a new network the LAN instances are made again on its address.
@@ -606,6 +617,35 @@ export function refreshHyperNetworking () {
       .finally(() => { networkRefresh = null })
   }
   return networkRefresh
+}
+
+/**
+ * The network from the start, on new sockets, after the phone stopped the app
+ * (see restartHyperRuntimeNetwork): what made every PeerChat peer show as
+ * offline after an iPhone slept, until PeerSky was restarted. Called when the
+ * DHT says it slept, which it does only after the app could not run for a
+ * while, so the connections it closes were gone already.
+ */
+export function restartHyperNetworking (woken = sdk) {
+  if (!networkRestart) {
+    const refreshing = networkRefresh
+    networkRestart = (async () => {
+      await refreshing?.catch(() => {})
+      // Only the store that woke, still open: never one opened for this.
+      if (!woken || sdk !== woken) return { restarted: 0 }
+      return withHyperRuntimeOperation(async (runtime) => {
+        if (runtime !== woken) return { restarted: 0 }
+        const restart = await restartHyperRuntimeNetwork(runtime)
+        // A local network instance that could not come back on its address
+        // is made again.
+        await followNetworkChange(runtime).catch((error) => {
+          console.warn('[LAN] Could not follow the network change:', error?.message || error)
+        })
+        return { ...restart, ...(await refreshHyperRuntimeNetwork(runtime)) }
+      })
+    })().finally(() => { networkRestart = null })
+  }
+  return networkRestart
 }
 
 export { getLANDiscoveryStatus }
@@ -625,6 +665,8 @@ export function getPrivateDriveWarningForDriveId (driveId) {
 }
 
 export async function closeHyperRuntime () {
+  stopWakeWatch?.()
+  stopWakeWatch = null
   const closingSync = deviceSync
   deviceSync = null
   await closingSync?.close().catch(() => {})
@@ -657,23 +699,30 @@ export async function closeHyperRuntime () {
     resetLinkedPrivateDrivesCache()
     resetDeviceSyncStateCache()
     networkRefresh = null
+    networkRestart = null
     resetLANDiscovery()
   }
 }
 
 // This person's other devices, met under a topic made from the private drive
-// key a desktop sent when it linked. A phone that was never linked has no
-// other device to meet, and no sync starts.
+// key a desktop sent when it linked, or with the device link a desktop sent
+// in its place with no private files (device-link.mjs): then the devices
+// meet and are listed, and no drive goes either way. A phone that was never
+// linked has no other device to meet, and no sync starts.
 function startDeviceSync (runtime) {
   if (deviceSync) return
   const identityStoragePath = getDefaultIdentityStoragePath()
   const identityKey = linkedPrivateDriveKey(identityStoragePath)
-  if (!identityKey) return
+  const link = identityKey ? null : readDeviceLink(identityStoragePath)
+  if (!identityKey && !link) return
   deviceSync = attachDeviceSync(runtime, {
     identityKey,
+    link,
     stateDirectory: identityStoragePath,
     device: 'phone',
-    ownDrives: () => ownDevicesSyncDrives(identityKey),
+    ownDrives: () => identityKey ? ownDevicesSyncDrives(identityKey) : [],
+    // The desktop that sent this phone its data hears it is in place.
+    took: () => recentTook(identityStoragePath),
     // Only on the store this sync came up with: a drive opened after it closed
     // would open the store again in the middle of a backup.
     openDrive: (id, key) => syncedPrivateSdk === runtime ? getLinkedPrivateHyperdrive(id, key) : null,
@@ -701,10 +750,14 @@ function ownDevicesSyncDrives (identityKey) {
   return [b4a.equals(record.key, identityKey) ? { id } : { id, key: b4a.toString(record.key, 'hex') }]
 }
 
+function isLinkedToDevices (identityStoragePath) {
+  return linkedPrivateDriveKey(identityStoragePath) !== null || readDeviceLink(identityStoragePath) !== null
+}
+
 /** Starts the sync if this phone is linked and it is not running yet. */
 export async function ensureDeviceSync () {
   if (deviceSync) return true
-  if (!linkedPrivateDriveKey(getDefaultIdentityStoragePath())) return false
+  if (!isLinkedToDevices(getDefaultIdentityStoragePath())) return false
   await withSyncedPrivateHyperRuntimeOperation(() => {})
   return deviceSync !== null
 }
@@ -725,27 +778,43 @@ export function getDeviceSyncSnapshot () {
   const state = readDeviceSyncState(identityStoragePath)
   const online = deviceSync ? deviceSync.online : new Set()
   return {
-    linked: linkedPrivateDriveKey(identityStoragePath) !== null,
+    linked: isLinkedToDevices(identityStoragePath),
     running: deviceSync !== null,
     devices: state.devices.map((device) => ({
       id: device.id,
       type: device.type,
       online: online.has(device.id),
       firstSeen: device.firstSeen,
-      lastSeen: device.lastSeen
+      lastSeen: device.lastSeen,
+      files: device.files !== false
     })),
     files: state.devices.flatMap((device) => device.drives.flatMap((driveId) => {
       const listing = state.listings[driveId]
       if (!listing) return []
-      return listing.items.map((item) => ({
+      return listing.items.map(({ addedAt, ...item }) => ({
         ...item,
         deviceId: device.id,
         deviceType: device.type,
         driveId,
-        url: createHyperUrl(`hyper://${driveId}/`, item.path)
+        url: createHyperUrl(`hyper://${driveId}/`, item.path),
+        // Added on that device since the Hyperdrive screen last showed it.
+        new: addedAt > state.seenAt
       }))
-    }))
+    })),
+    // What the Hyperdrive shortcut on the home screen counts.
+    newCount: newDeviceFileCount(identityStoragePath)
   }
+}
+
+/**
+ * The Hyperdrive screen showed the files from the other devices. The app
+ * hears of it like any change, so the count on the home screen's Hyperdrive
+ * shortcut goes, whatever order the answers come in.
+ */
+export function markDeviceSyncFilesSeen () {
+  const marked = markDeviceFilesSeen(getDefaultIdentityStoragePath())
+  if (marked) notifyApp(RPC_APP_DEVICE_SYNC_CHANGED, {})
+  return marked
 }
 
 /** The phone moved to another network or came back to the front. */
@@ -870,6 +939,7 @@ export function sealPrivateFilesAtRest () {
     identity && identity !== '.' && join(identity, PRIVATE_DRIVE_KEY_FILE),
     identity && identity !== '.' && join(identity, PRIVATE_DRIVE_REGISTRY_FILE),
     identity && identity !== '.' && join(identity, DEVICE_SYNC_FILE),
+    identity && identity !== '.' && join(identity, DEVICE_LINK_FILE),
     synced && join(synced, PRIVATE_DRIVE_KEY_FILE)
   ].filter(Boolean))
 }

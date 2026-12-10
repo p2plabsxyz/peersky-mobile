@@ -61,9 +61,9 @@ describe('browser chrome layout', () => {
     const bottomAt = index.indexOf("addressBarPosition === 'bottom' && browserToolbar")
     const navAt = index.indexOf('browserNavBar}', bottomAt)
     assert.ok(navAt > bottomAt, 'the navigation bar has to come after the address bar')
-    // Rendered once, and not while the keyboard is up.
+    // Rendered once, and not while the keyboard is up or in full screen.
     assert.equal((index.match(/browserNavBar\}/g) || []).length, 1)
-    assert.match(index, /\{!isKeyboardVisible && browserNavBar\}/)
+    assert.match(index, /\{!isKeyboardVisible && !browserFullScreenActive && browserNavBar\}/)
   })
 
   test('top is what a new install gets', async () => {

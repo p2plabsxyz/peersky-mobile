@@ -5,6 +5,7 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { createHash } from 'node:crypto'
 import b4a from 'b4a'
 import HyperDHTmDNS from '@p2plabs/hyperdht-mdns'
 
@@ -230,6 +231,11 @@ const MAX_LISTED_PICTURES = 100
 const MAX_STORED_MEMBERS = 10000
 const MAX_PENDING_DIRECT_MESSAGES = 50
 const PERSIST_DELAY_MS = 500
+// A write waits at least this many times as long as the last one took, so
+// writing takes no more than a twentieth of the time, and never longer than
+// PERSIST_MAX_DELAY_MS.
+const PERSIST_COST_SHARE = 20
+const PERSIST_MAX_DELAY_MS = 10_000
 const PING_INTERVAL_MS = 25_000
 const PEER_LIVENESS_TIMEOUT_MS = 60_000
 const MAX_ANNOUNCED_TOPICS = 512
@@ -337,6 +343,9 @@ export class PeerChatService {
     this.device = { label: '' }
     this.deviceLabels = []
     this.link = null
+    // A transfer from another of this person's devices brought no name, or
+    // could not be taken. Kept until a name is set. See takeIncomingTransfer.
+    this.missedTransfer = false
     // The topic this person's devices meet under, joined while there is a
     // link. See devicesTopic in device-link.mjs.
     this.devicesTopicHex = ''
@@ -372,6 +381,8 @@ export class PeerChatService {
     this.pendingJoins = new Map()
     this.roomStorageBytes = new Map()
     this.totalStoredBytes = 0
+    // Per room log, the first entry it still has. See makeRoomSpace.
+    this.feedStarts = new WeakMap()
     this.joinedRooms = new Set()
     this.discoveryKeys = new Map()
     this.peers = new Map()
@@ -410,6 +421,13 @@ export class PeerChatService {
     this.searchTexts = new Map()
     this.searchTextCharacters = 0
     this.searchQueue = Promise.resolve()
+    // Each open room's people's pictures as last read, with their tag. See
+    // getSnapshot.
+    this.pictureSets = new Map()
+    // The open room's entries as last read, by feed, and each message entry
+    // as opened. See readMessages and entryToMessage.
+    this.readEntries = new Map()
+    this.openedEntries = new WeakMap()
     // Rooms dropped when the move that made them turned out not to be the
     // creator's, and the room each one came from, so a screen still on one
     // goes back there. See undoMove.
@@ -423,8 +441,13 @@ export class PeerChatService {
     this.logKeySaved = false
     // Rooms whose log is moving from its old name, by room. See openRoomLog.
     this.legacyLogMoves = new Map()
-    this.version = 0
+    // What changed is told by version, and a screen holding one gets nothing
+    // back for it. A PeerChat made again, after a clear or for a new network,
+    // starts past any version the last one gave out.
+    this.version = Date.now()
     this.persistTimer = null
+    // How long the last write of the chat file took. See schedulePersist.
+    this.persistCostMs = 0
     this.notifyTimer = null
     this.started = false
     this.closed = false
@@ -685,10 +708,14 @@ export class PeerChatService {
     return this.publicRoom(room)
   }
 
-  listRooms () {
+  // Without each room's people, which only the open room shows: in a big
+  // room they ran to thousands, with their pictures, in every list the chat
+  // list and the notifier asked for. withMembers names one room to keep them
+  // for, as finding someone in P2P Republic does.
+  listRooms ({ withMembers = '' } = {}) {
     return [...this.rooms.values()]
       .filter((room) => !room.movedTo)
-      .map((room) => this.publicRoom(room))
+      .map((room) => this.publicRoom(room, { members: room.roomKey === withMembers }))
       .sort((left, right) => {
         if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1
         const leftTime = left.lastMessage?.timestamp || left.createdAt
@@ -1042,7 +1069,7 @@ export class PeerChatService {
     room.bio = bio === undefined ? room.bio || '' : normalizePeerChatBio(bio)
     room.link = normalizedLink
     room.avatar = normalizedAvatar
-    if (moderation !== undefined) room.moderation = normalizePeerChatModeration(moderation)
+    if (moderation !== undefined) room.moderation = normalizePeerChatModeration(moderation, normalized)
     this.signDetails(normalized)
     this.schedulePersist()
     this.bumpVersion()
@@ -1069,7 +1096,14 @@ export class PeerChatService {
 
   // limit is how many of the newest messages to send, more than a chat shows
   // when it opens only when it is reaching for an older one.
-  async getSnapshot ({ roomKey, version, limit }) {
+  //
+  // The screen asks again each time anything changes, and in a big room that
+  // is many times a second. So it says what it holds, and only what changed
+  // comes back: nothing at all for the same version, the messages only when
+  // they differ from messagesTag, and the people's pictures, which are most
+  // of a big room's size and rarely change, only when they differ from
+  // picturesTag. The people come without them, to be matched by id.
+  async getSnapshot ({ roomKey, version, limit, messagesTag, picturesTag }) {
     const normalized = this.roomKeyFor(roomKey)
     const room = this.rooms.get(normalized)
     if (!normalized) throw new Error('PeerChat room not found.')
@@ -1088,21 +1122,40 @@ export class PeerChatService {
     }
     if (!this.feeds.has(normalized)) await this.joinRoomNetwork(normalized)
 
-    const unchanged = Number.isSafeInteger(version) && version === this.version
+    if (Number.isSafeInteger(version) && version === this.version) return { version: this.version }
     // Read first: this is where authors are lifted out of the feed, and the
     // room payload below has to include them.
-    const history = unchanged ? null : await this.readMessages(normalized, { limit })
+    const history = await this.readMessages(normalized, { limit })
+    const read = changeTag([history.messages, history.hasOlder, limit])
+    const shown = this.publicRoom(room)
+    const pictures = this.pictureSetFor(normalized, shown.members)
     return {
       version: this.version,
-      profile: this.getProfile(),
-      room: this.publicRoom(room),
+      room: { ...shown, members: shown.members.map((member) => ({ ...member, avatar: null })) },
       rooms: this.listRooms(),
       // Where each room that moved went, for a screen still on an old key.
       movedRooms: this.movedRoomsMap(),
-      messages: history ? history.messages : null,
-      // Whether there is more before the first of them.
-      ...(history && { hasOlder: history.hasOlder })
+      ...(read === messagesTag
+        ? { messages: null }
+        // Whether there is more before the first of them.
+        : { messages: history.messages, hasOlder: history.hasOlder, messagesTag: read }),
+      ...(pictures.tag !== picturesTag && { pictures: Object.fromEntries(pictures.list), picturesTag: pictures.tag })
     }
+  }
+
+  // A room's people's pictures by id, with a tag that changes when any of
+  // them does. Compared picture by picture with the last set, in the order of
+  // their ids, as the list moves people about when they come and go.
+  pictureSetFor (roomKey, members) {
+    const list = members.filter((member) => member.avatar).map((member) => [member.id, member.avatar])
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    const last = this.pictureSets.get(roomKey)
+    if (last && last.list.length === list.length && last.list.every(([id, avatar], index) => id === list[index][0] && avatar === list[index][1])) {
+      return last
+    }
+    const set = { list, tag: createPeerChatMessageId() }
+    this.pictureSets.set(roomKey, set)
+    return set
   }
 
   async sendMessage ({ roomKey, message, replyTo, fileName, fileSize, fileEnc, preview, forwarded, fileKey }) {
@@ -1367,6 +1420,7 @@ export class PeerChatService {
     this.markRoomLeft(normalized)
     this.moderator.clearRoom(normalized)
     this.presence.forgetRoom(normalized)
+    this.pictureSets.delete(normalized)
     if (this.activeRoomKey === normalized) this.activeRoomKey = null
     this.joinedRooms.delete(normalized)
     if (!keepTopic) this.discoveryKeys.delete(peerChatTopicHex(derivePeerChatTopic(normalized)))
@@ -1435,6 +1489,8 @@ export class PeerChatService {
 
     const join = this.openRoomNetwork(roomKey, { flush }).finally(() => {
       if (this.pendingJoins.get(roomKey) === join) this.pendingJoins.delete(roomKey)
+      // No longer connecting, which a screen only hears of with a new version.
+      if (!this.closed) this.bumpVersion()
     })
     this.pendingJoins.set(roomKey, join)
     return join
@@ -1474,6 +1530,7 @@ export class PeerChatService {
     if (this.feeds.has(roomKey)) return false
 
     const feed = await this.openRoomLog(roomKey)
+    await this.findFeedStart(feed)
     if (this.feeds.has(roomKey)) {
       // Opened by another call while this one moved or opened the log.
       if (this.feeds.get(roomKey) !== feed && feed.close) await feed.close().catch(() => {})
@@ -1486,10 +1543,10 @@ export class PeerChatService {
     this.feeds.set(roomKey, feed)
     this.registerFeedStorage(roomKey, feed)
 
-    const firstIndex = Math.max(0, feed.length - MAX_SYNC_MESSAGES)
+    const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_SYNC_MESSAGES)
     for (let index = firstIndex; index < feed.length; index += 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (entry?.id) this.trackMessageId(roomKey, entry.id)
       } catch {}
     }
@@ -2191,7 +2248,7 @@ export class PeerChatService {
         })) {
           // Unsigned, as an older creator sends them, the room's settings count
           // only from the creator's own connection.
-          const moderation = normalizePeerChatModeration(message.moderation)
+          const moderation = normalizePeerChatModeration(message.moderation, roomKey)
           if (JSON.stringify(moderation) !== JSON.stringify(room.moderation)) {
             room.moderation = moderation
             changed = true
@@ -3118,8 +3175,12 @@ export class PeerChatService {
     }
   }
 
-  // A transfer a restore left here. Taken once, before the rooms are joined:
-  // the file goes whether or not it could be used.
+  // A transfer a restore left here, taken before the rooms are joined. The
+  // file goes only once what it brought is saved: one that could not be read
+  // or put in place, or whose PeerChat could not be written, is taken again
+  // at the next start. It used to go either way, and a phone whose save
+  // failed lost the desktop's PeerChat for good. When no name came, PeerChat
+  // says so on its first screen (missedTransfer).
   takeIncomingTransfer () {
     if (!this.incomingPath || !existsSync(this.incomingPath)) return
     try {
@@ -3127,14 +3188,23 @@ export class PeerChatService {
         readSealedJson(this.incomingPath)?.value,
         { maxAvatar: MAX_PEERCHAT_AVATAR_LENGTH }
       )
-      if (transfer) {
-        this.applyTransfer(transfer)
-        this.persistNow()
-      }
+      if (transfer) this.applyTransfer(transfer)
     } catch (error) {
-      console.warn(`[peerchat] Unable to take PeerChat from another device: ${error.message}`)
+      this.missedTransfer = !this.profile.username
+      console.warn(`[peerchat] PeerChat from another device was not taken, and is kept for the next start: ${error.message}`)
+      return
+    }
+    this.missedTransfer = !this.profile.username
+    if (!this.persistNow()) {
+      console.warn('[peerchat] PeerChat from another device was not saved, and is kept for the next start')
+      return
     }
     try { rmSync(this.incomingPath, { force: true }) } catch {}
+  }
+
+  // A transfer brought no PeerChat name here and none has been set since.
+  hasMissedTransfer () {
+    return this.missedTransfer && !this.profile.username
   }
 
   sendRoomMeta (peer, roomKey) {
@@ -3160,7 +3230,7 @@ export class PeerChatService {
       creatorKey: room.isHost ? this.localKey : creatorProof ? resolvePeerChatCreatorKey(roomKey, room.creatorKey) : '',
       ...(creatorProof && { creatorProof }),
       createdByName: room.createdByName || (room.isHost ? this.myName() : ''),
-      moderation: normalizePeerChatModeration(room.moderation)
+      moderation: normalizePeerChatModeration(room.moderation, roomKey)
     })
   }
 
@@ -3327,7 +3397,7 @@ export class PeerChatService {
       bio: room.bio || '',
       link: room.link || '',
       avatar: room.avatar || '',
-      moderation: normalizePeerChatModeration(room.moderation),
+      moderation: normalizePeerChatModeration(room.moderation, roomKey),
       keyPair: this.signingKeys
     })
     if (details) room.details = details
@@ -3381,7 +3451,7 @@ export class PeerChatService {
     room.name = normalizePeerChatRoomName(details.name, room.name)
     room.bio = normalizePeerChatBio(details.bio)
     room.link = normalizePeerChatLink(details.link)
-    room.moderation = normalizePeerChatModeration(details.moderation)
+    room.moderation = normalizePeerChatModeration(details.moderation, roomKey)
     if (!details.avatar) room.avatar = null
     else if (pictureFits) room.avatar = picture
     return true
@@ -3971,11 +4041,11 @@ export class PeerChatService {
     const since = this.peerJoinedAt(roomKey, peer.id)
     if (since === null) return false
 
-    const firstIndex = Math.max(0, feed.length - MAX_SYNC_MESSAGES)
+    const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_SYNC_MESSAGES)
     for (let index = firstIndex; index < feed.length; index += 1) {
       if (peer.connection.destroyed || !peer.rooms.includes(roomKey)) return false
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (!entry?.ct && entry?.type !== 'reaction') continue
         if (Number.isFinite(entry?.ts) && entry.ts < since) continue
         const type = entry.type === 'reaction' ? 'sync-reaction' : 'sync'
@@ -4041,21 +4111,24 @@ export class PeerChatService {
     const feed = this.feeds.get(roomKey)
     if (!feed) throw new Error('PeerChat room is not ready.')
     const entryBytes = getPeerChatMessageByteLength(JSON.stringify(entry))
+    await this.makeRoomSpace(roomKey, feed, entryBytes)
     const roomBytes = this.roomStorageBytes.get(roomKey) || 0
     const projectedRoomBytes = roomBytes + entryBytes + 1
     if (
-      feed.length >= MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM ||
+      feed.length - this.feedStart(feed) >= MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM ||
       projectedRoomBytes > MAX_PEERCHAT_ROOM_STORAGE_BYTES ||
       this.totalStoredBytes + entryBytes + 1 > MAX_PEERCHAT_TOTAL_STORAGE_BYTES
     ) {
       throw new Error('PeerChat storage limit reached. Leave unused rooms or clear P2P data.')
     }
     await feed.append(entry)
-    const measuredRoomBytes = Number.isSafeInteger(feed.byteLength) && feed.byteLength >= roomBytes
-      ? feed.byteLength
-      : projectedRoomBytes
+    // What the room counts now: another entry may have been stored while
+    // this one was, and counted itself already.
+    const before = this.roomStorageBytes.get(roomKey) || 0
+    const measured = this.storedBytes(feed)
+    const measuredRoomBytes = measured !== null && measured >= before ? measured : before + entryBytes + 1
     this.roomStorageBytes.set(roomKey, measuredRoomBytes)
-    this.totalStoredBytes += measuredRoomBytes - roomBytes
+    this.totalStoredBytes += measuredRoomBytes - before
     // Something new in a room that moved, from somebody who has not moved
     // yet, counts in the room it went to.
     const shown = this.finalRoomKey(roomKey)
@@ -4099,16 +4172,21 @@ export class PeerChatService {
     if (!room || !feed || feed.length === 0) return
     if (suppliedEntry && this.isPeerBlocked(suppliedEntry.sender)) return
 
+    // Each new preview bumps the version: it can be worked out after the
+    // change that asked for it, and a screen holding that version gets
+    // nothing back (getSnapshot).
     try {
       const entry = suppliedEntry || await this.lastVisibleEntry(feed)
       if (!entry) {
         room.lastMessage = null
         this.schedulePersist()
+        this.bumpVersion()
         return
       }
+      let last
       if (entry?.type === 'reaction' && entry.emoji) {
         const sender = String(entry.sender || '').slice(0, 200)
-        room.lastMessage = {
+        last = {
           sender,
           senderName: sender.toLowerCase() === this.localId
             ? 'You'
@@ -4116,30 +4194,40 @@ export class PeerChatService {
           message: `reacted ${entry.emoji}`,
           timestamp: normalizePeerChatTimestamp(entry.ts)
         }
-        this.schedulePersist()
-        return
+      } else {
+        if (!entry?.ct) return
+        const message = this.entryToMessage(entry, roomKey)
+        last = {
+          sender: message.sender,
+          senderName: message.senderName,
+          // A file's message is its hyper:// address, which says nothing in a
+          // chat list or a notification. See attachment-label.mjs.
+          message: message.fileName ? attachmentLabel(message.fileName).slice(0, 120) : message.message.slice(0, 120),
+          timestamp: message.timestamp
+        }
       }
-      if (!entry?.ct) return
-      const message = this.entryToMessage(entry, roomKey)
-      room.lastMessage = {
-        sender: message.sender,
-        senderName: message.senderName,
-        // A file's message is its hyper:// address, which says nothing in a
-        // chat list or a notification. See attachment-label.mjs.
-        message: message.fileName ? attachmentLabel(message.fileName).slice(0, 120) : message.message.slice(0, 120),
-        timestamp: message.timestamp
-      }
+      // The list shows a chat's newest message, and sorts by it. One that
+      // comes late, as history does from a device that was away, is older:
+      // it goes in the chat and leaves the list as it is. A sender's clock
+      // ahead of this phone's counts as now, or it would hold its chat above
+      // newer ones. A preview from someone blocked since then gives way.
+      const now = Date.now()
+      last.timestamp = Math.min(last.timestamp, now)
+      const shownNow = room.lastMessage
+      if (shownNow && Math.min(shownNow.timestamp, now) > last.timestamp && !this.isPeerBlocked(shownNow.sender)) return
+      room.lastMessage = last
       this.schedulePersist()
+      this.bumpVersion()
     } catch {}
   }
 
   // The newest entry that is not from someone blocked, looked for as far back
   // as a room's history is ever read.
   async lastVisibleEntry (feed) {
-    const firstIndex = Math.max(0, feed.length - MAX_RETURNED_ENTRIES)
+    const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
     for (let index = feed.length - 1; index >= firstIndex; index -= 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (!this.isPeerBlocked(entry?.sender)) return entry
       } catch {}
     }
@@ -4163,12 +4251,13 @@ export class PeerChatService {
     for (const key of [roomKey, ...this.roomsBefore(roomKey).reverse()]) {
       const source = this.feeds.get(key)
       if (!source) continue
+      const stored = source.length - this.feedStart(source)
       if (budget <= 0) {
-        if (source.length > 0) hasOlder = true
+        if (stored > 0) hasOlder = true
         continue
       }
-      const take = Math.min(source.length, budget)
-      if (take < source.length) hasOlder = true
+      const take = Math.min(stored, budget)
+      if (take < stored) hasOlder = true
       sources.unshift({ key, feed: source, from: source.length - take })
       budget -= take
     }
@@ -4177,10 +4266,20 @@ export class PeerChatService {
     const reactions = new Map()
     const authors = new Map()
     const ids = new Set()
+    // What was read last time, which a log that only grows still holds: only
+    // the new end is read and opened again. Kept for this read's entries.
+    const kept = new Map()
     for (const { key, feed: source, from } of sources) {
+      const read = this.readEntries.get(source) || new Map()
+      kept.set(source, read)
+      for (const index of read.keys()) if (index < from) read.delete(index)
       for (let index = from; index < source.length; index += 1) {
         try {
-          const entry = await source.get(index)
+          let entry = read.get(index)
+          if (!entry) {
+            entry = await source.get(index, { wait: false })
+            if (entry) read.set(index, entry)
+          }
           // A copy stored a second time, as earlier builds could after a
           // restart, shows once, where it first came.
           if (entry?.id) {
@@ -4207,6 +4306,7 @@ export class PeerChatService {
         } catch {}
       }
     }
+    this.readEntries = kept
     this.rememberFeedAuthors(roomKey, authors)
     if (messages.length > wanted) hasOlder = true
     return {
@@ -4287,7 +4387,7 @@ export class PeerChatService {
   async searchTextsFor (feedKey) {
     const feed = this.feeds.get(feedKey)
     if (!feed) return []
-    const floor = Math.max(0, feed.length - MAX_PEERCHAT_SEARCHED_ENTRIES)
+    const floor = Math.max(this.feedStart(feed), feed.length - MAX_PEERCHAT_SEARCHED_ENTRIES)
     let kept = this.searchTexts.get(feedKey)
     if (!kept || kept.length > feed.length) {
       this.forgetSearchTexts(feedKey)
@@ -4295,7 +4395,7 @@ export class PeerChatService {
     }
     for (let index = Math.max(floor, kept.length); index < feed.length; index += 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (!entry?.ct || entry.type === 'reaction' || entry.type === 'system') continue
         const message = this.entryToMessage(entry, feedKey)
         const words = message.fileName || message.message.slice(0, MAX_PEERCHAT_SEARCHED_CHARACTERS)
@@ -4349,9 +4449,10 @@ export class PeerChatService {
     if (!room || authors.size === 0) return
 
     const members = Array.isArray(room.members) ? room.members : []
+    const known = new Set(members.map((member) => member.id))
     let changed = false
     for (const [id, username] of authors) {
-      if (members.some((member) => member.id === id)) continue
+      if (known.has(id)) continue
       // No joinedAt on purpose: that belongs to an announced join and drives
       // which history a peer is sent.
       members.push({ id, username, bio: '', avatar: null })
@@ -4393,8 +4494,12 @@ export class PeerChatService {
 
   entryToMessage (entry, roomKey) {
     const sender = String(entry.sender || '').slice(0, 200)
-    const decrypted = decryptPeerChatMessage(entry, roomKey, this.openingKey(roomKey, entry.e))
-    const payload = decodeMessagePayload(decrypted)
+    // Opened once: the same entry is read again on every change in the room.
+    let payload = this.openedEntries.get(entry)
+    if (!payload) {
+      payload = decodeMessagePayload(decryptPeerChatMessage(entry, roomKey, this.openingKey(roomKey, entry.e)))
+      this.openedEntries.set(entry, payload)
+    }
     const message = normalizePeerChatMessage(payload.text)
     if (!message) throw new Error('Invalid PeerChat message payload')
     // A signed body is kept as it came, so a preview the room's filters hold
@@ -4477,7 +4582,7 @@ export class PeerChatService {
     return room.isDM && room.dmWith && this.isOwnDevice(room.dmWith) ? 'You' : room.name
   }
 
-  publicRoom (room) {
+  publicRoom (room, { members = true } = {}) {
     const peerCount = this.countRoomPeers(room.roomKey)
     return {
       roomKey: room.roomKey,
@@ -4502,7 +4607,7 @@ export class PeerChatService {
       createdAt: normalizePeerChatReadTimestamp(room.createdAt),
       createdBy: normalizePeerChatPeerId(room.createdBy),
       createdByName: normalizeMemberName(room.createdByName),
-      moderation: normalizePeerChatModeration(room.moderation),
+      moderation: normalizePeerChatModeration(room.moderation, room.roomKey),
       blockedByPeer: room.blockedByPeer === true,
       leftByPeer: room.isDM === true && room.leftByPeer === true,
       ...(room.isDM === true && room.leftByPeer === true && { leftByName: room.leftByName || '' }),
@@ -4510,7 +4615,7 @@ export class PeerChatService {
       unreadCount: room.unreadCount || 0,
       unreadMentions: room.unreadMentions || 0,
       lastReadTs: normalizePeerChatReadTimestamp(room.lastReadTs),
-      members: this.listRoomMembers(room.roomKey),
+      ...(members && { members: this.listRoomMembers(room.roomKey) }),
       peerCount,
       connectionState: this.getRoomConnectionState(room.roomKey, peerCount),
       ...this.inviteCreator(room)
@@ -5051,6 +5156,12 @@ export class PeerChatService {
     const next = idle === true
     if (next === this.idle) return
     this.idle = next
+    // The app may be stopped from here on, so what waits is written now.
+    if (next && this.persistTimer) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = null
+      this.persistNow()
+    }
     for (const peer of this.peers.values()) {
       if (peer.rooms.length) this.sendPresence(peer)
     }
@@ -5075,6 +5186,17 @@ export class PeerChatService {
     return this.presence.isPresentAnywhere(id)
   }
 
+  // isPeerOnline for everyone at once. A big room's list asked it for each of
+  // thousands of members, going through every connection each time.
+  onlinePeerIds () {
+    const ids = this.presence.presentAnywhereIds()
+    for (const peer of this.peers.values()) {
+      const id = normalizePeerChatPeerId(peer.id)
+      if (id && !peer.connection?.destroyed) ids.add(id)
+    }
+    return ids
+  }
+
   countRoomPeers (roomKey) {
     const peerIds = []
     for (const peer of this.peers.values()) {
@@ -5096,7 +5218,11 @@ export class PeerChatService {
       })
     }
     const room = this.rooms.get(roomKey)
+    // When each one joined, as their own join said when this phone first heard
+    // it (rememberRoomMember). @ lists the newest first.
+    const joinedAt = new Map()
     for (const member of room?.members || []) {
+      if (Number.isFinite(member.joinedAt) && member.joinedAt > 0) joinedAt.set(member.id, member.joinedAt)
       if (members.has(member.id)) continue
       members.set(member.id, {
         id: member.id,
@@ -5104,7 +5230,8 @@ export class PeerChatService {
         bio: member.bio,
         avatar: member.avatar,
         self: false,
-        online: false
+        online: false,
+        ...(joinedAt.has(member.id) && { joinedAt: joinedAt.get(member.id) })
       })
     }
     for (const peer of this.peers.values()) {
@@ -5118,7 +5245,8 @@ export class PeerChatService {
         bio: peer.bio || '',
         avatar: peer.avatar || null,
         self: false,
-        online: true
+        online: true,
+        ...(joinedAt.has(id) && { joinedAt: joinedAt.get(id) })
       })
     }
     // Someone removed is not in the room, so they are not in its list. Without
@@ -5159,11 +5287,12 @@ export class PeerChatService {
     // counting only this room showed someone online in a direct message and
     // offline in Peer-to-Peer Republic at the same time. Someone mid-redial
     // still counts, so their dot does not blink off and on again.
+    const online = this.onlinePeerIds()
     for (const member of members.values()) {
       if (member.self) continue
       // Another of your devices: yours, though not this one.
       if (this.isOwnDevice(member.id)) member.own = true
-      if (!member.online && this.isPeerOnline(member.id)) member.online = true
+      if (!member.online && online.has(normalizePeerChatPeerId(member.id))) member.online = true
       if (member.online && this.idlePeerIds.has(member.id)) member.idle = true
     }
     // You, then whoever is here, then whoever is away, then everyone else.
@@ -5264,10 +5393,10 @@ export class PeerChatService {
     const feed = this.feeds.get(roomKey)
     const from = this.seenFrom.get(roomKey)
     if (!feed || !Number.isSafeInteger(from)) return
-    const floor = Math.max(0, feed.length - MAX_RETURNED_ENTRIES)
+    const floor = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
     for (let index = floor; index < from; index += 1) {
       try {
-        const entry = await feed.get(index)
+        const entry = await feed.get(index, { wait: false })
         if (entry?.id) this.trackMessageId(roomKey, entry.id)
       } catch {}
     }
@@ -5328,6 +5457,7 @@ export class PeerChatService {
       this.device = { label: normalizeLabel(parsed?.device?.label) }
       this.deviceLabels = mergeLabels(parsed?.deviceLabels)
       this.link = normalizeLink(parsed?.link)
+      this.missedTransfer = parsed?.missedTransfer === true
       for (const value of this.link && Array.isArray(parsed?.siblings) ? parsed.siblings.slice(0, MAX_SIBLINGS) : []) {
         const id = normalizePeerChatPeerId(value)
         if (id && id !== this.localId) this.siblings.add(id)
@@ -5432,7 +5562,7 @@ export class PeerChatService {
           createdByName: normalizeMemberName(value?.createdByName),
           moderation: isDM
             ? { ...DEFAULT_PEERCHAT_MODERATION }
-            : normalizePeerChatModeration(value?.moderation),
+            : normalizePeerChatModeration(value?.moderation, roomKey),
           lastMessage: normalizePersistedLastMessage(value?.lastMessage),
           unreadCount: normalizeUnreadCount(value?.unreadCount),
           unreadMentions: Math.min(
@@ -5466,12 +5596,17 @@ export class PeerChatService {
     }
   }
 
+  // Soon, and later the longer the last write took: a big room's file, with
+  // thousands of people and their pictures, took long enough to write that a
+  // busy room, asking for it twice a second, kept the phone writing. Going to
+  // the background writes at once (setIdle).
   schedulePersist () {
     if (this.persistTimer || this.closed) return
+    const delay = Math.min(PERSIST_MAX_DELAY_MS, Math.max(PERSIST_DELAY_MS, this.persistCostMs * PERSIST_COST_SHARE))
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
       this.persistNow()
-    }, PERSIST_DELAY_MS)
+    }, delay)
   }
 
   // True once the file is written.
@@ -5482,6 +5617,7 @@ export class PeerChatService {
     // profile and rooms came back.
     if (this.closed && !final) return false
     const temporaryPath = `${this.stateFilePath}.tmp`
+    const startedAt = Date.now()
     try {
       // Locked with the chat key. Without it nothing is written, plain or
       // otherwise (hyper/sealed-file.mjs).
@@ -5498,12 +5634,14 @@ export class PeerChatService {
         rooms: [...this.rooms.values()],
         pendingDirectMessages: this.listPendingDirectMessages(),
         blockedPeers: this.listBlockedPeers(),
-        logKey: this.logKey
+        logKey: this.logKey,
+        ...(this.hasMissedTransfer() && { missedTransfer: true })
       }, { seal: CHAT_SEAL })
       mkdirSync(this.storagePath, { recursive: true })
       writeFileSync(temporaryPath, text, { mode: 0o600 })
       renameSync(temporaryPath, this.stateFilePath)
       this.logKeySaved = true
+      this.persistCostMs = Date.now() - startedAt
       return true
     } catch (error) {
       try { rmSync(temporaryPath, { force: true }) } catch {}
@@ -5514,11 +5652,52 @@ export class PeerChatService {
 
   registerFeedStorage (roomKey, feed) {
     if (this.roomStorageBytes.has(roomKey)) return
-    const byteLength = Number.isSafeInteger(feed.byteLength) && feed.byteLength > 0
-      ? feed.byteLength
-      : 0
+    const byteLength = this.storedBytes(feed) || 0
     this.roomStorageBytes.set(roomKey, byteLength)
     this.totalStoredBytes += byteLength
+  }
+
+  // A room at its limit clears its oldest tenth on this phone and goes on.
+  // The people it reached still have it. The rest keeps its place, and reads
+  // start past what went. Only this phone writes the log, so nothing cleared
+  // comes back, and a read never waits for an entry the log lacks.
+  async makeRoomSpace (roomKey, feed, entryBytes) {
+    const start = this.feedStart(feed)
+    const kept = feed.length - start
+    const roomBytes = this.roomStorageBytes.get(roomKey) || 0
+    if (typeof feed.clear !== 'function' || kept === 0) return
+    if (kept < MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM && roomBytes + entryBytes + 1 <= MAX_PEERCHAT_ROOM_STORAGE_BYTES) return
+    const end = start + Math.ceil(kept / 10)
+    this.feedStarts.set(feed, end)
+    const bytes = this.storedBytes(feed) ?? roomBytes
+    this.roomStorageBytes.set(roomKey, bytes)
+    this.totalStoredBytes += bytes - roomBytes
+    await feed.clear(start, end)
+  }
+
+  // Only the front of a log is ever cleared, so where it starts is found by
+  // halving, once as it opens. A log from before this never was.
+  async findFeedStart (feed) {
+    let low = 0
+    let high = typeof feed.has === 'function' ? feed.length : 0
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if (await feed.has(middle)) high = middle
+      else low = middle + 1
+    }
+    this.feedStarts.set(feed, low)
+  }
+
+  feedStart (feed) {
+    return Math.min(this.feedStarts.get(feed) || 0, feed.length)
+  }
+
+  // hypercore still counts the bytes of what was cleared, so a cleared log
+  // counts its share of them.
+  storedBytes (feed) {
+    if (!Number.isSafeInteger(feed.byteLength) || feed.byteLength < 0) return null
+    const start = this.feedStart(feed)
+    return start === 0 ? feed.byteLength : Math.round(feed.byteLength * (feed.length - start) / feed.length)
   }
 
   async releaseFeed (roomKey) {
@@ -5533,6 +5712,11 @@ export class PeerChatService {
     this.forgetSearchTexts(roomKey)
     if (feed?.close) await feed.close().catch(() => {})
   }
+}
+
+// A short digest of part of a reply, so the screen can say it has it already.
+function changeTag (value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
 }
 
 // The address an attachment is stored under, as opaqueAttachmentPath makes it.

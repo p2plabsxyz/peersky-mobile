@@ -15,14 +15,18 @@ import type { SvgProps } from 'react-native-svg'
 
 import { BROWSER_PALETTES } from './browser-appearance.mjs'
 import { tKey } from './i18n/i18n.mjs'
+import { isTablet } from './tablet'
 
 // The text is English marked with msg(), and is shown in the language picked.
-// The title is the app's name and stays as it is.
+// The title is the app's name and stays as it is. A line that says phone has
+// its device words beside it (tabletLead, tabletTitle, tabletBody), shown on
+// an iPad or an Android tablet (isTablet).
 export type AppWelcomeContent = {
   icon: ImageSourcePropType
   title: string
   lead: string
-  points: Array<{ id: string, Icon: FC<SvgProps>, title: string, body: string }>
+  tabletLead?: string
+  points: Array<{ id: string, Icon: FC<SvgProps>, title: string, body: string, tabletTitle?: string, tabletBody?: string }>
   action: string
 }
 
@@ -41,6 +45,8 @@ type AppWelcomeProps = {
 export function AppWelcome ({ content, isDark, backgroundColor, onDone }: AppWelcomeProps) {
   const palette = isDark ? BROWSER_PALETTES.dark : BROWSER_PALETTES.light
   const appear = useRef([null, ...content.points].map(() => new Animated.Value(0))).current
+  const tablet = isTablet()
+  const words = (phone: string, device?: string) => tKey(tablet && device ? device : phone)
 
   useEffect(() => {
     let active = true
@@ -79,18 +85,18 @@ export function AppWelcome ({ content, isDark, backgroundColor, onDone }: AppWel
         <Animated.View style={[styles.header, rise(appear[0])]}>
           <Image source={content.icon} style={styles.icon} />
           <Text style={[styles.title, { color: palette.text }]}>{content.title}</Text>
-          <Text style={[styles.lead, { color: palette.mutedText }]}>{tKey(content.lead)}</Text>
+          <Text style={[styles.lead, { color: palette.mutedText }]}>{words(content.lead, content.tabletLead)}</Text>
         </Animated.View>
 
         <View style={styles.points}>
-          {content.points.map(({ id, Icon, title, body }, index) => (
+          {content.points.map(({ id, Icon, title, body, tabletTitle, tabletBody }, index) => (
             <Animated.View key={id} style={[styles.point, rise(appear[index + 1])]}>
               <View style={[styles.pointIcon, { backgroundColor: palette.selectedBackground }]}>
                 <Icon width={20} height={20} color={palette.selectedControl} />
               </View>
               <View style={styles.pointCopy}>
-                <Text style={[styles.pointTitle, { color: palette.text }]}>{tKey(title)}</Text>
-                <Text style={[styles.pointBody, { color: palette.mutedText }]}>{tKey(body)}</Text>
+                <Text style={[styles.pointTitle, { color: palette.text }]}>{words(title, tabletTitle)}</Text>
+                <Text style={[styles.pointBody, { color: palette.mutedText }]}>{words(body, tabletBody)}</Text>
               </View>
             </Animated.View>
           ))}

@@ -16,7 +16,8 @@ export const PEERCHAT_RULES = [
   msg('No threats, harassment, bullying or hate.'),
   msg('No spam, scams, or other people’s private details.'),
   msg('Block anyone who bothers you and report them. We read every report.'),
-  msg('You start in P2P Republic, a public room anyone can join. You can leave it from the chat list.')
+  msg('You start in P2P Republic, a public room anyone can join, with every check on. You can leave it from the chat list.'),
+  msg('Whoever makes a group chooses its checks on text, links and pictures.')
 ]
 
 export const PEERCHAT_TERMS_URL = 'https://github.com/p2plabsxyz/peersky-mobile/blob/main/TERMS.md'

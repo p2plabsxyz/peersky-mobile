@@ -12,7 +12,8 @@ import { PeerChatService } from '../../backend/peerchat/service.mjs'
 
 // A direct message is two people, either of whom can block the other, so the
 // group filters stay out of it: threats, the word list and adult domain links
-// all pass. Groups keep every filter. The spam limit holds in both.
+// all pass. Groups keep the filters their creator left on. The spam limit
+// holds in both.
 
 const TEXT = 'please stfu you bastard, see pornhub.com'
 const DM_KEY = 'd2'.repeat(32)
@@ -23,8 +24,31 @@ test('the content filters pass a direct message and hold in a group', () => {
   assert.equal(checkPeerChatContent('please stfu', null).flagged, true)
   assert.equal(checkPeerChatContent('you bastard', null).flagged, true)
   assert.equal(checkPeerChatContent('see pornhub.com', null).flagged, true)
-  // A room's own settings cannot turn the adult domain list off.
+  // Turning the other two off leaves the adult domain list on.
   assert.equal(checkPeerChatContent('see pornhub.com', { abuseFilter: false, nsfwFilter: false }).flagged, true)
+})
+
+// The sender's phone let it go because the group allows it, so this one takes
+// it too, though it would refuse that link in a group of its own.
+test('a group whose creator turned adult links off sends and takes them, and still filters the rest', async (t) => {
+  const storagePath = await mkdtemp(path.join(tmpdir(), 'peersky-peerchat-dm-filters-'))
+  t.after(() => rm(storagePath, { recursive: true, force: true }))
+  const service = await new PeerChatService({ sdk: createFakeSdk(), storagePath }).start()
+  t.after(() => service.close())
+  service.setProfile({ username: 'Sam', bio: '' })
+
+  const open = await service.createRoom({ name: 'Open', username: 'Sam', moderation: { adultDomainFilter: false } })
+  assert.equal(service.listRooms().find((room) => room.roomKey === open.roomKey).moderation.adultDomainFilter, false)
+  await service.sendMessage({ roomKey: open.roomKey, message: 'see pornhub.com' })
+  await assert.rejects(service.sendMessage({ roomKey: open.roomKey, message: 'please stfu' }), /Message blocked/)
+
+  const peer = createFakePeer('ab12cd34', 'Alice', [open.roomKey])
+  service.peers.set(peer.connection, peer)
+  await service.handlePeerMessage(peer, { id: 'link-in', roomKey: open.roomKey, sn: 'Alice', ...encryptPeerChatMessage('also pornhub.com', open.roomKey), ts: Date.now() })
+  await service.handlePeerMessage(peer, { id: 'slur-in', roomKey: open.roomKey, sn: 'Alice', ...encryptPeerChatMessage('you bastard', open.roomKey), ts: Date.now() })
+  const room = await service.getSnapshot({ roomKey: open.roomKey, version: -1 })
+  assert.deepEqual(room.messages.filter((message) => !message.system).map((message) => message.message), ['see pornhub.com', 'also pornhub.com'])
+  assert.equal(room.messages.filter((message) => message.system).length, 1)
 })
 
 test('a direct message sends what a group refuses, and takes it in', async (t) => {

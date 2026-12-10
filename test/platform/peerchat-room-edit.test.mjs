@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
+import { ROOM_CHECKS, roomChecksOf } from '../../app/peerchat/room-checks.mjs'
+
 const screen = await readFile(new URL('../../app/peerchat/PeerChatScreen.tsx', import.meta.url), 'utf8')
 
 // The backend took a change from the person who made a room, signed it and
@@ -16,7 +18,7 @@ test('Room info offers Edit room only to the person who made a group', () => {
 
 test('Edit room opens with the room as it is, closing Room info first', () => {
   const open = screen.slice(screen.indexOf('function openEditRoom ('), screen.indexOf('function changeRoomDraft ('))
-  for (const field of ['name: room.name', 'bio: room.bio', 'link: room.link', 'avatar: room.avatar', 'abuseFilter: room.moderation', 'nsfwFilter: room.moderation', 'spamRateLimit: room.moderation']) {
+  for (const field of ['name: room.name', 'bio: room.bio', 'link: room.link', 'avatar: room.avatar', 'checks: roomChecksOf(room.moderation)', 'spamRateLimit: room.moderation']) {
     assert.ok(open.includes(field), field)
   }
   // iOS cannot show one sheet while another is still closing.
@@ -30,8 +32,9 @@ test('the edit sheet has the create sheet\'s picture, fields and moderation, and
   assert.match(sheet, /placeholder=\{t\('Room name'\)\}/)
   assert.match(sheet, /placeholder=\{t\('Description \(optional\)'\)\}/)
   assert.match(sheet, /placeholder=\{t\('https:\/\/ link \(optional\)'\)\}/)
-  assert.match(sheet, />\{t\('Abuse filter'\)\}</)
-  assert.match(sheet, />\{t\('Profanity & slurs'\)\}</)
+  // Every check the create sheet has, and P2P Republic leaves out the ones it
+  // keeps on.
+  assert.match(sheet, /\{renderRoomChecks\(roomDraft\.checks, \(checks\) => changeRoomDraft\(\{ checks \}\), roomDraft\.roomKey === PRE_JOINED_PEERCHAT_ROOM_KEY\)\}/)
   assert.match(sheet, /changeRoomDraft\(\{ spamRateLimit: nextSpamRateLimit\(roomDraft\.spamRateLimit\) \}\)/)
   assert.match(sheet, /Everyone in the room sees the change\./)
   assert.match(sheet, /disabled=\{!roomDraft\.name\.trim\(\) \|\| isBusy\}\s+onPress=\{saveRoomDraft\}/)
@@ -45,6 +48,41 @@ test('saving sends the whole room, and the header, Room info and list show it at
   assert.match(save, /if \(response\.rooms\) setRooms\(response\.rooms\)/)
   // A change from the creator's other device comes in with every refresh.
   assert.match(screen, /if \(response\.room\) setActiveRoom\(response\.room\)\s+if \(response\.rooms\) setRooms\(response\.rooms\)/)
+})
+
+// "Adult domains, NSFW, and violent/graphic: Always blocked" is now three
+// switches of their own, next to the two text filters.
+test('a group\'s creator picks each of its checks, all on to start, and Room info says which are on', () => {
+  assert.deepEqual(ROOM_CHECKS.map((check) => check.key), ['abuseFilter', 'nsfwFilter', 'adultDomainFilter', 'explicitMediaFilter', 'graphicMediaFilter'])
+  assert.deepEqual(ROOM_CHECKS.map((check) => check.label), ['Abuse filter', 'Profanity & slurs', 'Adult links', 'Explicit pictures', 'Violent or graphic pictures'])
+  assert.deepEqual(ROOM_CHECKS.filter((check) => check.keptOnInRepublic).map((check) => check.key), ['adultDomainFilter', 'explicitMediaFilter', 'graphicMediaFilter'])
+  for (const check of ROOM_CHECKS) {
+    assert.equal(check.on, `${check.label}: On`)
+    assert.equal(check.off, `${check.label}: Off`)
+  }
+  const all = { abuseFilter: true, nsfwFilter: true, adultDomainFilter: true, explicitMediaFilter: true, graphicMediaFilter: true }
+  assert.deepEqual(roomChecksOf(null), all)
+  // A room from before the link and picture checks has them on.
+  assert.deepEqual(roomChecksOf({ abuseFilter: false, nsfwFilter: true, spamRateLimit: 5 }), { ...all, abuseFilter: false })
+  assert.deepEqual(roomChecksOf({ explicitMediaFilter: false, spamRateLimit: 10 }), { ...all, explicitMediaFilter: false })
+
+  const create = screen.slice(screen.indexOf('function createRoom ('), screen.indexOf('function createRoom (') + 1400)
+  assert.match(create, /moderation: \{\s+\.\.\.roomChecks,\s+spamRateLimit: roomSpamRateLimit\s+\}/)
+  assert.match(create, /setRoomChecks\(roomChecksOf\(null\)\)/)
+  assert.match(screen, /\{renderRoomChecks\(roomChecks, setRoomChecks\)\}/)
+  const save = screen.slice(screen.indexOf('function saveRoomDraft ('), screen.indexOf('function openHeaderDetails ('))
+  assert.match(save, /moderation: \{\s+\.\.\.draft\.checks,\s+spamRateLimit: draft\.spamRateLimit\s+\}/)
+
+  const render = screen.slice(screen.indexOf('function renderRoomChecks ('), screen.indexOf('function changeRoomDraft ('))
+  assert.match(render, /ROOM_CHECKS\.filter\(\(check\) => !\(republic && check\.keptOnInRepublic\)\)/)
+  assert.match(render, /accessibilityRole='switch'\s+accessibilityState=\{\{ checked: checks\[check\.key\] \}\}/)
+  assert.match(render, /onPress=\{\(\) => onChange\(\{ \.\.\.checks, \[check\.key\]: !checks\[check\.key\] \}\)\}/)
+  assert.match(render, /\{tKey\(check\.label\)\}/)
+  assert.match(render, /Pictures that look explicit, violent or graphic still arrive hidden, with Show anyway\./)
+
+  const info = screen.slice(screen.indexOf('visible={showRoomInfo}'), screen.indexOf('visible={roomDraft !== null}'))
+  assert.match(info, /ROOM_CHECKS\.map\(\(check\) => \(\s+<Text key=\{check\.key\}[^>]*>\s+\{tKey\(activeRoom\.moderation\[check\.key\] === false \? check\.off : check\.on\)\}/)
+  assert.doesNotMatch(screen, /Always blocked/)
 })
 
 test('the create sheet says the room can be changed later', () => {

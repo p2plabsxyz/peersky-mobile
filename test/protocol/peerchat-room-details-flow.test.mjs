@@ -27,6 +27,8 @@ const MEMBER = pair(93)
 const SECOND = pair(94)
 const FORGER = pair(95)
 const PICTURE = 'data:image/png;base64,iVBORw0KGgo='
+const ALL_ON = { abuseFilter: true, nsfwFilter: true, spamRateLimit: 10, adultDomainFilter: true, explicitMediaFilter: true, graphicMediaFilter: true }
+const LINKS_AND_PICTURES_OFF = { adultDomainFilter: false, explicitMediaFilter: false, graphicMediaFilter: false }
 
 async function startService (t) {
   const storagePath = await mkdtemp(path.join(tmpdir(), 'peersky-peerchat-room-details-'))
@@ -82,6 +84,14 @@ test('a room made on the phone goes out with its details signed, and a change go
   assert.equal(changed.details.avatar, avatarHash(PICTURE))
   assert.equal(changed.details.moderation.spamRateLimit, 5)
   assert.equal(service.listRooms().find((room) => room.roomKey === roomKey).name, 'Reading club')
+
+  // The link and picture checks, signed like the rest.
+  service.updateRoom({ roomKey, moderation: { ...ALL_ON, adultDomainFilter: false, graphicMediaFilter: false } })
+  const off = member.of('room-meta', roomKey).find((frame) => frame.details?.moderation.adultDomainFilter === false)
+  assert.ok(off, 'the checks going out')
+  assert.deepEqual(off.details.moderation, { ...ALL_ON, adultDomainFilter: false, graphicMediaFilter: false })
+  assert.ok(checkRoomDetails({ topic: wireRoom(roomKey), creatorKey: keyOf(PHONE), details: off.details }))
+  assert.deepEqual(service.listRooms().find((room) => room.roomKey === roomKey).moderation, { ...ALL_ON, adultDomainFilter: false, graphicMediaFilter: false })
 })
 
 test('a room somebody else made takes their signed details from anyone in it, passes them on, and nothing else', async (t) => {
@@ -108,7 +118,7 @@ test('a room somebody else made takes their signed details from anyone in it, pa
   await service.handlePeerMessage(member, { type: 'room-meta', roomKey: club.roomKey, name: 'Club', avatar: PICTURE, details })
   assert.equal(room().name, 'Club renamed')
   assert.equal(room().avatar, PICTURE)
-  assert.deepEqual(room().moderation, { abuseFilter: true, nsfwFilter: false, spamRateLimit: 15 })
+  assert.deepEqual(room().moderation, { ...ALL_ON, nsfwFilter: false, spamRateLimit: 15 })
   const passed = second.of('room-meta', club.roomKey).find((frame) => frame.details?.v === 10)
   assert.deepEqual(passed?.details, details)
   assert.equal(passed.avatar, PICTURE)
@@ -127,6 +137,19 @@ test('a room somebody else made takes their signed details from anyone in it, pa
   assert.equal(room().bio, '')
   assert.equal(room().moderation.abuseFilter, true)
   assert.throws(() => service.updateRoom({ roomKey: club.roomKey, name: 'Mine now' }), /Only the person who made this room/)
+
+  // The link and picture checks: only the creator turns them off.
+  await service.handlePeerMessage(member, {
+    type: 'room-meta', roomKey: club.roomKey, name: 'Club renamed', details: signedBy(FORGER, club.roomKey, { v: 60, name: 'Club renamed', moderation: { ...ALL_ON, ...LINKS_AND_PICTURES_OFF } })
+  })
+  await service.handlePeerMessage(member, {
+    type: 'room-meta', roomKey: club.roomKey, name: 'Club renamed', moderation: { ...ALL_ON, ...LINKS_AND_PICTURES_OFF }
+  })
+  assert.deepEqual(room().moderation, { ...ALL_ON, nsfwFilter: false, spamRateLimit: 15 })
+  const checksOff = signedBy(CREATOR, club.roomKey, { v: 20, name: 'Club renamed', moderation: { ...ALL_ON, explicitMediaFilter: false } })
+  await service.handlePeerMessage(second, { type: 'room-meta', roomKey: club.roomKey, name: 'Club renamed', details: checksOff })
+  assert.deepEqual(room().moderation, { ...ALL_ON, explicitMediaFilter: false })
+  assert.deepEqual(member.of('room-meta', club.roomKey).find((frame) => frame.details?.v === 20)?.details, checksOff)
 })
 
 function createFakeSdk () {

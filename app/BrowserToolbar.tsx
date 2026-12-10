@@ -56,6 +56,9 @@ type BrowserToolbarProps = {
   currentUrl: string
   // Each new value puts the cursor in the box: the search widget.
   focusRequest?: number
+  // Out of sight in full screen, but kept, so coming back does not put the
+  // cursor in the box again for an old focus request.
+  hidden?: boolean
   historySuggestions: BrowserHistoryItem[]
   isDark: boolean
   isIncognito?: boolean
@@ -103,6 +106,7 @@ export function BrowserToolbar ({
   addressBarAction = null,
   currentUrl,
   focusRequest = 0,
+  hidden = false,
   historySuggestions,
   isDark,
   isIncognito = false,
@@ -160,12 +164,21 @@ export function BrowserToolbar ({
     return () => clearTimeout(timer)
   }, [focusRequest])
 
+  // A tap on the bar selects the whole address, as in Safari and Chrome, so
+  // what is typed replaces it. The caret landed where the finger did. Asked
+  // for once the box shows the whole address, which it swaps in as it gets
+  // the focus, and after the tap has put its caret down.
+  useEffect(() => {
+    if (!isAddressFocused) return
+    addressInputRef.current?.setSelection(0, address.length)
+  }, [isAddressFocused])
+
   return (
     // The bar and the list it opens are siblings in a stack with no padding of
     // its own, so "sit on the bar's edge" is the bar's measured height and
     // nothing else. Positioning the list inside the bar made that depend on
     // the bar's own padding, which is where the gap kept coming back.
-    <View style={styles.browserToolbarStack}>
+    <View style={[styles.browserToolbarStack, hidden ? styles.browserFullScreenHidden : null]}>
       <View
         style={[
           styles.browserToolbar,

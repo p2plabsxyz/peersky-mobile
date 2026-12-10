@@ -24,6 +24,7 @@ import {
   setPeerChatBadgeCount
 } from './notifications'
 import { playPeerChatSound } from './sounds'
+import { incomingChatSound } from './sound-gate.mjs'
 import {
   addPeerChatBackgroundTickListener,
   setPeerChatBackgroundEnabled,
@@ -56,6 +57,7 @@ type NotificationRpcResponse = {
   error?: string
   rooms?: NotificationRoom[]
   unreadTotal?: number
+  version?: number
 }
 
 type CallRpc = (command: number, data?: object) => Promise<NotificationRpcResponse>
@@ -98,6 +100,9 @@ type Checker = {
 }
 let checker: Checker | null = null
 let previousRooms: NotificationRoom[] | null = null
+// The backend's version as of previousRooms. Asked with it, an unchanged
+// PeerChat sends nothing back.
+let roomsVersion = -1
 let pollInFlight = false
 // Asked for while a check was under way: one more goes once it is done, so a
 // message that landed meanwhile is not left for the next tick.
@@ -110,6 +115,9 @@ let backgroundWanted: boolean | null = null
 let reportedConnected = false
 
 function setState (next: Partial<PeerChatNotifierState>) {
+  // The same again draws nothing: this runs on every change in PeerChat,
+  // many times a second in a big room, and the app's root follows it.
+  if (Object.entries(next).every(([key, value]) => Object.is(state[key as keyof PeerChatNotifierState], value))) return
   state = { ...state, ...next }
   for (const subscriber of subscribers) subscriber()
 }
@@ -202,6 +210,7 @@ export function startPeerChatNotifier (callRpc: CallRpc) {
   const current: Checker = { callRpc, cancelled: false, timer: null, stop: () => {} }
   checker = current
   previousRooms = null
+  roomsVersion = -1
   badgeCount = -1
 
   const schedule = () => {
@@ -257,6 +266,7 @@ export function stopPeerChatNotifier ({ disableService = false }: { disableServi
   const current = checker
   checker = null
   previousRooms = null
+  roomsVersion = -1
   badgeCount = -1
   if (current) {
     current.cancelled = true
@@ -313,9 +323,15 @@ async function poll (current: Checker): Promise<void> {
   if (AppState.currentState !== 'active' && !state.preferences.notifications) return
   pollInFlight = true
   try {
-    const response = await current.callRpc(RPC_PEERCHAT_ROOMS, {})
+    const response = await current.callRpc(RPC_PEERCHAT_ROOMS, { version: roomsVersion })
     if (!response.ok) throw new Error(response.error || 'Unable to check PeerChat messages.')
     if (current.cancelled) return
+    // As they were: nothing new to count or to notify about.
+    if (!response.rooms && previousRooms) {
+      updateBackgroundService()
+      return
+    }
+    roomsVersion = Number.isSafeInteger(response.version) ? Number(response.version) : -1
 
     const nextRooms = Array.isArray(response.rooms) ? response.rooms : []
     const nextUnreadTotal = normalizeUnreadTotal(response.unreadTotal, nextRooms)
@@ -359,12 +375,16 @@ async function poll (current: Checker): Promise<void> {
     }
     if (!state.preferences.notifications || !await hasPeerChatNotificationPermission()) return
 
+    // A burst sounds once: the first of these, unless a chat sound has just
+    // played. The others still show, quietly (sound-gate.mjs).
+    let sound = state.preferences.sounds && incomingChatSound.allow()
     for (const candidate of candidates) {
       if (current.cancelled) return
       await presentPeerChatNotification({
         ...candidate,
-        sounds: state.preferences.sounds
+        sounds: sound
       })
+      sound = false
     }
   } catch (error) {
     if (!current.cancelled && !warned) {

@@ -226,7 +226,7 @@ type SettingsScreenProps = {
   onOfflineFoldersChanged: () => void
   onOpenUrl: (url: string, fromPage?: SettingsPage) => void
   onOpenHyperItem: (item: { name: string, source: 'fetched' | 'published', url: string }) => void
-  onRestartRequired: () => void
+  onRestartRequired: () => () => void
 }
 
 const REPOSITORY_URL = 'https://github.com/p2plabsxyz/peersky-mobile'

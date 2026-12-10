@@ -24,6 +24,7 @@ export const P2PMD_WELCOME: AppWelcomeContent = {
       id: 'server',
       Icon: PhoneIcon,
       title: msg('Your phone is the server'),
+      tabletTitle: msg('Your device is the server'),
       body: msg('Notes you make are hosted right here. Keep PeerSky open while others write with you.')
     },
     {
@@ -48,12 +49,14 @@ export const HYPERDRIVE_WELCOME: AppWelcomeContent = {
   icon: require('../assets/images/hyperdrive.png'),
   title: 'Hyperdrive',
   lead: msg('Your files, shared straight from this phone.'),
+  tabletLead: msg('Your files, shared straight from this device.'),
   points: [
     {
       id: 'share',
       Icon: GlobeIcon,
       title: msg('Share with a link'),
-      body: msg('Upload a file and send its link. People open it straight from your phone, with no server in between.')
+      body: msg('Upload a file and send its link. People open it straight from your phone, with no server in between.'),
+      tabletBody: msg('Upload a file and send its link. People open it straight from your device, with no server in between.')
     },
     {
       id: 'private',

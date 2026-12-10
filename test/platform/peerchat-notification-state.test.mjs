@@ -347,10 +347,12 @@ test('PeerChat answers the questions a first-time user actually asks', async () 
   for (const { a } of PEERCHAT_QUESTIONS) {
     assert.doesNotMatch(a, /(aren|isn).t detected|not detected|can.t (detect|tell)|undetected/i)
   }
-  assert.match(answer(/send anything they like/), /Pictures with nudity, violence or gore are refused before they’re sent, profile and group pictures included/)
-  assert.match(answer(/send anything they like/), /A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning/)
-  // Which checks a group's maker can turn off, and that they run on the phone.
-  assert.match(answer(/send anything they like/), /whoever made the group can turn those two filters off/)
+  assert.match(answer(/send anything they like/), /pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked/)
+  assert.match(answer(/send anything they like/), /Profile and group pictures are always checked/)
+  assert.match(answer(/send anything they like/), /A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat/)
+  // Each group's maker chooses its checks, P2P Republic keeps them all, and
+  // they run on the phone.
+  assert.match(answer(/send anything they like/), /Whoever made a group chooses which of those checks it keeps\. P2P Republic, the room everyone joins first, keeps every one of them on\./)
   assert.match(answer(/send anything they like/), /All of this happens on your phone, and nothing about it is sent to us/)
 })
 

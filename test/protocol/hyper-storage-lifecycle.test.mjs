@@ -48,9 +48,11 @@ test('warns that clearing all P2P data permanently loses signing keys', () => {
 test('Clear all P2P data says in red that this device\'s identity and its links go, and what stays', () => {
   const screen = readSource('app/settings/P2PStorage.tsx')
   const row = screen.slice(screen.indexOf(">{t('Clear all P2P data')}</Text>"), screen.indexOf('onPress={confirmClearAllData}'))
-  assert.match(row, /<Text style=\{\[styles\.dangerNote, isDark \? darkStyles\.dangerNote : null\]\}>\s*\{t\("This device's identity goes too/)
+  assert.match(row, /<Text style=\{\[styles\.dangerNote, isDark \? darkStyles\.dangerNote : null\]\}>\s*\{isTablet\(\)\n\s+\? t\("This device's identity goes too/)
   assert.match(row, /this phone's links to your other devices in Link Device/)
   assert.match(row, /as they would with Remove my data from this phone/)
+  // On an iPad or an Android tablet, Link Device's row as it is named there.
+  assert.match(row, /\? t\("This device's identity goes too: your PeerChat profile and keys, and this device's links to your other devices in Link Device\. Your chats, notes and files go as they would with Remove my data from this device, but/)
   assert.match(row, /tabs, bookmarks, history, downloads and settings stay/)
   assert.match(screen, /dangerNote: \{\s*color: '#bd3552'/)
   assert.match(screen, /dangerNote: \{\s*color: '#ff8278'/)
@@ -59,6 +61,7 @@ test('Clear all P2P data says in red that this device\'s identity and its links 
   assert.match(dialog, /'Clear all P2P data and this device\\'s identity\?'/)
   assert.match(dialog, /This device\\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this phone\\'s links to your other devices/)
   assert.match(dialog, /Link Device forgets them and they stop syncing with this phone, as after Remove my data from this phone/)
+  assert.match(dialog, /isTablet\(\)\n\s+\? t\('This device\\'s identity goes too: [^\n]+this device\\'s links to your other devices\. Link Device forgets them and they stop syncing with this device, as after Remove my data from this device\./)
   assert.match(dialog, /Your tabs, bookmarks, history, downloads and settings stay/)
   assert.match(dialog, /PeerSky needs a fresh start afterwards/)
 })
@@ -70,8 +73,10 @@ test('Clear all P2P data asks for a fresh start, with the restart screen up befo
   // The steps are shared with the lock screen button, which clears without
   // asking.
   const clear = readSource('app/settings/clear-all-p2p-data.ts')
-  assert.ok(clear.indexOf('onRestartRequired()') > 0)
+  assert.ok(clear.indexOf('const ready = onRestartRequired()') > 0)
   assert.ok(clear.indexOf('onRestartRequired()') < clear.indexOf('onCallRpc(RPC_HYPER_STORAGE_CLEAR_ALL)'))
+  // Only once the clear is done does the screen say to close PeerSky.
+  assert.ok(clear.indexOf('ready()', clear.indexOf('onCallRpc(RPC_HYPER_STORAGE_CLEAR_ALL)')) > 0)
   assert.match(clear, /if \(Platform\.OS === 'android'\) BackHandler\.exitApp\(\)/)
   assert.match(clear, /Close PeerSky and open it again to finish\./)
   const screen = readSource('app/settings/P2PStorage.tsx')

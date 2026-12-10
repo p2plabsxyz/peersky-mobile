@@ -31,8 +31,8 @@ npx expo prebuild --clean
 
 ## iPhone
 
-The app and its home screen widgets share an App Group, which Apple has to know
-about before either can be signed. `npm run ios` cannot ask Xcode to set that
+The app, its home screen widgets and its share extension share an App Group,
+which Apple has to know about before any of them can be signed. `npm run ios` cannot ask Xcode to set that
 up: Expo only lets Xcode change provisioning when it picks the signing team
 itself, and the widgets need `ios.appleTeamId` set. So the first build onto a
 phone, and the first after a capability changes, goes through Xcode once,

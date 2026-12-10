@@ -66,8 +66,10 @@ export const PHONE_BACKUP_FILES = Object.freeze([
   'peerchat-ui-state.json',
   'peersky-identity.json',
   // The private drive key a desktop sent, kept so a phone restored from this
-  // one encrypts its private files for the same desktop.
+  // one encrypts its private files for the same desktop, or the device link
+  // it sent in its place, so a phone restored from this one still meets it.
   'private-drive-key.json',
+  'device-link.json',
   'hyper-sdk-offline.json',
   'hyper-sdk-private-offline.json',
   'hyper-sdk-synced-private-offline.json'
@@ -175,6 +177,7 @@ export async function createPhoneBackup ({
   passphrase,
   peerskyVersion = '',
   platform = '',
+  tablet = false,
   onProgress,
   now = Date.now
 } = {}) {
@@ -194,7 +197,7 @@ export async function createPhoneBackup ({
       outPath,
       key,
       onProgress,
-      describe: (plan) => describeBackup({ kind: PHONE_BACKUP_KIND, plan, peerskyVersion, platform, now }),
+      describe: (plan) => describeBackup({ kind: PHONE_BACKUP_KIND, plan, peerskyVersion, platform, tablet, now }),
       finishManifest: (base, payload) => ({ ...base, encryption, ...payload })
     })
   } finally {
@@ -292,6 +295,7 @@ export function inspectPhoneBackupFile (filePath) {
     createdAt: typeof manifest.createdAt === 'string' ? manifest.createdAt : null,
     deviceType: typeof manifest.deviceType === 'string' ? manifest.deviceType : 'mobile',
     platform: typeof manifest.platform === 'string' ? manifest.platform : '',
+    tablet: manifest.tablet === true,
     peerskyVersion: typeof manifest.peerskyVersion === 'string' ? manifest.peerskyVersion : '',
     contents: manifest.contents,
     sizeBytes: manifest.sizeBytes,
@@ -635,6 +639,7 @@ async function writePhoneArchive ({
       createdAt: base.createdAt,
       deviceType: base.deviceType,
       platform: base.platform,
+      ...(base.tablet ? { tablet: true } : {}),
       peerskyVersion: base.peerskyVersion,
       contents: base.contents
     })
@@ -654,13 +659,17 @@ async function writePhoneArchive ({
   }
 }
 
-function describeBackup ({ kind, plan, peerskyVersion, platform, now }) {
+// tablet: made on an iPad or an Android tablet, said only then. An older
+// PeerSky reads only the fields it knows, so the version stays and it still
+// opens the file.
+function describeBackup ({ kind, plan, peerskyVersion, platform, tablet = false, now }) {
   return {
     version: PHONE_BACKUP_VERSION,
     kind,
     format: PHONE_BACKUP_FORMAT,
     deviceType: 'mobile',
     platform: String(platform || ''),
+    ...(tablet === true ? { tablet: true } : {}),
     peerskyVersion: String(peerskyVersion || ''),
     createdAt: new Date(now()).toISOString(),
     contents: plan.contents,
@@ -673,6 +682,7 @@ function readAbout (header) {
     createdAt: typeof header.createdAt === 'string' ? header.createdAt : null,
     deviceType: typeof header.deviceType === 'string' ? header.deviceType : 'mobile',
     platform: typeof header.platform === 'string' ? header.platform : '',
+    tablet: header.tablet === true,
     peerskyVersion: typeof header.peerskyVersion === 'string' ? header.peerskyVersion : '',
     contents: Array.isArray(header.contents) ? header.contents.filter((name) => typeof name === 'string').slice(0, 64) : []
   }

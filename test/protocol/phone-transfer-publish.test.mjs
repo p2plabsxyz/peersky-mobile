@@ -131,6 +131,31 @@ describe('tabs and bookmarks from the desktop', () => {
     assert.equal(convertDesktopBookmarks('{}'), null)
   })
 
+  // The desktop shows a hyper:// folder in its Hyperdrive app, and the tab
+  // keeps the app's peersky:// address, which the phone dropped.
+  it('takes a drive the desktop shows in its Hyperdrive app as its hyper:// address', () => {
+    const key = 'ezqny1mya56za136fm15f3wz6sd4mpry1wapcnrj9emzpmregcdo'
+    const converted = JSON.parse(convertDesktopTabs(JSON.stringify({
+      main: {
+        tabs: [
+          { url: `peersky://p2p/hyperdrive/files/${key}/?auto`, title: 'Private files' },
+          { url: `peersky://p2p/hyperdrive/photos/${key.toUpperCase()}/Trip%202026/?auto`, title: '' },
+          { url: 'peersky://p2p/hyperdrive/files/bad host/?auto', title: 'No' },
+          { url: 'peersky://p2p/hyperdrive/settings/', title: 'No' }
+        ]
+      }
+    }), { now: 1 }))
+    assert.deepEqual(converted.tabs, [
+      { url: `hyper://${key}/`, title: 'Private files' },
+      { url: `hyper://${key}/Trip%202026/`, title: `hyper://${key}/Trip%202026/` }
+    ])
+
+    const bookmarks = JSON.parse(convertDesktopBookmarks(JSON.stringify([
+      { url: `peersky://p2p/hyperdrive/videos/${key}/?auto`, title: 'Clips' }
+    ]), { now: 1 }))
+    assert.deepEqual(bookmarks.bookmarks, [{ url: `hyper://${key}/`, title: 'Clips', createdAt: 1 }])
+  })
+
   it('only lets through addresses the phone can load', () => {
     assert.equal(isImportableUrl('https://example.com/'), true)
     assert.equal(isImportableUrl('hyper://akhilesh.art/'), true)
