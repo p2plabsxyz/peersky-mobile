@@ -266,7 +266,9 @@ Device and model names come from the other devices and are shown as they are, ne
 
 ## Building
 
-`package.json` takes the SDK as `file:../peer-llm` for now, so its repository has to sit beside this one. Install it with `npm install --install-links --ignore-scripts ../peer-llm` and then `npx patch-package`, and again after every change to it. A copy that is already there is not replaced when the version stays the same, so delete `node_modules/@p2plabs/peer-llm` first. That copies the package in rather than linking it, so bare-pack bundles real files and the SDK shares hyperswarm, udx and sodium with the app's own copies. `npm run bundle:bare` has to pass after it.
+`package.json` takes the SDK from npm as `@p2plabs/peer-llm`, so a plain `npm install` gets it. The SDK holds udx-native at 1.22.2 for its own CLI on Node, and an override in `package.json` gives it the app's copy instead (1.19.2), the one linked into the iOS and Android builds, so the app keeps one udx. bare-pack bundles the SDK with the app's own hyperswarm, udx and sodium. `npm run bundle:bare` has to pass after any change to it.
+
+To try a change to the SDK before it is published, install it from its repository beside this one with `npm install --install-links --ignore-scripts ../peer-llm`, then `npx patch-package`, and put `package.json` and `package-lock.json` back before you commit. `--install-links` copies the package in rather than linking it, so bare-pack bundles real files. A copy that is already there is not replaced when the version stays the same, so delete `node_modules/@p2plabs/peer-llm` first.
 
 ## Key files
 

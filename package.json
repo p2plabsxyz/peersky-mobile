@@ -45,7 +45,7 @@
     "@bacons/apple-targets": "~5.0.0",
     "@noble/ciphers": "^1.3.0",
     "@p2plabs/hyperdht-mdns": "^2.0.1",
-    "@p2plabs/peer-llm": "file:../peer-llm",
+    "@p2plabs/peer-llm": "^1.0.0",
     "@preeternal/react-native-cookie-manager": "^6.4.0",
     "@vscode/markdown-it-katex": "^1.1.2",
     "b4a": "^1.6.7",
@@ -129,7 +129,10 @@
   },
   "overrides": {
     "cross-spawn": "^7.1.0",
-    "hyper-cmd-lib-keys": "^0.2.0"
+    "hyper-cmd-lib-keys": "^0.2.0",
+    "@p2plabs/peer-llm": {
+      "udx-native": "^1.19.2"
+    }
   },
   "expo": {
     "autolinking": {
