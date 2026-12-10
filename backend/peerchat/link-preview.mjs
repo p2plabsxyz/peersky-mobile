@@ -1,6 +1,7 @@
 // Adapted from PeerSky Desktop's MIT-licensed PeerChat link-preview module.
 // Keep the encrypted payload format compatible so recipients never fetch the link.
 import b4a from 'b4a'
+import { makeSearchFetch } from '../ai/search.mjs'
 
 export const MAX_PREVIEW_BYTES = 256 * 1024
 export const PREVIEW_TIMEOUT_MS = 3000
@@ -279,85 +280,40 @@ async function fetchHtmlWithFetch (fetchFn, href, timeoutMs, maxBytes, lookupFn,
   }
 }
 
-async function fetchHtmlWithNode (href, timeoutMs, maxBytes, lookupFn) {
-  const deadline = Date.now() + timeoutMs
-  const getBuiltinModule = globalThis.process?.getBuiltinModule
-  if (typeof getBuiltinModule !== 'function') return null
-  let scheme
+// The page as the phone's own fetcher reads it (backend/ai/search.mjs):
+// each name looked up and checked, the connection made to the addresses
+// that passed, and every redirect checked the same way before it is
+// followed. bare-fetch follows redirects by itself, past any check made
+// here, so a link that redirected to the local network was fetched.
+async function fetchHtmlSafely (href, timeoutMs, maxBytes, { network = null, lookup = null, AbortControllerImpl }) {
+  const fetchText = makeSearchFetch({ network, lookup, userAgent: PREVIEW_UA, maxBytes })
+  const controller = new AbortControllerImpl()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    scheme = new URL(href).protocol
+    const res = await fetchText(href, { method: 'GET', signal: controller.signal })
+    if (!res || res.status < 200 || res.status >= 300) return null
+    if (!/text\/html|application\/xhtml\+xml/i.test(res.type || '')) return null
+    return res.text ? { body: res.text, url: res.url } : null
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
-  const mod = getBuiltinModule(scheme === 'https:' ? 'https' : 'http')
-  if (!mod) return null
-
-  let current = href
-  for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
-    const result = await new Promise((resolve) => {
-      (async () => {
-        if (!(await withDeadline(hostResolvesPublic(current, lookupFn), deadline, false))) return resolve(null)
-        const req = mod.get(current, { headers: { 'user-agent': PREVIEW_UA, accept: 'text/html' } }, (res) => {
-          const status = res.statusCode || 0
-          if (status >= 300 && status < 400 && res.headers.location) {
-            res.resume()
-            resolve({ redirect: res.headers.location })
-            return
-          }
-          if (status < 200 || status >= 300) {
-            res.resume()
-            resolve(null)
-            return
-          }
-          const contentType = String(res.headers['content-type'] || '')
-          if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) {
-            res.resume()
-            resolve(null)
-            return
-          }
-          let body = ''
-          res.setEncoding('utf8')
-          res.on('data', (chunk) => {
-            if (body.length < maxBytes) body += chunk
-          })
-          res.on('end', () => resolve({ body, url: current }))
-          res.on('error', () => resolve(null))
-        })
-        req.on('error', () => resolve(null))
-        req.setTimeout(timeoutMs, () => {
-          req.destroy()
-          resolve(null)
-        })
-      })()
-    })
-    if (result === null) return null
-    if (result.url) return result
-    if (hops >= MAX_REDIRECTS) return null
-    const next = resolveRelativeLocation(current, result.redirect)
-    if (!next) return null
-    current = next
-  }
-  return null
 }
 
 export async function resolveLinkPreview (url, options = {}) {
   const canonical = typeof url === 'string' ? validateHttpUrl(url) : ''
   if (!canonical) return null
 
-  const fetchFn = typeof options.fetchFn === 'function'
-    ? options.fetchFn
-    : typeof globalThis.fetch === 'function'
-      ? globalThis.fetch
-      : (await import('bare-fetch')).default
   const AbortControllerImpl = options.AbortController || globalThis.AbortController ||
     (await import('bare-abort-controller')).default
   const timeoutMs = options.timeoutMs || PREVIEW_TIMEOUT_MS
   const maxBytes = options.maxBytes || MAX_PREVIEW_BYTES
-  const lookupFn = makeLookup(options)
 
-  const htmlResult = typeof fetchFn === 'function'
-    ? await fetchHtmlWithFetch(fetchFn, canonical, timeoutMs, maxBytes, lookupFn, AbortControllerImpl)
-    : await fetchHtmlWithNode(canonical, timeoutMs, maxBytes, lookupFn)
+  // A fetch given in (tests) is used as it is; otherwise the safe fetcher.
+  const htmlResult = typeof options.fetchFn === 'function'
+    ? await fetchHtmlWithFetch(options.fetchFn, canonical, timeoutMs, maxBytes, makeLookup(options), AbortControllerImpl)
+    : await fetchHtmlSafely(canonical, timeoutMs, maxBytes, { network: options.network, lookup: options.lookup, AbortControllerImpl })
   if (!htmlResult?.body) return null
   const finalUrl = htmlResult.url || canonical
 

@@ -28,6 +28,7 @@ import {
   useWindowDimensions,
   View
 } from 'react-native'
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import * as Crypto from 'expo-crypto'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import CookieManager from '@preeternal/react-native-cookie-manager'
@@ -174,6 +175,7 @@ import { SettingsScreen } from './settings/SettingsScreen'
 import type { SettingsPage } from './settings/SettingsScreen'
 import { BrowserOverflowMenu } from './settings/BrowserOverflowMenu'
 import { useBrowserPreferences } from './settings/useBrowserPreferences'
+import { searchEngineForAI } from './settings/browser-preferences.mjs'
 import { applyLanguageSetting, resolveLanguage } from './i18n/apply-language'
 import { t, tp } from './i18n/i18n.mjs'
 import { languageNamed } from './i18n/languages.mjs'
@@ -230,8 +232,18 @@ import { AppLoading } from './AppLoading'
 import { BrowserWaitPage } from './BrowserWaitPage'
 import { BrowserSiteInfoSheet } from './BrowserSiteInfoSheet'
 import { APP_WELCOME_FILE_NAMES, hasSeenWelcome, markWelcomeSeen, WELCOME_FILE_NAME } from './welcome-state.mjs'
+import { OnboardingArrows, OnboardingTargets, OnboardingTargetsProvider } from './onboarding/OnboardingArrows'
+import {
+  dismissOnboarding,
+  EARLIER_INSTALL_FILES,
+  loadOnboarding,
+  ONBOARDING_FILE_NAME,
+  ONBOARDING_MARKS,
+  onboardingScreenFor,
+  saveOnboarding
+} from './onboarding/onboarding-state.mjs'
 import { AppWelcome } from './AppWelcome'
-import { HYPERDRIVE_WELCOME, P2PMD_WELCOME } from './app-welcomes'
+import { AI_WELCOME, HYPERDRIVE_WELCOME, P2PMD_WELCOME } from './app-welcomes'
 import { createFunPeerName } from '../backend/p2pmd/peer-names.mjs'
 import { tapFeedback } from './haptics'
 import {
@@ -246,6 +258,12 @@ import {
   parseBrowserLinkActionMessage,
   parseBrowserMediaMessage
 } from './browser-media.mjs'
+import {
+  BROWSER_VIDEO_KEEP_AWAKE_TAG,
+  createBrowserVideoAwake,
+  createBrowserVideoScript,
+  parseBrowserVideoMessage
+} from './browser-video-awake.mjs'
 import { BookmarksScreen } from './bookmarks/BookmarksScreen'
 import { canBookmarkBrowserPage } from './bookmarks/browser-bookmarks.mjs'
 import {
@@ -288,11 +306,20 @@ import { getFolderViewerRedirect, normalizeViewerUrl, parseViewerUrl, viewerTitl
 import { canUseNetworkForOfflineHyper } from './hyperdrive/offline-network.mjs'
 import { isMeteredNetwork } from './linked-devices.mjs'
 import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen'
+import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
+import { AIHomeSearch } from './ai/AIHomeSearch'
+import { installAgentHost, isAgentTabUrl, setAgentTabOpener } from './ai/agent-host'
+import { installAIEngineHost } from './ai/ai-engine-host'
+import { installAIMemoryHost } from './ai/ai-memory-host'
+import { createLlmPageHost } from './ai/llm-page-host'
+import { handleP2pmdAIRequest, stopP2pmdAIJobs } from './ai/p2pmd-ai'
+import { createLlmBridgeScript, withLlmBridgeScript } from './llm-bridge.mjs'
+import { isAISettingOn, restoreAISetting, watchAIDevice } from './ai/ai-setting'
 import { settleIncomingUrl, subscribeToIncomingUrls } from './incoming-links'
 import { discardSharedFiles, takeSharedFiles, type SharedBatch } from './share-inbox'
 import { isShareInboxUrl } from './peerchat/shared-files.mjs'
 import { canRunShortcut, parseHomeShortcut } from './home-shortcuts.mjs'
-import { idlePeerTunesWidget, readLockScreenKey, redrawKeyedLockScreenButtons, updateBrowserWidget } from './widgets'
+import { idlePeerTunesWidget, readLockScreenKey, redrawKeyedLockScreenButtons, updateBrowserWidget, updateLocalAIWidget } from './widgets'
 import {
   buildPeerChatInviteUrl,
   parsePeerChatDirectInvite,
@@ -306,6 +333,7 @@ import { usePeerChatNotifications } from './peerchat/usePeerChatNotifications'
 import { stopPeerChatNotifier } from './peerchat/notifier'
 import { startPeerChatChecks } from './peerchat/background-task'
 import { watchPeerChatAttachmentCache } from './peerchat/attachment-cache'
+import { forgetPictureFiles } from './ai/pictures'
 import {
   callBackend,
   getBackendRpc,
@@ -341,6 +369,7 @@ import {
   normalizeP2pmdRoomKey,
   parseP2pmdNoteLink,
   P2PMD_RECENT_SEARCH_AFTER,
+  pageOfP2pmdRooms,
   parseP2pmdRoomHistory,
   recordP2pmdRoom,
   serializeP2pmdRoomHistory
@@ -351,7 +380,8 @@ import {
   createP2pmdEditorUrl,
   createP2pmdNonce,
   getP2pmdEditorRequestAction,
-  isP2pmdEditorMessage
+  isP2pmdEditorMessage,
+  isP2pmdLandscapeTypingLayout
 } from './p2pmd-editor.mjs'
 import { createServerTokenScript } from './server-token.mjs'
 import { MODAL_ORIENTATIONS } from './modal-orientations'
@@ -380,6 +410,7 @@ import {
   RPC_P2PMD_ROOM_PUBLISH,
   RPC_P2PMD_ROOM_STATUS,
   RPC_P2PMD_TAKE_NOTES,
+  RPC_APP_AI_CHANGED,
   RPC_APP_BACKUP_PROGRESS,
   RPC_APP_DEVICE_SYNC_CHANGED,
   RPC_DEVICE_SYNC_NETWORK,
@@ -406,6 +437,8 @@ type P2pmdRoom = {
 }
 
 type P2pmdViewMode = 'edit' | 'preview' | 'slides'
+// The editor's layout for Export PDF (readP2pmdPaper in p2pmd-export.mjs).
+type P2pmdPrintLayout = { html: string | null, tableZooms: number[] | null }
 
 const PEERTUNES_START_TIMEOUT_MS = 15000
 const DRIVE_VIEWER_START_TIMEOUT_MS = 15000
@@ -649,7 +682,7 @@ export default function App () {
   const p2pmdShareNonceRef = useRef<string | null>(null)
   const p2pmdShareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A research paper's pages asked of the editor for Export PDF.
-  const p2pmdPaperRequestRef = useRef<{ nonce: string, finish: (html: string | null) => void } | null>(null)
+  const p2pmdPaperRequestRef = useRef<{ nonce: string, finish: (paper: P2pmdPrintLayout | null) => void } | null>(null)
   const p2pmdExportInFlightRef = useRef(false)
   const p2pmdShareSheetActionRef = useRef<(() => void) | null>(null)
   const p2pmdPublishVisibilityRef = useRef<'public' | 'private'>('public')
@@ -669,6 +702,17 @@ export default function App () {
   const [showWelcome, setShowWelcome] = useState(() => !hasSeenWelcome(getWelcomeFile()))
   const [showP2pmdWelcome, setShowP2pmdWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('p2pmd')))
   const [showHyperdriveWelcome, setShowHyperdriveWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('hyperdrive')))
+  const [showAiWelcome, setShowAiWelcome] = useState(() => !hasSeenWelcome(getAppWelcomeFile('ai')))
+  // The first-run arrows still to show, decided on this version's first start
+  // before anything else writes a file (onboarding/onboarding-state.mjs).
+  const [onboardingPending, setOnboardingPending] = useState<string[]>(() => loadOnboarding(
+    getOnboardingFile(),
+    EARLIER_INSTALL_FILES.map((name) => new File(Paths.document, name))
+  ))
+  // Where arrows were just put away: the next screen's wait until the person
+  // has moved on, so two sets never come one straight after the other.
+  const [onboardingResting, setOnboardingResting] = useState<string | null>(null)
+  const [onboardingTargets] = useState(() => new OnboardingTargets())
   const [restartRequired, setRestartRequired] = useState(false)
   // The restart screen says to close PeerSky only once the work it went up
   // for is done. Closed before, a restore was thrown away on the next start.
@@ -717,6 +761,7 @@ export default function App () {
     setExternalLinkBehavior,
     setPublishingSite,
     setSearchEngine,
+    setSearchEngineForAI,
     setShowFullAddress,
     setTheme,
     setToolbarButton,
@@ -872,6 +917,9 @@ export default function App () {
   const [pendingHomeShortcutUrl, setPendingHomeShortcutUrl] = useState<string | null>(null)
   // Counts up each time the search widget asks for the cursor in the box.
   const [browserAddressFocusRequest, setBrowserAddressFocusRequest] = useState(0)
+  // The Local AI widget was tapped: AI Chat puts the cursor in its message
+  // box, once for each count.
+  const [aiFocusRequest, setAiFocusRequest] = useState(0)
   const [pendingIncomingUrl, setPendingIncomingUrl] = useState<string | null>(null)
   const [browserCanGoBack, setBrowserCanGoBack] = useState(false)
   const [browserCanGoForward, setBrowserCanGoForward] = useState(false)
@@ -929,6 +977,14 @@ export default function App () {
   // Bumped when the backend says a linked device came or went, or one of its
   // private drives changed, so Hyperdrive and Link Device read again.
   const [deviceSyncRevision, setDeviceSyncRevision] = useState(0)
+  // Bumped when the backend says a device in the AI mesh came or went, or the
+  // models it runs changed, so the AI app and Settings > AI read again.
+  const [aiRevision, setAiRevision] = useState(0)
+  // A question from the home screen's search bar, on its way to AI Chat.
+  const [aiPendingQuestion, setAiPendingQuestion] = useState<AIPendingQuestion | null>(null)
+  // The home screen's search bar has the keyboard: a touch on the page must
+  // not take it away, as it does elsewhere on the home screen.
+  const [homeSearchFocused, setHomeSearchFocused] = useState(false)
   const [p2pmdRoom, setP2pmdRoom] = useState<P2pmdRoom | null>(null)
   const [p2pmdEditorHtml, setP2pmdEditorHtml] = useState<string | null>(null)
   const [p2pmdJoinKey, setP2pmdJoinKey] = useState('')
@@ -952,6 +1008,8 @@ export default function App () {
   const [isEditingP2pmdName, setIsEditingP2pmdName] = useState(false)
   const [p2pmdNewNoteVisible, setP2pmdNewNoteVisible] = useState(false)
   const [p2pmdRecentQuery, setP2pmdRecentQuery] = useState('')
+  // The page of recent notes in sight, from 1.
+  const [p2pmdRecentPage, setP2pmdRecentPage] = useState(1)
 
   // Opening P2PMD picks up a note the backend is still running, so a note that
   // outlived the screen is never left hosting where nobody can see it.
@@ -960,6 +1018,11 @@ export default function App () {
     void reattachRunningP2pmdRoom()
   }, [activeTab, browserSource.kind, isBooting])
   const isP2pmdLandscapeSlides = p2pmdViewMode === 'slides' && browserWindowWidth > browserWindowHeight
+  // Typing on a phone held sideways, the keyboard leaves room for a line or
+  // two under the note's two header rows, and the line being typed went
+  // behind the keyboard. The rows step aside while the keyboard is up.
+  const isP2pmdLandscapeTyping = isP2pmdLandscapeTypingLayout({ keyboardVisible: isKeyboardVisible, width: browserWindowWidth, height: browserWindowHeight })
+  const isP2pmdHeaderHidden = isP2pmdLandscapeSlides || isP2pmdLandscapeTyping
   const [p2pmdSyncStatus, setP2pmdSyncStatus] = useState('Ready')
   // The editor says when a joined note's host has been gone a moment; until
   // it is back the note is read only.
@@ -1011,6 +1074,14 @@ export default function App () {
   // is swiped away from Recents, where PeerChat stays connected and goes on
   // showing new messages. The screen takes it up again as it opens
   // (app/backend.ts).
+  // The phone's AI engine answers the backend from the start (llama.rn),
+  // and so does its memory, for the person's other devices that ask.
+  useEffect(() => {
+    installAIEngineHost()
+    installAIMemoryHost()
+    installAgentHost()
+  }, [])
+
   useEffect(() => {
     void startWorklet()
   }, [])
@@ -1019,6 +1090,9 @@ export default function App () {
   useEffect(() => onBackendRequest((request) => {
     if (request.command === RPC_APP_DEVICE_SYNC_CHANGED) {
       setDeviceSyncRevision((value) => value + 1)
+    }
+    if (request.command === RPC_APP_AI_CHANGED) {
+      setAiRevision((value) => value + 1)
     }
     if (request.command === RPC_APP_BACKUP_PROGRESS && request.data) {
       emitLinkDeviceProgress(typeof request.data === 'string'
@@ -1037,6 +1111,25 @@ export default function App () {
       console.warn('[device sync] Unable to report the network:', error)
     })
   }, [deviceSyncMetered, identityStoragePath])
+
+  // AI goes on again if it was on. The backend forgets it at every start
+  // (backend/ai/README.md).
+  useEffect(() => {
+    if (!identityStoragePath) return
+    void restoreAISetting((command, data = {}) => callRpc(command, data))
+    // Charging, Low Power Mode, heat and memory decide whether the phone
+    // lends its model (backend/ai/engine.mjs).
+    return watchAIDevice((command, data = {}) => callRpc(command, data))
+  }, [identityStoragePath])
+
+  // The note was left, or another opened: its Local AI run stops,
+  // and what it wrote stays with that note. Only leaving the note does
+  // this: a run goes on while the note's page is away (Settings, the tab
+  // list, a reload) and shows again when it is back.
+  useEffect(() => {
+    if (p2pmdEditorHtml) return
+    stopP2pmdAIJobs()
+  }, [p2pmdEditorHtml])
 
   // What this person's other devices added in Hyperdrive since the Hyperdrive
   // screen last showed it, counted on its shortcut like PeerChat's unread.
@@ -1334,6 +1427,10 @@ export default function App () {
   // locks (peerchat/attachment-cache.ts).
   useEffect(() => watchPeerChatAttachmentCache(), [])
 
+  // The pictures AI Chat showed were kept as plain files by builds before;
+  // they stay in memory now (ai/pictures.ts).
+  useEffect(() => forgetPictureFiles(), [])
+
   useEffect(() => subscribeToIncomingUrls((url) => {
     // Files shared from another app (see checkSharedFiles). The link itself
     // holds nothing.
@@ -1382,7 +1479,9 @@ export default function App () {
     // A widget opening PeerChat, PeerTunes or a drive waits for the worklet,
     // as a link does, and so does clearing all P2P data, which the worklet
     // does.
-    const waitsForWorklet = shortcut?.name === 'clear-p2p-data' || (shortcut?.name === 'open' && !!shortcut.target && needsWorklet(shortcut.target))
+    const waitsForWorklet = shortcut?.name === 'clear-p2p-data' ||
+      (shortcut?.name === 'open' && !!shortcut.target && needsWorklet(shortcut.target)) ||
+      (shortcut?.name === 'local-ai' && isAISettingOn() && needsWorklet(getRuntimeAppUrl('ai')))
     if (waitsForWorklet && (isBooting || !rpcRef.current)) return
     setPendingHomeShortcutUrl(null)
     settleIncomingUrl(shortcutUrl)
@@ -1402,6 +1501,17 @@ export default function App () {
         onBrowserNewTab()
       }
       setBrowserAddressFocusRequest((count) => count + 1)
+    } else if (shortcut?.name === 'local-ai') {
+      // The Local AI widget. AI Chat in its tab, ready to type in, or, with
+      // AI off, Settings > Local AI where it is turned on.
+      if (isAISettingOn()) {
+        setBrowserSettingsVisible(false)
+        openWidgetTarget(getRuntimeAppUrl('ai'))
+        setAiFocusRequest((count) => count + 1)
+      } else {
+        setBrowserSettingsInitialPage('ai')
+        setBrowserSettingsVisible(true)
+      }
     } else if (shortcut?.name === 'open' && shortcut.target) {
       setBrowserSettingsVisible(false)
       openWidgetTarget(shortcut.target)
@@ -1487,6 +1597,34 @@ export default function App () {
       browserTabsState.activeTabId
     ))
   }, [browserSource.kind, browserTabsState.activeTabId])
+
+  // The screen stays on while the tab in front plays a video with sound. On
+  // iOS WebKit does it only for a video that does not loop, so YouTube Shorts
+  // let the phone sleep; the page says what plays and the app holds the
+  // screen with a tag of its own (app/browser-video-awake.mjs). Android's
+  // WebView does it by itself.
+  const browserVideoAwakeRef = useRef<ReturnType<typeof createBrowserVideoAwake> | null>(null)
+  if (Platform.OS === 'ios' && !browserVideoAwakeRef.current) {
+    browserVideoAwakeRef.current = createBrowserVideoAwake({
+      activate: () => { void activateKeepAwakeAsync(BROWSER_VIDEO_KEEP_AWAKE_TAG).catch(() => {}) },
+      deactivate: () => { void deactivateKeepAwake(BROWSER_VIDEO_KEEP_AWAKE_TAG).catch(() => {}) }
+    })
+  }
+  useEffect(() => {
+    browserVideoAwakeRef.current?.setFront(browserTabsState.activeTabId, isBrowserWebViewSource(browserSource))
+  }, [browserTabsState.activeTabId, browserSource])
+  useEffect(() => {
+    browserVideoAwakeRef.current?.keepTabs(browserTabsState.tabs.map((tab) => tab.id))
+  }, [browserTabsState.tabs])
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      browserVideoAwakeRef.current?.setActive(nextState === 'active')
+    })
+    return () => {
+      subscription.remove()
+      browserVideoAwakeRef.current?.close()
+    }
+  }, [])
 
   // The tab you leave stays loaded behind the new one, so its media is paused
   // here the way the browser would pause a hidden tab's: its videos, while
@@ -2091,7 +2229,10 @@ export default function App () {
         // Android runs the before-load script after a page loaded from a
         // string has run its own, so there the bridge comes in the page itself.
         html: Platform.OS === 'android' && !isMedia
-          ? withHyperBridgeScript(html, getBrowserTabToken(browserTabsStateRef.current.activeTabId))
+          ? withLlmBridgeScript(
+            withHyperBridgeScript(html, getBrowserTabToken(browserTabsStateRef.current.activeTabId)),
+            getBrowserTabToken(browserTabsStateRef.current.activeTabId)
+          )
           : html,
         baseUrl: nextUrl,
         ...(response.private ? { private: true } : {})
@@ -2557,7 +2698,19 @@ export default function App () {
     return true
   }
 
+  // window.llm on hyper:// pages (app/llm-bridge.mjs): asks the person each
+  // time a page loads before its prompts go anywhere.
+  const llmPageHostRef = useRef<ReturnType<typeof createLlmPageHost> | null>(null)
+  if (!llmPageHostRef.current) {
+    llmPageHostRef.current = createLlmPageHost({
+      call: (command, data = {}) => callRpc(command, data),
+      inject: (tabId, script) => { browserWebViewRefs.current.get(tabId)?.injectJavaScript(script) },
+      isActiveTab: (tabId) => browserTabsStateRef.current.activeTabId === tabId
+    })
+  }
+
   function remountBrowserWebView (tabId: string) {
+    llmPageHostRef.current?.forgetTab(tabId)
     const generation = (browserWebViewGenerationsRef.current.get(tabId) || 0) + 1
     browserWebViewGenerationsRef.current.set(tabId, generation)
     setBrowserWebViewGenerations((current) => ({ ...current, [tabId]: generation }))
@@ -2890,6 +3043,28 @@ export default function App () {
     return true
   }
 
+  // A question typed in the home screen's search bar: AI Chat opens in this
+  // tab and asks it with the web search on. AI is on, so the welcome that
+  // leads to turning it on is not needed in between.
+  function askAIFromHome (question: string) {
+    const text = question.trim()
+    if (!text) return
+    if (showAiWelcome) {
+      markWelcomeSeen(getAppWelcomeFile('ai'))
+      setShowAiWelcome(false)
+    }
+    setHomeSearchFocused(false)
+    setAiPendingQuestion({ id: Date.now(), text, tabId: browserTabsStateRef.current.activeTabId })
+    void loadBrowserUrl(getRuntimeAppUrl('ai'))
+  }
+
+  // The robot at the start of the bar: AI Chat in this tab as the app's own
+  // page opens it, past chats a tap away, with nothing asked or sent.
+  function openAIFromHome () {
+    setHomeSearchFocused(false)
+    void loadBrowserUrl(getRuntimeAppUrl('ai'))
+  }
+
   // A link tapped inside one of the built-in apps is leaving that app. Opening
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
@@ -3058,6 +3233,57 @@ export default function App () {
     ) as BrowserTabsState)
     setBrowserMediaTarget(null)
     setStatus('Opened in background tab')
+  }
+
+  // A tab an agent opens, once the person pressed Allow on its address
+  // (ai/agent-host.ts): behind AI Chat, so the agent goes on working.
+  function openAgentTab (targetUrl: string) {
+    if (!isAgentTabUrl(targetUrl)) return false
+    if (browserTabsStateRef.current.tabs.length >= MAX_BROWSER_TABS) {
+      setStatus('Maximum number of tabs reached')
+      return false
+    }
+    const host = /^[a-z]+:\/\/([^/?#]+)/i.exec(targetUrl)?.[1] || targetUrl
+    updateBrowserTabsState((state) => addBackgroundBrowserTabState(
+      state,
+      targetUrl,
+      host.slice(0, 80),
+      { incognito: isIncognitoTab(state.activeTabId) }
+    ) as BrowserTabsState)
+    setStatus('Opened in background tab')
+    return true
+  }
+  const openAgentTabRef = useRef(openAgentTab)
+  openAgentTabRef.current = openAgentTab
+  useEffect(() => {
+    setAgentTabOpener((targetUrl) => openAgentTabRef.current(targetUrl))
+    return () => setAgentTabOpener(null)
+  }, [])
+
+  // Notes an agent made (backend/ai/agent-notes.mjs), into Recent notes as
+  // notes this phone hosts from its copy. The keys kept go back, so the
+  // backend stops offering them.
+  async function takeAgentNotes (notes: Array<{ key: string, name: string }>) {
+    await readP2pmdRoomHistoryOnce()
+    if (!p2pmdRoomHistoryRead) return []
+    let rooms = p2pmdRoomHistoryRef.current
+    const taken: string[] = []
+    for (const note of notes) {
+      const next = recordP2pmdRoom(rooms, { key: note.key, role: 'host', label: describeP2pmdNote(`# ${note.name}`).label }) as P2pmdRoomHistoryEntry[]
+      if (next === rooms) continue
+      rooms = next
+      taken.push(note.key)
+    }
+    if (taken.length === 0) return []
+    try {
+      const response = await callBackend(RPC_PRIVATE_APP_FILE_WRITE, { name: P2PMD_ROOM_HISTORY_FILE, text: serializeP2pmdRoomHistory(rooms) })
+      if (!response.ok) return []
+    } catch {
+      return []
+    }
+    p2pmdRoomHistoryRef.current = rooms
+    setP2pmdRoomHistory(rooms)
+    return taken
   }
 
   // A page can start a download without a tap, so nothing is saved until the
@@ -3378,6 +3604,7 @@ export default function App () {
     clearBrowserTraversal(tabId)
     browserTabOpenersRef.current.delete(tabId)
     hyperBridgePendingRef.current.delete(tabId)
+    llmPageHostRef.current?.forgetTab(tabId)
     browserWebViewGenerationsRef.current.delete(tabId)
     setBrowserWebViewGenerations((current) => {
       if (!(tabId in current)) return current
@@ -4564,17 +4791,18 @@ export default function App () {
     afterP2pmdShareSheetCloses(() => { void runP2pmdExport(note, kind) })
   }
 
-  // A research paper's pages as the editor lays them out, for Export PDF.
-  // null for a note that is not a paper, an editor too old to answer, or one
-  // that takes too long, and the export goes on without them.
-  function requestP2pmdPaper (): Promise<string | null> {
+  // How the editor lays a note out for Export PDF: a research paper's pages,
+  // or for any other note how much smaller each table prints to fit the page.
+  // null from an editor too old to answer, or one that takes too long, and
+  // the export goes on without it.
+  function requestP2pmdPaper (): Promise<P2pmdPrintLayout | null> {
     p2pmdPaperRequestRef.current?.finish(null)
     const nonce = createP2pmdNonce(Crypto.getRandomValues(new Uint8Array(16)))
     return new Promise((resolve) => {
-      const finish = (html: string | null) => {
+      const finish = (paper: P2pmdPrintLayout | null) => {
         clearTimeout(timer)
         if (p2pmdPaperRequestRef.current?.nonce === nonce) p2pmdPaperRequestRef.current = null
-        resolve(html)
+        resolve(paper)
       }
       const timer = setTimeout(() => finish(null), P2PMD_PAPER_TIMEOUT_MS)
       p2pmdPaperRequestRef.current = { nonce, finish }
@@ -4590,12 +4818,13 @@ export default function App () {
     const statusBefore = p2pmdSyncStatus
     setP2pmdSyncStatus(t('Exporting...'))
     try {
-      const paperHtml = kind === 'pdf' && note.latexModeEnabled ? await requestP2pmdPaper() : null
+      const layout = kind === 'pdf' ? await requestP2pmdPaper() : null
       const response = await callRpc(RPC_P2PMD_EXPORT, {
         content: note.content,
         mode: kind === 'slides' ? 'slides' : 'note',
         latexModeEnabled: note.latexModeEnabled,
-        ...(paperHtml && { paperHtml })
+        ...(layout?.html && { paperHtml: layout.html }),
+        ...(layout?.tableZooms && { tableZooms: layout.tableZooms })
       })
       if (!response.ok || typeof response.html !== 'string') {
         throw new Error(response.error || t('Unable to export the note'))
@@ -4648,6 +4877,12 @@ export default function App () {
   // otherwise win over someone asking P2PMD for light.
   function p2pmdThemeScript (isDark: boolean) {
     return `document.documentElement.dataset.theme = ${JSON.stringify(isDark ? 'dark' : 'light')}; true;`
+  }
+
+  // Whether AI is on, for the editor's Local AI (backend/p2pmd/
+  // server.mjs hides it while off), with an event when it changes.
+  function p2pmdAiScript (on: boolean) {
+    return `(function () { var v = ${JSON.stringify(on ? 'on' : 'off')}; var r = document.documentElement; if (r && r.dataset.peerskyAi !== v) { var told = !!r.dataset.peerskyAi; r.dataset.peerskyAi = v; if (told) document.dispatchEvent(new Event('peersky-ai-change')) } })(); true;`
   }
 
   function onP2pmdOpenPeerDashboard () {
@@ -4781,6 +5016,30 @@ export default function App () {
 
     if (!requestId) return
 
+    // Local AI in the editor (ai/p2pmd-ai.ts).
+    if (action.startsWith('ai-')) {
+      try {
+        const response = await handleP2pmdAIRequest(
+          (command, data = {}) => callRpc(command, data),
+          action,
+          payload as Record<string, unknown>,
+          {
+            openSettings: () => {
+              setBrowserSettingsInitialPage('ai')
+              setBrowserSettingsCloseOnBack(true)
+              setBrowserSettingsVisible(true)
+            },
+            // The note open now, for what AI wrote in it from memory.
+            noteKey: p2pmdRoom?.key || ''
+          }
+        )
+        resolveP2pmdBridgeRequest(requestId, (response as { ok: boolean } | null) || { ok: false, error: `Unsupported P2PMD bridge action: ${action}` })
+      } catch (error) {
+        resolveP2pmdBridgeRequest(requestId, { ok: false, error: error instanceof Error ? error.message : String(error) })
+      }
+      return
+    }
+
     try {
       const response = action === 'preview'
         ? await callRpc(RPC_P2PMD_PREVIEW, payload)
@@ -4844,6 +5103,7 @@ export default function App () {
         case 'p2pmd-document-loaded':
           setP2pmdSyncStatus('Loaded')
           setStatus('P2PMD document loaded')
+          if (typeof parsed.head === 'string' && parsed.head.trim()) rememberP2pmdNoteName(parsed.head, parsed.slides === true)
           break
         case 'p2pmd-document-pending':
           setP2pmdSyncStatus('Unsaved changes')
@@ -4879,7 +5139,7 @@ export default function App () {
         case P2PMD_PAPER_TYPE: {
           const request = p2pmdPaperRequestRef.current
           const paper = request ? readP2pmdPaper(parsed, request.nonce) : null
-          if (request && paper) request.finish(paper.html)
+          if (request && paper) request.finish(paper)
           break
         }
         case 'p2pmd-publish-requested':
@@ -4927,6 +5187,8 @@ export default function App () {
     p2pmdRoomHistory,
     p2pmdRoomHistory.length > P2PMD_RECENT_SEARCH_AFTER ? p2pmdRecentQuery : ''
   ) as P2pmdRoomHistoryEntry[]
+  // Ten at a time past ten, with Previous and Next, rather than a long list.
+  const p2pmdRecentView = pageOfP2pmdRooms(p2pmdRecentShown, p2pmdRecentPage) as { rooms: P2pmdRoomHistoryEntry[], page: number, pages: number }
   // The name keeps its own style wherever the language puts it in the sentence.
   const [p2pmdNameBefore, p2pmdNameAfter = ''] = t('You are {name}').split('{name}')
   // The Hyperdrive screen's own page colour, so its welcome sits on the same.
@@ -4937,6 +5199,16 @@ export default function App () {
   useEffect(() => {
     p2pmdWebViewRef.current?.injectJavaScript(p2pmdThemeScript(browserIsDark))
   }, [browserIsDark])
+  // Back on the note from another tab or Settings: whether AI memory has
+  // something new about it is asked again (ai/p2pmd-ai.ts).
+  const p2pmdNoteShown = !browserTabsVisible && !browserSettingsVisible && activeTab === 'p2pmd'
+  useEffect(() => {
+    if (!p2pmdNoteShown) return
+    const timer = setTimeout(() => {
+      p2pmdWebViewRef.current?.injectJavaScript('window.__p2pmdCheckAiNews && window.__p2pmdCheckAiNews(); true;')
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [p2pmdNoteShown])
   // A new token, from a room opened again, means a new nonce too, so the
   // editor loads again and is handed the new token.
   const p2pmdEditorNonce = useMemo(
@@ -5095,6 +5367,53 @@ export default function App () {
     browserWindowWidth,
     BROWSER_HOME_SHORTCUTS.reduce((longest, app) => Math.max(longest, app.title.length), 0)
   )
+  // With AI on, the search bar in the middle of the home screen takes the
+  // AI app's place. With it off, the home screen shows no AI at all: it is
+  // turned on in Settings > Local AI. Read again when the backend says AI
+  // went on or off, and when Settings closes.
+  const aiSettingOn = useMemo(() => isAISettingOn(), [aiRevision, browserSettingsVisible])
+  // The Local AI widget shows its bar only while AI is on.
+  useEffect(() => {
+    updateLocalAIWidget(aiSettingOn)
+  }, [aiSettingOn])
+  // Arrows show on the home screen and in AI Chat, and only with nothing
+  // else over them: a sheet, a menu, another screen, the keyboard, a welcome.
+  const onboardingPlace = browserSource.kind === 'home'
+    ? 'home'
+    : browserSource.kind === 'app' && activeTab === 'ai' ? 'ai-chat' : null
+  const onboardingBlocked = browserBookmarksVisible || browserHistoryVisible || browserDownloadsVisible ||
+    browserSettingsVisible || browserTabsVisible || browserMenuVisible || siteInfoVisible ||
+    browserZoomVisible || browserMediaTarget !== null || bookmarkFolderUrl !== null || readerPage !== null ||
+    browserBurning || isKeyboardVisible || (onboardingPlace === 'ai-chat' && showAiWelcome)
+  useEffect(() => {
+    if (onboardingBlocked || onboardingPlace !== onboardingResting) setOnboardingResting(null)
+  }, [onboardingBlocked, onboardingPlace])
+  const onboardingScreen = onboardingScreenFor({
+    pending: onboardingPending,
+    place: onboardingPlace,
+    aiOn: aiSettingOn,
+    blocked: onboardingBlocked,
+    resting: onboardingResting !== null && onboardingResting === onboardingPlace
+  }) as keyof typeof ONBOARDING_MARKS | null
+
+  function finishOnboarding (screen: string) {
+    const next = dismissOnboarding(onboardingPending, screen)
+    saveOnboarding(getOnboardingFile(), next)
+    setOnboardingPending(next)
+    setOnboardingResting(onboardingPlace)
+  }
+  // An open note hears it too: Local AI goes or comes back.
+  useEffect(() => {
+    p2pmdWebViewRef.current?.injectJavaScript(p2pmdAiScript(aiSettingOn))
+  }, [aiSettingOn])
+  // With AI off DuckDuckGo searches without AI, and goes back to DuckDuckGo
+  // with AI when AI is on again, if that was what moved it. An engine the
+  // person picked stays (searchEngineForAI).
+  useEffect(() => {
+    if (!browserPreferencesReady) return
+    setSearchEngineForAI(searchEngineForAI(browserPreferences, aiSettingOn))
+  }, [browserPreferencesReady, aiSettingOn])
+  const homeShortcuts = BROWSER_HOME_SHORTCUTS.filter((app) => app.id !== 'ai')
   const activeBrowserPageZoom = normalizeBrowserPageZoom(
     browserTabsState.tabs.find((tab) => tab.id === browserTabsState.activeTabId)?.pageZoom
   )
@@ -5212,7 +5531,12 @@ export default function App () {
     browserFullScreenTouchRef.current = browserFullScreenActive
       ? { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY, at: Date.now() }
       : null
-    if (!(browserSource.kind === 'app' && activeTab === 'peerchat')) Keyboard.dismiss()
+    // PeerChat and AI Chat keep their message box up, and so does Home while
+    // its search box has the focus.
+    if (!(
+      (browserSource.kind === 'app' && (activeTab === 'peerchat' || activeTab === 'ai')) ||
+      (browserSource.kind === 'home' && homeSearchFocused)
+    )) Keyboard.dismiss()
   }
 
   // A tap on the page in full screen brings the way out back for a while.
@@ -5457,6 +5781,7 @@ export default function App () {
             addressBarPosition={browserPreferences.addressBarPosition}
             appLogoColor={browserPreferences.appLogoColor}
             deviceSyncRevision={deviceSyncRevision}
+            aiRevision={aiRevision}
             forceDarkWebsites={browserPreferences.forceDarkWebsites}
             language={browserPreferences.language}
             onLanguageChange={changeLanguage}
@@ -5482,6 +5807,7 @@ export default function App () {
               ...browserTabsStateRef.current.tabs.map((tab) => tab.history[tab.historyIndex]?.url),
               ...browserBookmarks.map((bookmark) => bookmark.url)
             ])}
+            onAISwitched={() => setAiRevision((value) => value + 1)}
             onAddressBarButtonChange={setAddressBarButton}
             onAddressBarPositionChange={setAddressBarPosition}
             onAppLogoColorChange={(color) => {
@@ -5567,7 +5893,7 @@ export default function App () {
           backgroundColor={browserIsDark ? '#1f2027' : '#ffffff'}
           barStyle={browserStatusBarStyle}
         />
-        {!isP2pmdLandscapeSlides && <View style={[styles.p2pmdWorkspaceHeader, p2pmdTheme?.p2pmdWorkspaceHeader]}>
+        {!isP2pmdHeaderHidden && <View style={[styles.p2pmdWorkspaceHeader, p2pmdTheme?.p2pmdWorkspaceHeader]}>
           <Text style={[styles.p2pmdWorkspaceTitle, p2pmdTheme?.p2pmdWorkspaceTitle]}>P2PMD</Text>
           <Pressable
             accessibilityRole='button'
@@ -5639,7 +5965,7 @@ export default function App () {
           />
         </View>}
 
-        {!isP2pmdLandscapeSlides && <View style={[styles.p2pmdWorkspaceMeta, p2pmdTheme?.p2pmdWorkspaceMeta]}>
+        {!isP2pmdHeaderHidden && <View style={[styles.p2pmdWorkspaceMeta, p2pmdTheme?.p2pmdWorkspaceMeta]}>
           <View style={styles.p2pmdRoomIdentity}>
             <View style={styles.p2pmdWorkspaceKeyRow}>
               <Text style={[styles.p2pmdWorkspaceKeyLabel, p2pmdTheme?.p2pmdWorkspaceKeyLabel]}>{t('Key')}</Text>
@@ -5735,7 +6061,7 @@ export default function App () {
             // so it is told. Set before first paint so the editor never flashes
             // the wrong theme on the way in. The room's token goes in the same
             // way, so only this view has it.
-            injectedJavaScriptBeforeContentLoaded={`${createServerTokenScript(p2pmdRoom.token)}\n${p2pmdThemeScript(browserIsDark)}`}
+            injectedJavaScriptBeforeContentLoaded={`${createServerTokenScript(p2pmdRoom.token)}\n${p2pmdThemeScript(browserIsDark)}\n${p2pmdAiScript(aiSettingOn)}`}
             allowsFullscreenVideo={true}
             // The slide styles lay out <video>, which WKWebView will not play
             // inline on iPhone without this.
@@ -5744,6 +6070,11 @@ export default function App () {
             decelerationRate={WEBVIEW_DECELERATION_RATE}
             cacheEnabled={false}
             textZoom={100}
+            // iOS puts a bar of its own over the keyboard for a web page
+            // (arrows and a check mark). It lay on top of the note's own
+            // Markdown bar and of Generate in Local AI, so it is not shown:
+            // the note's bar has the check mark that puts the keyboard away.
+            hideKeyboardAccessoryView
             style={[styles.p2pmdWorkspaceWebView, p2pmdTheme?.p2pmdWorkspaceWebView]}
             onMessage={(event) => {
               if (!isP2pmdEditorMessage(event.nativeEvent.url, p2pmdEditorBaseUrl)) return
@@ -6079,7 +6410,7 @@ export default function App () {
             (Platform.OS === 'ios' || isKeyboardVisible) &&
             (
               browserPreferences.addressBarPosition === 'bottom' ||
-              (browserSource.kind === 'app' && activeTab === 'peerchat')
+              (browserSource.kind === 'app' && (activeTab === 'peerchat' || activeTab === 'ai'))
             )
           }
           style={styles.browserShellContent}
@@ -6130,12 +6461,14 @@ export default function App () {
           // Kept once drawn and hidden while anything else is open. Built
           // again on every return, the wallpaper and the icons flashed in.
           <View
+            ref={onboardingTargets.ref('home-area')}
             accessibilityElementsHidden={browserSource.kind !== 'home'}
+            collapsable={false}
             importantForAccessibility={browserSource.kind === 'home' ? 'auto' : 'no-hide-descendants'}
             pointerEvents={browserSource.kind === 'home' ? 'auto' : 'none'}
             style={[styles.browserHomeLayer, browserSource.kind === 'home' ? null : styles.browserHomeLayerHidden]}
           >
-            <BrowserHomeBackground isDark={browserIsDark}>
+            <BrowserHomeBackground isDark={browserIsDark} keyboardVisible={isKeyboardVisible}>
               <ScrollView
                 style={styles.browserContentPage}
                 contentContainerStyle={[
@@ -6149,14 +6482,18 @@ export default function App () {
                 ]}
                 keyboardDismissMode='on-drag'
               >
-                <View style={styles.browserShortcutGrid}>
-                  {BROWSER_HOME_SHORTCUTS.map((app) => (
+                <View ref={onboardingTargets.ref('apps')} collapsable={false} style={styles.browserShortcutGrid}>
+                  {homeShortcuts.map((app, index) => (
                     <Pressable
                       key={app.id}
                       style={styles.browserShortcut}
                       onPress={() => void loadBrowserUrl(app.url)}
                     >
-                      <View style={styles.browserShortcutIconFrame}>
+                      <View
+                        ref={onboardingTargets.ref(`apps.${index}`, 'icon')}
+                        collapsable={false}
+                        style={styles.browserShortcutIconFrame}
+                      >
                         <View style={[
                           styles.browserShortcutIcon,
                           app.iconSource ? null : getRuntimeAppIconStyle(app.id)
@@ -6181,6 +6518,7 @@ export default function App () {
                         )}
                       </View>
                       <Text
+                        ref={onboardingTargets.ref(`apps.${index}`, 'title')}
                         numberOfLines={2}
                         style={[
                           styles.browserShortcutTitle,
@@ -6196,6 +6534,15 @@ export default function App () {
                     </Pressable>
                   ))}
                 </View>
+                {aiSettingOn && (
+                  <AIHomeSearch
+                    palette={browserChrome}
+                    isDark={browserIsDark}
+                    onAsk={askAIFromHome}
+                    onOpenChat={openAIFromHome}
+                    onFocusChange={setHomeSearchFocused}
+                  />
+                )}
                 <BrowserFavourites
                   favourites={browserFavourites}
                   palette={browserChrome}
@@ -6297,6 +6644,46 @@ export default function App () {
                   onRoomTitleChange={showPeerChatRoomTitle}
                   sharedFiles={peerChatShare}
                   onSharedFilesTaken={takePeerChatShare}
+                />
+                )
+              : activeTab === 'ai' && showAiWelcome && aiSettingOn
+              ? (
+                <AppWelcome
+                  content={AI_WELCOME}
+                  isDark={browserIsDark}
+                  backgroundColor={browserIsDark ? '#18181b' : '#f5f8ff'}
+                  onDone={() => {
+                    markWelcomeSeen(getAppWelcomeFile('ai'))
+                    setShowAiWelcome(false)
+                    // Straight on to Settings > AI, to get a model or join
+                    // the mesh, unless that is done already.
+                    if (!isAISettingOn()) {
+                      setBrowserSettingsInitialPage('ai')
+                      setBrowserSettingsCloseOnBack(true)
+                      setBrowserSettingsVisible(true)
+                    }
+                  }}
+                />
+                )
+              : activeTab === 'ai'
+              ? (
+                <AIChatScreen
+                  // One conversation per tab, kept in memory (ai/ai-chat.mjs).
+                  key={browserTabsState.activeTabId}
+                  isDark={browserIsDark}
+                  revision={aiRevision}
+                  onCallRpc={(command, data = {}) => callRpc(command, data)}
+                  onOpenSettings={() => {
+                    setBrowserSettingsInitialPage('ai')
+                    setBrowserSettingsCloseOnBack(true)
+                    setBrowserSettingsVisible(true)
+                  }}
+                  onOpenUrl={(targetUrl) => openBrowserUrlInNewTab(targetUrl)}
+                  focusRequest={aiFocusRequest}
+                  pendingQuestion={aiPendingQuestion}
+                  onPendingQuestionHandled={(id) => setAiPendingQuestion((current) => current?.id === id ? null : current)}
+                  onAgentNotes={takeAgentNotes}
+                  tabId={browserTabsState.activeTabId}
                 />
                 )
               : activeTab === 'peertunes'
@@ -6633,7 +7020,11 @@ export default function App () {
                               autoCapitalize='none'
                               autoCorrect={false}
                               clearButtonMode='while-editing'
-                              onChangeText={setP2pmdRecentQuery}
+                              onChangeText={(text) => {
+                                // A new search starts on its first page.
+                                setP2pmdRecentQuery(text)
+                                setP2pmdRecentPage(1)
+                              }}
                               placeholder={t('Search notes')}
                               placeholderTextColor='#6f7484'
                               returnKeyType='search'
@@ -6644,7 +7035,7 @@ export default function App () {
                           {p2pmdRecentShown.length === 0 && (
                             <Text style={[styles.helperText, p2pmdTheme?.helperText]}>{t('No notes by that name.')}</Text>
                           )}
-                          {p2pmdRecentShown.map((room) => {
+                          {p2pmdRecentView.rooms.map((room) => {
                             const isPrivate = isPrivateP2pmdNoteKey(room.key)
                             const PrivacyIcon = isPrivate ? ShieldLockIcon : GlobeIcon
                             const roomName = room.label || formatP2pmdRoomHistoryKey(room.key)
@@ -6681,6 +7072,33 @@ export default function App () {
                             </Pressable>
                             )
                           })}
+                          {p2pmdRecentView.pages > 1 && (
+                            <View style={styles.p2pmdRecentPages}>
+                              <Pressable
+                                accessibilityRole='button'
+                                accessibilityState={{ disabled: p2pmdRecentView.page <= 1 }}
+                                disabled={p2pmdRecentView.page <= 1}
+                                hitSlop={6}
+                                onPress={() => setP2pmdRecentPage(p2pmdRecentView.page - 1)}
+                                style={({ pressed }) => [styles.p2pmdRecentPageButton, p2pmdTheme?.p2pmdRecentPageButton, pressed ? styles.p2pmdRecentRoomPressed : null, p2pmdRecentView.page <= 1 ? styles.p2pmdActionDisabled : null]}
+                              >
+                                <Text style={[styles.p2pmdRecentRoomAction, p2pmdTheme?.p2pmdRecentRoomAction]}>{t('Previous')}</Text>
+                              </Pressable>
+                              <Text accessibilityLiveRegion='polite' style={[styles.p2pmdRecentPageText, p2pmdTheme?.p2pmdRecentPageText]}>
+                                {t('{page} of {pages} ({total})', { page: p2pmdRecentView.page, pages: p2pmdRecentView.pages, total: p2pmdRecentShown.length })}
+                              </Text>
+                              <Pressable
+                                accessibilityRole='button'
+                                accessibilityState={{ disabled: p2pmdRecentView.page >= p2pmdRecentView.pages }}
+                                disabled={p2pmdRecentView.page >= p2pmdRecentView.pages}
+                                hitSlop={6}
+                                onPress={() => setP2pmdRecentPage(p2pmdRecentView.page + 1)}
+                                style={({ pressed }) => [styles.p2pmdRecentPageButton, p2pmdTheme?.p2pmdRecentPageButton, pressed ? styles.p2pmdRecentRoomPressed : null, p2pmdRecentView.page >= p2pmdRecentView.pages ? styles.p2pmdActionDisabled : null]}
+                              >
+                                <Text style={[styles.p2pmdRecentRoomAction, p2pmdTheme?.p2pmdRecentRoomAction]}>{t('Next')}</Text>
+                              </Pressable>
+                            </View>
+                          )}
                           <Pressable
                             accessibilityLabel={t('Manage stored note data')}
                             accessibilityRole='button'
@@ -6769,6 +7187,7 @@ export default function App () {
             <PeerTunesScreen
               error={peertunesError}
               isDark={browserIsDark}
+              visible={activeTab === 'peertunes' && browserSource.kind === 'app'}
               launchSuffix={peertunesLaunchSuffix}
               localUrl={peertunesUrl}
               serverToken={peertunesToken}
@@ -6863,6 +7282,9 @@ export default function App () {
             // to the real fetch, and the app answers only hyper:// and https://
             // pages, each as a site of its own.
             createHyperBridgeScript(browserMediaToken),
+            createLlmBridgeScript(browserMediaToken),
+            // After the bridge, whose sealed sender it uses.
+            Platform.OS === 'ios' ? createBrowserVideoScript({ token: browserMediaToken }) : '',
             // Before the page's own scripts, so it sees the page's first
             // rewrite of its address too.
             createBrowserPageMoveScript(browserMediaToken),
@@ -6970,6 +7392,7 @@ export default function App () {
               // Same reclaim as the note editor: a backgrounded tab comes back
               // blank unless it is reloaded when its content process is killed.
               onContentProcessDidTerminate={() => {
+                browserVideoAwakeRef.current?.forgetTab(tab.id)
                 browserWebViewRefs.current.get(tab.id)?.reload()
               }}
               onRenderProcessGone={() => {
@@ -6985,6 +7408,11 @@ export default function App () {
               onScroll={isKeyboardVisible ? onBrowserPageScroll : undefined}
               onLoadStart={(event) => {
                 browserLoadStartsRef.current.add(event.nativeEvent)
+                // Another page: what the last one was allowed to ask the AI,
+                // and the answers it was reading, end with it, and so does
+                // the video it was playing.
+                llmPageHostRef.current?.forgetTab(tab.id)
+                browserVideoAwakeRef.current?.forgetTab(tab.id)
                 noteBrowserTraversalMoved(tab.id, true)
                 const startTag = getNativeViewTag(event)
                 if (startTag !== null) browserWebViewTabsRef.current.set(startTag, tab.id)
@@ -7113,6 +7541,14 @@ export default function App () {
                 if ((browserWebViewGenerationsRef.current.get(tab.id) || 0) !== webViewGeneration) return
                 if (!isCurrentBrowserTabEntry(browserTabsStateRef.current, tab.id, entry)) return
 
+                if (Platform.OS === 'ios') {
+                  const video = parseBrowserVideoMessage(event.nativeEvent.data, browserMediaToken)
+                  if (video) {
+                    browserVideoAwakeRef.current?.report(tab.id, video.playing)
+                    return
+                  }
+                }
+
                 if (Platform.OS === 'android') {
                   const pull = parsePullRefreshMessage(event.nativeEvent.data, browserMediaToken, PixelRatio.get())
                   if (pull) {
@@ -7128,6 +7564,18 @@ export default function App () {
                 }
 
                 if (handleHyperBridgeMessage(
+                  tab.id,
+                  event.nativeEvent.data,
+                  browserMediaToken,
+                  {
+                    url: entry.url,
+                    reportedUrl: event.nativeEvent.url || '',
+                    isHyper: entry.source.kind === 'hyper',
+                    isWeb: entry.source.kind === 'web'
+                  }
+                )) return
+
+                if (llmPageHostRef.current?.handle(
                   tab.id,
                   event.nativeEvent.data,
                   browserMediaToken,
@@ -7409,13 +7857,23 @@ export default function App () {
   // One shape whether a page is open or not, so opening one never remounts
   // the browser underneath.
   return (
-    <View style={styles.browserShellContent}>
-      {browser}
-      {browserOverlay && <View style={StyleSheet.absoluteFill}>{browserOverlay}</View>}
-      {browserBurning && (
-        <BurnAnimation onBurn={burnBrowserTabs} onDone={() => setBrowserBurning(false)} />
-      )}
-    </View>
+    <OnboardingTargetsProvider value={onboardingTargets}>
+      <View style={styles.browserShellContent}>
+        {browser}
+        {browserOverlay && <View style={StyleSheet.absoluteFill}>{browserOverlay}</View>}
+        {browserBurning && (
+          <BurnAnimation onBurn={burnBrowserTabs} onDone={() => setBrowserBurning(false)} />
+        )}
+        {onboardingScreen && (
+          <OnboardingArrows
+            key={onboardingScreen}
+            isDark={browserIsDark}
+            spec={ONBOARDING_MARKS[onboardingScreen]}
+            onDismiss={() => finishOnboarding(onboardingScreen)}
+          />
+        )}
+      </View>
+    </OnboardingTargetsProvider>
   )
 }
 
@@ -7492,6 +7950,10 @@ function serializeInlineScriptValue (value: string | null) {
 
 function getWelcomeFile () {
   return new File(Paths.document, WELCOME_FILE_NAME)
+}
+
+function getOnboardingFile () {
+  return new File(Paths.document, ONBOARDING_FILE_NAME)
 }
 
 function getAppWelcomeFile (app: keyof typeof APP_WELCOME_FILE_NAMES) {

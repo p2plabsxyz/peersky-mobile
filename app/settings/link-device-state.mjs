@@ -34,6 +34,14 @@ export function formatBackupSize (bytes) {
   return t('{size} GB', { size: (value / (1024 * 1024 * 1024)).toFixed(1) })
 }
 
+/**
+ * What Remove my data says of the AI models it deletes, with the space they
+ * take, or '' when there are none.
+ */
+export function removedAIModelsNote (bytes) {
+  return Number(bytes) > 0 ? t('Your AI chats and downloaded AI models ({size}) go too.', { size: formatBackupSize(bytes) }) : ''
+}
+
 // What a list of backed up files means to a person, in the order they would
 // care about it.
 const CONTENT_LABELS = [

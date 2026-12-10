@@ -8,6 +8,7 @@ export const WIDGET_APP_GROUP = 'group.xyz.p2plabs.peersky'
 // The widget kinds, for reloading one after its data changes.
 export const BROWSER_WIDGET_KIND = 'PeerSkyBrowser'
 export const PEERTUNES_WIDGET_KIND = 'PeerTunesNowPlaying'
+export const LOCAL_AI_WIDGET_KIND = 'PeerSkyLocalAI'
 // The lock screen buttons whose links carry this install's key: Burn and
 // Clear all P2P data (app/home-shortcuts.mjs).
 export const KEYED_LOCK_SCREEN_KINDS = Object.freeze(['PeerSkyBurn', 'PeerSkyClearP2PData'])
@@ -16,6 +17,7 @@ export const WIDGET_KEYS = Object.freeze({
   bookmarks: 'browserBookmarks',
   nowPlaying: 'peertunesNowPlaying',
   artwork: 'peertunesArtwork',
+  localAI: 'localAI',
   // The one thing the widgets write and the app only reads: they make the
   // key the first time one of those buttons is drawn.
   lockScreenKey: 'lockScreenKey'
@@ -61,6 +63,14 @@ export function toPeerTunesWidgetState (nowPlaying, { live = true } = {}) {
     album: cleanWidgetText(nowPlaying?.album),
     id: cleanPeerTunesSongId(nowPlaying?.id)
   }
+}
+
+/**
+ * The Local AI widget's state: whether AI is on in Settings > Local AI. On,
+ * it is the bar that opens AI Chat; off, it says to turn AI on.
+ */
+export function toLocalAIWidgetState (on) {
+  return { on: on === true }
 }
 
 /** The base64 inside the page's JPEG or PNG thumbnail, or null. */

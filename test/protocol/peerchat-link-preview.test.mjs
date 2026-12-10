@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { EventEmitter } from 'node:events'
 
 import {
   decodeMessagePayload,
@@ -365,5 +366,62 @@ describe('preview resolution respects its time budget', () => {
 
     assert.equal(result, null, 'a missed budget must mean no preview, not a late one')
     assert.ok(elapsed < 2500, `took ${elapsed}ms against a 1000ms budget`)
+  })
+})
+
+// Without a fetch given in, a preview goes through the phone's own fetcher
+// (backend/ai/search.mjs), which checks every name and every redirect before
+// it connects. bare-fetch followed redirects by itself, past those checks.
+describe('resolveLinkPreview on the phone\'s own fetcher', () => {
+  const PUBLIC = { address: '93.184.215.14', family: 4 }
+  const lookupFrom = (table = {}) => async (host) => table[host] || [PUBLIC]
+
+  function fakeNetwork (routes) {
+    const made = []
+    const request = (protocol) => (options, onresponse) => {
+      const req = new EventEmitter()
+      const url = `${protocol}//${options.host}${options.path}`
+      made.push(url)
+      req.write = () => {}
+      req.destroy = () => {}
+      req.end = () => setImmediate(() => {
+        const route = routes[url]
+        if (!route) return req.emit('error', new Error(`ENOTFOUND ${url}`))
+        const res = new EventEmitter()
+        res.statusCode = route.redirect ? 302 : 200
+        res.headers = route.redirect ? { location: route.redirect } : { 'content-type': 'text/html; charset=utf-8' }
+        onresponse(res)
+        if (route.body) res.emit('data', Buffer.from(route.body))
+        res.emit('end')
+      })
+      return req
+    }
+    return { network: { http: { request: request('http:') }, https: { request: request('https:') } }, made }
+  }
+
+  it('reads the title of a public page', async () => {
+    const { network } = fakeNetwork({ 'https://example.com/': { body: HTML } })
+    const preview = await resolveLinkPreview('https://example.com/', { network, lookup: lookupFrom() })
+    assert.equal(preview.title, 'Og Title')
+  })
+
+  it('never follows a redirect to the local network', async () => {
+    const { network, made } = fakeNetwork({
+      'https://example.com/': { redirect: 'http://192.168.1.1/admin' },
+      'http://192.168.1.1/admin': { body: '<title>Router admin</title>' }
+    })
+    assert.equal(await resolveLinkPreview('https://example.com/', { network, lookup: lookupFrom() }), null)
+    assert.deepEqual(made, ['https://example.com/'])
+  })
+
+  it('never opens a name that resolves to the local network, first or after a redirect', async () => {
+    const lookup = lookupFrom({ 'inside.example.net': [{ address: '10.0.0.7', family: 4 }] })
+    const { network, made } = fakeNetwork({
+      'https://example.com/': { redirect: 'https://inside.example.net/' },
+      'https://inside.example.net/': { body: '<title>Inside</title>' }
+    })
+    assert.equal(await resolveLinkPreview('https://inside.example.net/', { network, lookup }), null)
+    assert.equal(await resolveLinkPreview('https://example.com/', { network, lookup }), null)
+    assert.deepEqual(made, ['https://example.com/'])
   })
 })

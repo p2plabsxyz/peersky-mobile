@@ -25,12 +25,11 @@ export function buildPeerChatReport ({ member, roomName = '', roomId = '', messa
     `Room ID: ${roomId || 'unknown'}`
   ]
   if (message) {
-    const text = wellFormed(String(message.text || ''))
     const sentAt = Number.isFinite(message.ts) ? new Date(message.ts).toISOString() : 'unknown'
     lines.push(
       `Message sent at: ${sentAt}`,
       'Message:',
-      text.length > MAX_QUOTED_MESSAGE ? `${text.slice(0, isHigh(text.charCodeAt(MAX_QUOTED_MESSAGE - 1)) ? MAX_QUOTED_MESSAGE - 1 : MAX_QUOTED_MESSAGE)}…` : text
+      cutText(message.text || '', MAX_QUOTED_MESSAGE)
     )
   }
   // The subject and the labels stay in English for whoever reads the report.
@@ -55,6 +54,18 @@ export function buildPeerChatReport ({ member, roomName = '', roomId = '', messa
 
 const isHigh = (code) => code >= 0xd800 && code <= 0xdbff
 const isLow = (code) => code >= 0xdc00 && code <= 0xdfff
+
+/**
+ * Text for a report's email, cut at max characters but never through an
+ * emoji. AI Chat's reports (app/ai/report.mjs) use it too.
+ * @param {unknown} text
+ * @param {number} max
+ */
+export function cutText (text, max) {
+  const words = wellFormed(String(text ?? ''))
+  if (words.length <= max) return words
+  return `${words.slice(0, isHigh(words.charCodeAt(max - 1)) ? max - 1 : max)}…`
+}
 
 // The email's link cannot carry half an emoji (encodeURIComponent throws on
 // it, and the report would not open): one cut at the end of a long message,

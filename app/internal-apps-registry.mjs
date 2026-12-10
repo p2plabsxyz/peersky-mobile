@@ -23,6 +23,16 @@ export const INTERNAL_APPS = [
     url: 'peersky://p2p/peertunes/',
     icon: 'PT'
   },
+  // AI Chat: chat with the models on this phone and the devices in your AI
+  // mesh (app/ai). Not in the home screen widget, which has room for the
+  // four apps above and draws each from an image of its own.
+  {
+    id: 'ai',
+    title: 'AI Chat',
+    url: 'peersky://p2p/ai-chat/',
+    icon: 'AI',
+    widget: false
+  },
   // A runtime check for working on the tunnel P2PMD rides on, not an app
   // anyone uses. It only exists in development builds.
   {
@@ -42,10 +52,24 @@ const DEV_APPS_ENABLED = globalThis.__DEV__ === true
 // up here, even in a development build.
 export const P2P_APPS = INTERNAL_APPS.filter((app) => !app.devOnly)
 
+// The apps the home screen widget lists (targets/widgets/BrowserWidget.swift).
+export const WIDGET_APPS = P2P_APPS.filter((app) => app.widget !== false)
+
+// Addresses an app had before: they still open it, and a tab saved with one
+// moves to the app's address now (browser-tabs.mjs).
 const LEGACY_INTERNAL_APP_ROUTES = new Map([
   ['peersky://hyper', 'hyper'],
-  ['peersky://hyperdrive', 'hyper']
+  ['peersky://hyperdrive', 'hyper'],
+  // AI Chat until 1.1.0, then in test builds before it had the desktop's
+  // address.
+  ['peersky://p2p/ai', 'ai'],
+  ['peersky://p2p/local-ai', 'ai']
 ])
+
+/** Whether this is an address an app used to have, not the one it has now. */
+export function isLegacyAppUrl (targetUrl) {
+  return LEGACY_INTERNAL_APP_ROUTES.has(normalizeInternalAppUrl(targetUrl))
+}
 
 // Share links keep their payload in the query or fragment, for example
 // peersky://p2p/peertunes/#playlist=hyper%3A%2F%2F... The tail is passed to

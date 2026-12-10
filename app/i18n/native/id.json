@@ -3,7 +3,7 @@
     "NSCameraUsageDescription": "PeerSky menggunakan kamera untuk memindai kode QR saat Anda menautkan perangkat atau membuka ruang atau drive yang dibagikan, untuk mengambil foto yang Anda kirim di PeerChat atau jadikan gambar grup, dan saat situs web yang Anda kunjungi memintanya dan Anda mengizinkan akses.",
     "NSLocalNetworkUsageDescription": "PeerSky menggunakan jaringan lokal Anda untuk menemukan dan terhubung ke perangkat PeerSky di sekitar.",
     "NSLocationWhenInUseUsageDescription": "PeerSky hanya menggunakan lokasi Anda saat situs web yang Anda kunjungi memintanya dan Anda mengizinkan akses.",
-    "NSMicrophoneUsageDescription": "PeerSky hanya menggunakan mikrofon saat situs web yang Anda kunjungi memintanya dan Anda mengizinkan akses.",
+    "NSMicrophoneUsageDescription": "PeerSky menggunakan mikrofon saat Anda berbicara dengan AI Chat dalam mode suara, yang mengubah kata-kata Anda menjadi teks di ponsel ini, dan saat situs web yang Anda kunjungi memintanya dan Anda mengizinkan akses.",
     "NSPhotoLibraryAddUsageDescription": "PeerSky menyimpan gambar atau video ke perpustakaan foto Anda saat Anda memilih Simpan ke Foto.",
     "ShortcutPasteAndGo": "Tempel dan Buka",
     "ShortcutNewTab": "Tab Baru",

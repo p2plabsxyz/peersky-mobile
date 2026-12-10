@@ -189,7 +189,7 @@ test('PeerTunes hands the widget song to its page once the page has loaded', asy
   assert.match(screen, /^Linking\.addEventListener\('url', \(event\) => hearWidgetTap\(event\.url\)\)$/m)
   assert.match(screen, /^void Linking\.getInitialURL\(\)\.then\(hearWidgetTap\)/m)
   assert.match(screen, /const tap = parsePeerTunesWidgetTap\(url\)/)
-  assert.match(screen, /onLoadStart=\{\(\) => \{ pageLoadedRef\.current = false \}\}/)
+  assert.match(screen, /onLoadStart=\{\(\) => \{\n\s+pageLoadedRef\.current = false\n/)
   assert.match(screen, /pageLoadedRef\.current = true\s+showWidgetSong\(\)/)
   assert.match(screen, /if \(!tap \|\| !pageLoadedRef\.current\) return/)
   assert.match(screen, /injectJavaScript\(createPeerTunesNowPlayingScript\(tap\.song\)\)/)

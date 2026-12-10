@@ -24,6 +24,7 @@ import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { RPC_HYPER_LAN_STATUS } from '../../backend/rpc/commands.mjs'
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { LinkDeviceSettings } from './LinkDevice'
+import { AISettings } from './AI'
 import { Appearance } from './Appearance'
 import { SettingsRevealProvider } from './SettingsUI'
 import { ToolbarButtonSettings } from './ToolbarButton'
@@ -36,6 +37,8 @@ import { Licenses } from './Licenses'
 import { P2PStorage } from './P2PStorage'
 import { SiteData } from './SiteData'
 import { AddressBarButtonSettings } from './AddressBarButton'
+import { settingsBackTarget } from './settings-back.mjs'
+import { isTablet } from '../tablet'
 import {
   SettingCopy,
   SettingsSection,
@@ -63,6 +66,7 @@ import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 import UniversalAccessIcon from '../../assets/icons/bootstrap/universal-access-circle.svg'
 import DisplayIcon from '../../assets/icons/bootstrap/display.svg'
 import DatabaseIcon from '../../assets/icons/bootstrap/database.svg'
+import RobotIcon from '../../assets/icons/robot.svg'
 import { LAN_PERMISSION_HELP, LAN_PERMISSION_TITLE, offerPermissionSettings } from '../permission-prompt'
 
 export type SettingsPage =
@@ -75,21 +79,13 @@ export type SettingsPage =
   | 'p2p-storage'
   | 'permissions'
   | 'link-device'
+  | 'ai'
   | 'lan-discovery'
   | 'about'
   | 'licenses'
   | 'toolbar-button'
   | 'address-bar-button'
   | 'site-data'
-
-// Pages opened from another page, which back returns to: the licenses from
-// About, the toolbar button from Appearance, and site data from Data Clearing.
-const SETTINGS_PARENT_PAGES: Partial<Record<SettingsPage, SettingsPage>> = {
-  licenses: 'about',
-  'toolbar-button': 'appearance',
-  'address-bar-button': 'appearance',
-  'site-data': 'data-clearing'
-}
 
 type StorageFileItem = {
   name: string
@@ -167,6 +163,10 @@ type SettingsScreenProps = {
   appLogoColor: string
   // Bumped when a linked device comes or goes, so Link Device lists it.
   deviceSyncRevision: number
+  // Bumped when a device in the AI mesh comes or goes, or its models change.
+  aiRevision?: number
+  // AI was turned on or off in Settings > Local AI.
+  onAISwitched?: () => void
   forceDarkWebsites: boolean
   initialPage?: SettingsPage
   // 'system', or the code of the language picked in PeerSky.
@@ -236,6 +236,9 @@ const SETTINGS_PAGES: Array<{
   id: Exclude<SettingsPage, 'main'>
   title: string
   description: string
+  // What an iPad or an Android tablet says instead, where the description
+  // names a phone.
+  tabletDescription?: string
   icon: ComponentType<SvgProps>
   // About wears the app's own mark, which is a bitmap rather than a tintable
   // glyph, so a row may carry one instead of drawing its icon.
@@ -290,6 +293,13 @@ const SETTINGS_PAGES: Array<{
     icon: LinkIcon
   },
   {
+    id: 'ai',
+    title: msg('Local AI'),
+    description: msg('Chat with models on this phone and your other devices'),
+    tabletDescription: msg('Chat with models on this device and your other devices'),
+    icon: RobotIcon
+  },
+  {
     id: 'lan-discovery',
     // Not "LAN Discovery Test": what it is for is using PeerSky with no
     // internet, and a screen called Test reads as something unfinished.
@@ -315,6 +325,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
   pageRef.current = page
   const { registerGoBack } = props
   let content
+  // The arrow at the top of a page takes the same step as the edge swipe and
+  // Android's button: up a page, or out of settings when it was opened
+  // straight onto this page from somewhere else.
+  const goBack = () => {
+    if (!goBackOnePage()) props.onClose()
+  }
 
   // Settings closes to show the link, so back has nothing of settings left to
   // return to. Naming the page it was opened from is what lets the browser put
@@ -335,7 +351,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={t('Toolbar Button')}
-        onBack={() => changePage('appearance', -1)}
+        onBack={goBack}
       >
         <ToolbarButtonSettings selected={props.toolbarButton} onSelect={props.onToolbarButtonChange} />
       </SettingsSubpage>
@@ -344,7 +360,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={t('Address Bar Button')}
-        onBack={() => changePage('appearance', -1)}
+        onBack={goBack}
       >
         <AddressBarButtonSettings selected={props.addressBarButton} onSelect={props.onAddressBarButtonChange} />
       </SettingsSubpage>
@@ -353,7 +369,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={t('Cookies and site data')}
-        onBack={() => changePage('data-clearing', -1)}
+        onBack={goBack}
       >
         <SiteData getSiteDataHosts={props.getSiteDataHosts} />
       </SettingsSubpage>
@@ -365,7 +381,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
       <SettingsSubpage
         title={t('Open-source licenses')}
         scrollable={false}
-        onBack={() => changePage('about', -1)}
+        onBack={goBack}
       >
         <Licenses onOpenUrl={openUrl} />
       </SettingsSubpage>
@@ -374,7 +390,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
     content = (
       <SettingsSubpage
         title={getSettingsPageTitle(page)}
-        onBack={() => changePage('main', -1)}
+        onBack={goBack}
       >
         {page === 'general' && <General {...props} />}
         {page === 'accessibility' && <Accessibility {...props} />}
@@ -411,6 +427,14 @@ export function SettingsScreen(props: SettingsScreenProps) {
             onOpenUrl={openUrl}
           />
         )}
+        {page === 'ai' && (
+          <AISettings
+            aiRevision={props.aiRevision}
+            onCallRpc={props.onCallRpc}
+            onOpenUrl={openUrl}
+            onAISwitched={props.onAISwitched}
+          />
+        )}
         {page === 'lan-discovery' && <LANDiscoveryTest onCallRpc={props.onCallRpc} />}
         {page === 'about' && (
           <AboutSettings onOpenUrl={openUrl} onOpenLicenses={() => changePage('licenses', 1)} />
@@ -438,14 +462,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
   // P2P data and every other subpage sits inside this screen, so going back
   // from one used to close settings altogether and land on the page behind it.
   const goBackOnePage = useCallback(() => {
-    if (pageRef.current === 'main') return false
-    // Opened straight onto this page from outside, so back means leave, not
-    // "up to a list the person never came through".
-    if (props.closeOnBack && pageRef.current === props.initialPage) return false
+    const target = settingsBackTarget({ page: pageRef.current, initialPage: props.initialPage, closeOnBack: props.closeOnBack })
+    if (target === null) return false
     transition.stopAnimation()
     transition.setValue(reduceMotion ? 1 : 0)
     setTransitionDirection(-1)
-    setPage(SETTINGS_PARENT_PAGES[pageRef.current] || 'main')
+    setPage(target)
     return true
   }, [props.closeOnBack, props.initialPage, reduceMotion, transition])
 
@@ -492,6 +514,7 @@ function SettingsHome({
   onOpenPage: (page: SettingsPage) => void
 }) {
   const isDark = useSettingsDarkMode()
+  const tablet = isTablet()
 
   return (
     <View style={[styles.screen, isDark ? darkStyles.screen : null]}>
@@ -518,7 +541,7 @@ function SettingsHome({
             const Icon = page.icon
             const image = page.image ?? null
             const title = tKey(page.title)
-            const description = tKey(page.description)
+            const description = tKey(tablet && page.tabletDescription ? page.tabletDescription : page.description)
 
             return (
               <Pressable

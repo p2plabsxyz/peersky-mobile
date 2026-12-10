@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile, stat } from 'node:fs/promises'
 import { describe, test } from 'node:test'
 
+import { nextWallpaperFrame } from '../../app/browser-home-layout.mjs'
+
 // The frame size lives in a start-of-frame marker, which is any of SOF0
 // through SOF15 except the two that are not frames at all.
 function readJpegSize (buffer) {
@@ -61,16 +63,49 @@ describe('home wallpaper', () => {
     assert.doesNotMatch(background, /bleed/)
   })
 
-  test('the keyboard cuts the picture off instead of scaling it', async () => {
+  // Sized to the space it was given, the photo zoomed every time the
+  // keyboard came up. Keeping the tallest size seen did not help on an iPhone:
+  // with the address bar at the top nothing shrinks, but the bar at the
+  // bottom goes while typing, the space grows, and the photo zoomed in and
+  // stayed so. Nothing that happens while typing changes the size now.
+  test('the keyboard never zooms or moves the picture', async () => {
     const background = await readFile(
       new URL('../../app/BrowserHomeBackground.tsx', import.meta.url),
       'utf8'
     )
+    const index = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+    const at = (frames) => frames.reduce((current, [width, height, typing]) => nextWallpaperFrame(current, { width, height }, typing), null)
 
-    // Sized to the space it was given, the photo zoomed every time the
-    // keyboard came up and that space got shorter. It keeps the tallest
-    // height seen at this width now, and a new width starts over.
-    assert.match(background, /current && current\.width === layout\.width && current\.height >= layout\.height\s+\? current\s+: \{ height: layout\.height, width: layout\.width \}/)
+    const size = (frame) => frame && { width: frame.width, height: frame.height }
+
+    // iPhone Air, address bar at the top: the home screen at rest, then the
+    // keyboard: the bar at the bottom goes and the space grows by its height.
+    const rest = at([[420, 701.33, false]])
+    assert.deepEqual(size(rest), { width: 420, height: 701.33 })
+    assert.deepEqual(size(at([[420, 701.33, false], [420, 759.67, true]])), size(rest))
+    assert.deepEqual(size(at([[420, 701.33, false], [420, 759.67, true], [420, 701.33, false]])), size(rest))
+    // Android, or the address bar at the bottom: the space above the keyboard
+    // shrinks, then the bar goes.
+    assert.deepEqual(size(at([[412, 760, false], [412, 420, true], [412, 478, true], [412, 760, false]])), { width: 412, height: 760 })
+    // The same object back, so nothing draws again.
+    const kept = at([[420, 701.33, false]])
+    assert.equal(nextWallpaperFrame(kept, { width: 420, height: 380 }, true), kept)
+    assert.equal(nextWallpaperFrame(kept, { width: 420, height: 701.33 }, false), kept)
+    // As the home screen first shows, the bars around it come a moment after
+    // it: the photo is drawn once, at the first size, not again for them.
+    assert.deepEqual(size(at([[420, 803.33, false], [420, 701.33, false], [420, 759.67, true], [420, 701.33, false]])), { width: 420, height: 803.33 })
+    // Opened with the keyboard up: the first size without it takes over.
+    assert.deepEqual(size(at([[412, 420, true], [412, 478, true], [412, 760, false]])), { width: 412, height: 760 })
+    // Turned while typing: a new width is a new photo size.
+    assert.deepEqual(size(at([[420, 701.33, false], [912, 300, true]])), { width: 912, height: 300 })
+    // Nothing from a layout that is not one.
+    assert.equal(nextWallpaperFrame(kept, { width: 0, height: 700 }, false), kept)
+    assert.equal(nextWallpaperFrame(null, { width: NaN, height: 700 }, false), null)
+
+    assert.match(background, /const typing = keyboardRef\.current \|\| TextInput\.State\.currentlyFocusedInput\(\) != null\s+setFrame\(\(current\) => nextWallpaperFrame\(current, layout, typing\)\)/)
+    assert.match(index, /<BrowserHomeBackground isDark=\{browserIsDark\} keyboardVisible=\{isKeyboardVisible\}>/)
+    // The bar at the bottom goes with the keyboard: that is what moved the space.
+    assert.match(index, /\{!isKeyboardVisible && !browserFullScreenActive && browserNavBar\}/)
     assert.match(background, /style=\{\[styles\.wallpaper, frame \? \{ height: frame\.height \} : styles\.wallpaperFill\]\}/)
     assert.match(background, /<View style=\{styles\.background\} onLayout=\{onLayout\}>/)
     // Pinned to the top, so the bottom is what gets cut off.
@@ -118,7 +153,7 @@ describe('home wallpaper', () => {
     // Not the same number in both: a white shade flattens a photograph in a
     // way a dark one does not.
     assert.match(background, /const strength = isDark \? 0\.55 : 0\.4/)
-    assert.match(index, /<BrowserHomeBackground isDark=\{browserIsDark\}>/)
+    assert.match(index, /<BrowserHomeBackground isDark=\{browserIsDark\} keyboardVisible=\{isKeyboardVisible\}>/)
     assert.doesNotMatch(index, /rgba\(24, 24, 27, 0\.35\)/)
 
     const styles = await readFile(new URL('../../app/styles.ts', import.meta.url), 'utf8')

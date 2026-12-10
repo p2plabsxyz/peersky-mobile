@@ -445,10 +445,14 @@ export function P2PStorage ({ downloadOnlyOnWifi, offlineNetworkAllowed, onCallR
       t('Clear all P2P data and this device\'s identity?'),
       [
         t('This permanently removes locally owned P2PMD and Hyperdrive files, PeerChat rooms and message history, downloaded Hyper data, folders kept offline, and signing keys from this device. You will permanently lose the ability to update previously shared Hyper URLs, leaving them frozen unless another peer retains their signing keys.'),
-        // Named as Link Device names it on this device.
-        isTablet()
-          ? t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this device\'s links to your other devices. Link Device forgets them and they stop syncing with this device, as after Remove my data from this device. Your tabs, bookmarks, history, downloads and settings stay.')
-          : t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this phone\'s links to your other devices. Link Device forgets them and they stop syncing with this phone, as after Remove my data from this phone. Your tabs, bookmarks, history, downloads and settings stay.'),
+        // Named as Link Device names it on this device. AI chats and models
+        // are not P2P data, and stay with the browser's own.
+        [
+          isTablet()
+            ? t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this device\'s links to your other devices. Link Device forgets them and they stop syncing with this device, as after Remove my data from this device. Your tabs, bookmarks, history, downloads and settings stay.')
+            : t('This device\'s identity goes too: your PeerChat profile and keys, the key your private files are encrypted with, and this phone\'s links to your other devices. Link Device forgets them and they stop syncing with this phone, as after Remove my data from this phone. Your tabs, bookmarks, history, downloads and settings stay.'),
+          t('AI chats and downloaded AI models stay too.')
+        ].join(' '),
         t('PeerSky needs a fresh start afterwards.')
       ].join('\n\n'),
       [
@@ -890,6 +894,7 @@ export function P2PStorage ({ downloadOnlyOnWifi, offlineNetworkAllowed, onCallR
               {isTablet()
                 ? t("This device's identity goes too: your PeerChat profile and keys, and this device's links to your other devices in Link Device. Your chats, notes and files go as they would with Remove my data from this device, but tabs, bookmarks, history, downloads and settings stay.")
                 : t("This device's identity goes too: your PeerChat profile and keys, and this phone's links to your other devices in Link Device. Your chats, notes and files go as they would with Remove my data from this phone, but tabs, bookmarks, history, downloads and settings stay.")}
+              {' '}{t('AI chats and downloaded AI models stay too.')}
             </Text>
           </View>
           <Pressable

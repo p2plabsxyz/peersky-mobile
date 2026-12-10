@@ -32,6 +32,7 @@ describe('browser preferences', () => {
         'https://agregore.mauve.moe': 'block'
       },
       searchEngine: 'custom',
+      searchEngineAI: 'moved',
       searchSuggestionsEnabled: false,
       showFullAddress: true,
       theme: 'dark',

@@ -15,12 +15,15 @@ import {
   updateDocumentState
 } from './document.mjs'
 import { P2PMD_LOOPBACK_HOST } from './constants.mjs'
+import { createP2pmdAiEdit } from './ai-edit.mjs'
+import { createP2pmdAiText } from './ai-text.mjs'
 import { createPeerActivityStore, createPeerPresenceStore } from './peers.mjs'
 import { hasSlideBreaks } from './preview.mjs'
 import { lineChangesFromDelta, newerLineAuthor, shiftLineAuthors } from './line-authors.mjs'
 import ieeeBrowserScript from './ieee-runtime.mjs'
 import katexCss from './katex-runtime.mjs'
 import { P2PMD_SCIENTIFIC_STYLES } from './scientific.mjs'
+import { MIN_TABLE_ZOOM, NOTE_PRINT_WIDTH, P2PMD_NOTE_STYLES } from './note-styles.mjs'
 import { P2PMD_TEMPLATES } from './templates.mjs'
 import { FUN_PEER_NAME_ADJECTIVES, FUN_PEER_NAME_ANIMALS } from './peer-names.mjs'
 import { scheduleP2pmdRoomSnapshot } from './snapshots.mjs'
@@ -758,6 +761,10 @@ export function getP2pmdEditorPage () {
   const serializedSlidesTemplate = JSON.stringify(P2PMD_SLIDES_TEMPLATE).replace(/</g, '\\u003c')
   const serializedFunNameWords = JSON.stringify([FUN_PEER_NAME_ADJECTIVES, FUN_PEER_NAME_ANIMALS]).replace(/</g, '\\u003c')
   const embeddedIeeeBrowserScript = ieeeBrowserScript.replace(/<\/script/gi, '<\\/script')
+  // Local AI: the same rules the tests run (ai-text.mjs).
+  const embeddedAiText = createP2pmdAiText.toString().replace(/<\/script/gi, '<\\/script')
+  // An edit kept to the part it is about, as the desktop does it (ai-edit.mjs).
+  const embeddedAiEdit = createP2pmdAiEdit.toString().replace(/<\/script/gi, '<\\/script')
   const embeddedYjsScript = yjsBrowserScript.replace(/<\/script/gi, '<\\/script')
 
   return `<!doctype html>
@@ -800,8 +807,16 @@ export function getP2pmdEditorPage () {
         --local: #f2d35b;
         --local-ink: #b8a95a;
         --remote: #59a6ff;
+        /* A note in the preview (note-styles.mjs). */
+        --note-ink: var(--ink);
+        --note-muted: var(--ink-muted);
+        --note-line: var(--line);
+        --note-quote-line: var(--line);
+        --note-head: var(--panel-raised);
+        --note-link: var(--remote);
         --remote-ink: #6aa5ea;
         --on-peer: #ffffff;
+        --danger: #f07a88;
 
         --badge-host-bg: #1d6045;
         --badge-host-ink: #d4f8e8;
@@ -872,8 +887,16 @@ export function getP2pmdEditorPage () {
           --local: #b8860b;
           --local-ink: #8a6d1f;
           --remote: #1f6fd1;
+          /* A note in the preview has its PDF's colours (note-styles.mjs). */
+          --note-ink: #111111;
+          --note-muted: #374151;
+          --note-line: #c9ccd1;
+          --note-quote-line: #d1d5db;
+          --note-head: #f2f3f5;
+          --note-link: LinkText;
           --remote-ink: #1a5fb4;
           --on-peer: #ffffff;
+          --danger: #c62f45;
 
           --badge-host-bg: #d4f8e8;
           --badge-host-ink: #12503a;
@@ -917,8 +940,16 @@ export function getP2pmdEditorPage () {
         --local: #b8860b;
         --local-ink: #8a6d1f;
         --remote: #1f6fd1;
+        /* A note in the preview has its PDF's colours (note-styles.mjs). */
+        --note-ink: #111111;
+        --note-muted: #374151;
+        --note-line: #c9ccd1;
+        --note-quote-line: #d1d5db;
+        --note-head: #f2f3f5;
+        --note-link: LinkText;
         --remote-ink: #1a5fb4;
         --on-peer: #ffffff;
+        --danger: #c62f45;
 
         --badge-host-bg: #d4f8e8;
         --badge-host-ink: #12503a;
@@ -949,12 +980,23 @@ export function getP2pmdEditorPage () {
       }
       p { line-height: 1.5; }
       code { color: var(--accent); }
+      /* While the keyboard is up, the page ends where the Markdown bar over
+         the keyboard starts (--keyboard-cover, syncKeyboardToolbar), so the
+         line being typed is never under the bar or the keyboard. */
       .app-shell {
         display: flex;
         flex-direction: column;
         width: 100vw;
-        height: 100vh;
+        height: calc(100vh - var(--keyboard-cover, 0px));
       }
+      /* Little room left over the keyboard, as on a phone held sideways:
+         the bar at the top steps aside (the bar over the keyboard has the
+         formatting), and the note's margins get smaller, so the line being
+         typed still fits. */
+      body.keyboard-compact #formatting-toolbar,
+      body.keyboard-compact #template-menu { display: none; }
+      body.keyboard-compact textarea { padding-top: 4px; padding-bottom: 4px; }
+      body.keyboard-compact #line-gutter { top: 4px; }
       body.preview-mode .app-shell {
         height: auto;
         min-height: 100vh;
@@ -1091,10 +1133,6 @@ export function getP2pmdEditorPage () {
         background: var(--panel-deep);
         color: var(--ink);
         overflow: auto;
-        overflow-wrap: anywhere;
-        /* Follows the width of the phone rather than sitting at a fixed 16px,
-           which read large on a mini and small on a Max. */
-        font: clamp(15px, 4.2vw, 18px)/1.65 var(--ui-font);
       }
       body.preview-mode #preview {
         flex: none;
@@ -1108,53 +1146,13 @@ export function getP2pmdEditorPage () {
          are white in both themes, so the browser's own colours are the light
          ones too: in dark, its links were a pale blue on white. */
       #preview.p2pmd-ieee-preview { overflow-wrap: normal; color-scheme: light; }
-      #preview:not(.p2pmd-ieee-preview) h1,
-      #preview:not(.p2pmd-ieee-preview) h2,
-      #preview:not(.p2pmd-ieee-preview) h3 {
-        letter-spacing: -0.02em;
-        line-height: 1.15;
-      }
-      #preview:not(.p2pmd-ieee-preview) h1 { margin: 0.7em 0 0.45em; font-size: 1.75em; }
-      #preview:not(.p2pmd-ieee-preview) h2 { margin: 0.8em 0 0.4em; font-size: 1.4em; }
-      #preview:not(.p2pmd-ieee-preview) h3 { margin: 0.8em 0 0.35em; font-size: 1.18em; }
-      #preview:not(.p2pmd-ieee-preview) > :first-child { margin-top: 0; }
-      #preview:not(.p2pmd-ieee-preview) > :last-child { margin-bottom: 0; }
-      #preview:not(.p2pmd-ieee-preview) pre {
-        padding: 12px;
-        border-radius: 8px;
-        background: var(--well);
-        overflow-x: auto;
-      }
-      #preview:not(.p2pmd-ieee-preview) code {
-        color: var(--ink-code);
-        font-family: var(--editor-font);
-      }
-      #preview:not(.p2pmd-ieee-preview) :not(pre) > code {
-        padding: 0.12rem 0.34rem;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: var(--panel-raised);
-        color: var(--ink);
-        font-size: 0.92em;
-      }
-      #preview:not(.p2pmd-ieee-preview) pre code {
-        padding: 0;
-        border: 0;
-        background: transparent;
-      }
-      #preview:not(.p2pmd-ieee-preview) blockquote {
-        margin-left: 0;
-        padding-left: 14px;
-        border-left: 3px solid var(--remote);
-        color: var(--ink-muted);
-      }
-      #preview:not(.p2pmd-ieee-preview) img {
-        max-width: 100%;
-      }
+      /* A note's own look is P2PMD_NOTE_STYLES (note-styles.mjs), the same
+         one its Export PDF and Publish have. Its colours are the --note-*
+         tokens: the theme's in the dark palette, the PDF's in the light. */
+      #preview.p2pmd-note { color: var(--note-ink); }
       /* Nothing styled tables, so a four-column timesheet was squeezed into the
          width of the phone and every heading came out one letter per line. The
          table keeps its own width and scrolls sideways instead. */
-      #preview:not(.p2pmd-ieee-preview) table,
       #slides-preview table {
         display: block;
         max-width: 100%;
@@ -1164,8 +1162,6 @@ export function getP2pmdEditorPage () {
         overscroll-behavior-x: contain;
         -webkit-overflow-scrolling: touch;
       }
-      #preview:not(.p2pmd-ieee-preview) th,
-      #preview:not(.p2pmd-ieee-preview) td,
       #slides-preview th,
       #slides-preview td {
         box-sizing: border-box;
@@ -1177,14 +1173,12 @@ export function getP2pmdEditorPage () {
         overflow-wrap: normal;
       }
       /* Headings name the column, so they set its width rather than wrapping. */
-      #preview:not(.p2pmd-ieee-preview) th,
       #slides-preview th {
         background: var(--panel-raised);
         font-weight: 700;
         white-space: nowrap;
       }
       /* A prose column still has to be readable rather than one endless line. */
-      #preview:not(.p2pmd-ieee-preview) td,
       #slides-preview td { max-width: 46ch; }
       #slides-preview {
         position: relative;
@@ -1567,6 +1561,148 @@ export function getP2pmdEditorPage () {
         #slides-preview .slide { animation: none; }
         #slides-progress-value { transition: none; }
       }
+      #ai-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 21;
+        display: flex;
+        align-items: flex-end;
+        background: var(--scrim);
+      }
+      #ai-backdrop[hidden] { display: none; }
+      #ai-sheet {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 680px;
+        margin: 0 auto;
+        max-height: min(86dvh, 760px);
+        border: 1px solid var(--line-strong);
+        border-bottom: 0;
+        border-radius: 20px 20px 0 0;
+        background: var(--sheet);
+        color: var(--ink);
+        box-shadow: 0 -18px 48px var(--shadow-strong);
+        overflow: hidden;
+        /* The body takes what the header leaves, so its end is never cut
+           off, the History view's buttons among it. */
+        display: flex;
+        flex-direction: column;
+      }
+      .ai-close {
+        width: 38px;
+        height: 38px;
+        margin-left: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--panel-hover);
+        color: var(--ink);
+        font: 500 26px/1 var(--ui-font);
+      }
+      .ai-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        font: 400 15px/1.45 var(--ui-font);
+      }
+      #ai-sheet > :not(.ai-body) { flex: none; }
+      #ai-hint { margin: 0 0 10px; color: var(--ink-muted); font-size: 14px; }
+      #ai-prompt {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 84px;
+        padding: 10px 12px;
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        background: var(--well);
+        color: var(--ink);
+        font: 400 16px/1.4 var(--ui-font);
+        resize: vertical;
+      }
+      .ai-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .ai-buttons button {
+        min-height: 40px;
+        padding: 0 16px;
+        border-radius: 10px;
+        font: 700 15px/1 var(--ui-font);
+        touch-action: manipulation;
+      }
+      .ai-primary { border: 0; background: var(--accent); color: var(--on-peer); }
+      .ai-primary.stop { background: var(--chip); color: var(--ink); }
+      .ai-secondary { border: 1px solid var(--line-strong); background: var(--panel-raised); color: var(--ink); }
+      .ai-buttons button:disabled { opacity: 0.45; }
+      #ai-status { min-height: 20px; margin: 10px 0 0; color: var(--ink-muted); font-size: 14px; }
+      /* Memory has something newer about this note: said quietly, above it. */
+      #ai-news { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 10px 0; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel-raised); color: var(--ink-muted); font: 14px/1.4 var(--ui-font); }
+      #ai-news[hidden] { display: none; }
+      #ai-news-text { flex: 1 1 180px; }
+      .ai-news-actions { display: flex; gap: 8px; }
+      .ai-news-actions button { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--accent-ink); font: 700 14px/1.4 var(--ui-font); }
+      #ai-status.error { color: var(--danger); }
+      /* The settings button sits before the close button, which then needs
+         no margin of its own to reach the end. */
+      .ai-gear { display: grid; place-items: center; color: var(--ink-muted); }
+      .ai-gear + .ai-close-end { margin-left: 8px; }
+      .ai-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: 700 15px/1.4 var(--ui-font); }
+      .ai-link[hidden] { display: none; }
+      #ai-answer { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-sunken); }
+      #ai-answer[hidden] { display: none; }
+      #ai-answer-label { margin-bottom: 6px; color: var(--ink-muted); font: 700 13px/1.3 var(--ui-font); }
+      #ai-answer-text { margin: 0; white-space: pre-wrap; word-break: break-word; }
+      #ai-history-list { margin: 12px 0 0; padding: 0; list-style: none; }
+      #ai-history-list[hidden] { display: none; }
+      #ai-history-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+      #ai-history-list li button.ai-history-item { flex: 1; min-width: 0; padding: 10px 0; border: 0; background: none; color: var(--ink); text-align: left; font: 400 15px/1.35 var(--ui-font); }
+      #ai-history-list li .ai-history-time { display: block; color: var(--ink-faint); font-size: 12px; }
+      #ai-history-list li button.ai-history-remove { width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--ink-muted); font: 500 22px/1 var(--ui-font); }
+      /* The run going now, on top of History. */
+      #ai-history-list li.ai-history-running { margin-bottom: 4px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 12px; }
+      .ai-history-badge { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--accent-ink); font: 700 12px/1.5 var(--ui-font); vertical-align: 1px; }
+      /* An item of History opened: read it, copy it, or put it in. */
+      #ai-history-view { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+      #ai-history-view[hidden] { display: none; }
+      #ai-history-when, #ai-history-hint { margin: 6px 0 0; color: var(--ink-muted); font-size: 13px; }
+      .ai-history-label { margin-top: 10px; color: var(--ink-muted); font: 700 12px/1.3 var(--ui-font); letter-spacing: 0.04em; text-transform: uppercase; }
+      #ai-history-prompt, #ai-history-text { margin: 4px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-sunken); white-space: pre-wrap; word-break: break-word; }
+      #ai-history-prompt { max-height: 96px; overflow-y: auto; }
+      /* What Local AI put into the note, said once its panel has gone, with
+         Undo a tap away for a while. */
+      #ai-done {
+        position: fixed;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        left: 12px;
+        z-index: 20;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 8px 8px 8px 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        background: var(--sheet);
+        color: var(--ink);
+        box-shadow: 0 8px 24px var(--shadow-soft);
+        font: 400 14px/1.4 var(--ui-font);
+      }
+      #ai-done-text { flex: 1; min-width: 0; }
+      #ai-done button {
+        flex: none;
+        min-height: 36px;
+        padding: 0 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: var(--panel-raised);
+        color: var(--accent-ink);
+        font: 700 14px/1 var(--ui-font);
+        touch-action: manipulation;
+      }
+      #ai-history-text { max-height: 30dvh; overflow-y: auto; }
       body.host-away #keyboard-toolbar,
       body.host-away #formatting-toolbar {
         opacity: 0.45;
@@ -1651,6 +1787,22 @@ export function getP2pmdEditorPage () {
         -webkit-user-select: none;
         user-select: none;
       }
+      /* On an iPhone or iPad PeerSky hides the system's own bar over the
+         keyboard (arrows and a check mark): it lay on top of this bar and of
+         Generate in Local AI. Its check mark, which puts the keyboard away,
+         is here instead, at the bar's end, in sight however far the bar is
+         scrolled. Android puts its keyboard away itself. */
+      #keyboard-toolbar #keyboard-done { display: none; }
+      html[data-peersky-ios] #keyboard-toolbar #keyboard-done {
+        display: flex;
+        position: sticky;
+        right: -6px;
+        margin-left: auto;
+        border-radius: 0 12px 12px 0;
+        background: var(--sheet);
+        box-shadow: -8px 0 8px -6px var(--shadow-soft);
+        color: var(--ink);
+      }
       /* Scrollable, but a scrollbar over the keyboard looks like damage. */
       #keyboard-toolbar::-webkit-scrollbar { display: none; }
       #latex-toolbar-group { display: contents; }
@@ -1687,6 +1839,20 @@ export function getP2pmdEditorPage () {
         height: 16px;
         fill: currentColor;
       }
+      /* AI off in Settings > Local AI: the app marks the page
+         data-peersky-ai="off" (app/index.tsx), and Local AI is not
+         there at all, nor the line that set its button apart. */
+      html[data-peersky-ai="off"] #ai-open,
+      html[data-peersky-ai="off"] #ai-open-divider,
+      html[data-peersky-ai="off"] #ai-backdrop,
+      html[data-peersky-ai="off"] #ai-news,
+      html[data-peersky-ai="off"] #ai-done { display: none !important; }
+      /* Local AI at work, with its panel closed. */
+      #ai-open.busy .toolbar-icon { animation: ai-busy 1.2s ease-in-out infinite; }
+      @keyframes ai-busy { 50% { opacity: .35; } }
+      @media (prefers-reduced-motion: reduce) {
+        #ai-open.busy .toolbar-icon { animation: none; opacity: .6; }
+      }
       .toolbar-divider {
         flex: 0 0 auto;
         width: 1px;
@@ -1697,6 +1863,7 @@ export function getP2pmdEditorPage () {
       [hidden] { display: none !important; }
       ${katexCss}
       ${P2PMD_SCIENTIFIC_STYLES}
+      ${P2PMD_NOTE_STYLES}
     </style>
     <script>${embeddedYjsScript}</script>
     <script>${embeddedIeeeBrowserScript}</script>
@@ -1712,8 +1879,19 @@ export function getP2pmdEditorPage () {
           <button type="button" data-menu="template" title="Document templates" aria-label="Document templates" aria-haspopup="true" aria-expanded="false">
             <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/><path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zM9 1v2a1 1 0 0 0 1 1h3v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z"/></svg>
           </button>
+          <div class="toolbar-divider" id="ai-open-divider" aria-hidden="true"></div>
+          <button type="button" id="ai-open" title="Local AI" aria-label="Local AI" aria-haspopup="dialog">
+            <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.75 2A1.25 1.25 0 1 1 9.25 2A1.25 1.25 0 1 1 6.75 2zM7.5 2H8.5V4.5H7.5zM4 4H12A3 3 0 0 1 15 7V11A3 3 0 0 1 12 14H4A3 3 0 0 1 1 11V7A3 3 0 0 1 4 4zM4 5A2 2 0 0 0 2 7V11A2 2 0 0 0 4 13H12A2 2 0 0 0 14 11V7A2 2 0 0 0 12 5zM7.25 13.5L3.4 15.9A.4 .4 0 0 1 2.85 15.35L3.9 13.5zM4 9A1.5 1.5 0 1 1 7 9A1.5 1.5 0 1 1 4 9zM9 9A1.5 1.5 0 1 1 12 9A1.5 1.5 0 1 1 9 9z"/></svg>
+          </button>
         </div>
         <div id="template-menu" role="menu" aria-label="Document templates" hidden></div>
+        <div id="ai-news" role="status" hidden>
+          <span id="ai-news-text"></span>
+          <span class="ai-news-actions">
+            <button id="ai-news-update" type="button">Update</button>
+            <button id="ai-news-dismiss" type="button">Dismiss</button>
+          </span>
+        </div>
         <div id="keyboard-toolbar" role="toolbar" aria-label="Markdown formatting" hidden>
           <button type="button" data-format="bold" title="Bold" aria-label="Bold">
             <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8.21 13c2.106 0 3.412-1.087 3.412-2.823 0-1.306-.984-2.283-2.324-2.386v-.055a2.176 2.176 0 0 0 1.852-2.14c0-1.51-1.162-2.46-3.014-2.46H3.843V13zM5.908 4.674h1.696c.963 0 1.517.451 1.517 1.244 0 .834-.629 1.32-1.73 1.32H5.908V4.673zm0 6.788V8.598h1.73c1.217 0 1.88.492 1.88 1.415 0 .943-.643 1.449-1.832 1.449H5.907z"/></svg>
@@ -1759,6 +1937,9 @@ export function getP2pmdEditorPage () {
             <button type="button" data-format="inline-math" title="Inline math" aria-label="Inline math">$x$</button>
             <button type="button" data-format="block-math" title="Block math" aria-label="Block math">$$</button>
           </span>
+          <button type="button" id="keyboard-done" data-keyboard="done" title="Hide keyboard" aria-label="Hide keyboard">
+            <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/></svg>
+          </button>
         </div>
         <input id="image-upload-input" type="file" accept="image/*" hidden />
         <div class="editor-frame">
@@ -1813,6 +1994,58 @@ export function getP2pmdEditorPage () {
         </div>
       </section>
     </div>
+    <div id="ai-backdrop" hidden>
+      <section id="ai-sheet" role="dialog" aria-modal="true" aria-labelledby="ai-title">
+        <div class="peer-dashboard-handle" aria-hidden="true"></div>
+        <header class="peer-dashboard-header">
+          <h2 id="ai-title">Local AI</h2>
+          <button id="ai-gear" class="ai-close ai-gear" type="button" aria-label="Local AI settings"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492M5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0"/><path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.893 3.434-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.893-1.64-.902-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.291-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.291c.415.764-.42 1.6-1.185 1.184l-.291-.159a1.873 1.873 0 0 0-2.693 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.692-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.291A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.377l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115z"/></svg></button>
+          <button id="ai-close" class="ai-close ai-close-end" type="button" aria-label="Close">&times;</button>
+        </header>
+        <div class="ai-body">
+          <p id="ai-hint">Writes a new note, edits this one, or answers a question about it.</p>
+          <textarea id="ai-prompt" rows="3" aria-label="What to write" placeholder="Describe a note, an edit, or ask about this note"></textarea>
+          <div class="ai-buttons">
+            <button id="ai-generate" class="ai-primary" type="button">Generate</button>
+            <button id="ai-history" class="ai-secondary" type="button" hidden>History</button>
+            <button id="ai-undo" class="ai-secondary" type="button" hidden>Undo</button>
+            <button id="ai-retry" class="ai-secondary" type="button" hidden>Try again</button>
+            <button id="ai-report-note" class="ai-secondary" type="button" hidden>Report</button>
+          </div>
+          <p id="ai-status" role="status" aria-live="polite"></p>
+          <button id="ai-settings" class="ai-link" type="button" hidden>Open Local AI settings</button>
+          <div id="ai-answer" hidden>
+            <div id="ai-answer-label"></div>
+            <p id="ai-answer-text"></p>
+            <div class="ai-buttons">
+              <button id="ai-copy" class="ai-secondary" type="button">Copy</button>
+              <button id="ai-insert" class="ai-secondary" type="button">Insert into note</button>
+              <button id="ai-report" class="ai-secondary" type="button">Report</button>
+            </div>
+          </div>
+          <ul id="ai-history-list" hidden></ul>
+          <div id="ai-history-view" hidden>
+            <button id="ai-history-back" class="ai-link" type="button">All history</button>
+            <p id="ai-history-when"></p>
+            <div class="ai-history-label">Prompt</div>
+            <p id="ai-history-prompt"></p>
+            <div class="ai-history-label">What it made</div>
+            <p id="ai-history-text"></p>
+            <p id="ai-history-hint"></p>
+            <div class="ai-buttons">
+              <button id="ai-history-use" class="ai-primary" type="button">Use this</button>
+              <button id="ai-history-copy" class="ai-secondary" type="button">Copy</button>
+              <button id="ai-history-current" class="ai-secondary" type="button">Back to current</button>
+              <button id="ai-history-report" class="ai-secondary" type="button">Report</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div id="ai-done" role="status" aria-live="polite" hidden>
+      <span id="ai-done-text"></span>
+      <button id="ai-done-undo" type="button" hidden>Undo</button>
+    </div>
     <script>
       const input = document.getElementById('document-input')
       const preview = document.getElementById('preview')
@@ -1828,6 +2061,12 @@ export function getP2pmdEditorPage () {
       const latexModeButton = formattingToolbar.querySelector('[data-format="latex"]')
       const latexToolbarGroup = document.getElementById('latex-toolbar-group')
       const keyboardToolbar = document.getElementById('keyboard-toolbar')
+      // An iPhone or iPad (an iPad may call itself a Mac): there PeerSky
+      // hides the system's bar over the keyboard, and this page's bar has
+      // the check mark that puts the keyboard away.
+      if (/iP(?:hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        document.documentElement.dataset.peerskyIos = '1'
+      }
       const templateMenu = document.getElementById('template-menu')
       const imageUploadInput = document.getElementById('image-upload-input')
       const lineGutter = document.getElementById('line-gutter')
@@ -1905,6 +2144,8 @@ export function getP2pmdEditorPage () {
       let ysettings = null
       let pendingUpdate = null
       let sendUpdateTimer = null
+      // A note update on its way to the room.
+      let yjsUpdateSending = false
       let flushRetryTimer = null
       let eventSource = null
       let reconnectTimer = null
@@ -2532,6 +2773,14 @@ export function getP2pmdEditorPage () {
       // draws them. The editor does not wrap lines, so a caret's line gives
       // its height, and the text before it on that line how far along it is.
       let peerCaretsFrame = 0
+      // Where Local AI is putting an edit in, or null.
+      const AI_CARET_COLOR = '#8b5cf6'
+      let aiCaretOffset = null
+      function setAiCaret(offset) {
+        aiCaretOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : null
+        schedulePeerCarets()
+      }
+
       function schedulePeerCarets() {
         if (peerCaretsFrame || !peerCarets) return
         peerCaretsFrame = requestAnimationFrame(() => {
@@ -2544,6 +2793,12 @@ export function getP2pmdEditorPage () {
         const peers = viewMode === 'edit' && input.clientWidth > 0
           ? latestPeerList.filter((peer) => peer && peer.clientId && peer.clientId !== clientId && Number(peer.cursorLine) >= 1)
           : []
+        // Local AI's own caret, where it puts an edit in, as on the desktop.
+        if (aiCaretOffset !== null && viewMode === 'edit' && input.clientWidth > 0) {
+          const before = input.value.slice(0, Math.min(aiCaretOffset, input.value.length))
+          const lineStart = before.lastIndexOf(newline) + 1
+          peers.push({ clientId: 'create-with-ai', name: 'AI', color: AI_CARET_COLOR, cursorLine: before.split(newline).length, cursorColumn: before.length - lineStart + 1 })
+        }
         if (peers.length === 0) {
           peerCarets.replaceChildren()
           return
@@ -2783,7 +3038,10 @@ export function getP2pmdEditorPage () {
           lastInputContent = result.content
           applyLineAttributionsFromDocument(result)
           notifyNative('p2pmd-document-loaded', {
-            updatedAt: result.updatedAt
+            updatedAt: result.updatedAt,
+            // A note opened is named again, though nobody writes in it: a
+            // name worked out by an older rule does not stay.
+            ...(result.content.trim() ? noteSummaryFor(result.content) : {})
           })
         } catch (error) {
           notifyDocumentError(error, 'editor-error')
@@ -3204,10 +3462,15 @@ export function getP2pmdEditorPage () {
       }
 
       function getToolbarButton(event) {
-        return event.target?.closest?.('button[data-format], button[data-template], button[data-menu]') || null
+        return event.target?.closest?.('button[data-format], button[data-template], button[data-menu], button[data-keyboard]') || null
       }
 
       function runToolbarButton(button) {
+        // The check mark puts the keyboard away, as the system's did.
+        if (button && button.dataset.keyboard === 'done') {
+          input.blur()
+          return true
+        }
         if (!button || viewMode !== 'edit' || !canEdit()) return false
         if (button.dataset.menu === 'template') {
           toggleTemplateMenu()
@@ -3302,12 +3565,76 @@ export function getP2pmdEditorPage () {
         if (keyboardToolbar.hidden === open) keyboardToolbar.hidden = !open
         if (!open) {
           keyboardToolbarOffsetApplied = null
+          setKeyboardCover(0)
+          setKeyboardCompact(false)
           return
         }
         const offset = keyboardToolbarOffset(keyboardToolbar.offsetHeight)
-        if (offset === keyboardToolbarOffsetApplied) return
-        keyboardToolbarOffsetApplied = offset
-        keyboardToolbar.style.transform = 'translate3d(0, ' + offset + 'px, 0)'
+        if (offset !== keyboardToolbarOffsetApplied) {
+          keyboardToolbarOffsetApplied = offset
+          keyboardToolbar.style.transform = 'translate3d(0, ' + offset + 'px, 0)'
+        }
+        setKeyboardCover(keyboardCoverFor(offset))
+        setKeyboardCompact(!!appShell && offset - appShell.getBoundingClientRect().top < KEYBOARD_COMPACT_ROOM)
+      }
+
+      // Less room than this between the top of the page and the bar over
+      // the keyboard, and the page makes do with less (keyboard-compact).
+      // Measured from the page's top, which the change does not move.
+      const KEYBOARD_COMPACT_ROOM = 200
+
+      function setKeyboardCompact(compact) {
+        if (document.body.classList.contains('keyboard-compact') === compact) return
+        document.body.classList.toggle('keyboard-compact', compact)
+        syncLineGutterScroll()
+        if (compact) window.requestAnimationFrame(revealCaretLine)
+      }
+
+      // How much of the page, from its bottom up, the keyboard and the bar
+      // over it cover: the page then ends where the bar starts. Measured from
+      // where the bar is and where the page ends now, never a guess at the
+      // keyboard's height, which differs with each phone, keyboard and
+      // orientation. On Android the view has already shrunk above the
+      // keyboard, and only the bar is left to make room for.
+      const appShell = document.querySelector('.app-shell')
+      let keyboardCover = 0
+
+      function keyboardCoverFor(barTop) {
+        if (!appShell) return 0
+        return Math.max(0, Math.round(keyboardCover + appShell.getBoundingClientRect().bottom - barTop))
+      }
+
+      function setKeyboardCover(cover) {
+        if (cover === keyboardCover) return
+        keyboardCover = cover
+        document.documentElement.style.setProperty('--keyboard-cover', cover + 'px')
+        if (cover) {
+          // iOS slid the whole page up to show the caret over the keyboard,
+          // which hid the bar at the top. Now that the page fits above the
+          // keyboard, it comes back down.
+          const viewport = window.visualViewport
+          if (window.scrollY > 0 || (viewport && viewport.offsetTop > 0)) window.scrollTo(0, 0)
+          // After the tap that brought the keyboard has put the caret: the
+          // focus comes first, with the caret still where it was before.
+          window.requestAnimationFrame(() => window.requestAnimationFrame(revealCaretLine))
+        }
+        schedulePeerCarets()
+      }
+
+      // The line with the caret, all of it, in sight in the editor. Lines
+      // never wrap here (wrap="off"), so a line's place is its number times
+      // the line height.
+      function revealCaretLine() {
+        if (document.activeElement !== input) return
+        const style = getComputedStyle(input)
+        const lineHeight = parseFloat(style.lineHeight) || 20
+        const padTop = parseFloat(style.paddingTop) || 0
+        const padBottom = parseFloat(style.paddingBottom) || 0
+        const line = input.value.slice(0, input.selectionEnd).split(newline).length - 1
+        const top = padTop + line * lineHeight
+        const bottom = top + lineHeight + padBottom
+        if (bottom > input.scrollTop + input.clientHeight) input.scrollTop = bottom - input.clientHeight
+        else if (top - padTop < input.scrollTop) input.scrollTop = Math.max(0, top - padTop)
       }
 
       // iOS does not fire a visualViewport event for every movement that
@@ -3662,6 +3989,7 @@ export function getP2pmdEditorPage () {
 
         const updateToSend = pendingUpdate
         pendingUpdate = null
+        yjsUpdateSending = true
 
         try {
           notifyNative('p2pmd-document-syncing', {})
@@ -3722,6 +4050,8 @@ export function getP2pmdEditorPage () {
               flushYjsUpdate()
             }, 1200)
           }
+        } finally {
+          yjsUpdateSending = false
         }
       }
 
@@ -3872,15 +4202,22 @@ export function getP2pmdEditorPage () {
             // A paper's pages are laid out out of sight and swapped in when
             // ready, so the note never shows unlaid out first, and the pages
             // already up stay while new ones are made.
+            // A paper's pages have their own styles, a note's are not theirs.
+            preview.classList.remove('p2pmd-note')
             if (!preview.querySelector(':scope > .ieee-page-stack')) preview.replaceChildren()
-            const laidOut = await window.P2pmdIeee.render(preview, result.html)
+            const laidOut = await window.P2pmdIeee.render(preview, result.html, {
+              onLate: () => { if (viewMode === 'preview') renderPreview() }
+            })
             // Too long for pages: shown as a plain note.
             if (laidOut === false && requestId === previewRequestId && viewMode === 'preview') {
               window.P2pmdIeee.clear(preview)
+              preview.classList.add('p2pmd-note')
               preview.innerHTML = result.html
             }
           } else {
             window.P2pmdIeee?.clear(preview)
+            // A note looks as its Export PDF does (note-styles.mjs).
+            preview.classList.add('p2pmd-note')
             preview.innerHTML = result.html
           }
         } catch (error) {
@@ -4075,18 +4412,48 @@ export function getP2pmdEditorPage () {
         })
       }
 
-      // A research paper's pages for Export PDF, laid out here as the preview
-      // lays them out. The page that prints the PDF cannot do it: Android
-      // prints with scripts off, and the layout runs in slices that can end
-      // after the PDF is taken. Each page's two columns are boxes of their
-      // own, since an iPhone prints CSS columns as one. null for a note that
-      // is not a paper.
+      // A research paper's pages for Export PDF, laid out here as PeerSky
+      // Desktop prints a paper, so its PDF has the same pages. The page that
+      // prints the PDF cannot do it: Android prints with scripts off, and the
+      // layout runs in slices that can end after the PDF is taken. Each
+      // page's two columns are boxes of their own, since an iPhone prints CSS
+      // columns as one. null for a note that is not a paper.
       async function paperForExport(nonce) {
         let html = null
+        let tableZooms = null
         try {
           html = await renderPaperPages(input.value)
+          // A note: how much smaller each table prints to fit the page.
+          if (!html) tableZooms = await noteTableZooms(input.value)
         } catch {}
-        notifyNative('p2pmd-paper', { nonce, html })
+        notifyNative('p2pmd-paper', { nonce, html, tableZooms })
+      }
+
+      // Each of a note's tables laid out as its PDF has it, at the width a
+      // page leaves (note-styles.mjs): 1 when it fits, the size it fits at,
+      // or 0 when that would be less than half. A wide table had every cell
+      // wrap a letter or two a line in the PDF.
+      async function noteTableZooms(content) {
+        const result = await callNativeBridge('preview', { content, latexModeEnabled })
+        if (result.ieee === true || typeof result.html !== 'string') return null
+        const box = document.createElement('div')
+        box.className = 'p2pmd-note'
+        box.style.cssText = 'position:fixed;left:-20000px;top:0;width:${NOTE_PRINT_WIDTH}px;visibility:hidden;pointer-events:none'
+        box.innerHTML = result.html
+        document.body.appendChild(box)
+        try {
+          return Array.from(box.querySelectorAll('table'), (table) => {
+            // As it prints: a table, not the box that scrolls on screen.
+            table.style.display = 'table'
+            table.style.overflow = 'visible'
+            const natural = table.getBoundingClientRect().width
+            if (!(natural > ${NOTE_PRINT_WIDTH} + 0.5)) return 1
+            const zoom = ${NOTE_PRINT_WIDTH} / natural
+            return zoom < ${MIN_TABLE_ZOOM} ? 0 : Math.floor(zoom * 1000) / 1000
+          })
+        } finally {
+          box.remove()
+        }
       }
 
       async function renderPaperPages(content) {
@@ -4100,7 +4467,7 @@ export function getP2pmdEditorPage () {
         host.style.cssText = 'position:fixed;left:-20000px;top:0;width:1000px;visibility:hidden;pointer-events:none'
         document.body.appendChild(host)
         try {
-          return await window.P2pmdIeee.render(host, result.html, { splitColumns: true }) ? host.innerHTML : null
+          return await window.P2pmdIeee.render(host, result.html, { print: true }) ? host.innerHTML : null
         } finally {
           host.remove()
           if (previewWasBusy && viewMode === 'preview') renderPreview()
@@ -4237,6 +4604,10 @@ export function getP2pmdEditorPage () {
       }
 
       async function initializeEditor() {
+        // The page loads again when the note is opened again from the home
+        // screen, and starts in edit: the app is told, or its button still
+        // said Edit over the editor and turned it to the preview.
+        notifyNative('p2pmd-view-mode', { mode: viewMode })
         updateEditable()
         renderTemplateMenu()
         updateLatexControls()
@@ -4250,6 +4621,9 @@ export function getP2pmdEditorPage () {
         }
         await initializeYjs()
         connectEvents()
+        resumeAiJob()
+        // Once the note has come in from the room.
+        setTimeout(checkAiNews, 2500)
       }
 
       input.addEventListener('input', scheduleDocumentSave)
@@ -4299,6 +4673,11 @@ export function getP2pmdEditorPage () {
 
       input.addEventListener('focus', scheduleKeyboardToolbarSync)
       input.addEventListener('blur', scheduleKeyboardToolbarSync)
+      // A new line at the end of the note, with the keyboard up, is shown
+      // whole: the browser's own scrolling stopped at the bar's edge.
+      input.addEventListener('input', () => {
+        if (keyboardCover) window.requestAnimationFrame(revealCaretLine)
+      })
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', syncKeyboardToolbar)
         window.visualViewport.addEventListener('scroll', syncKeyboardToolbar)
@@ -4357,6 +4736,1006 @@ export function getP2pmdEditorPage () {
           showSlide(slidesContent.querySelectorAll('.slide').length - 1)
         } else if (event.key === 'Escape') setViewMode('edit')
       })
+      // Local AI, as PeerSky Desktop's P2PMD has it. The prompt and the
+      // note go to the app (callNativeBridge), which sends them to the model
+      // on this phone or in the mesh and adds what memory keeps, when it is on.
+      const aiText = (${embeddedAiText})()
+      const aiEdit = (${embeddedAiEdit})(aiText)
+      const aiBackdrop = document.getElementById('ai-backdrop')
+      const aiOpen = document.getElementById('ai-open')
+      const aiClose = document.getElementById('ai-close')
+      const aiPrompt = document.getElementById('ai-prompt')
+      const aiGenerate = document.getElementById('ai-generate')
+      const aiHistory = document.getElementById('ai-history')
+      const aiUndo = document.getElementById('ai-undo')
+      const aiRetry = document.getElementById('ai-retry')
+      const aiGear = document.getElementById('ai-gear')
+      const aiStatus = document.getElementById('ai-status')
+      const aiSettings = document.getElementById('ai-settings')
+      const aiAnswer = document.getElementById('ai-answer')
+      const aiAnswerLabel = document.getElementById('ai-answer-label')
+      const aiAnswerText = document.getElementById('ai-answer-text')
+      const aiCopy = document.getElementById('ai-copy')
+      const aiInsert = document.getElementById('ai-insert')
+      const aiReport = document.getElementById('ai-report')
+      const aiReportNote = document.getElementById('ai-report-note')
+      const aiHistoryReport = document.getElementById('ai-history-report')
+      const aiHistoryList = document.getElementById('ai-history-list')
+      const aiHistoryView = document.getElementById('ai-history-view')
+      const aiHistoryUse = document.getElementById('ai-history-use')
+      const aiNews = document.getElementById('ai-news')
+      const aiNewsText = document.getElementById('ai-news-text')
+      const aiNewsUpdate = document.getElementById('ai-news-update')
+      const aiNewsDismiss = document.getElementById('ai-news-dismiss')
+      const aiDone = document.getElementById('ai-done')
+      const aiDoneText = document.getElementById('ai-done-text')
+      const aiDoneUndo = document.getElementById('ai-done-undo')
+      // How long the notice stays after Local AI put its answer in.
+      const AI_DONE_MS = 8000
+      let aiDoneTimer = 0
+      // A run belongs to the app (app/ai/p2pmd-ai-jobs.mjs), not to this
+      // page: it goes on while the page is away (Settings, the tab list, a
+      // reload) and when the page is back it shows the run still going, or
+      // puts the finished one into the note, once.
+      let aiJob = null
+      // Set while the app opens a run, before there is one to follow.
+      let aiStarting = false
+      // Which loop follows the run: an older one stops.
+      let aiFollow = 0
+      let aiLastUndo = null
+      let aiMemoryOn = false
+      let aiNewsTopic = ''
+      // History's In progress row, the item open in its view, each draw of
+      // it (an older one still loading never draws over a newer one), and
+      // the newest save to memory, which History waits for after a run.
+      let aiHistoryRunningMeta = null
+      let aiHistoryViewing = null
+      let aiHistoryDraw = 0
+      let aiSaving = Promise.resolve()
+      // Report: the prompt of the answer shown, and what the last run put
+      // into the note, with its prompt.
+      let aiAnswerPrompt = ''
+      let aiNoteMade = null
+
+      function setAiStatus(text, { error = false, settings = false } = {}) {
+        aiStatus.textContent = text || ''
+        aiStatus.classList.toggle('error', !!error)
+        aiSettings.hidden = !settings
+        // History's In progress row says what the status says.
+        if (aiHistoryRunningMeta && (aiJob || aiStarting)) aiHistoryRunningMeta.textContent = text || ''
+      }
+
+      function showAiAnswer(text, label, prompt = '') {
+        aiAnswerLabel.textContent = label
+        aiAnswerText.textContent = text
+        aiAnswerPrompt = prompt
+        aiAnswer.hidden = !text
+      }
+
+      // What a run put into the note, for Report beside Undo. null: none.
+      function setAiNoteMade(made) {
+        aiNoteMade = made && made.text.trim() ? made : null
+        aiReportNote.hidden = !aiNoteMade
+      }
+
+      // Report what Local AI wrote, as AI Chat's Report does: the app asks
+      // first, then opens an email the person reads and sends.
+      function reportAi(prompt, text) {
+        if (!String(text || '').trim()) return
+        callNativeBridge('ai-report', { prompt: String(prompt || ''), text: String(text) }).catch(() => {})
+      }
+
+      function setAiBusy(busy) {
+        aiGenerate.textContent = busy ? 'Stop' : 'Generate'
+        aiGenerate.classList.toggle('stop', busy)
+        aiPrompt.disabled = busy
+        // Seen on the toolbar too, with the panel closed.
+        aiOpen.classList.toggle('busy', busy)
+        // History shows a run as it starts; once it ends, when it is saved.
+        if (busy) aiHistoryChanged()
+      }
+
+      // A run that ended without finishing: its words stay to read, quietly
+      // marked, never as an error.
+      function showAiStopped(prompt, text, status = '') {
+        const written = aiText.stripThink(String(text || '')).trim()
+        if (prompt && !aiPrompt.value) aiPrompt.value = prompt
+        showAiAnswer(written, 'Stopped', prompt)
+        setAiStatus(status || (written ? '' : 'Stopped'))
+        aiRetry.hidden = !aiPrompt.value.trim()
+      }
+
+      // Done: the box is empty for the next one.
+      function clearAiPrompt() {
+        aiPrompt.value = ''
+      }
+
+      async function readAiStatus() {
+        try {
+          const status = await callNativeBridge('ai-status', {})
+          aiMemoryOn = status.memory === true
+          aiHistory.hidden = !aiMemoryOn
+          return status
+        } catch (error) {
+          return { ready: false, failed: true, message: error && error.message ? error.message : 'AI is not ready on this phone.' }
+        }
+      }
+
+      async function openAiPanel() {
+        hideAiDone()
+        aiBackdrop.hidden = false
+        hideAiHistory()
+        if (aiJob || aiStarting) return
+        const status = await readAiStatus()
+        if (aiJob || aiStarting) return
+        if (status.failed) setAiStatus(status.message, { error: true, settings: true })
+        else if (!status.ready) setAiStatus(status.message || 'AI is not ready on this phone.', { settings: true })
+        if (!aiPrompt.value) aiPrompt.focus()
+      }
+
+      // Closed, by a tap or by AI going off: History closes with it.
+      function closeAiPanel() {
+        aiBackdrop.hidden = true
+        hideAiHistory()
+        aiPrompt.blur()
+      }
+
+      // The note as the model wrote it, as one change the note can take back.
+      // Put in the way an edit is (applyAiChange), never by focusing the
+      // note: that brought the keyboard up over the panel once it was done.
+      function replaceNoteWithAi(text) {
+        applyAiChange(0, input.value.length, text)
+        input.setSelectionRange(0, 0)
+        input.scrollTop = 0
+      }
+
+      // Done, and what it wrote is in the note: the panel goes, so the note
+      // is in sight, and a notice says what changed, with Undo while it
+      // shows. An answer to read, a failure or a stop keeps the panel open.
+      function closeAiAfterWrite() {
+        const said = aiStatus.textContent
+        closeAiPanel()
+        showAiDone(said, !!aiLastUndo)
+      }
+
+      function showAiDone(text, undo) {
+        clearTimeout(aiDoneTimer)
+        aiDoneText.textContent = text || ''
+        aiDoneUndo.hidden = !undo
+        aiDone.hidden = !text
+        if (text) aiDoneTimer = setTimeout(hideAiDone, undo ? AI_DONE_MS : AI_DONE_MS / 2)
+      }
+
+      function hideAiDone() {
+        clearTimeout(aiDoneTimer)
+        aiDone.hidden = true
+      }
+
+      function aiSleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms))
+      }
+
+      // Text selected in the note a moment ago is what an edit is about. An
+      // old selection, left from something else, is not.
+      let aiSelectedAt = 0
+      document.addEventListener('selectionchange', () => {
+        if (document.activeElement === input) aiSelectedAt = input.selectionStart !== input.selectionEnd ? Date.now() : 0
+      })
+      function freshAiSelection() {
+        if (!aiSelectedAt || Date.now() - aiSelectedAt > 180000 || input.selectionStart === input.selectionEnd) return {}
+        return { selStart: input.selectionStart, selEnd: input.selectionEnd }
+      }
+
+      // A guest's note takes changes once the host answers: a few seconds
+      // after the page loads.
+      async function aiNoteEditable() {
+        for (let waited = 0; input.readOnly && waited < 8000; waited += 200) await aiSleep(200)
+      }
+
+      // The room has every change the page made, so a reload loses none.
+      async function aiNoteSynced() {
+        for (let waited = 0; (pendingUpdate || sendUpdateTimer || yjsUpdateSending) && waited < 6000; waited += 100) await aiSleep(100)
+      }
+
+      // What the model wrote that goes into the note, so far.
+      function aiWritten(job, final) {
+        const text = aiText.stripThink(job.text)
+        if (job.meta.mode === 'question') return text
+        // What the model says to the person never goes into the note. The
+        // note's own lines stay, whatever they say.
+        const original = job.meta.mode === 'edit' && aiText.noteHash(input.value) === job.meta.sourceHash ? input.value : ''
+        return aiText.withoutChatter(text, { final, original })
+      }
+
+      function showAiProgress(job, thinking) {
+        const answer = aiWritten(job, false)
+        if (answer.trim()) {
+          const words = aiText.countWords(answer)
+          const verb = job.meta.mode === 'question' ? 'Answering... ' : job.meta.scope ? 'Editing ' + job.meta.scope.label + '... ' : 'Writing... '
+          setAiStatus(verb + words + (words === 1 ? ' word' : ' words'))
+          if (job.meta.mode === 'question') showAiAnswer(answer, 'Answer', job.prompt)
+        } else {
+          setAiStatus(thinking || job.text ? 'Thinking...' : 'Starting...')
+        }
+      }
+
+      // Set for the run Update starts from news in AI memory: that edit is
+      // about the memory, so the memory goes with it.
+      let aiFromNews = false
+
+      // A template just as the Slides button or the template menu put it in.
+      // Asked for anything, Local AI writes it anew in the template's kind,
+      // rather than keeping the template's sample lines.
+      function isUntouchedTemplate(text) {
+        const value = String(text || '').replace(/\\r\\n?/g, '\\n').trim()
+        return !!value && (value === slidesTemplate.trim() || templates.some((template) => template.content.trim() === value))
+      }
+
+      async function runAi() {
+        const fromNews = aiFromNews
+        aiFromNews = false
+        const prompt = aiPrompt.value.trim()
+        if (!prompt) {
+          setAiStatus('Type what you want first.')
+          aiPrompt.focus()
+          return
+        }
+        if (aiJob || aiStarting) return
+        const draft = input.value
+        // A template just as it was put in is written anew, in its own kind.
+        const fresh = isUntouchedTemplate(draft) && !aiText.isQuestion(prompt)
+        const mode = aiText.chooseMode(prompt, fresh ? '' : draft)
+        // The note turns into slides or a paper only when one was asked for,
+        // or it is one already.
+        const format = aiText.formatFor(prompt, draft, mode)
+        const slides = format === 'slides'
+        // Slides or a paper asked of a note that is not one yet: all of it
+        // becomes one, made from the note as it is, and shows as one once it
+        // is written.
+        const makeOver = aiText.makesOver(prompt, draft, mode)
+        const deck = slides && (fresh || !hasSlideBreaks(draft))
+        const paper = format === 'paper' && (fresh || !aiText.hasPaperMark(draft))
+        const meta = { mode, format, slides, deck, paper, sourceHash: aiText.noteHash(draft) }
+        let maxTokens = 4096
+        // A question about a note too long to go whole with a full answer
+        // (a phone's model reads 8192 tokens at once) goes with the parts
+        // of the note that bear on it and room for a short answer, and
+        // without what memory keeps, which there is no room for.
+        let fitted = null
+        if (mode === 'question' && draft.length > aiText.noteRoom(8192, { answerTokens: maxTokens })) {
+          fitted = aiText.noteForQuestion(prompt, draft, aiText.noteRoom(8192))
+          maxTokens = aiText.NOTE_ANSWER_TOKENS
+          if (fitted.cut) meta.parts = true
+        }
+        let messages = aiText.buildMessages(mode, prompt, fitted ? fitted.text : draft, { format, parts: !!(fitted && fitted.cut), makeOver })
+        if (mode === 'edit') {
+          // An edit is kept to the part of the note it is about: the model
+          // writes that part again, and only what differs goes in.
+          const scope = aiEdit.editScope(draft, prompt, { ...freshAiSelection(), wholeNote: makeOver })
+          const part = draft.slice(scope.start, scope.end)
+          if (scope.kind !== 'note') {
+            messages = aiEdit.editMessages(prompt, part, '', { heading: scope.kind === 'heading', slides: slides ? aiText.EDIT_SLIDES : '' })
+            maxTokens = aiEdit.editTokens(part)
+          }
+          meta.scope = { kind: scope.kind, start: scope.start, end: scope.end, label: scope.label }
+          meta.part = part
+          meta.lead = draft.slice(Math.max(0, scope.start - 40), scope.start)
+          // A note made over is all new: an answer shorter than the note is
+          // not one that ran out of room.
+          meta.makeOver = scope.kind === 'note' && makeOver
+          meta.keepTail = !meta.makeOver && !aiEdit.asksForLess(prompt)
+        }
+        const run = ++aiFollow
+        aiStarting = true
+        aiLastUndo = null
+        aiUndo.hidden = true
+        aiRetry.hidden = true
+        setAiNoteMade(null)
+        showAiAnswer('', '')
+        setAiBusy(true)
+        setAiStatus('Thinking...')
+        try {
+          const started = await callNativeBridge('ai-start', {
+            prompt,
+            // What the page needs to put the answer in, when it is done,
+            // whether this page or a later one.
+            meta,
+            messages,
+            maxTokens,
+            // An edit goes without memory: it is about the words in the
+            // note, and a small model wrote the memory into it. Not an
+            // update from news in memory, which is about that memory.
+            // Nor a question about a long note, which fills what is read.
+            memory: (mode !== 'edit' && !fitted) || fromNews,
+            temperature: 0.6
+          })
+          if (started.error) throw Object.assign(new Error(started.error), { settings: started.settings === true })
+          if (run !== aiFollow) {
+            // Stopped while it started.
+            callNativeBridge('ai-cancel', { jobId: started.job.id })
+              .then(() => callNativeBridge('ai-settle', { jobId: started.job.id }))
+              .catch(() => {})
+            return
+          }
+          aiStarting = false
+          followAiJob(started.job)
+        } catch (error) {
+          if (run !== aiFollow) return
+          aiStarting = false
+          setAiBusy(false)
+          setAiStatus(error && error.message ? error.message : 'Something went wrong', { error: true, settings: !!(error && error.settings) })
+          aiRetry.hidden = false
+        }
+      }
+
+      // The app's run, as it goes, from where this page got to.
+      async function followAiJob(start) {
+        const run = ++aiFollow
+        const job = { id: start.id, prompt: start.prompt || '', meta: start.meta || {}, memoryAt: start.memoryAt || '', text: start.text || '' }
+        aiJob = job
+        setAiBusy(true)
+        if (job.prompt) aiPrompt.value = job.prompt
+        let read = start
+        let misses = 0
+        showAiProgress(job, read.thinking)
+        while (read.state === 'running' || read.state === 'starting') {
+          try {
+            read = await callNativeBridge('ai-read', { jobId: job.id, from: job.text.length })
+            misses = 0
+          } catch {
+            if (run !== aiFollow) return
+            // The app did not answer in time: asked again, a few times.
+            if (++misses < 3) continue
+            aiJob = null
+            setAiBusy(false)
+            setAiStatus('Local AI stopped answering this page. Close the note and open it again to see the answer.', { error: true })
+            return
+          }
+          if (run !== aiFollow) return
+          if (read.gone) {
+            aiJob = null
+            setAiBusy(false)
+            return
+          }
+          job.text += read.text || ''
+          showAiProgress(job, read.thinking)
+        }
+        if (run !== aiFollow) return
+        try {
+          await finishAiJob(job, read)
+        } finally {
+          if (aiJob === job) aiJob = null
+          setAiBusy(false)
+          // Listed with the rest once memory has it.
+          aiSaving.then(aiHistoryChanged)
+        }
+      }
+
+      // Slides as the slides view and Export slides split them, whatever
+      // shape the model wrote them in (ai-text.mjs). A deck asked for whole
+      // is made whole; part of a deck, or a deck edited for something else,
+      // keeps its slides as they are.
+      function aiSlides(job, raw) {
+        const scope = job.meta.scope
+        if (scope && scope.kind === 'heading') return raw
+        const whole = !scope || (scope.kind === 'note' && aiText.wantsSlides(job.prompt))
+        return aiText.toSlides(raw, { original: scope ? job.meta.part || '' : '', whole }).trim()
+      }
+
+      // A paper as the preview lays it out (ai-text.mjs): made whole when it
+      // was asked for whole, else with its mark kept on top.
+      function aiPaper(job, raw) {
+        const scope = job.meta.scope
+        if (scope && scope.kind === 'heading') return raw
+        return aiText.toPaper(raw, { whole: !scope || job.meta.makeOver === true, original: scope ? job.meta.part || '' : '', prompt: job.prompt }).trim()
+      }
+
+      // A run that ended: into the note, the panel, or kept as stopped.
+      // A finished one goes into the note once: claimed first, and when a
+      // page that claimed it went before the note had it, the next one sees
+      // by the note's text whether it went in.
+      async function finishAiJob(job, end) {
+        const mode = job.meta.mode
+        const settle = () => callNativeBridge('ai-settle', { jobId: job.id }).catch(() => {})
+        if (end.state === 'stopped') {
+          showAiStopped(job.prompt, job.text, end.reason === 'left' ? 'Stopped when the note was left.' : '')
+          settle()
+          return
+        }
+        if (end.state === 'error') {
+          const written = aiText.stripThink(job.text).trim()
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          if (written) showAiAnswer(written, 'Stopped', job.prompt)
+          setAiStatus(end.error || 'Something went wrong', { error: true, settings: end.settings === true })
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        if (mode === 'edit' && job.meta.scope) {
+          let raw = aiText.stripThink(job.text).trim()
+          if (!job.meta.slides) raw = aiText.withoutSlideMarks(raw)
+          else raw = aiSlides(job, aiText.withoutChatter(raw, { original: job.meta.part || '' }))
+          if (job.meta.format === 'paper') raw = aiPaper(job, aiText.withoutChatter(raw, { original: job.meta.part || '' }))
+          await finishAiEdit(job, raw)
+          return
+        }
+        let output = aiWritten(job, true).trim()
+        if (mode !== 'question' && !job.meta.slides) output = aiText.withoutSlideMarks(output)
+        else if (mode !== 'question') output = aiSlides(job, output)
+        if (mode !== 'question' && job.meta.format === 'paper') output = aiPaper(job, output)
+        if (!output) {
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          setAiStatus('The model gave no answer. Try again.', { error: true })
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        if (mode === 'question') {
+          showAiAnswer(output, 'Answer', job.prompt)
+          setAiStatus(job.meta.parts ? 'Done. This note is longer than the model reads at once, so it read the parts that match your question. The note was not changed.' : 'Done. The note was not changed.')
+          clearAiPrompt()
+          settle()
+          if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote: false, memoryAt: job.memoryAt }).catch(() => {})
+          return
+        }
+        await aiNoteEditable()
+        const resultHash = aiText.noteHash(output)
+        const claim = await callNativeBridge('ai-claim', { jobId: job.id, resultHash })
+        // Another page has it, or it is gone.
+        if (claim.gone || claim.running) {
+          setAiStatus('')
+          return
+        }
+        const now = aiText.noteHash(input.value)
+        let wrote = !claim.first && !!claim.claim && claim.claim.resultHash === now
+        if (!wrote && !input.readOnly && now === job.meta.sourceHash) {
+          const before = input.value
+          replaceNoteWithAi(output)
+          aiLastUndo = { before, after: input.value }
+          aiUndo.hidden = false
+          await aiNoteSynced()
+          wrote = true
+        }
+        if (wrote) {
+          const words = aiText.countWords(output)
+          setAiNoteMade({ prompt: job.prompt, text: output })
+          setAiStatus(mode === 'edit' ? 'Done. Edited the note.' : 'Done. Wrote ' + words + (words === 1 ? ' word.' : ' words.'))
+          clearAiPrompt()
+          closeAiAfterWrite()
+          showAiMade(job)
+        } else {
+          // The note changed while the model wrote, or the host went away:
+          // what it wrote waits here rather than going over the note.
+          showAiAnswer(output, 'Not in the note', job.prompt)
+          setAiStatus(input.readOnly ? 'The host is away, so the note cannot change right now.' : 'The note changed while this was written, so it is here instead.')
+        }
+        settle()
+        // A note written or changed from memory says which memory it had,
+        // so newer memory about it can be offered later.
+        if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: output, wrote, memoryAt: job.memoryAt }).catch(() => {})
+      }
+
+      // An edit that came whole: only what differs goes into the note, one
+      // change at a time at its place in the note as it is by then, with the
+      // AI's caret there. What someone else changed meanwhile stays.
+      async function finishAiEdit(job, raw) {
+        const { scope, part, lead, keepTail } = job.meta
+        const settle = () => callNativeBridge('ai-settle', { jobId: job.id }).catch(() => {})
+        const notInNote = (text, status) => {
+          showAiAnswer(text, 'Not in the note', job.prompt)
+          setAiStatus(status, { error: true })
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          aiRetry.hidden = false
+          settle()
+        }
+        const plan = aiEdit.planEdit(part, raw, { note: input.value, kind: scope.kind, keepTail })
+        if (plan.reject === 'empty') {
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          setAiStatus('The model gave no answer. Try again.', { error: true })
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        if (plan.reject) {
+          notInNote(raw, 'The model wrote more than ' + scope.label + ', so nothing went into the note. The text is below.')
+          return
+        }
+        if (!plan.hunks.length) {
+          if (job.prompt && !aiPrompt.value) aiPrompt.value = job.prompt
+          setAiStatus(scope.kind === 'note'
+            ? 'The model changed nothing in the note. Say which part to change, or select the text first, and try again.'
+            : 'The model changed nothing in ' + scope.label + '. Try again, or say it another way.')
+          aiRetry.hidden = false
+          settle()
+          return
+        }
+        const hunks = aiEdit.hunksFor(part, scope, plan.hunks, lead)
+        // The note as it is to be, to tell later whether the edit went in.
+        let expected = input.value
+        let shift = 0
+        for (const hunk of hunks) {
+          const done = expected === null ? null : aiEdit.applyHunk(expected, hunk, shift)
+          if (!done) {
+            expected = null
+            break
+          }
+          shift = done.start - hunk.at + hunk.after.length - hunk.before.length
+          expected = done.text
+        }
+        await aiNoteEditable()
+        const claim = await callNativeBridge('ai-claim', { jobId: job.id, resultHash: expected === null ? '' : aiText.noteHash(expected) })
+        if (claim.gone || claim.running) {
+          setAiStatus('')
+          return
+        }
+        const now = aiText.noteHash(input.value)
+        let result = null
+        if (!claim.first && claim.claim && claim.claim.resultHash && claim.claim.resultHash === now) {
+          // In the note already: the page that put it in went before it said so.
+          result = { applied: [], missed: 0, count: hunks.length }
+        } else if (!claim.first && now !== job.meta.sourceHash) {
+          // A page that went may have put some of it in: never twice.
+          notInNote(plan.text, 'The page went while this edit went in, so it may be in the note in part. The text is below.')
+          return
+        } else if (input.readOnly) {
+          notInNote(plan.text, 'The host is away, so the note was not changed. The text is below.')
+          return
+        } else {
+          // Out of the way while the changes go in. It comes back only when
+          // none could go in, to say so.
+          aiBackdrop.hidden = true
+          const done = await applyAiEdit(hunks)
+          result = { ...done, count: done.applied.length }
+          await aiNoteSynced()
+          if (!result.count) aiBackdrop.hidden = false
+        }
+        if (!result.count) {
+          notInNote(plan.text, 'The note changed there while this was written, so it was not put in. The text is below.')
+          return
+        }
+        let said = 'Done. ' + aiEdit.editSummary(result.count, scope.label)
+        if (result.missed) said += ' ' + result.missed + ' more could not be placed: the note changed there meanwhile.'
+        if (plan.cut) said += ' The answer stopped short, so the end of that part stays as it was.'
+        setAiStatus(said)
+        setAiNoteMade({ prompt: job.prompt, text: plan.text })
+        if (result.applied.length) {
+          aiLastUndo = { edit: result.applied }
+          aiUndo.hidden = false
+        }
+        clearAiPrompt()
+        closeAiAfterWrite()
+        showAiMade(job)
+        settle()
+        if (aiMemoryOn) aiSaving = callNativeBridge('ai-save', { prompt: job.prompt, answer: input.value, wrote: true, memoryAt: job.memoryAt }).catch(() => {})
+      }
+
+      // What Local AI made of a note that was something else shows as that: a
+      // deck as slides, as the Slides button shows it, and a paper as its
+      // pages, with LaTeX mode on as the Research Paper template turns it on.
+      function showAiMade(job) {
+        if (job.meta.deck && hasSlideBreaks(input.value)) {
+          setViewMode('slides')
+        } else if (job.meta.paper && aiText.hasPaperMark(input.value)) {
+          if (roomRole === 'host') setLatexMode(true)
+          setViewMode('preview')
+        }
+      }
+
+      // One change into the note, the way typing goes in, without the
+      // keyboard coming up: the person's own caret and place stay.
+      function applyAiChange(start, end, text) {
+        const selStart = input.selectionStart
+        const selEnd = input.selectionEnd
+        const top = input.scrollTop
+        const delta = text.length - (end - start)
+        const moved = (at) => (at <= start ? at : at >= end ? at + delta : start + text.length)
+        input.value = input.value.slice(0, start) + text + input.value.slice(end)
+        input.setSelectionRange(start + text.length, start + text.length)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.setSelectionRange(moved(selStart), moved(selEnd))
+        input.scrollTop = top
+        if (!preview.hidden) renderPreview()
+      }
+
+      // The editor scrolled to a place in the note, unless it is in sight or
+      // the person is writing.
+      function revealAiPlace(offset) {
+        if (document.activeElement === input) return
+        const lineHeight = parseFloat(getComputedStyle(input).lineHeight) || 20
+        const top = (input.value.slice(0, offset).split(newline).length - 1) * lineHeight
+        if (top >= input.scrollTop + 24 && top <= input.scrollTop + input.clientHeight - 72) return
+        input.scrollTop = Math.max(0, top - input.clientHeight / 3)
+      }
+
+      async function applyAiEdit(hunks) {
+        const applied = []
+        let missed = 0
+        let shift = 0
+        const pause = hunks.length > 8 ? 110 : 360
+        for (const hunk of hunks) {
+          const place = input.readOnly ? null : aiEdit.placeHunk(input.value, hunk, hunk.at + shift)
+          if (!place) {
+            missed++
+            continue
+          }
+          revealAiPlace(place.start)
+          setAiCaret(place.start)
+          await aiSleep(pause)
+          // Again: the note may have changed in that moment.
+          const now = input.readOnly ? null : aiEdit.placeHunk(input.value, hunk, place.start)
+          if (!now) {
+            missed++
+            continue
+          }
+          applyAiChange(now.start, now.end, hunk.after)
+          shift = now.start - hunk.at + hunk.after.length - hunk.before.length
+          applied.push({ start: now.start, before: hunk.before, after: hunk.after, lead: hunk.lead })
+          setAiCaret(now.start + hunk.after.length)
+          await aiSleep(pause)
+        }
+        setAiCaret(null)
+        return { applied, missed }
+      }
+
+      // An edit taken back: each change swapped for what it replaced, where
+      // it still is. False, and nothing touched, when the note changed there.
+      function undoAiEdit(applied) {
+        const now = input.value
+        const { text, missed } = aiEdit.undoHunks(now, applied)
+        if (missed) return false
+        let head = 0
+        while (head < now.length && head < text.length && now[head] === text[head]) head++
+        let tail = 0
+        while (tail < now.length - head && tail < text.length - head && now[now.length - 1 - tail] === text[text.length - 1 - tail]) tail++
+        if (now !== text) applyAiChange(head, now.length - tail, text.slice(head, text.length - tail))
+        return true
+      }
+
+      function stopAi() {
+        const job = aiJob
+        aiFollow++
+        aiJob = null
+        aiStarting = false
+        setAiBusy(false)
+        aiHistoryChanged()
+        if (!job) {
+          setAiStatus('Stopped')
+          return
+        }
+        showAiStopped(job.prompt, job.text)
+        callNativeBridge('ai-cancel', { jobId: job.id })
+          .then(() => callNativeBridge('ai-settle', { jobId: job.id }))
+          .catch(() => {})
+      }
+
+      // As the note loads: the run the app has for it, going on or over.
+      async function resumeAiJob() {
+        if (aiJob || aiStarting) return
+        let reply
+        try {
+          reply = await callNativeBridge('ai-job', {})
+        } catch {
+          return
+        }
+        if (!reply || !reply.job || aiJob || aiStarting) return
+        await readAiStatus()
+        if (aiJob || aiStarting) return
+        // Open, so what happened to it is in sight.
+        aiBackdrop.hidden = false
+        hideAiHistory()
+        followAiJob(reply.job)
+      }
+
+      // History: the run going now on top, marked In progress, and a tap on
+      // it goes back to the run. Any other item opens as a view in the
+      // panel, never into the note: Use this puts it in, as one change Undo
+      // takes back, and never while a run goes. Back to current leaves the
+      // note and the run as they are.
+      function hideAiHistory() {
+        aiHistoryDraw++
+        aiHistoryList.hidden = true
+        aiHistoryView.hidden = true
+        aiHistoryViewing = null
+        aiHistoryRunningMeta = null
+      }
+
+      function aiRunning() {
+        return !!(aiJob || aiStarting)
+      }
+
+      // Brought into sight in the panel's own scroll box alone, its top first:
+      // scrollIntoView moves the sheet too, which then hides its header.
+      function showInAiPanel(element) {
+        const body = element.closest('.ai-body')
+        if (!body) return
+        const box = body.getBoundingClientRect()
+        const rect = element.getBoundingClientRect()
+        if (rect.top < box.top) body.scrollTop -= box.top - rect.top
+        else if (rect.bottom > box.bottom) body.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top)
+      }
+
+      async function showAiHistory() {
+        if (!aiHistoryList.hidden || !aiHistoryView.hidden) {
+          hideAiHistory()
+          return
+        }
+        await drawAiHistory()
+        if (!aiHistoryList.hidden) showInAiPanel(aiHistoryList)
+      }
+
+      async function drawAiHistory() {
+        const draw = ++aiHistoryDraw
+        let history
+        try {
+          history = await callNativeBridge('ai-history', {})
+        } catch (error) {
+          if (draw !== aiHistoryDraw) return
+          setAiStatus(error && error.message ? error.message : 'Something went wrong', { error: true })
+          return
+        }
+        if (draw !== aiHistoryDraw) return
+        const items = Array.isArray(history.items) ? history.items : []
+        const running = aiRunning() ? { prompt: aiJob ? aiJob.prompt : aiPrompt.value, status: aiStatus.textContent } : null
+        const rows = aiText.historyRows(running, items)
+        aiHistoryList.textContent = ''
+        aiHistoryView.hidden = true
+        aiHistoryViewing = null
+        aiHistoryRunningMeta = null
+        if (rows.length === 0) {
+          aiHistoryList.hidden = true
+          setAiStatus(history.off ? 'Memory is off. Turn it on in Settings > Local AI to keep a history.' : 'Nothing here yet.')
+          return
+        }
+        for (const row of rows) aiHistoryList.appendChild(aiHistoryRow(row))
+        aiHistoryList.hidden = false
+      }
+
+      function aiHistoryRow(row) {
+        const li = document.createElement('li')
+        const open = document.createElement('button')
+        open.type = 'button'
+        open.className = 'ai-history-item'
+        const time = document.createElement('span')
+        time.className = 'ai-history-time'
+        if (row.kind === 'running') {
+          li.className = 'ai-history-running'
+          const badge = document.createElement('span')
+          badge.className = 'ai-history-badge'
+          badge.textContent = 'In progress'
+          open.append(badge, row.prompt.slice(0, 120))
+          time.textContent = row.status
+          aiHistoryRunningMeta = time
+          open.appendChild(time)
+          open.addEventListener('click', backToCurrentAi)
+          li.appendChild(open)
+          return li
+        }
+        const item = row.item
+        open.textContent = String(item.prompt || '').slice(0, 120)
+        time.textContent = aiHistoryTime(item.ts)
+        open.appendChild(time)
+        open.addEventListener('click', () => { showAiHistoryItem(item) })
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'ai-history-remove'
+        remove.setAttribute('aria-label', 'Delete from history')
+        remove.textContent = '\u00d7'
+        remove.addEventListener('click', () => {
+          callNativeBridge('ai-history-remove', { index: item.index }).catch(() => {})
+          li.remove()
+        })
+        li.append(open, remove)
+        return li
+      }
+
+      // In the phone's own time and words, not as it is stored.
+      function aiHistoryTime(ts) {
+        const when = new Date(String(ts || ''))
+        return Number.isNaN(when.getTime()) ? '' : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+      }
+
+      // One item, in place of the list: its prompt and what it made, to
+      // read, copy, or put into the note.
+      function showAiHistoryItem(item) {
+        aiHistoryDraw++
+        aiHistoryRunningMeta = null
+        aiHistoryViewing = { prompt: String(item.prompt || ''), answer: String(item.answer || '') }
+        document.getElementById('ai-history-when').textContent = 'From History, ' + aiHistoryTime(item.ts)
+        document.getElementById('ai-history-prompt').textContent = aiHistoryViewing.prompt
+        const text = document.getElementById('ai-history-text')
+        text.textContent = aiHistoryViewing.answer || 'Nothing was written.'
+        text.scrollTop = 0
+        aiHistoryReport.hidden = !aiHistoryViewing.answer.trim()
+        refreshAiHistoryItem()
+        aiHistoryList.hidden = true
+        aiHistoryView.hidden = false
+        showInAiPanel(aiHistoryView)
+      }
+
+      // Use this, as the note and the run are now.
+      function refreshAiHistoryItem() {
+        if (!aiHistoryViewing) return
+        const blocked = aiText.useBlocked({ text: aiHistoryViewing.answer, running: aiRunning(), readOnly: input.readOnly })
+        const hint = {
+          empty: 'This run left no text to use.',
+          running: 'A run is going. Use this works once it ends, or after Stop.',
+          away: 'The host is away, so the note cannot change right now.'
+        }[blocked] || (input.value.trim()
+          ? 'Use this puts it in place of what the note has now. Undo brings that back.'
+          : 'Use this puts it into the note.')
+        document.getElementById('ai-history-hint').textContent = hint
+        aiHistoryUse.disabled = !!blocked
+      }
+
+      // What History shows follows the run: it starts, it ends, it is saved.
+      function aiHistoryChanged() {
+        if (aiHistoryViewing && !aiHistoryView.hidden) refreshAiHistoryItem()
+        else if (!aiHistoryList.hidden) drawAiHistory()
+      }
+
+      // Out of History, to the note and the run as they are.
+      function backToCurrentAi() {
+        hideAiHistory()
+        showInAiPanel(aiStatus)
+      }
+
+      // An item put in place of the note, as one change: peers get it, and
+      // Undo takes it back.
+      function useAiHistoryItem() {
+        const text = aiHistoryViewing ? aiHistoryViewing.answer : ''
+        if (aiText.useBlocked({ text, running: aiRunning(), readOnly: input.readOnly })) {
+          refreshAiHistoryItem()
+          return
+        }
+        const before = input.value
+        replaceNoteWithAi(text)
+        aiLastUndo = { before, after: input.value }
+        aiUndo.hidden = false
+        aiRetry.hidden = true
+        setAiNoteMade(null)
+        showAiAnswer('', '')
+        hideAiHistory()
+        setAiStatus('Put in from History.')
+        showInAiPanel(aiStatus)
+      }
+
+      // Whether AI memory has something newer about this note than what it
+      // was written with. The app checks the words they share, no model.
+      async function checkAiNews(tries = 0) {
+        // The note may still be coming in from the room: asked again soon.
+        if (!input.value.trim() && tries < 3) {
+          setTimeout(() => checkAiNews(tries + 1), 2500)
+          return
+        }
+        if (aiJob || input.readOnly || !input.value.trim() || aiOff()) return
+        try {
+          const news = await callNativeBridge('ai-memory-news', { text: input.value })
+          if (!news || typeof news.topic !== 'string' || !news.topic) {
+            aiNews.hidden = true
+            return
+          }
+          aiNewsTopic = news.topic
+          aiNewsText.textContent = 'Your AI memory has something new about ' + news.topic + '. Update this?'
+          aiNews.hidden = false
+        } catch {}
+      }
+
+      aiNewsUpdate.addEventListener('click', () => {
+        aiNews.hidden = true
+        if (aiJob) return
+        aiPrompt.value = 'Update this note with what my AI memory says about ' + aiNewsTopic + '. Keep everything else as it is.'
+        openAiPanel().then(() => {
+          aiFromNews = true
+          runAi()
+        })
+      })
+      aiNewsDismiss.addEventListener('click', () => {
+        aiNews.hidden = true
+        callNativeBridge('ai-memory-dismiss', {}).catch(() => {})
+      })
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') setTimeout(checkAiNews, 800)
+      })
+      // The app asks again when the note is back on screen.
+      window.__p2pmdCheckAiNews = () => { checkAiNews() }
+
+      // AI turned off in Settings while the note is open: what was open of
+      // Local AI closes. The app stops a run that was going.
+      function aiOff() {
+        return document.documentElement.dataset.peerskyAi === 'off'
+      }
+      document.addEventListener('peersky-ai-change', () => {
+        if (!aiOff()) return
+        closeAiPanel()
+        hideAiDone()
+        aiNews.hidden = true
+      })
+      aiOpen.addEventListener('click', () => { openAiPanel() })
+      aiClose.addEventListener('click', closeAiPanel)
+      aiBackdrop.addEventListener('click', (event) => {
+        if (event.target === aiBackdrop) closeAiPanel()
+      })
+      aiGenerate.addEventListener('click', () => {
+        if (aiJob || aiStarting) stopAi()
+        else runAi()
+      })
+      aiHistory.addEventListener('click', () => { showAiHistory() })
+      document.getElementById('ai-history-back').addEventListener('click', () => { drawAiHistory() })
+      document.getElementById('ai-history-current').addEventListener('click', backToCurrentAi)
+      aiHistoryUse.addEventListener('click', useAiHistoryItem)
+      aiReport.addEventListener('click', () => { reportAi(aiAnswerPrompt, aiAnswerText.textContent) })
+      aiReportNote.addEventListener('click', () => { if (aiNoteMade) reportAi(aiNoteMade.prompt, aiNoteMade.text) })
+      aiHistoryReport.addEventListener('click', () => { if (aiHistoryViewing) reportAi(aiHistoryViewing.prompt, aiHistoryViewing.answer) })
+      document.getElementById('ai-history-copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(aiHistoryViewing ? aiHistoryViewing.answer : '')
+          document.getElementById('ai-history-hint').textContent = 'Copied'
+        } catch {
+          document.getElementById('ai-history-hint').textContent = 'Could not copy.'
+        }
+      })
+      aiSettings.addEventListener('click', () => {
+        callNativeBridge('ai-settings', {}).catch(() => {})
+      })
+      aiGear.addEventListener('click', () => {
+        callNativeBridge('ai-settings', {}).catch(() => {})
+      })
+      aiRetry.addEventListener('click', () => {
+        if (!aiJob && !aiStarting) runAi()
+      })
+      aiUndo.addEventListener('click', undoAiAnswer)
+      aiDoneUndo.addEventListener('click', () => {
+        undoAiAnswer()
+        showAiDone(aiStatus.textContent, false)
+      })
+      // Typing in the note, or Local AI going off, ends the notice.
+      input.addEventListener('focus', hideAiDone)
+      function undoAiAnswer() {
+        if (!aiLastUndo || aiJob || aiStarting) return
+        if (input.readOnly) {
+          setAiStatus('The host is away, so the note cannot change right now.', { error: true })
+          return
+        }
+        if (aiLastUndo.edit) {
+          const undone = undoAiEdit(aiLastUndo.edit)
+          aiLastUndo = null
+          aiUndo.hidden = true
+          setAiStatus(undone ? 'The edit was taken back.' : 'The note changed there since, so this cannot be taken back.')
+          return
+        }
+        if (input.value !== aiLastUndo.after) {
+          setAiStatus('The note changed since, so it cannot go back.')
+          aiUndo.hidden = true
+          return
+        }
+        replaceNoteWithAi(aiLastUndo.before)
+        aiLastUndo = null
+        aiUndo.hidden = true
+        setAiStatus('The note is back as it was.')
+      }
+      aiCopy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(aiAnswerText.textContent)
+          setAiStatus('Copied')
+        } catch {
+          setAiStatus('Could not copy.', { error: true })
+        }
+      })
+      aiInsert.addEventListener('click', () => {
+        const text = aiAnswerText.textContent
+        if (!text) return
+        if (input.readOnly) {
+          setAiStatus('The host is away, so the note cannot change right now.', { error: true })
+          return
+        }
+        const at = input.selectionStart === input.selectionEnd ? input.selectionEnd : input.value.length
+        const before = input.value.slice(0, at)
+        const padded = (before && !before.endsWith('\\n\\n') ? (before.endsWith('\\n') ? '\\n' : '\\n\\n') : '') + text + '\\n\\n'
+        replaceDocumentRange(at, at, padded, at + padded.length, at + padded.length)
+        setAiStatus('Inserted into the note.')
+        closeAiPanel()
+      })
+
       window.__p2pmdTogglePreview = togglePreview
       window.__p2pmdPublishToHyper = publishToHyper
       window.__p2pmdShareInfo = shareInfo

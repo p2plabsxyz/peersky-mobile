@@ -26,6 +26,11 @@ and transport formats as PeerSky Desktop.
 - Keep a chat per browser tab, so two tabs show two rooms, each tab named after
   its room. The tab's chat is kept in PeerChat's UI state, not in its address,
   so no room key sits in the address bar.
+- A long message, over 600 characters or 12 lines, shows its first lines
+  with Read more, and Show less once open, as on the desktop
+  (`app/peerchat/read-more.mjs`). One with a file or a picture is never cut.
+  A message opened stays open while the chat is drawn again, and while
+  PeerSky runs.
 - Reply to messages, add reactions and mention peers. Tapping the quote in a
   reply goes to the message it answers, loading older history first if needed.
 - Search inside a chat, or from the chat list: chats whose name matches, then

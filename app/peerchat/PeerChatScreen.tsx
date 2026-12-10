@@ -60,6 +60,7 @@ import {
 } from './message-search.mjs'
 import { holdPeerChatMemberOrder, peerChatMemberKey } from './member-order.mjs'
 import { messageFromMentioned, normalizePeerChatMentionSpacing, peerChatMentionNames, splitPeerChatMessageParts } from './message-text.mjs'
+import { createOpenedMessages, isLongMessage } from './read-more.mjs'
 import {
   dismissPeerChatRoomNotifications,
   isPeerChatNotificationBlocked,
@@ -524,6 +525,10 @@ const revealedAttachments = new Set<string>()
 const inlineMediaSizes = new Map<string, { width: number, height: number }>()
 const MAX_REMEMBERED_MEDIA_SIZES = 500
 
+// Long messages opened with Read more, so they stay open when the chat is
+// drawn again, and when it is opened again while the app runs.
+const openedLongMessages = createOpenedMessages()
+
 function rememberMediaSize (address: string, size: { width: number, height: number }) {
   inlineMediaSizes.delete(address)
   inlineMediaSizes.set(address, size)
@@ -693,6 +698,8 @@ export function PeerChatScreen ({
   const hasOlderRef = useRef(false)
   const historyLoadedRef = useRef(false)
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
+  // Moves on with each Read more or Show less, so the list is drawn again.
+  const [, setOpenedRevision] = useState(0)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scrollRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scrollAttemptsRef = useRef(0)
@@ -3557,6 +3564,8 @@ export function PeerChatScreen ({
             const place = messagePlaces.get(item.id)
             // A picture or video shown in the chat gets a bubble that fits it.
             const media = isInlinePeerChatMedia(item)
+            const long = !item.fileName && !item.system && isLongMessage(item.message)
+            const opened = long && openedLongMessages.has(item.id)
             const marked = selectedMessageIds?.has(item.id) === true || highlightedMessageId === item.id
             const holdMessage = () => {
               tapFeedback()
@@ -3663,20 +3672,42 @@ export function PeerChatScreen ({
                     )
                   : (
                     <>
-                      {renderMessageText(
-                        item.message,
-                        mentionNames,
-                        colors,
-                        {
-                          onCopyCode: copyMessageCode,
-                          onHold: () => {
-                            tapFeedback()
-                            showMessageActions(item)
-                          },
-                          onHoldLink: setLinkActionTarget,
-                          onOpenLink: openMessageLink,
-                          onOpenMention: openMentionProfile
-                        }
+                      {/* A long text shows its first lines and Read more.
+                          Files and media are never cut, so nothing sent is
+                          hidden behind it. */}
+                      <View style={long && !opened ? styles.messageCollapsed : null}>
+                        {renderMessageText(
+                          item.message,
+                          mentionNames,
+                          colors,
+                          {
+                            onCopyCode: copyMessageCode,
+                            onHold: () => {
+                              tapFeedback()
+                              showMessageActions(item)
+                            },
+                            onHoldLink: setLinkActionTarget,
+                            onOpenLink: openMessageLink,
+                            onOpenMention: openMentionProfile
+                          }
+                        )}
+                      </View>
+                      {long && (
+                        <Pressable
+                          accessibilityRole='button'
+                          accessibilityState={{ expanded: opened }}
+                          hitSlop={8}
+                          onLongPress={holdMessage}
+                          onPress={() => {
+                            openedLongMessages.toggle(item.id)
+                            setOpenedRevision((value) => value + 1)
+                          }}
+                          style={({ pressed }) => [styles.readMore, pressed ? styles.disabled : null]}
+                        >
+                          <Text style={[styles.readMoreText, { color: colors.text }]}>
+                            {opened ? t('Show less') : t('Read more')}
+                          </Text>
+                        </Pressable>
                       )}
                       <PeerChatLinkCard
                         colors={colors}
@@ -6508,6 +6539,12 @@ const styles = StyleSheet.create({
   senderName: { fontSize: 11, fontWeight: '800' },
   messageText: { fontSize: 14, lineHeight: 19 },
   messageBody: { gap: 6 },
+  // Ten lines of text, as the desktop shows about as much. 'scroll' and not
+  // 'hidden': it clips the same, and the text is laid out whole first, so
+  // the last line shown is not cut short at the side.
+  messageCollapsed: { maxHeight: 190, overflow: 'scroll' },
+  readMore: { alignSelf: 'flex-start', marginTop: 4, minHeight: 24, justifyContent: 'center' },
+  readMoreText: { fontSize: 13, fontWeight: '700', opacity: 0.85, textDecorationLine: 'underline' },
   messageBold: { fontWeight: '800' },
   messageItalic: { fontStyle: 'italic' },
   messageStrike: { textDecorationLine: 'line-through' },

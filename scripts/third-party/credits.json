@@ -140,6 +140,13 @@
     "notice": "Granite Lake on the Ten Lakes Trail, Yosemite National Park. Photo by Akhilesh Thite, who gave it to PeerSky."
   },
   {
+    "name": "Silero VAD",
+    "version": "v5 (sherpa-onnx silero_vad.onnx)",
+    "license": "MIT",
+    "copyright": "2020-present Silero Team",
+    "url": "https://github.com/snakers4/silero-vad"
+  },
+  {
     "name": "Chromium search engine list",
     "license": "BSD-3-Clause",
     "copyright": "2014 The Chromium Authors",

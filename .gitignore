@@ -22,6 +22,10 @@ assets/content-blocking/*.txt
 assets/content-blocking/manifest.json
 .idea
 .agents/
+# The voice engine's prebuilt libraries (scripts/build-voice-ios.sh and
+# scripts/fetch-voice-android.mjs), pinned by SHA-256.
+/modules/peersky-voice/ios/Frameworks/
+/modules/peersky-voice/android/libs/
 
 # Local Expo modules built by Gradle for their own tests.
 /modules/*/android/build/

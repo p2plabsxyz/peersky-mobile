@@ -180,6 +180,44 @@ phone) cannot use up the rise before anything shows. With Reduce Motion on iOS
 or Remove animations on Android it does not move: it fades in where it stands,
 the tabs burn under it, and it fades out once the burn is on the screen.
 
+## Home wallpaper
+
+The home screen's photo (`app/BrowserHomeBackground.tsx`) is sized to the
+home screen with nothing being typed and pinned to the top. While a field has
+the keyboard, the bar at the bottom goes and the space grows (iOS), or the
+space above the keyboard shrinks (Android); none of that changes the photo's
+size or place (`nextWallpaperFrame` in `app/browser-home-layout.mjs`). Only a
+new width, the phone turned, does.
+
+## First-run arrows
+
+Somebody new to PeerSky gets arrows with short labels once the welcome is
+done: on the home screen to the address bar, the P2P apps, Nearby devices,
+Burn (while it is the toolbar button) and the menu; on the home screen's AI
+search bar the first time it shows, once AI is on; and in AI Chat to past
+chats, the model menu, Local AI settings, the web search globe and voice,
+over a new empty chat once its welcome is done. The screen dims, each
+control is lit where it is, and a tap anywhere, the back button or a screen
+reader's escape puts them away for good. Nothing about AI shows while AI is
+off, and nothing shows over a sheet, a menu, the keyboard or a welcome.
+
+- `app/onboarding/onboarding-state.mjs` decides who sees them and keeps
+  `onboarding-arrows.json`. A phone with none of an earlier install's files
+  (`welcome-seen`, `browser-tabs.json`, `browser-preferences.json`,
+  `browser-history.json`) on this version's first start is new; any other
+  phone is an update and gets none. The answer is written down then, so the
+  files that first start writes never change it. Like the welcome markers,
+  the file stays on the phone and only clearing the app's data resets it.
+- `app/onboarding/OnboardingArrows.tsx` draws them. Each control registers
+  itself (`useOnboardingTarget`), and the overlay measures them with
+  `measureInWindow` again and again while it is up, so the arrows follow a
+  turn of the phone, the keyboard, the safe areas and a change of text size.
+  A control that is not on screen gets no arrow.
+- `app/onboarding/onboarding-layout.mjs` places the labels: never on a
+  control, never one arrow over another lit control or label, inside the
+  screen they are about. A label that fits nowhere (the biggest text sizes on
+  a small phone) is left out rather than drawn over something.
+
 ## Settings and privacy
 
 Browser preferences are stored and validated by `app/settings/`. They cover
@@ -228,6 +266,52 @@ app asks, through a patch to react-native-webview
 (`patches/react-native-webview+13.16.0.patch`): as shipped, the library gave
 them to any site once the app held the Android permission, as it does after a
 QR code scan.
+
+## Video and the screen
+
+The screen stays on while the tab in front plays a video with sound, inline
+or in full screen, in the page or in a frame inside it. The web view decides
+this by its own rule: a paused, ended or muted video, one with no sound track
+and an app in the background do not keep the screen on. The tab left behind
+when another comes to the front is paused (`PAUSE_TAB_MEDIA_SCRIPT` in
+`app/browser-tabs.mjs`). Pages have no way to ask PeerSky for it, so there is
+nothing for a site to fake.
+
+On iOS WebKit holds the screen under a reason of its own, apart from the flag
+the app sets, so `expo-keep-awake` letting go (AI Chat, voice mode, Link
+Device) never drops a video's hold, and a video ending never drops theirs.
+WebKit holds nothing for a video that loops, and YouTube Shorts loop, so the
+phone slept in the middle of one. On iOS the page also tells the app what
+plays (`app/browser-video-awake.mjs`): a script run before the page's own
+looks at each video with the browser's getters, taken before any page script
+ran, and says playing while one plays with sound (not paused or ended, not
+muted, a volume above nothing, a sound track, its time moving on) and shows
+at least 64 points each way on screen, in full screen or in Picture in
+Picture, on a page that is showing. It sends through the bridge's sealed
+sender with the tab's token, again every 10 seconds while it plays. The app
+then holds the screen with an `expo-keep-awake` tag of its own,
+`browser-video`, only for the tab in front showing a web page and only while
+PeerSky is active, and lets go when the video pauses, ends or is muted, when
+the page navigates or its process ends, when another tab or an app screen
+comes to the front, on burn, in the background, or 25 seconds after the page
+last said so. A page cannot hold it with a video that does not really play
+with sound, nor with a hidden or tiny one. Videos in frames inside a page
+are not seen (the script runs in the page's own frame only); WebKit's own
+hold still covers the ones that do not loop.
+
+On Android the WebView asks for it on the view it draws in when the video
+starts: the WebView, or in full screen a view inside the one
+react-native-webview puts on top. Android only counts a view that is on
+screen. Full screen hid the WebView and leaving it took the other view away,
+so the screen went off in the middle of a full screen video, and again after
+going back to the page. A patch to react-native-webview
+(`patches/react-native-webview+13.16.0.patch`) gives each tab an empty view
+that asks for whatever those views ask for, keeps a full screen view that
+still holds the screen attached out of sight until the WebView lets go of it,
+and then hands the window its own flags again: when the app comes back to the
+front, Android can copy a view's request into the flags the app set, and the
+screen stayed on after the video had stopped. A video muted while it plays
+keeps the screen on until it pauses or ends, as the WebView does.
 
 ## Native generation
 

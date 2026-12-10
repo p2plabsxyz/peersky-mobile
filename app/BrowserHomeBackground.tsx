@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
-import { useState } from 'react'
-import { Image, type LayoutChangeEvent, StyleSheet, View } from 'react-native'
+import { useRef, useState } from 'react'
+import { Image, type LayoutChangeEvent, StyleSheet, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+
+import { nextWallpaperFrame } from './browser-home-layout.mjs'
 
 const WALLPAPER = require('../assets/images/wallpaper-ten-lakes.jpg')
 
@@ -18,17 +20,21 @@ const VEIL_HEIGHT = 460
  * stay readable and the rest of the picture keeps its colour. The app icons
  * stay as they are: another wallpaper should not mean another icon design.
  *
- * The photo keeps the tallest size the home screen has had at this width and
- * is pinned to the top. When the keyboard comes up and the space above it gets
- * shorter, the photo is cut off at the bottom instead of being scaled again to
- * fit what is left. Turning the phone changes the width and starts over.
+ * The photo is sized to the home screen as it is with nothing being typed,
+ * and pinned to the top. While the keyboard is up it keeps that size and
+ * place, whatever the keyboard and the bar it hides do to the space, so it
+ * never zooms (app/browser-home-layout.mjs). Turning the phone changes the
+ * width and starts over.
  */
 export function BrowserHomeBackground ({
   children,
-  isDark
+  isDark,
+  keyboardVisible = false
 }: {
   children: ReactNode
   isDark: boolean
+  // Whether the keyboard is up, as the app's bars hear it.
+  keyboardVisible?: boolean
 }) {
   // A white shade flattens a photograph in a way a dark one does not, so the
   // light theme's is fainter rather than the same numbers.
@@ -36,11 +42,14 @@ export function BrowserHomeBackground ({
   const strength = isDark ? 0.55 : 0.4
 
   const [frame, setFrame] = useState<{ height: number, width: number } | null>(null)
+  const keyboardRef = useRef(keyboardVisible)
+  keyboardRef.current = keyboardVisible
 
   const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-    setFrame((current) => current && current.width === layout.width && current.height >= layout.height
-      ? current
-      : { height: layout.height, width: layout.width })
+    // A field has the focus before the keyboard or the bar moves anything,
+    // so a layout on the way in counts as typing too.
+    const typing = keyboardRef.current || TextInput.State.currentlyFocusedInput() != null
+    setFrame((current) => nextWallpaperFrame(current, layout, typing))
   }
 
   return (

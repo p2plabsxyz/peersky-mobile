@@ -65,7 +65,7 @@ function devicesSeenBy (device) {
 
 test('a phone and a desktop with one private key find each other and keep each other\'s private files in view', { timeout: 120000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-sync-'))
-  const testnet = await createTestnet(3)
+  const testnet = await createTestnet(8)
   const key = randomBytes(32)
   const closers = []
   t.after(async () => {
@@ -177,7 +177,7 @@ test('a phone and a desktop with one private key find each other and keep each o
 
 test('a device that finds the topic without the key learns nothing and is not listed', { timeout: 60000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-sync-stranger-'))
-  const testnet = await createTestnet(3)
+  const testnet = await createTestnet(8)
   const key = randomBytes(32)
   const closers = []
   t.after(async () => {
@@ -265,7 +265,7 @@ test('the top of a drive lists newest first and stops at its limits', async (t) 
 
 test('two devices that join at the same moment still find each other', { timeout: 60000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-sync-race-'))
-  const testnet = await createTestnet(3)
+  const testnet = await createTestnet(8)
   const key = randomBytes(32)
   const closers = []
   t.after(async () => {
@@ -299,7 +299,7 @@ test('two devices that join at the same moment still find each other', { timeout
 
 test('a connected device\'s last seen moves on while it stays, and once more as the sync closes', { timeout: 60000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-sync-seen-'))
-  const testnet = await createTestnet(3)
+  const testnet = await createTestnet(8)
   const key = randomBytes(32)
   const closers = []
   t.after(async () => {
@@ -342,7 +342,7 @@ test('a connected device\'s last seen moves on while it stays, and once more as 
 
 test('it looks for the other devices only while none is connected', { timeout: 60000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-sync-looks-'))
-  const testnet = await createTestnet(3)
+  const testnet = await createTestnet(8)
   const key = randomBytes(32)
   const closers = []
   t.after(async () => {
@@ -413,7 +413,7 @@ test('it looks for the other devices only while none is connected', { timeout: 6
 // good. With a device link the two meet, and no drive goes either way.
 test('a phone with a device link meets the desktop, says which send it took, and nothing private goes either way', { timeout: 60000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'peersky-device-link-'))
-  const testnet = await createTestnet(3)
+  const testnet = await createTestnet(8)
   const key = randomBytes(32)
   const closers = []
   t.after(async () => {

@@ -5,7 +5,8 @@ import {
   createP2pmdEditorUrl,
   createP2pmdNonce,
   getP2pmdEditorRequestAction,
-  isP2pmdEditorMessage
+  isP2pmdEditorMessage,
+  isP2pmdLandscapeTypingLayout
 } from '../../app/p2pmd-editor.mjs'
 
 const NONCE = createP2pmdNonce(new Uint8Array(16).fill(171))
@@ -80,4 +81,14 @@ test('Android names the origin a message came from, not the page', async () => {
   const { readFile } = await import('node:fs/promises')
   const webview = await readFile(new URL('../../node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java', import.meta.url), 'utf8')
   assert.match(webview, /RNCWebView\.this\.onMessage\(message\.getData\(\), sourceOrigin\.toString\(\)\)/)
+})
+
+// Sideways on a phone, the keyboard left a line or two under the note's two
+// header rows, and the line being typed went behind it.
+test('the note\'s header rows step aside only for typing on a phone held sideways', () => {
+  assert.equal(isP2pmdLandscapeTypingLayout({ keyboardVisible: true, width: 874, height: 402 }), true)
+  assert.equal(isP2pmdLandscapeTypingLayout({ keyboardVisible: false, width: 874, height: 402 }), false)
+  assert.equal(isP2pmdLandscapeTypingLayout({ keyboardVisible: true, width: 402, height: 874 }), false)
+  // A tablet sideways has room for them.
+  assert.equal(isP2pmdLandscapeTypingLayout({ keyboardVisible: true, width: 1366, height: 1024 }), false)
 })

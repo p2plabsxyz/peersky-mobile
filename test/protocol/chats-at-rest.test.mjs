@@ -10,6 +10,7 @@ import Corestore from 'corestore'
 import Hyperdrive from 'hyperdrive'
 
 import { createArchiveReader, createArchiveWriter } from '../../backend/backup/backup-archive.mjs'
+import { P2P_IDENTITY_ENTRIES } from '../../backend/hyper/p2p-reset.mjs'
 import { readPrivateAppFile, sealChatFilesAtRest, writePrivateAppFile } from '../../backend/hyper/private-app-files.mjs'
 import {
   getChatSealKeyState,
@@ -471,6 +472,46 @@ describe('the app\'s own files with chats and notes', () => {
     assert.deepEqual(await readPrivateAppFile({ name: 'none.json' }, { documentsPath }), { ok: false, error: 'Not one of the app\'s private files.' })
     assert.deepEqual((await readPrivateAppFile({ name: 'p2pmd-profile.json' }, { documentsPath })).ok, false)
     assert.deepEqual(await readPrivateAppFile({ name: 'peerchat-ui-state.json' }, { documentsPath: path.join(documentsPath, 'empty') }), { ok: true, text: null })
+  })
+
+  it('read back AI Chat\'s history locked at the largest the app writes', async (t) => {
+    setChatSealKey(CHAT_KEY)
+    const documentsPath = await tempDir(t, 'documents-full')
+    // As serializeAIChats leaves it at its most: 1,536 KiB of JSON.
+    const chats = JSON.stringify({ version: 1, chats: [{ id: 'c1', title: 'Long', messages: [{ role: 'user', content: 'x'.repeat(1536 * 1024 - 100) }] }] })
+    assert.deepEqual(await writePrivateAppFile({ name: 'ai-chats.json', text: chats }, { documentsPath }), { ok: true })
+    assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-chats.json')), true)
+    const read = await readPrivateAppFile({ name: 'ai-chats.json' }, { documentsPath })
+    assert.equal(read.ok, true)
+    assert.equal(read.text, chats)
+  })
+
+  // What is typed in AI Chat's chats and agents' and not sent: locked as the
+  // chats are, and kept by Clear all P2P data as the chats are.
+  it('keep the drafts of AI Chat\'s chats locked, and keep them through Clear all P2P data', async (t) => {
+    setChatSealKey(CHAT_KEY)
+    const documentsPath = await tempDir(t, 'documents-drafts')
+    const drafts = JSON.stringify({ v: 1, drafts: { 'ai/new': 'half a question' } })
+    assert.deepEqual(await writePrivateAppFile({ name: 'ai-drafts.json', text: drafts }, { documentsPath }), { ok: true })
+    assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-drafts.json')), true)
+    assert.equal(readFileSync(path.join(documentsPath, 'ai-drafts.json'), 'utf8').includes('half a question'), false)
+    assert.equal((await readPrivateAppFile({ name: 'ai-drafts.json' }, { documentsPath })).text, drafts)
+    assert.equal(P2P_IDENTITY_ENTRIES.includes('ai-drafts.json'), false)
+  })
+
+  // The copies of the pictures sent in AI Chat's chats, for follow-ups:
+  // locked as the chats are, at the largest the app writes, and kept by
+  // Clear all P2P data as the chats are.
+  it('keep the pictures sent in AI Chat\'s chats locked, and keep them through Clear all P2P data', async (t) => {
+    setChatSealKey(CHAT_KEY)
+    const documentsPath = await tempDir(t, 'documents-pictures')
+    const pictures = JSON.stringify({ version: 1, pictures: [{ id: 'att-1', chat: 'c1', at: 1, url: 'data:image/jpeg;base64,' + 'QmlzY3VpdA'.repeat(180 * 1024), width: 1024, height: 768 }] })
+    assert.ok(pictures.length > 1800 * 1024)
+    assert.deepEqual(await writePrivateAppFile({ name: 'ai-sent-pictures.json', text: pictures }, { documentsPath }), { ok: true })
+    assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-sent-pictures.json')), true)
+    assert.equal(readFileSync(path.join(documentsPath, 'ai-sent-pictures.json'), 'utf8').includes('QmlzY3VpdA'), false)
+    assert.equal((await readPrivateAppFile({ name: 'ai-sent-pictures.json' }, { documentsPath })).text, pictures)
+    assert.equal(P2P_IDENTITY_ENTRIES.includes('ai-sent-pictures.json'), false)
   })
 
   it('wait for the unlock rather than read or write without the key', async (t) => {

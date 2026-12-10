@@ -126,6 +126,42 @@ export const RPC_HYPER_ARCHIVE_REMOVE = 85
 // {}: how much space P2P data takes on this phone, by part.
 // { ok, total, parts: { hyper, hyperPrivate, deviceOnly, other } }
 export const RPC_P2P_STORAGE_SUMMARY = 86
+// The AI mesh (backend/ai/): the phone joins a mesh a desktop made and uses
+// the models its devices run. See backend/ai/README.md.
+// {} -> { ok, enabled, meshes, peers, models }
+export const RPC_AI_STATUS = 87
+// { enabled, name } -> { ok }: start or stop the phone's part of the mesh.
+export const RPC_AI_ENABLE = 88
+// { code } -> { ok, id }: join with the code a desktop shows. { id } -> { ok,
+// id, name }: join a mesh this phone left again, with no code.
+export const RPC_AI_JOIN = 89
+// { id } -> { ok }: leave a mesh, kept to join again. { id, forget: true }
+// -> { ok, forgotten }: forget a left one, secret and all.
+export const RPC_AI_LEAVE = 90
+// { messages, model, think } -> { ok, streamId }; think: true lets a model
+// that thinks do so first
+export const RPC_AI_CHAT_START = 91
+// { streamId, from, waitMs } -> { ok, text, reasoning, next, done, route, error }
+export const RPC_AI_CHAT_READ = 92
+// { streamId } -> { ok }
+export const RPC_AI_CHAT_CANCEL = 93
+// The models this phone runs itself (backend/ai/models.mjs).
+// { id } -> { ok }: start downloading one from Hugging Face.
+export const RPC_AI_MODEL_DOWNLOAD = 94
+// { id } -> { ok }: stop a download, keeping what came in.
+export const RPC_AI_MODEL_CANCEL = 95
+// { id } -> { ok }: delete a model from this phone.
+export const RPC_AI_MODEL_REMOVE = 96
+// { settings?, device? } -> { ok, lending, reason }: lending and public mesh
+// settings, and the phone's charging, Low Power Mode, heat and memory.
+// { rename: { id, name } } -> { ok, id, name }: a mesh's name on this phone.
+export const RPC_AI_CONFIGURE = 97
+// Models on Hugging Face for Settings > Local AI: { op: 'search', query } ->
+// { ok, results }, { op: 'files', repo } -> { ok, repo, gated, files }.
+export const RPC_AI_MODEL_FIND = 98
+// What AI Chat shows beside an answer: { op: 'icons', hosts } -> { ok, icons },
+// { op: 'map', query, locale } -> { ok, map }.
+export const RPC_AI_WEB = 99
 
 // Backend to app pushes. Separate range so they never collide with the
 // app-initiated commands above.
@@ -134,3 +170,34 @@ export const RPC_APP_PEERCHAT_CHANGED = 100
 export const RPC_APP_BACKUP_PROGRESS = 101
 // A linked device came or went, or one of its private drives changed.
 export const RPC_APP_DEVICE_SYNC_CHANGED = 102
+// The AI mesh changed: a device came or went, or the models it can run.
+export const RPC_APP_AI_CHANGED = 103
+// { op, ... } -> { ok, ... }: the phone's engine, llama.rn in the app, which
+// the backend waits on (backend/ai/engine.mjs, app/ai/ai-engine-host.ts).
+export const RPC_APP_AI_ENGINE = 104
+
+// App-initiated again from here on, past the pushes.
+// AI Chat's voice models and pictures (backend/ai/voice.mjs, media.mjs):
+// { op: 'voice-status' } -> { ok, packs }, 'voice-download' | 'voice-cancel'
+// | 'voice-remove' { id }, { op: 'image-start', prompt } -> { ok, jobId },
+// 'image-read' { jobId, version, waitMs }, 'image-cancel' { jobId }.
+export const RPC_AI_MEDIA = 105
+// What the person's other devices remember (the SDK's mesh memory), from
+// those that share it with this phone: { question } -> { ok, items }, each
+// item with the device it came from.
+export const RPC_AI_MEMORY = 106
+// Backend to app, a call that waits like RPC_APP_AI_ENGINE: another device
+// asks what this phone remembers. { query, limit, from } -> { ok, items },
+// answered only while AI, memory and Share memory with my meshes are on
+// (app/ai/ai-memory-host.ts).
+export const RPC_APP_AI_MEMORY = 107
+// AI Chat's agents (backend/ai/agents.mjs): { op, ... } -> { ok, ... }. The
+// ops: list, get, save, delete, forget, clear, model, notes, invite,
+// read-invite, add-invite, draft, chat, chat-delete, send, resume, read,
+// answer, stop, notes-taken. Refused while AI is off. Only the app's own
+// agent screens send it (app/ai/agents-client.ts): no page, link or share.
+export const RPC_AI_AGENT = 108
+// Backend to app, a call that waits like RPC_APP_AI_ENGINE: an agent the
+// person allowed to open a tab. { op: 'open-tab', url } -> { ok }
+// (app/ai/agent-host.ts).
+export const RPC_APP_AI_AGENT = 109

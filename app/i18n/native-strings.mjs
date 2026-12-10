@@ -5,7 +5,7 @@ export const INFO_PLIST_TEXT = Object.freeze({
   NSCameraUsageDescription: 'PeerSky uses the camera to scan QR codes when you link a device or open a shared room or drive, to take photos you send in PeerChat or set as a group picture, and when a website you visit requests it and you allow access.',
   NSLocalNetworkUsageDescription: 'PeerSky uses your local network to discover and connect to nearby PeerSky devices.',
   NSLocationWhenInUseUsageDescription: 'PeerSky uses your location only when a website you visit requests it and you allow access.',
-  NSMicrophoneUsageDescription: 'PeerSky uses the microphone only when a website you visit requests it and you allow access.',
+  NSMicrophoneUsageDescription: 'PeerSky uses the microphone when you talk to AI Chat in voice mode, where your words are turned into text on this phone, and when a website you visit requests it and you allow access.',
   NSPhotoLibraryAddUsageDescription: 'PeerSky saves a picture or video to your photo library when you choose Save to Photos.'
 })
 
@@ -26,8 +26,13 @@ export const SHORTCUT_TEXT = Object.freeze({
 // targets/widgets/_shared/Localizable.xcstrings, which Xcode builds into the
 // widgets and the app alike.
 export const WIDGET_TEXT = Object.freeze([
-  'Search',
+  'Web search',
   'Search or enter address',
+  // The Local AI widget: its bar, its name, and what it says while AI is off.
+  'Local AI',
+  'Search or chat with local AI',
+  'Turn on Local AI',
+  'Opens AI Chat, ready for your question.',
   'Bookmarks',
   'Pages you bookmark in PeerSky show up here.',
   'Search, and open the P2P apps and your bookmarks.',

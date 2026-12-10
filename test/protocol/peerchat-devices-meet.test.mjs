@@ -122,7 +122,7 @@ describe('one person\'s devices with no room in common', () => {
   let phone, desktop, stranger
 
   before(async () => {
-    testnet = await createTestnet(3, { host: '127.0.0.1' })
+    testnet = await createTestnet(8, { host: '127.0.0.1' })
     root = mkdtempSync(path.join(tmpdir(), 'peerchat-devices-meet-'))
     desktop = makeDevice('a', { profile: { username: 'ada' }, device: { label: '' }, link: LINK })
     phone = makeDevice('b', { profile: { username: 'ada' }, device: { label: 'mobile' }, link: LINK })

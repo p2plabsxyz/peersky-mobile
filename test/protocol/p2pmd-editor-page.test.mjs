@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { getP2pmdEditorPage, readQueryParams } from '../../backend/p2pmd/server.mjs'
 import { splitMarkdownSlides } from '../../backend/p2pmd/preview.mjs'
+import { P2PMD_NOTE_STYLES } from '../../backend/p2pmd/note-styles.mjs'
 import yjsBrowserScript from '../../backend/p2pmd/yjs-runtime.mjs'
 import * as Y from 'yjs'
 import vm from 'node:vm'
@@ -112,9 +113,26 @@ describe('p2pmd mobile editor page routing', () => {
 
     assert.doesNotMatch(css, /^\s*#preview [^{]/m)
     assert.match(css, /#preview\.p2pmd-ieee-preview \{ overflow-wrap: normal; color-scheme: light; \}/)
-    assert.match(css, /#preview:not\(\.p2pmd-ieee-preview\) pre \{[^}]*background: var\(--well\)/)
-    assert.match(css, /#preview:not\(\.p2pmd-ieee-preview\) code \{[^}]*color: var\(--ink-code\)/)
-    assert.match(css, /#preview:not\(\.p2pmd-ieee-preview\) table,\s+#slides-preview table \{/)
+    // A note's styles are on the preview only while it shows a note.
+    const render = html.slice(html.indexOf('async function renderPreview('), html.indexOf('async function renderSlides('))
+    assert.match(render, /if \(result\.ieee === true && window\.P2pmdIeee\) \{[\s\S]*?preview\.classList\.remove\('p2pmd-note'\)/)
+  })
+
+  // A note looked one way in the preview and another in its PDF: other
+  // fonts and sizes, headings, code in dark boxes, a blue quote line, tables
+  // with other lines. Both use one set of styles now, the desktop's.
+  it('shows a note with the styles its Export PDF has', () => {
+    const html = getP2pmdEditorPage()
+    const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'))
+    assert.ok(css.includes(P2PMD_NOTE_STYLES))
+    assert.doesNotMatch(css, /#preview:not\(\.p2pmd-ieee-preview\) (h1|pre|code|blockquote|img|table|th|td)\b/)
+    assert.doesNotMatch(css, /font: clamp\(15px, 4\.2vw, 18px\)/)
+    const render = html.slice(html.indexOf('async function renderPreview('), html.indexOf('async function renderSlides('))
+    assert.match(render, /preview\.classList\.add\('p2pmd-note'\)\s+preview\.innerHTML = result\.html/)
+    // The dark palette gives it the theme's colours; the light one the PDF's.
+    assert.match(css, /#preview\.p2pmd-note \{ color: var\(--note-ink\); \}/)
+    assert.match(css, /--remote: #59a6ff;\s+\/\*[^*]*\*\/\s+--note-ink: var\(--ink\);/)
+    assert.match(css, /:root\[data-theme="light"\] \{[^}]*--note-ink: #111111;[^}]*--note-line: #c9ccd1;/)
   })
 
   // The note used to go in as plain text first and stay until its pages were
@@ -125,7 +143,8 @@ describe('p2pmd mobile editor page routing', () => {
     const paper = render.slice(render.indexOf('if (result.ieee === true && window.P2pmdIeee)'), render.indexOf('} else {'))
 
     assert.ok(paper.length > 0)
-    assert.ok(paper.indexOf('P2pmdIeee.render(preview, result.html)') < paper.indexOf('preview.innerHTML = result.html'))
+    assert.ok(paper.indexOf('P2pmdIeee.render(preview, result.html') !== -1)
+    assert.ok(paper.indexOf('P2pmdIeee.render(preview, result.html') < paper.indexOf('preview.innerHTML = result.html'))
     assert.match(paper, /if \(laidOut === false && requestId === previewRequestId && viewMode === 'preview'\)/)
     assert.doesNotMatch(paper.slice(0, paper.indexOf('P2pmdIeee.render(')), /innerHTML|P2pmdIeee\.clear/)
   })
@@ -134,10 +153,10 @@ describe('p2pmd mobile editor page routing', () => {
   // title smaller than its sections.
   it('draws a note\'s headings largest first', () => {
     const html = getP2pmdEditorPage()
-    const size = (tag) => Number(new RegExp(`#preview:not\\(\\.p2pmd-ieee-preview\\) ${tag} \\{[^}]*font-size: ([0-9.]+)em`).exec(html)?.[1])
 
     assert.doesNotMatch(html, /^\s*h1 \{/m)
-    assert.ok(size('h1') > size('h2') && size('h2') > size('h3'))
+    // The browser's own heading sizes, as in the PDF: nothing sets them.
+    assert.doesNotMatch(P2PMD_NOTE_STYLES, /\bh[1-6]\b/)
   })
 
   it('keeps the blank line above a slide break when an image goes in', () => {
@@ -175,7 +194,7 @@ describe('p2pmd mobile editor page routing', () => {
     assert.match(html, /latexModeEnabled/)
     assert.match(html, /window\.P2pmdIeee/)
     assert.doesNotMatch(html, /roomUrl\('\/lib\/ieee\.min\.js'\)/)
-    assert.match(html, /window\.P2pmdIeee\.render\(preview, result\.html\)/)
+    assert.match(html, /window\.P2pmdIeee\.render\(preview, result\.html, \{/)
     assert.match(html, /event\.key === 'Escape'/)
   })
 
@@ -296,9 +315,15 @@ describe('p2pmd mobile editor page routing', () => {
   it('lays a research paper out for Export PDF and hands the finished pages over', () => {
     const html = getP2pmdEditorPage()
 
-    assert.match(html, /async function paperForExport\(nonce\) \{[\s\S]*?notifyNative\('p2pmd-paper', \{ nonce, html \}\)/)
-    // Each page's columns as boxes of their own, which an iPhone prints.
-    assert.match(html, /return await window\.P2pmdIeee\.render\(host, result\.html, \{ splitColumns: true \}\) \? host\.innerHTML : null/)
+    assert.match(html, /async function paperForExport\(nonce\) \{[\s\S]*?notifyNative\('p2pmd-paper', \{ nonce, html, tableZooms \}\)/)
+    // Any other note: how much smaller each table prints to fit the page,
+    // measured at the width a page leaves.
+    assert.match(html, /if \(!html\) tableZooms = await noteTableZooms\(input\.value\)/)
+    assert.match(html, /width:675\.2px;visibility:hidden/)
+    assert.match(html, /return zoom < 0\.5 \? 0 : Math\.floor\(zoom \* 1000\) \/ 1000/)
+    // Laid out as PeerSky Desktop prints a paper, each page's columns as
+    // boxes of their own, which an iPhone prints.
+    assert.match(html, /return await window\.P2pmdIeee\.render\(host, result\.html, \{ print: true \}\) \? host\.innerHTML : null/)
     // A preview the paper interrupted is laid out again.
     assert.match(html, /if \(previewWasBusy && viewMode === 'preview'\) renderPreview\(\)/)
     assert.match(html, /window\.__p2pmdPaperForExport = paperForExport/)
@@ -461,6 +486,130 @@ describe('p2pmd mobile editor page routing', () => {
     // A guest whose copy no longer shares the host's history takes the host's.
     const sync = html.slice(html.indexOf('async function syncWithHost()'), html.indexOf('async function flushYjsUpdate()'))
     assert.match(sync, /if \(!shared\) \{\s*if \(roomRole !== 'host'\) \{\s*seededFromHost = false\s*updateEditable\(\)\s*void seedFromHost\(\)/)
+  })
+
+  // The last line of a note was hard to edit on the phone: the Markdown
+  // bar over the keyboard sat on the line being typed. The page now ends
+  // where the bar starts, measured from the bar and the page, and the line
+  // with the caret is scrolled into the room left.
+  describe('the line being typed, with the keyboard up', () => {
+    const html = getP2pmdEditorPage()
+    const source = html.slice(html.indexOf('const KEYBOARD_TOOLBAR_GAP = 6'), html.indexOf('// iOS does not fire a visualViewport event'))
+    const TOP = 60
+    const BAR = 46
+
+    // layout: the page's own height (it shrinks with the keyboard on
+    // Android); visible: what the keyboard leaves of it.
+    function phone ({ layout, visible, lines = 100, focused = true }) {
+      const props = new Map()
+      const page = { cover: 0, scrolledTo: null }
+      const appShell = { getBoundingClientRect: () => ({ top: 0, bottom: layout - page.cover }) }
+      const classes = new Set()
+      const input = {
+        value: Array.from({ length: lines }, (_, i) => 'line ' + (i + 1)).join('\n'),
+        scrollTop: 0,
+        get clientHeight () { return Math.max(0, layout - page.cover - TOP) }
+      }
+      input.selectionEnd = input.value.length
+      const document = {
+        body: { classList: { contains: (name) => classes.has(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } },
+        activeElement: focused ? input : null,
+        querySelector: (selector) => (selector === '.app-shell' ? appShell : null),
+        documentElement: {
+          style: {
+            setProperty (name, value) {
+              props.set(name, value)
+              if (name === '--keyboard-cover') page.cover = parseFloat(value)
+            }
+          }
+        }
+      }
+      const window = {
+        innerHeight: layout,
+        scrollY: 0,
+        visualViewport: { offsetTop: 0, height: visible },
+        scrollTo: (x, y) => { page.scrolledTo = [x, y] },
+        requestAnimationFrame: (fn) => fn()
+      }
+      const keyboardToolbar = { hidden: true, offsetHeight: BAR, style: {} }
+      // eslint-disable-next-line no-new-func
+      const api = new Function('window', 'document', 'input', 'keyboardToolbar', 'getComputedStyle', 'schedulePeerCarets', 'syncLineGutterScroll', `
+        const viewMode = 'edit'
+        const newline = String.fromCharCode(10)
+        ${source}
+        return { syncKeyboardToolbar, revealCaretLine }
+      `)(window, document, input, keyboardToolbar, () => ({ lineHeight: '24px', paddingTop: '14px', paddingBottom: '14px' }), () => {}, () => {})
+      return { api, props, page, input, window, document, keyboardToolbar, classes }
+    }
+
+    // Where the caret line's bottom is on the screen, and where the bar starts.
+    function caretAndBar ({ input, keyboardToolbar }) {
+      const line = input.value.slice(0, input.selectionEnd).split('\n').length - 1
+      const lineBottom = TOP + 14 + (line + 1) * 24 - input.scrollTop
+      const barTop = Number(/translate3d\(0, ([\d.]+)px/.exec(keyboardToolbar.style.transform)[1])
+      return { lineBottom, barTop }
+    }
+
+    it('on iOS the page ends above the bar over the keyboard, and the last line shows', () => {
+      // An 800 point page with a 350 point keyboard over it.
+      const p = phone({ layout: 800, visible: 450 })
+      p.api.syncKeyboardToolbar()
+      assert.equal(p.classes.has('keyboard-compact'), false)
+      assert.equal(p.keyboardToolbar.hidden, false)
+      assert.equal(p.keyboardToolbar.style.transform, 'translate3d(0, 398px, 0)')
+      assert.equal(p.props.get('--keyboard-cover'), '402px')
+      const { lineBottom, barTop } = caretAndBar(p)
+      assert.ok(lineBottom <= barTop, `the caret line ends at ${lineBottom}, the bar starts at ${barTop}`)
+      assert.ok(lineBottom > TOP)
+      // Again with nothing moved: nothing changes, and the note is not
+      // scrolled again under the person's thumb.
+      p.input.scrollTop = 0
+      p.api.syncKeyboardToolbar()
+      assert.equal(p.input.scrollTop, 0)
+      assert.equal(p.props.get('--keyboard-cover'), '402px')
+    })
+
+    it('on Android, where the view shrinks with the keyboard, only the bar is made room for', () => {
+      const p = phone({ layout: 450, visible: 450 })
+      p.api.syncKeyboardToolbar()
+      assert.equal(p.props.get('--keyboard-cover'), BAR + 6 + 'px')
+      const { lineBottom, barTop } = caretAndBar(p)
+      assert.ok(lineBottom <= barTop)
+    })
+
+    it('a short note stays where it is, and a phone held sideways is measured the same way', () => {
+      const short = phone({ layout: 800, visible: 450, lines: 3 })
+      short.api.syncKeyboardToolbar()
+      assert.equal(short.input.scrollTop, 0)
+      // Sideways: 390 high, keyboard and its bar leave 180.
+      const side = phone({ layout: 390, visible: 180 })
+      side.api.syncKeyboardToolbar()
+      assert.equal(side.props.get('--keyboard-cover'), 390 - (180 - BAR - 6) + 'px')
+      const { lineBottom, barTop } = caretAndBar(side)
+      assert.ok(lineBottom <= barTop)
+      // An iPhone sideways leaves about two lines: the top bar steps aside.
+      assert.equal(side.classes.has('keyboard-compact'), true)
+      assert.match(html, /body\.keyboard-compact #formatting-toolbar,\n\s+body\.keyboard-compact #template-menu \{ display: none; \}/)
+      side.document.activeElement = null
+      side.api.syncKeyboardToolbar()
+      assert.equal(side.classes.has('keyboard-compact'), false)
+    })
+
+    it('iOS slid the page up to show the caret: it comes back down, and the room goes once the editor is left', () => {
+      const p = phone({ layout: 800, visible: 450 })
+      p.window.scrollY = 120
+      p.api.syncKeyboardToolbar()
+      assert.deepEqual(p.page.scrolledTo, [0, 0])
+      p.document.activeElement = null
+      p.api.syncKeyboardToolbar()
+      assert.equal(p.keyboardToolbar.hidden, true)
+      assert.equal(p.props.get('--keyboard-cover'), '0px')
+    })
+
+    it('the page takes the room as its height, and typing keeps the line in sight', () => {
+      assert.match(html, /\.app-shell \{\n\s+display: flex;\n\s+flex-direction: column;\n\s+width: 100vw;\n\s+height: calc\(100vh - var\(--keyboard-cover, 0px\)\);/)
+      assert.match(html, /input\.addEventListener\('input', \(\) => \{\n\s+if \(keyboardCover\) window\.requestAnimationFrame\(revealCaretLine\)\n\s+\}\)/)
+    })
   })
 
   it('locks a guest\'s note at once and tells the app only once the host has been gone a moment', async () => {

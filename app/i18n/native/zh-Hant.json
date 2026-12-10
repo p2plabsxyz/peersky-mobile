@@ -3,7 +3,7 @@
     "NSCameraUsageDescription": "PeerSky 會在你連結裝置或開啟分享的聊天室或網路硬碟時使用相機掃描 QR 碼，在你拍攝要在 PeerChat 中傳送或設為群組圖片的照片時使用相機，也會在你造訪的網站要求且你允許存取時使用相機。",
     "NSLocalNetworkUsageDescription": "PeerSky 會使用你的區域網路來探索並連線到鄰近的 PeerSky 裝置。",
     "NSLocationWhenInUseUsageDescription": "PeerSky 只會在你造訪的網站要求且你允許存取時使用你的位置。",
-    "NSMicrophoneUsageDescription": "PeerSky 只會在你造訪的網站要求且你允許存取時使用麥克風。",
+    "NSMicrophoneUsageDescription": "你在語音模式下和 AI Chat 對話時，PeerSky 會使用麥克風，你說的話會在這支手機上轉成文字；你造訪的網站要求使用且你允許存取時，它也會使用麥克風。",
     "NSPhotoLibraryAddUsageDescription": "當你選擇「儲存到照片」時，PeerSky 會將圖片或影片儲存到你的照片圖庫。",
     "ShortcutPasteAndGo": "貼上並前往",
     "ShortcutNewTab": "新分頁",

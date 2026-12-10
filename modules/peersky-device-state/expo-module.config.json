@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["PeerSkyDeviceStateModule"]
+  },
+  "android": {
+    "modules": ["xyz.p2plabs.peersky.devicestate.PeerSkyDeviceStateModule"]
+  }
+}

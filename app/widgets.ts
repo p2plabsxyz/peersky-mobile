@@ -3,10 +3,12 @@ import { requireOptionalNativeModule } from 'expo'
 import {
   BROWSER_WIDGET_KIND,
   KEYED_LOCK_SCREEN_KINDS,
+  LOCAL_AI_WIDGET_KIND,
   PEERTUNES_WIDGET_KIND,
   WIDGET_APP_GROUP,
   WIDGET_KEYS,
   readArtworkBase64,
+  toLocalAIWidgetState,
   toPeerTunesWidgetState,
   toWidgetBookmarks
 } from './widget-data.mjs'
@@ -69,6 +71,13 @@ function reload (kind: string) {
 export function updateBrowserWidget (bookmarks: unknown) {
   if (write(WIDGET_KEYS.bookmarks, JSON.stringify(toWidgetBookmarks(bookmarks)))) {
     reload(BROWSER_WIDGET_KIND)
+  }
+}
+
+/** Whether AI is on, for the Local AI widget: its bar, or "Turn on Local AI". */
+export function updateLocalAIWidget (on: boolean) {
+  if (write(WIDGET_KEYS.localAI, JSON.stringify(toLocalAIWidgetState(on)))) {
+    reload(LOCAL_AI_WIDGET_KIND)
   }
 }
 

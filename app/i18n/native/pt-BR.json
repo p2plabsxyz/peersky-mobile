@@ -3,7 +3,7 @@
     "NSCameraUsageDescription": "O PeerSky usa a câmera para escanear códigos QR quando você vincula um dispositivo ou abre uma sala ou um drive que alguém compartilhou, para tirar fotos que você envia no PeerChat ou usa como imagem de um grupo, e quando um site que você visita pede e você permite o acesso.",
     "NSLocalNetworkUsageDescription": "O PeerSky usa sua rede local para encontrar dispositivos PeerSky por perto e se conectar a eles.",
     "NSLocationWhenInUseUsageDescription": "O PeerSky usa sua localização só quando um site que você visita pede e você permite o acesso.",
-    "NSMicrophoneUsageDescription": "O PeerSky usa o microfone só quando um site que você visita pede e você permite o acesso.",
+    "NSMicrophoneUsageDescription": "O PeerSky usa o microfone quando você fala com o AI Chat no modo de voz, em que suas palavras viram texto neste telefone, e quando um site que você visita pede e você permite o acesso.",
     "NSPhotoLibraryAddUsageDescription": "O PeerSky salva uma foto ou um vídeo na sua fototeca quando você escolhe Salvar em Fotos.",
     "ShortcutPasteAndGo": "Colar e ir",
     "ShortcutNewTab": "Nova aba",

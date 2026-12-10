@@ -2,6 +2,8 @@
 // the app to publish and to save images. The room's server only answers its
 // requests. It never gets to put a page of its own where the editor is.
 
+import { isPhoneSideways } from './phone-sideways.mjs'
+
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'hyper:'])
 
 export function createP2pmdNonce (bytes) {
@@ -55,4 +57,13 @@ export function isP2pmdEditorMessage (reportedUrl, editorUrl) {
   } catch {
     return false
   }
+}
+
+/**
+ * Whether the note's two header rows step aside for typing: a phone held
+ * sideways (isPhoneSideways) with the keyboard up has room for a line or two
+ * under them, and the line being typed went behind the keyboard.
+ */
+export function isP2pmdLandscapeTypingLayout ({ keyboardVisible, width, height }) {
+  return keyboardVisible === true && isPhoneSideways({ width, height })
 }

@@ -17,6 +17,7 @@ import {
 } from './phone-backup.mjs'
 import { stageDesktopTransferFile } from './desktop-transfer.mjs'
 import { ANOTHER_PROFILE_ERROR, isAnotherProfile } from './profile-guard.mjs'
+import { removeAllData } from './remove-data.mjs'
 import { createDesktopTransfer, DESKTOP_TRANSFER_FILE_NAME } from './desktop-sync.mjs'
 import {
   commitConfirmedRestore,
@@ -498,6 +499,9 @@ export function removeIdentity () {
     discardPendingRestore()
     await stopOutgoingTransfer()
 
+    // Closing the stores closes AI too (hyper/runtime.mjs): a model download
+    // stops and the model in use is let go before anything is removed, so no
+    // half file is left, and AI waits for the stores to start again.
     return withStoresClosed(async () => {
       const storagePath = getDefaultIdentityStoragePath()
       const syncedPrivatePath = getSyncedPrivateHyperStoragePath()
@@ -505,9 +509,8 @@ export function removeIdentity () {
       // The private store goes too. It holds drive cores adopted from the
       // desktop, and keeping them behind without the identity leaves data the
       // user thinks they deleted.
-      for (const target of [storagePath, syncedPrivatePath]) {
-        try { rmSync(target, { recursive: true, force: true }) } catch {}
-      }
+      const stayed = removeAllData([storagePath, syncedPrivatePath])
+      if (stayed.length > 0) console.warn(`[link-device] ${stayed.length} item(s) could not be removed`)
       resetPrivateDriveKeyCache()
 
       // The runtime comes back up on fresh storage as the stores reopen. iOS

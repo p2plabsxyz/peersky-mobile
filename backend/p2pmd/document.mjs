@@ -105,6 +105,20 @@ export function updateDocumentState (content, lineAttributions = null) {
   }
 }
 
+/**
+ * Adds text at the note's end as one change of its own, so it merges with
+ * whatever the editors type meanwhile: an agent adding to the open note
+ * (ai/agent-notes.mjs). Editors get it like any other edit.
+ */
+export function appendDocumentText (text) {
+  if (typeof text !== 'string') return { ok: false, error: 'Invalid document content. Expected a string.' }
+  if (ytext.length + text.length > MAX_DOCUMENT_LENGTH) {
+    return { ok: false, error: 'Document is too large. Maximum size is 10 MB.' }
+  }
+  if (text) ydoc.transact(() => { ytext.insert(ytext.length, text) }, 'append-text')
+  return { ok: true, document: getDocumentState() }
+}
+
 export function applyDocumentUpdate (encodedUpdate, lineAttributions = null) {
   if (typeof encodedUpdate !== 'string' || !encodedUpdate) {
     return {

@@ -506,6 +506,7 @@ describe('internal app route registry', () => {
       'peersky://p2p/p2pmd/',
       'peersky://p2p/peerchat/',
       'peersky://p2p/peertunes/',
+      'peersky://p2p/ai-chat/',
       'peersky://holesail/'
     ])
 
@@ -641,6 +642,9 @@ test('the P2PMD button names the view it takes you to', async () => {
   assert.match(server, /notifyNative\('p2pmd-view-mode', \{ mode: viewMode \}\)/)
   assert.match(server, /let viewMode = 'edit'/)
   assert.match(index, /useState<P2pmdViewMode>\('edit'\)/)
+  // A page that loads again, back from the home screen, starts in edit while
+  // the app still held Preview: it says so before anything else.
+  assert.match(server, /async function initializeEditor\(\) \{(?:\s*\/\/[^\n]*)*\s+notifyNative\('p2pmd-view-mode', \{ mode: viewMode \}\)\s+updateEditable\(\)/)
 })
 
 // peersky://p2p is an address the app hands out, and it used to resolve to

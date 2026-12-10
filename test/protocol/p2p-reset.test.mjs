@@ -29,6 +29,7 @@ import { PRIVATE_DRIVE_KEY_FILE } from '../../backend/hyper/private-keys.mjs'
 import { adoptedStoragePathFor, ADOPTED_STORAGE_DIR } from '../../backend/hyper/runtime-routing.mjs'
 import { PEERCHAT_INCOMING_FILE } from '../../backend/peerchat/device-link.mjs'
 import { P2PMD_INCOMING_FILE } from '../../backend/p2pmd/constants.mjs'
+import { AI_MESH_FILES, AI_MESH_FOLDER } from '../../backend/ai/storage.mjs'
 
 // The phone's documents folder, as the backend sees it: the stores sit beside
 // the identity files, and the browser keeps its own files there too.
@@ -67,9 +68,11 @@ function fillPhone ({ identityPath, stores }) {
   }
   write(join(identityPath, '.peersky-transfer', 'outgoing.json'))
   write(join(identityPath, 'hyper-private', 'db', 'CURRENT'), 'x')
+  // The AI mesh's node keys, meshes, scores and marks, each locked.
+  for (const name of AI_MESH_FILES) write(join(identityPath, AI_MESH_FOLDER, `${name}.json`), '{"peersky-sealed":1}')
 }
 
-const FOLDERS = new Set(['hyper-private', '.peersky-transfer'])
+const FOLDERS = new Set(['hyper-private', '.peersky-transfer', AI_MESH_FOLDER])
 
 // What the browser keeps, which Clear all P2P data leaves alone.
 const BROWSER_FILES = [
@@ -104,6 +107,21 @@ describe('Clear all P2P data and this device\'s identity', () => {
       [...BROWSER_FILES, 'browser-downloads', P2P_RESET_ID_FILE].sort()
     )
     assert.equal(existsSync(join(phone.identityPath, 'browser-downloads', 'report.pdf')), true)
+  })
+
+  // They stayed: the phone joined its meshes again as the same device after
+  // a clear, from files locked with a key whose check the clear took.
+  test('takes the AI mesh\'s keys, meshes, scores and marks', (t) => {
+    const phone = documents(t)
+    fillPhone(phone)
+    const folder = join(phone.identityPath, AI_MESH_FOLDER)
+    assert.ok(phone.targets.includes(folder))
+    assert.deepEqual(readdirSync(folder).sort(), ['devices.json', 'identity.json', 'left.json', 'marks.json', 'meshes.json', 'reputation.json'])
+
+    beginP2pReset(phone.identityPath)
+    assert.deepEqual(finishP2pReset(phone).failed, [])
+    assert.equal(existsSync(folder), false)
+    assert.equal(existsSync(join(phone.identityPath, 'local-seal-key-check.json')), false)
   })
 
   // PeerTunes keeps its songs in its page's own storage, which no clear here
@@ -211,7 +229,8 @@ describe('Clear all P2P data and this device\'s identity', () => {
       'peersky-identity.json',
       'privateHyperdrives.json',
       'hyper-private',
-      '.peersky-transfer'
+      '.peersky-transfer',
+      AI_MESH_FOLDER
     ]) {
       assert.ok(P2P_IDENTITY_ENTRIES.includes(name), name)
     }

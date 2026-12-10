@@ -253,7 +253,8 @@ test('on Android the bridge is the first script in the page, and leaves no trace
 
 test('only Android pages carry the bridge, and every message reads its page one way', async () => {
   const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
-  assert.match(app, /html: Platform\.OS === 'android' && !isMedia\s+\? withHyperBridgeScript\(html, getBrowserTabToken\(browserTabsStateRef\.current\.activeTabId\)\)\s+: html/)
+  // window.llm comes in the page the same way (app/llm-bridge.mjs).
+  assert.match(app, /html: Platform\.OS === 'android' && !isMedia\s+\? withLlmBridgeScript\(\s+withHyperBridgeScript\(html, getBrowserTabToken\(browserTabsStateRef\.current\.activeTabId\)\),\s+getBrowserTabToken\(browserTabsStateRef\.current\.activeTabId\)\s+\)\s+: html/)
   assert.match(app, /const pageUrl = getBrowserMessagePageUrl\(event\.nativeEvent\.url, entry\.url\)/)
   assert.match(app, /printBrowserPage\(printHtml, pageUrl\)/)
   assert.match(app, /parseBrowserFaviconMessage\(event\.nativeEvent\.data, pageUrl\)/)

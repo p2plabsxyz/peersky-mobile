@@ -15,6 +15,7 @@ import { parseHyperUrl } from './url.mjs'
 import { splitMarkdownSlides } from '../p2pmd/preview.mjs'
 import ieeeBrowserScript from '../p2pmd/ieee-runtime.mjs'
 import katexCss from '../p2pmd/katex-runtime.mjs'
+import { NOTE_PAGE_MARGIN, NOTE_PAGE_WIDTH, P2PMD_NOTE_STYLES, cleanTableZooms, withTableZooms } from '../p2pmd/note-styles.mjs'
 import {
   createP2pmdMarkdownRenderer,
   P2PMD_SCIENTIFIC_STYLES,
@@ -100,7 +101,7 @@ const MAX_EXPORT_PAPER_LENGTH = 40 * 1024 * 1024
 const MAX_EXPORT_IMAGE_TOTAL_BYTES = 20 * 1024 * 1024
 const EXPORT_IMAGE_SOURCE = /\ssrc="(hyper:\/\/[^"]+)"/g
 
-export async function exportMarkdownDocument ({ content, mode, latexModeEnabled, paperHtml } = {}, options = {}) {
+export async function exportMarkdownDocument ({ content, mode, latexModeEnabled, paperHtml, tableZooms } = {}, options = {}) {
   if (typeof content !== 'string') {
     return { ok: false, error: 'Invalid Markdown content. Expected a string.' }
   }
@@ -118,7 +119,7 @@ export async function exportMarkdownDocument ({ content, mode, latexModeEnabled,
       ? createPublishedSlidesHtml(content)
       : paper
         ? createExportedPaperHtml(paperHtml)
-        : createPublishedNoteHtml(content, latexModeEnabled === true)
+        : createPublishedNoteHtml(content, latexModeEnabled === true, { tableZooms })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
@@ -131,10 +132,12 @@ export async function exportMarkdownDocument ({ content, mode, latexModeEnabled,
 }
 
 // A research paper as the editor laid it out (paperForExport in
-// backend/p2pmd/server.mjs), a page to a sheet of A4. The page that prints a
-// PDF cannot lay the paper out itself: Android prints with scripts off, and
-// the layout runs in slices that can end after the PDF is taken, so either
-// way the paper came out as a plain note.
+// backend/p2pmd/server.mjs), a page to a sheet of A4, each page as PeerSky
+// Desktop prints it: its size, margins, columns and footer are fixed on the
+// page, so the PDF has the same pages on an iPhone and on Android. The page
+// that prints a PDF cannot lay the paper out itself: Android prints with
+// scripts off, and the layout runs in slices that can end after the PDF is
+// taken, so either way the paper came out as a plain note.
 export function createExportedPaperHtml (paperHtml) {
   const pages = String(paperHtml || '')
     .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
@@ -157,6 +160,7 @@ export function createExportedPaperHtml (paperHtml) {
   ${katexCss}
   ${P2PMD_SCIENTIFIC_STYLES}
   @page { size: A4; margin: 0; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   html, body { margin: 0; padding: 0; background: #ffffff; }
   .ieee-page-stack { display: block; }
   .ieee-preview-page {
@@ -168,7 +172,6 @@ export function createExportedPaperHtml (paperHtml) {
     page-break-after: always;
   }
   .ieee-preview-page:last-child { break-after: auto; page-break-after: auto; }
-  .ieee-preview-page-inner { transform: none; }
 </style>
 ${pages}
 `
@@ -339,8 +342,8 @@ export async function readHyperFile ({ url } = {}) {
 }
 
 // A picture on a drive, if it is one: PNG, JPEG, GIF or WebP by its bytes,
-// within the size cap.
-async function readImageFile (drive, pathname, timeout) {
+// within the size cap, and with svg an SVG drawing with no script in it.
+async function readImageFile (drive, pathname, timeout, { svg = false } = {}) {
   const entry = await drive.entry(pathname, { timeout })
 
   if (!entry?.value.blob) {
@@ -368,7 +371,7 @@ async function readImageFile (drive, pathname, timeout) {
     }
   }
 
-  const contentType = detectImageContentType(file)
+  const contentType = detectImageContentType(file) || (svg && isPlainSvg(file) ? 'image/svg+xml' : null)
   if (!contentType) {
     return {
       ok: false,
@@ -422,7 +425,7 @@ export async function readNoteImage ({ url } = {}, options = {}) {
     result = await runOnPublicRuntime(options, async (runtime) => {
       const drive = await runtime.getDrive(target.driveAddress)
       configureHyperReadTimeout(drive, { timeoutMs: NOTE_IMAGE_TIMEOUT_MS })
-      return readImageFile(drive, target.pathname, NOTE_IMAGE_TIMEOUT_MS)
+      return readImageFile(drive, target.pathname, NOTE_IMAGE_TIMEOUT_MS, { svg: true })
     })
   } catch (error) {
     result = { ok: false, status: 504, error: error instanceof Error ? error.message : String(error) }
@@ -530,6 +533,18 @@ function detectImageContentType (bytes) {
   return null
 }
 
+// A chart a desktop dropped into a note is often an SVG, and the phone showed
+// and exported none of them. One is read as a picture when it is a drawing
+// alone: no script, event handler, page inside it or entity, which an <img>
+// would not run anyway. It only ever goes into a note's preview or export as
+// a data: URL in an <img>, never served to a page.
+const SVG_START = /^(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE svg[^>[]*>)*<svg[\s>]/i
+const SVG_UNSAFE = /<script|<foreignobject|<iframe|<embed|<object|<!entity|\son[a-z]+\s*=|javascript:/i
+function isPlainSvg (bytes) {
+  const text = b4a.toString(bytes, 'utf8').replace(/^\ufeff/, '')
+  return SVG_START.test(text.slice(0, 4096)) && !SVG_UNSAFE.test(text)
+}
+
 function hasBytes (bytes, expected) {
   if (bytes.byteLength < expected.length) return false
   return expected.every((value, index) => bytes[index] === value)
@@ -545,8 +560,13 @@ function hasAscii (bytes, offset, expected) {
   return true
 }
 
-export function createPublishedNoteHtml (content, latexModeEnabled) {
-  const rendered = renderP2pmdMarkdown(markdownRenderer, content)
+// A note as a page of its own, for Publish and Export PDF. It looks as the
+// editor's preview does (note-styles.mjs). tableZooms is what the editor
+// measured each table needs to fit a printed page (paperForExport in
+// backend/p2pmd/server.mjs); without it, or when the note's tables are not
+// the ones measured, a wide table's columns share the page.
+export function createPublishedNoteHtml (content, latexModeEnabled, { tableZooms = null } = {}) {
+  let rendered = renderP2pmdMarkdown(markdownRenderer, content)
   const ieee = latexModeEnabled && hasIeeeMarker(content)
   const ieeeScript = ieee
     ? `<script>${ieeeBrowserScript}
@@ -555,6 +575,10 @@ window.P2pmdIeee.render(note, note.innerHTML)
 </script>`
     : ''
   const scriptPolicy = ieee ? " script-src 'unsafe-inline';" : ''
+  const zooms = ieee ? null : cleanTableZooms(tableZooms)
+  const fitted = zooms !== null && zooms.length === (rendered.match(/<table>/g) || []).length
+  if (fitted) rendered = withTableZooms(rendered, zooms)
+  const noteClass = ieee ? '' : ` class="p2pmd-note${fitted ? ' p2pmd-note--fitted' : ''}"`
 
   return `<!doctype html>
 <meta charset="utf-8" />
@@ -564,101 +588,22 @@ window.P2pmdIeee.render(note, note.innerHTML)
 <style>
   ${katexCss}
   ${P2PMD_SCIENTIFIC_STYLES}
+  ${P2PMD_NOTE_STYLES}
+  @page { margin: ${NOTE_PAGE_MARGIN}; }
   body {
     background: #ffffff;
     color: #111111;
-    font-family: sans-serif;
-    line-height: 1.5;
     margin: 0;
-    padding: 32px 38px;
-  }
-  img {
-    display: block;
-    height: auto;
-    margin: 16px 0;
-    max-width: 100%;
-  }
-  code {
-    background: #f2f2f2;
-    border-radius: 4px;
-    padding: 2px 4px;
-  }
-  pre {
-    background: #f7f7f7;
-    border-radius: 8px;
-    overflow: auto;
-    padding: 14px;
-  }
-  pre code {
-    background: transparent;
-    padding: 0;
-  }
-  /* Nothing styled tables, so a table printed as loose words with nothing
-     between its rows and columns. */
-  table {
-    border-collapse: collapse;
-    margin: 16px 0;
-    max-width: 100%;
-  }
-  /* Words stay whole. Breaking anywhere let a timesheet's Date and Time
-     columns shrink to a letter a line ("Da/te", "8:/00/A/M") so its Task
-     column could take the page. Each column keeps room for a short time or
-     date, and a long column wraps between its words. */
-  th,
-  td {
-    border: 1px solid #c9ccd1;
-    min-width: 7ch;
-    overflow-wrap: break-word;
-    padding: 6px 10px;
-    text-align: left;
-    vertical-align: top;
-  }
-  /* A link or code can be one long word. Only that breaks anywhere, so the
-     table still fits the page. */
-  th a,
-  th code,
-  td a,
-  td code {
-    overflow-wrap: anywhere;
-  }
-  /* On a screen a table too wide for it scrolls sideways. On paper there is
-     no scrolling, so a wide table was cut off at the page's edge: there its
-     columns share the page, and a word that is still too long breaks. */
-  @media screen {
-    table {
-      display: block;
-      overflow-x: auto;
-    }
+    padding: 32px;
   }
   @media print {
-    table {
-      table-layout: fixed;
-      width: 100%;
+    body {
+      box-sizing: border-box;
+      width: ${NOTE_PAGE_WIDTH}px;
     }
-    th,
-    td {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-  }
-  th {
-    background: #f2f3f5;
-    font-weight: 700;
-  }
-  thead {
-    display: table-header-group;
-  }
-  tr {
-    break-inside: avoid;
-  }
-  blockquote {
-    border-left: 3px solid #c9ccd1;
-    color: #444444;
-    margin: 16px 0;
-    padding: 2px 0 2px 14px;
   }
 </style>
-<main id="note">${rendered}</main>
+<main id="note"${noteClass}>${rendered}</main>
 ${ieeeScript}
 `
 }

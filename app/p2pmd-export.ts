@@ -16,6 +16,11 @@ export {
 
 // A4 in points: a research paper is laid out a page to a sheet of it.
 const A4 = { width: 595, height: 842 }
+// Any other note prints on Letter with .4in margins, as on a computer. An
+// iPhone takes them from here; Android, which leaves this out, from the
+// note's @page (backend/p2pmd/note-styles.mjs). A second page started at
+// the very edge of the paper.
+const NOTE_MARGINS = { left: 28.8, right: 28.8, top: 28.8, bottom: 28.8 }
 
 /**
  * Hands an exported note to the share sheet, where it can be saved to Files,
@@ -29,7 +34,7 @@ export async function shareP2pmdExport (html: string, fileName: string, kind: 'p
   try {
     if (target.exists) target.delete()
     if (kind === 'pdf') {
-      const printed = await printToFileAsync({ html, ...(paper === 'a4' && A4) })
+      const printed = await printToFileAsync({ html, ...(paper === 'a4' ? A4 : { margins: NOTE_MARGINS }) })
       new File(printed.uri).move(target)
     } else {
       target.create()

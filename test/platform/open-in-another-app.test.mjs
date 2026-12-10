@@ -34,7 +34,7 @@ test('a file goes to another app by its own name', () => {
 
 test('the named copy goes with Remove my data and Clear all P2P data', () => {
   const save = read('app/peerchat/media-save.ts')
-  assert.match(save, /\['peerchat-save', 'ImageManipulator', 'ImagePicker', 'DocumentPicker', OPEN_COPIES_FOLDER\]/)
+  assert.match(save, /\['peerchat-save', 'ImageManipulator', 'ImagePicker', 'DocumentPicker', OPEN_COPIES_FOLDER, 'ai-chat-pictures', 'ai-picture-save'\]/)
   assert.equal(OPEN_COPIES_FOLDER, 'peersky-open')
 })
 

@@ -1,6 +1,6 @@
 # PeerSky Terms of Use
 
-Last updated: November 30, 2026
+Last updated: December 3, 2026
 
 PeerSky is a free, open source browser from P2P Labs, with PeerChat, P2PMD and
 PeerTunes built in. By using it you agree to these terms. They are short on
@@ -46,6 +46,31 @@ to share.
 Opening a drive shares it too. While a drive is open, PeerSky passes the parts
 of it on your phone to other people who open the same drive, as peer-to-peer
 apps do. Open and keep only what you have the right to share.
+
+## Local AI
+
+Local AI runs language models on this phone and on your own devices. Its
+answers can be wrong, so check anything that matters before you rely on it.
+Turn AI off in Settings, Local AI and none of it runs.
+
+Your questions run on this phone or on your own devices in your AI mesh. They
+go to strangers' devices only if you turn on Use public devices when mine
+can't in Settings, Local AI, which is off until you do, and then only when
+none of your own devices can answer. A stranger's device that answers reads
+your question and the chat before it and can see your IP address, and nothing
+proves its answer is honest. Chats with a file, a picture or your AI memory,
+Local AI in P2PMD, agents and pages that use the AI stay on your own devices.
+Strangers' questions run on this phone only if you turn on Run requests for
+others, also off until you do. What each device sees is in the
+[Privacy Policy](PRIVACY.md#the-ai-mesh).
+
+Report, under each answer and picture in AI Chat and beside what Local AI
+wrote in P2PMD, opens an email to us with what was asked and what it made. We
+read every one.
+
+Don't use Local AI to make anything the PeerChat rules above forbid, anything
+illegal, or anything meant to harm, deceive or impersonate someone. What you
+make with it is yours, and you are responsible for it.
 
 ## Copyright
 

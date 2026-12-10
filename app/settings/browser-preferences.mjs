@@ -23,6 +23,9 @@ export const DEFAULT_BROWSER_PREFERENCES = {
   language: SYSTEM_LANGUAGE,
   publishingSites: {},
   searchEngine: 'duckduckgo',
+  // What the search engine was last set for, AI on or off
+  // (searchEngineForAI).
+  searchEngineAI: '',
   searchSuggestionsEnabled: true,
   showFullAddress: false,
   theme: 'system',
@@ -32,6 +35,7 @@ export const DEFAULT_BROWSER_PREFERENCES = {
 }
 
 export const ADDRESS_BAR_POSITIONS = ['top', 'bottom']
+export const AI_SEARCH_STATES = ['', 'on', 'off', 'moved']
 export const PUBLISHING_DECISIONS = ['allow', 'block']
 export const MAX_PUBLISHING_SITES = 200
 export const BROWSER_THEMES = ['system', 'light', 'dark']
@@ -87,6 +91,9 @@ export function parseBrowserPreferences (serialized) {
     searchEngine: SEARCH_ENGINES.some((engine) => engine.id === value?.searchEngine)
       ? value.searchEngine
       : DEFAULT_BROWSER_PREFERENCES.searchEngine,
+    searchEngineAI: AI_SEARCH_STATES.includes(value?.searchEngineAI)
+      ? value.searchEngineAI
+      : DEFAULT_BROWSER_PREFERENCES.searchEngineAI,
     searchSuggestionsEnabled: typeof value?.searchSuggestionsEnabled === 'boolean'
       ? value.searchSuggestionsEnabled
       : DEFAULT_BROWSER_PREFERENCES.searchSuggestionsEnabled,
@@ -104,6 +111,26 @@ export function parseBrowserPreferences (serialized) {
       ? value.youtubeAdBlockingEnabled
       : DEFAULT_BROWSER_PREFERENCES.youtubeAdBlockingEnabled
   }
+}
+
+/**
+ * With AI off, DuckDuckGo's AI answers go too: DuckDuckGo moves to its search
+ * without AI, and back when AI is on again, if it was AI off that moved it.
+ * An engine the person picks is left as it is: picking one sets searchEngineAI
+ * to whether AI is on then. searchEngineAI says what the engine was last set
+ * for: '' never, 'on', 'off', or 'moved' (off, and moved from DuckDuckGo).
+ * Returns the preferences to change, {} for none.
+ */
+export function searchEngineForAI ({ searchEngine, searchEngineAI } = {}, on) {
+  const state = AI_SEARCH_STATES.includes(searchEngineAI) ? searchEngineAI : ''
+  if (on) {
+    if (state === 'on') return {}
+    if (state === 'moved' && searchEngine === 'duckduckgo-noai') return { searchEngine: 'duckduckgo', searchEngineAI: 'on' }
+    return { searchEngineAI: 'on' }
+  }
+  if (state === 'off' || state === 'moved') return {}
+  if (searchEngine === 'duckduckgo') return { searchEngine: 'duckduckgo-noai', searchEngineAI: 'moved' }
+  return { searchEngineAI: 'off' }
 }
 
 /**

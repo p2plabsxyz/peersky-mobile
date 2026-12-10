@@ -255,6 +255,10 @@ export function createPeerTunesLanguageScript ({ language, strings } = {}) {
 // the side buttons do, and gets back { volume } from 0 to 1, or null when there
 // is no volume to set (a simulator). An answer that never comes is null after
 // VOLUME_ANSWER_MS, so the wheel cannot stay waiting.
+//
+// follow(true) while Now Playing is open: the app then tells the page each time
+// the phone's volume moves some other way, the side buttons say, with a
+// peersky-volume event whose detail is { volume }.
 const VOLUME_ANSWER_MS = 2000
 export const PEERTUNES_VOLUME_BRIDGE_SCRIPT = `(function () {
   var pending = {};
@@ -264,6 +268,12 @@ export const PEERTUNES_VOLUME_BRIDGE_SCRIPT = `(function () {
     if (!resolve) return;
     delete pending[id];
     resolve(value && typeof value === 'object' ? value : null);
+  };
+  window.__peerskyVolumeMoved = function (value) {
+    if (typeof value !== 'number' || !isFinite(value)) return;
+    window.dispatchEvent(new CustomEvent('peersky-volume', {
+      detail: { volume: Math.min(1, Math.max(0, value)) }
+    }));
   };
   window.peerskyVolume = {
     change: function (step) {
@@ -278,6 +288,13 @@ export const PEERTUNES_VOLUME_BRIDGE_SCRIPT = `(function () {
           step: Number(step) || 0
         }));
       });
+    },
+    follow: function (on) {
+      if (!window.ReactNativeWebView) return;
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'peertunes-volume-follow',
+        on: on === true
+      }));
     }
   };
 })(); true;`
@@ -298,6 +315,18 @@ export function parsePeerTunesVolumeRequest (raw) {
   }
 }
 
+// Whether the page's Now Playing wants to follow the phone's volume: true or
+// false, or null when the message is not about that.
+export function parsePeerTunesVolumeFollow (raw) {
+  try {
+    const parsed = JSON.parse(String(raw || ''))
+    if (parsed?.type !== 'peertunes-volume-follow' || typeof parsed.on !== 'boolean') return null
+    return parsed.on
+  } catch {
+    return null
+  }
+}
+
 // What goes back to the page for a volume request: the phone's volume, or
 // null when native had none to give.
 export function createPeerTunesVolumeAnswerScript (requestId, volume) {
@@ -305,6 +334,19 @@ export function createPeerTunesVolumeAnswerScript (requestId, volume) {
     ? { volume: Math.min(1, Math.max(0, volume)) }
     : null
   return `window.__peerskyResolveVolume && window.__peerskyResolveVolume(${serializeScanResult(requestId)}, ${serializeScanResult(answer)}); true;`
+}
+
+// The phone's volume moved some other way while Now Playing follows it. Null
+// for anything that is not a volume from 0 to 1.
+export function createPeerTunesVolumeMovedScript (volume) {
+  if (typeof volume !== 'number' || !Number.isFinite(volume)) return null
+  return `window.__peerskyVolumeMoved && window.__peerskyVolumeMoved(${Math.min(1, Math.max(0, volume))}); true;`
+}
+
+// Native follows the phone's volume only while all of these hold: Now Playing
+// asked for it, PeerTunes is the tab on screen, and the app is in front.
+export function shouldFollowPeerTunesVolume ({ pageFollows, visible, active }) {
+  return pageFollows === true && visible === true && active === true
 }
 
 /**

@@ -180,6 +180,7 @@ test('a corrupt record is replaced rather than thrown', async () => {
 
 const router = await readFile(new URL('../../backend/rpc/router.mjs', import.meta.url), 'utf8')
 const linkDevice = await readFile(new URL('../../backend/backup/link-device.mjs', import.meta.url), 'utf8')
+const runtime = await readFile(new URL('../../backend/hyper/runtime.mjs', import.meta.url), 'utf8')
 
 function bodyOf (source, signature) {
   const start = source.indexOf(signature)
@@ -217,8 +218,12 @@ test('removing an identity leaves the app usable, not half dead', () => {
   // desktop, and keeping them without the identity leaves data the user
   // thinks they deleted.
   assert.match(handler, /return withStoresClosed\(async \(\) => \{/)
-  assert.match(handler, /for \(const target of \[storagePath, syncedPrivatePath\]\)/)
-  assert.match(handler, /rmSync\(target, \{ recursive: true, force: true \}\)/)
+  assert.match(handler, /removeAllData\(\[storagePath, syncedPrivatePath\]\)/)
+  // AI goes with the stores (hyper/runtime.mjs), so a model downloading or
+  // in use is let go before its files are removed.
+  const closed = bodyOf(linkDevice, 'function withStoresClosed (task)')
+  assert.ok(closed.indexOf('closeHyperRuntime()') < closed.indexOf('task()'))
+  assert.match(bodyOf(runtime, 'export async function closeHyperRuntime'), /closeAIMesh\(\)/)
   // iOS cannot be made to quit, so the runtime has to come back up on fresh
   // storage or the app sits there with nothing running. The stores reopen as
   // the removal finishes.

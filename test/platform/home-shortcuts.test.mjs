@@ -61,6 +61,9 @@ describe('quick actions on the app icon', () => {
   // The widgets: a search, an app from the row, a bookmark.
   test('reads what a widget opens, and only an address it may open', () => {
     assert.deepEqual(parseHomeShortcut('peersky://shortcut/search'), { name: 'search' })
+    // The Local AI widget's one link, with nothing after it.
+    assert.deepEqual(parseHomeShortcut('peersky://shortcut/local-ai'), { name: 'local-ai' })
+    assert.equal(parseHomeShortcut('peersky://shortcut/local-ai?q=hi'), null)
     // As the widget writes it: everything but the unreserved characters.
     const widgetLink = (target) => `peersky://shortcut/open?url=${encodeURIComponent(target).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`
     for (const target of [
@@ -231,6 +234,12 @@ describe('quick actions on the app icon', () => {
     // The search widget: a start page tab will do, and the cursor goes in.
     assert.match(app, /shortcut\?\.name === 'search'\) \{[\s\S]{0,260}if \(browserSource\.kind !== 'home' \|\| isIncognitoTab\(browserTabsStateRef\.current\.activeTabId\)\) \{\s+onBrowserNewTab\(\)\s+\}\s+setBrowserAddressFocusRequest\(\(count\) => count \+ 1\)/)
     assert.match(app, /shortcut\?\.name === 'open' && shortcut\.target\) \{\s+setBrowserSettingsVisible\(false\)\s+openWidgetTarget\(shortcut\.target\)/)
+    // The Local AI widget: AI Chat in its tab with the cursor in its message
+    // box, by the app's own address for it, or Settings > Local AI while AI
+    // is off, never a screen that can do nothing.
+    assert.match(app, /shortcut\?\.name === 'local-ai'\) \{[^}]*if \(isAISettingOn\(\)\) \{\s+setBrowserSettingsVisible\(false\)\s+openWidgetTarget\(getRuntimeAppUrl\('ai'\)\)\s+setAiFocusRequest\(\(count\) => count \+ 1\)\s+\} else \{\s+setBrowserSettingsInitialPage\('ai'\)\s+setBrowserSettingsVisible\(true\)/)
+    assert.match(app, /\(shortcut\?\.name === 'local-ai' && isAISettingOn\(\) && needsWorklet\(getRuntimeAppUrl\('ai'\)\)\)/)
+    assert.match(app, /<AIChatScreen[\s\S]{0,900}focusRequest=\{aiFocusRequest\}/)
     // A new tab loads its address as given, so "example.com" failed to load
     // until it went through the address bar's rules first.
     assert.match(app, /const target = normalizeBrowserAddress\(\s+value,/)
@@ -275,8 +284,9 @@ describe('a page in PeerSky', () => {
       for (const [, , props] of source.matchAll(/^( *)<WebView\b([\s\S]*?)^\1\/>/gm)) webViews.push({ file, props })
     }
     // The tabs, P2PMD, the picture preview, the reader, the folder viewer,
-    // PeerTunes, the picture check and the one that clears browser data.
-    assert.equal(webViews.length, 8)
+    // PeerTunes, the picture check, the one that clears browser data and
+    // AI Chat's site card.
+    assert.equal(webViews.length, 9)
     for (const { file, props } of webViews) {
       assert.match(props, /\soriginWhitelist=\{\['\*'\]\}\n/, file)
     }

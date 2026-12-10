@@ -134,12 +134,19 @@ jobs:
           echo "NDK install failed after 3 attempts" >&2
           exit 1
 
+      # With the AAR in place the voice module compiles against sherpa-onnx,
+      # as a release does. The script checks its SHA-256.
+      - name: Fetch the voice engine
+        run: node scripts/fetch-voice-android.mjs
+
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
 
+      # A download Maven Central turns away (429) is tried again; a compile
+      # error stops at once.
       - name: Compile Android native integration
         working-directory: android
-        run: ./gradlew :app:compileDebugKotlin
+        run: bash ../scripts/gradle-retry.sh :app:compileDebugKotlin
 
   ios-content-blocking:
     runs-on: macos-26
@@ -163,6 +170,19 @@ jobs:
 
       - name: Bundle Bare runtime
         run: npm run bundle:bare
+
+      # sherpa-onnx for voice mode, built from its pinned source with the
+      # runner's CMake (about ten minutes), then kept until the script changes.
+      - name: Restore the voice engine
+        id: voice-engine
+        uses: actions/cache@v4
+        with:
+          path: modules/peersky-voice/ios/Frameworks
+          key: voice-ios-${{ runner.os }}-${{ hashFiles('scripts/build-voice-ios.sh') }}
+
+      - name: Build the voice engine
+        if: steps.voice-engine.outputs.cache-hit != 'true'
+        run: scripts/build-voice-ios.sh
 
       - name: Generate iOS project
         run: npx expo prebuild --platform ios --no-install

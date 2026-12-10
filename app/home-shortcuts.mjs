@@ -4,13 +4,15 @@
 // opened with.
 export const HOME_SHORTCUTS = Object.freeze(['paste', 'new-tab', 'incognito', 'app-icon'])
 
-// "search" puts the cursor in the address bar. "open" carries an address in
-// its url parameter: an app from the widget's row, a bookmark, PeerTunes, the
-// P2P sites. The rest are the lock screen buttons, each done straight away:
+// "search" puts the cursor in the address bar. "local-ai" is the Local AI
+// widget: AI Chat with its message box ready, or Settings > Local AI while
+// AI is off. "open" carries an address in its url parameter: an app from the
+// widget's row, a bookmark, PeerTunes, the P2P sites. The rest are the lock
+// screen buttons, each done straight away:
 // "private-search" is search in a new incognito tab, "burn" burns the tabs,
 // "bookmarks" opens them, and "clear-p2p-data" clears all P2P data without
 // asking first.
-const WIDGET_SHORTCUTS = Object.freeze(['search', 'open', 'private-search', 'burn', 'bookmarks', 'clear-p2p-data'])
+const WIDGET_SHORTCUTS = Object.freeze(['search', 'local-ai', 'open', 'private-search', 'burn', 'bookmarks', 'clear-p2p-data'])
 
 // Burn and Clear all P2P data cannot be undone, and any app or web page can
 // open a peersky:// link. So their lock screen buttons add a key of this

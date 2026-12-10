@@ -3,6 +3,8 @@
 #import <React/RCTBridgeModule.h>
 #import <React/RCTEventEmitter.h>
 #import <React/RCTUtils.h>
+#import <math.h>
+#import <os/log.h>
 
 // Whether sound is going somewhere wireless: Bluetooth, AirPlay or a car.
 // PeerTunes shows its Bluetooth mark from this, because a WebView cannot see
@@ -16,23 +18,130 @@
 // And it moves the phone's volume for the PeerTunes wheel on Now Playing. iOS
 // plays a song in a WebView at full volume whatever the page sets, so the wheel
 // did nothing while a song played. An app sets the volume through the slider of
-// an MPVolumeView in a window, as the side buttons would. The view goes in only
-// while the wheel turns: while it is in the window, iOS shows no volume pill
-// for the side buttons either. A simulator has no volume, and its MPVolumeView
-// no slider, so the answer there is null and the page keeps the song's volume.
+// an MPVolumeView in a window, as the side buttons would. The view is hidden,
+// so the phone still shows its own volume pill, for the wheel and the side
+// buttons alike.
+//
+// Where the volume is comes from that slider too, not from
+// AVAudioSession.outputVolume: since iOS 18 outputVolume can keep an old value
+// in an app whose own audio session is not playing, and PeerTunes plays in
+// WebKit's. While Now Playing is open the view stays in the window and the bar
+// follows the slider, so the side buttons move it as well.
+//
+// A simulator has no volume, and its MPVolumeView no slider, so the answer
+// there is null and the page keeps the song's volume.
+//
+// Each turn and each move it hears goes to the device log as "PeerTunes
+// volume", which Console on a Mac shows with the iPhone connected. It stays on
+// the phone.
 @interface PeerSkyAudioRoute : RCTEventEmitter <RCTBridgeModule>
 @end
 
 static NSString *const PeerSkyMediaCommandName = @"PeerSkyMediaCommand";
+// The phone's volume moved by something other than the wheel: the side
+// buttons, Control Center, or a turn the phone did not take.
+static NSString *const PeerSkyVolumeChangedName = @"PeerSkyVolumeChanged";
 
-// How long the volume view stays in the window after the last turn.
+// How long the volume view stays in the window after the last turn, when Now
+// Playing is not following the volume.
 static const NSTimeInterval PeerSkyVolumeViewSeconds = 3.0;
-// A slider just put in a window can miss a value set straight away.
-static const NSTimeInterval PeerSkyVolumeViewSettleSeconds = 0.15;
-// How long the volume this module set counts over the system's reading, which
-// catches up a moment later. Without it, quick turns started from the old
-// volume and steps were lost.
-static const NSTimeInterval PeerSkyVolumeSetSeconds = 1.0;
+// A volume view just put in a window can have no slider yet, so look again this
+// often, this many times, before answering that there is none. Once there was
+// none (a simulator), later turns look once, so the wheel does not lag.
+static const NSTimeInterval PeerSkyVolumeSliderRetrySeconds = 0.05;
+static const NSUInteger PeerSkyVolumeSliderTries = 10;
+// Its slider shows 0 until it has heard the phone's volume, so it is read only
+// after this long in the window.
+static const NSTimeInterval PeerSkyVolumeViewSettleSeconds = 0.25;
+// How often the bar on Now Playing looks at the phone's volume.
+static const NSTimeInterval PeerSkyVolumeFollowSeconds = 0.25;
+
+// The volume math below has no UIKit in it, so
+// test/platform/peertunes-volume.test.mjs builds it as plain C.
+// volume math begins
+// How long a value the wheel set counts over the slider's reading, which can
+// still show an earlier one for a moment after a quick turn.
+static const double PeerSkyVolumeSetSeconds = 1.0;
+// Readings this close are the same volume.
+static const float PeerSkyVolumeSameDelta = 0.01f;
+#define PEERSKY_VOLUME_MARKS 8
+
+// A value the wheel set, or the reading a series of turns started from, and
+// when, in seconds on one clock.
+typedef struct {
+  float value;
+  double at;
+} PeerSkyVolumeMark;
+
+// Where the volume now came from.
+enum {
+  // The last value the wheel set, which the slider may not show yet.
+  PeerSkyVolumeFromTurn = 0,
+  // The slider, with no turn in the last PeerSkyVolumeSetSeconds.
+  PeerSkyVolumeFromSlider = 1,
+  // The slider, moved by something other than the wheel: the side buttons,
+  // Control Center, or a turn the phone did not take.
+  PeerSkyVolumeFromOutside = 2
+};
+
+// The phone's volume now, from the slider's reading and the marks, oldest
+// first. Within PeerSkyVolumeSetSeconds of the last turn, a reading of any
+// marked value means the last one: after quick turns the slider can still show
+// an earlier value for a moment. A reading of anything else wins.
+static float PeerSkyVolumeNow(float reading, const PeerSkyVolumeMark *marks, int count, double now, int *from)
+{
+  *from = PeerSkyVolumeFromSlider;
+  if (count <= 0 || now - marks[count - 1].at >= PeerSkyVolumeSetSeconds) return reading;
+  for (int i = 0; i < count; i++) {
+    if (now - marks[i].at < PeerSkyVolumeSetSeconds && fabsf(reading - marks[i].value) <= PeerSkyVolumeSameDelta) {
+      *from = PeerSkyVolumeFromTurn;
+      return marks[count - 1].value;
+    }
+  }
+  *from = PeerSkyVolumeFromOutside;
+  return reading;
+}
+
+// Where a turn by step lands, from 0 to 1.
+static float PeerSkyVolumeStep(float from, double step)
+{
+  float to = from + (float)step;
+  if (!(to > 0.0f)) return 0.0f;
+  return to < 1.0f ? to : 1.0f;
+}
+
+// Adds a mark and answers how many there are, dropping the oldest when full.
+static int PeerSkyVolumeAddMark(PeerSkyVolumeMark *marks, int count, float value, double at)
+{
+  if (count >= PEERSKY_VOLUME_MARKS) {
+    for (int i = 1; i < PEERSKY_VOLUME_MARKS; i++) marks[i - 1] = marks[i];
+    count = PEERSKY_VOLUME_MARKS - 1;
+  }
+  marks[count].value = value;
+  marks[count].at = at;
+  return count + 1;
+}
+
+// The marks after a turn from one volume to another. A move from outside
+// clears the old ones. A series that starts from the slider marks the reading
+// it started from too, which the slider can still show a moment later.
+static int PeerSkyVolumeMarkTurn(PeerSkyVolumeMark *marks, int count, int from, float start, float to, double now)
+{
+  if (from == PeerSkyVolumeFromOutside) count = 0;
+  if (from != PeerSkyVolumeFromTurn) count = PeerSkyVolumeAddMark(marks, count, start, now);
+  return PeerSkyVolumeAddMark(marks, count, to, now);
+}
+// volume math ends
+
+static os_log_t PeerSkyVolumeLog(void)
+{
+  static os_log_t log;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    log = os_log_create("xyz.p2plabs.peersky", "volume");
+  });
+  return log;
+}
 
 static UISlider *PeerSkyFindSlider(UIView *view)
 {
@@ -47,9 +156,17 @@ static UISlider *PeerSkyFindSlider(UIView *view)
 @implementation PeerSkyAudioRoute
 {
   MPVolumeView *_volumeView;
+  CFAbsoluteTime _volumeViewAt;
   NSUInteger _volumeTurns;
-  float _volumeSet;
-  CFAbsoluteTime _volumeSetAt;
+  PeerSkyVolumeMark _volumeMarks[PEERSKY_VOLUME_MARKS];
+  int _volumeMarkCount;
+  BOOL _following;
+  BOOL _sliderMissing;
+  NSTimer *_followTimer;
+  // What the page was last told, NAN before it was told anything. The first
+  // look after the app starts only notes the volume: Now Playing reads it.
+  float _volumeShown;
+  BOOL _listening;
 }
 
 RCT_EXPORT_MODULE(PeerSkyAudioRoute)
@@ -59,9 +176,17 @@ RCT_EXPORT_MODULE(PeerSkyAudioRoute)
   return NO;
 }
 
+- (instancetype)init
+{
+  if ((self = [super init])) {
+    _volumeShown = NAN;
+  }
+  return self;
+}
+
 - (NSArray<NSString *> *)supportedEvents
 {
-  return @[PeerSkyMediaCommandName];
+  return @[PeerSkyMediaCommandName, PeerSkyVolumeChangedName];
 }
 
 - (void)startObserving
@@ -70,11 +195,24 @@ RCT_EXPORT_MODULE(PeerSkyAudioRoute)
                                            selector:@selector(handleMediaCommand:)
                                                name:PeerSkyMediaCommandName
                                              object:nil];
+  _listening = YES;
 }
 
 - (void)stopObserving
 {
   [[NSNotificationCenter defaultCenter] removeObserver:self name:PeerSkyMediaCommandName object:nil];
+  _listening = NO;
+}
+
+- (void)invalidate
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    self->_following = NO;
+    [self->_followTimer invalidate];
+    self->_followTimer = nil;
+    [self->_volumeView removeFromSuperview];
+  });
+  [super invalidate];
 }
 
 - (void)handleMediaCommand:(NSNotification *)notification
@@ -110,57 +248,146 @@ RCT_EXPORT_METHOD(changeVolume:(double)step
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 {
+  if (!isfinite(step)) step = 0;
+  step = MIN(1.0, MAX(-1.0, step));
   dispatch_async(dispatch_get_main_queue(), ^{
-    BOOL settling = self->_volumeView.window == nil;
-    UISlider *slider = [self volumeSlider];
-    if (!slider) {
-      resolve([NSNull null]);
-      return;
-    }
-    NSTimeInterval wait = settling ? PeerSkyVolumeViewSettleSeconds : 0;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    [self withVolumeSlider:^(UISlider *slider) {
+      if (!slider) {
+        os_log(PeerSkyVolumeLog(), "PeerTunes volume: no volume slider, so the song's own volume moves");
+        resolve([NSNull null]);
+        return;
+      }
       resolve(@([self moveVolume:slider by:step]));
       [self removeVolumeViewLater];
-    });
+    } tries:self->_sliderMissing ? 1 : PeerSkyVolumeSliderTries];
   });
+}
+
+// Now Playing is open, PeerTunes is on screen and the app in front: the bar
+// follows the phone's volume until this is called with NO.
+RCT_EXPORT_METHOD(followVolume:(BOOL)on)
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (on == self->_following) return;
+    self->_following = on;
+    [self->_followTimer invalidate];
+    self->_followTimer = nil;
+    if (!on) {
+      [self removeVolumeViewLater];
+      return;
+    }
+    // A volume that moved while nothing followed it shows on the first look.
+    [self withVolumeSlider:^(UISlider *slider) {
+      if (!slider || !self->_following || self->_followTimer) return;
+      __weak PeerSkyAudioRoute *weakSelf = self;
+      self->_followTimer = [NSTimer timerWithTimeInterval:PeerSkyVolumeFollowSeconds repeats:YES block:^(NSTimer *timer) {
+        [weakSelf followTick];
+      }];
+      [[NSRunLoop mainRunLoop] addTimer:self->_followTimer forMode:NSRunLoopCommonModes];
+      [self followTick];
+    } tries:self->_sliderMissing ? 1 : PeerSkyVolumeSliderTries];
+  });
+}
+
+- (void)followTick
+{
+  if (!_following || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+  if (!_volumeView.window) [self putVolumeViewInWindow];
+  CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  UISlider *slider = PeerSkyFindSlider(_volumeView);
+  if (!slider || now - _volumeViewAt < PeerSkyVolumeViewSettleSeconds) return;
+  float reading = slider.value;
+  int from = PeerSkyVolumeFromSlider;
+  float volume = PeerSkyVolumeNow(reading, _volumeMarks, _volumeMarkCount, now, &from);
+  // A value the wheel set before means nothing once the volume moved otherwise.
+  if (from == PeerSkyVolumeFromOutside) _volumeMarkCount = 0;
+  if (isnan(_volumeShown)) {
+    _volumeShown = volume;
+    return;
+  }
+  if (fabsf(volume - _volumeShown) < 0.001f) return;
+  _volumeShown = volume;
+  os_log(PeerSkyVolumeLog(), "PeerTunes volume: now %.3f (slider %.3f, outputVolume %.3f)",
+         volume, reading, [AVAudioSession sharedInstance].outputVolume);
+  if (_listening) [self sendEventWithName:PeerSkyVolumeChangedName body:@(volume)];
 }
 
 - (float)moveVolume:(UISlider *)slider by:(double)step
 {
   CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-  float from = now - _volumeSetAt < PeerSkyVolumeSetSeconds
-    ? _volumeSet
-    : [AVAudioSession sharedInstance].outputVolume;
-  if (step == 0) return from;
-  float to = MIN(1.0f, MAX(0.0f, from + (float)step));
+  float reading = slider.value;
+  int from = PeerSkyVolumeFromSlider;
+  float start = PeerSkyVolumeNow(reading, _volumeMarks, _volumeMarkCount, now, &from);
+  if (step == 0) {
+    if (from == PeerSkyVolumeFromOutside) _volumeMarkCount = 0;
+    _volumeShown = start;
+    os_log(PeerSkyVolumeLog(), "PeerTunes volume: read %.3f (slider %.3f, outputVolume %.3f)",
+           start, reading, [AVAudioSession sharedInstance].outputVolume);
+    return start;
+  }
+  float to = PeerSkyVolumeStep(start, step);
   [slider setValue:to animated:NO];
   [slider sendActionsForControlEvents:UIControlEventValueChanged];
-  _volumeSet = to;
-  _volumeSetAt = now;
+  _volumeMarkCount = PeerSkyVolumeMarkTurn(_volumeMarks, _volumeMarkCount, from, start, to, now);
+  _volumeShown = to;
+  os_log(PeerSkyVolumeLog(), "PeerTunes volume: turn %+.2f from %.3f to %.3f (slider was %.3f, outputVolume %.3f)",
+         step, start, to, reading, [AVAudioSession sharedInstance].outputVolume);
   return to;
 }
 
-// The slider of the volume view, put in the key window, out of sight.
-- (UISlider *)volumeSlider
+// Hands over the volume view's slider once it can be read, or nil when there
+// is none: a simulator, or no window to put the view in.
+- (void)withVolumeSlider:(void (^)(UISlider *slider))done tries:(NSUInteger)tries
+{
+  if (![self putVolumeViewInWindow]) {
+    done(nil);
+    return;
+  }
+  UISlider *slider = PeerSkyFindSlider(_volumeView);
+  if (!slider) {
+    if (tries > 1) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PeerSkyVolumeSliderRetrySeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self withVolumeSlider:done tries:tries - 1];
+      });
+      return;
+    }
+    [_volumeView removeFromSuperview];
+    _sliderMissing = YES;
+    done(nil);
+    return;
+  }
+  _sliderMissing = NO;
+  NSTimeInterval wait = PeerSkyVolumeViewSettleSeconds - (CFAbsoluteTimeGetCurrent() - _volumeViewAt);
+  if (wait > 0) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      [self withVolumeSlider:done tries:tries];
+    });
+    return;
+  }
+  done(slider);
+}
+
+// The volume view, hidden in the key window, out of sight.
+- (BOOL)putVolumeViewInWindow
 {
   if (!_volumeView) {
     _volumeView = [[MPVolumeView alloc] initWithFrame:CGRectMake(-2000, -2000, 160, 40)];
+    _volumeView.hidden = YES;
+    _volumeView.userInteractionEnabled = NO;
   }
-  if (!_volumeView.window) {
-    UIWindow *window = RCTKeyWindow();
-    if (!window) return nil;
-    [window addSubview:_volumeView];
-  }
-  UISlider *slider = PeerSkyFindSlider(_volumeView);
-  if (!slider) [_volumeView removeFromSuperview];
-  return slider;
+  if (_volumeView.window) return YES;
+  UIWindow *window = RCTKeyWindow();
+  if (!window) return NO;
+  [window addSubview:_volumeView];
+  _volumeViewAt = CFAbsoluteTimeGetCurrent();
+  return YES;
 }
 
 - (void)removeVolumeViewLater
 {
   NSUInteger turn = ++_volumeTurns;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PeerSkyVolumeViewSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    if (turn == self->_volumeTurns) [self->_volumeView removeFromSuperview];
+    if (turn == self->_volumeTurns && !self->_following) [self->_volumeView removeFromSuperview];
   });
 }
 

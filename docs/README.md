@@ -13,6 +13,7 @@
 
 ## The built-in apps
 
+- [AI](ai-mesh.md): joining the AI mesh a desktop made, and chatting with the models its devices run.
 - [P2PMD](p2pmd.md): collaborative notes and slides.
 - [PeerChat](peerchat.md): rooms, direct messages and moderation.
 - [PeerChat moderation data](../backend/peerchat/MODERATION_DATA.md): where the word lists and the domain blocklist come from.
@@ -79,7 +80,7 @@
   - [x] iPhone
     - PeerSky as the default browser
     - An App Store link opens the App Store, a site sending you there included, after asking unless you tapped it
-    - Home screen widgets: PeerSky, with search, the P2P apps and your bookmarks, and PeerTunes, with what is playing
+    - Home screen widgets: PeerSky, with web search, the P2P apps and your bookmarks; Local AI, the bar that opens AI Chat ready for a question; and PeerTunes, with what is playing
     - Quick actions on the app icon: Paste and Go, New Tab, New Incognito Tab and App Icon
 
 - [x] Customization (Settings > Appearance):
@@ -126,6 +127,8 @@
 
   - [x] Notes you write together, live, over a Holesail tunnel
   - [x] Markdown preview, slides, math with KaTeX, and a two-column research paper preview
+  - [x] Export PDF: a research paper comes out on the same pages PeerSky Desktop prints, with its pictures and SVG charts, and its preview shows those very pages
+  - [x] Any other note looks the same in the preview as in its PDF and published page, with the desktop's fonts, tables and code
   - [x] Templates for a research paper or a technical document
   - [x] Publish a note to `hyper://`
   - [x] The people in a note, who is editing, who wrote each line, and recent edits

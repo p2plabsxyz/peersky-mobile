@@ -8,6 +8,7 @@ import {
 } from './browser-preferences.mjs'
 import { normalizeCustomSearchUrl } from '../browser-shell.mjs'
 import { t } from '../i18n/i18n.mjs'
+import { isAISettingOn } from '../ai/ai-setting'
 
 export type SearchEngine =
   | 'duckduckgo'
@@ -65,6 +66,9 @@ export type BrowserPreferences = {
   language: string
   publishingSites: Record<string, PublishingDecision>
   searchEngine: SearchEngine
+  // '' | 'on' | 'off' | 'moved': what the engine was last set for, AI on or
+  // off (searchEngineForAI in browser-preferences.mjs).
+  searchEngineAI: string
   searchSuggestionsEnabled: boolean
   showFullAddress: boolean
   theme: BrowserTheme
@@ -143,7 +147,8 @@ export function useBrowserPreferences () {
       if (!normalizedUrl) return false
       return updatePreferences({
         customSearchUrl: normalizedUrl,
-        searchEngine: 'custom'
+        searchEngine: 'custom',
+        searchEngineAI: pickedFor()
       })
     },
     setDownloadOnlyOnWifi: (downloadOnlyOnWifi: boolean) => {
@@ -183,8 +188,13 @@ export function useBrowserPreferences () {
         hyperdriveViewerEpoch: nextHyperdriveViewerEpoch(preferencesRef.current.hyperdriveViewerEpoch)
       })
     },
+    // Picked by the person: AI going on or off leaves it as it is.
     setSearchEngine: (searchEngine: SearchEngine) => {
-      return updatePreferences({ searchEngine })
+      return updatePreferences({ searchEngine, searchEngineAI: pickedFor() })
+    },
+    // AI went on or off: the engine follows (searchEngineForAI).
+    setSearchEngineForAI: (patch: { searchEngine?: string, searchEngineAI?: string }) => {
+      return Object.keys(patch).length > 0 ? updatePreferences(patch as Partial<BrowserPreferences>) : true
     },
     setShowFullAddress: (showFullAddress: boolean) => {
       return updatePreferences({ showFullAddress })
@@ -202,6 +212,10 @@ export function useBrowserPreferences () {
       return updatePreferences({ youtubeAdBlockingEnabled })
     }
   }
+}
+
+function pickedFor () {
+  return isAISettingOn() ? 'on' : 'off'
 }
 
 function getPreferencesFile () {

@@ -170,6 +170,10 @@ still needs. The place names the Photos view uses come from
 [GeoNames](https://www.geonames.org) under CC BY 4.0, credited in Settings >
 Licenses.
 
+## window.llm
+
+A `hyper://` page also gets `window.llm`, as on PeerSky Desktop: `isSupported()`, `chat()` and `complete()`, run by the AI on the phone or on the person's devices. The phone asks the person each time the page loads, Allow or Don't allow, before the first prompt goes, and the answer lasts for that load. See [AI mesh](ai-mesh.md#pages-and-p2pmd).
+
 ## What a page can do with hyper://
 
 A page served over `hyper://`, under a drive key or a domain name, or over
@@ -448,13 +452,15 @@ identity record, the key private files are encrypted with, the private drives
 it sent, the list of other devices and their drives, what other devices sent
 that the apps have not taken yet, and the apps' own lists of that data (the
 list is in `backend/hyper/p2p-reset.mjs`). Tabs, bookmarks, history, downloads
-and settings stay, which is what sets it apart from Remove my data from this
-phone in Link Device. Link Device first drops a restore that is waiting and a
-transfer going out, and a note this phone hosts is closed. Everything goes
-into `.peersky-p2p-reset` first and is then deleted, so a clear the app is
-killed in is finished at the next start, before any store opens
-(`backend/main.mjs`). The app shows its restart screen before anything is
-removed, since what is on screen belongs to the identity going.
+and settings stay, and AI Chat's chats, agents and memory with the AI models
+downloaded, which is what sets it apart from Remove my data from this phone in
+Link Device. Only the AI mesh's own keys and meshes go. Link Device first
+drops a restore that is waiting and a transfer going out, and a note this
+phone hosts is closed. Everything goes into `.peersky-p2p-reset` first and is
+then deleted, so a clear the app is killed in is finished at the next start,
+before any store opens (`backend/main.mjs`). The app shows its restart screen
+before anything is removed, since what is on screen belongs to the identity
+going.
 
 ## Implementation
 

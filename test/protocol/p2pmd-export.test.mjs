@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { exportMarkdownDocument, inlineExportImages } from '../../backend/hyper/drive.mjs'
+import { NOTE_PRINT_WIDTH, P2PMD_NOTE_STYLES, cleanTableZooms, noteTableZoom } from '../../backend/p2pmd/note-styles.mjs'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 
@@ -36,32 +37,63 @@ test('a note exports as the page a publish makes, with its pictures inside', asy
 test('a note\'s tables and quotes print with their lines', async () => {
   const result = await exportMarkdownDocument({ content: '| A | B |\n|---|---|\n| 1 | 2 |\n\n> quoted', mode: 'note' }, { readFile: files({}).readFile })
   assert.match(result.html, /<table>/)
-  assert.match(result.html, /th,\s+td \{\s+border: 1px solid #c9ccd1;/)
-  assert.match(result.html, /thead \{\s+display: table-header-group;/)
-  assert.match(result.html, /blockquote \{\s+border-left: 3px solid #c9ccd1;/)
+  assert.match(result.html, /\.p2pmd-note th,\s+\.p2pmd-note td \{\s+border: 1px solid var\(--note-line, #c9ccd1\);/)
+  assert.match(result.html, /\.p2pmd-note thead \{\s+display: table-header-group;/)
+  assert.match(result.html, /\.p2pmd-note blockquote \{\s+border-left: 3px solid var\(--note-quote-line, #d1d5db\);/)
+})
+
+// A note looked one way in the editor's preview and another in its PDF:
+// both use one set of styles now (note-styles.mjs), the desktop's.
+test('a note prints with the styles its preview has', async () => {
+  const result = await exportMarkdownDocument({ content: '# Trip\n\nText', mode: 'note' }, { readFile: files({}).readFile })
+  assert.ok(result.html.includes(P2PMD_NOTE_STYLES))
+  assert.match(result.html, /<main id="note" class="p2pmd-note">/)
+  // Margins on every page, not only above the first: a second page started
+  // at the paper's very edge.
+  assert.match(result.html, /@page \{ margin: 0\.4in; \}/)
+  // As wide as a computer lays a page out, so an iPhone, which lays it out a
+  // point to a px, prints it at the same scale.
+  assert.match(result.html, /@media print \{\s+body \{\s+box-sizing: border-box;\s+width: 739\.2px;/)
+  // A paper keeps its own styles.
+  const paper = await exportMarkdownDocument({ content: '<!-- ieee -->\n\n# A\n\nText', mode: 'note', latexModeEnabled: true }, { readFile: files({}).readFile })
+  assert.match(paper.html, /<main id="note">/)
 })
 
 // A timesheet exported its Date, Time In and Time Out columns a letter or two
 // a line ("Da/te", "8:/00/A/M"): its cells could break anywhere, so the table
 // gave nearly all the page to the long Task column.
-test('a table keeps the words in its cells whole, so short columns keep their width', async () => {
-  const result = await exportMarkdownDocument({ content: '| Date | Task |\n|---|---|\n| Mon, Oct 19 | Long work |', mode: 'note' }, { readFile: files({}).readFile })
-  const start = result.html.indexOf('  th,\n  td {')
-  const cells = result.html.slice(start, result.html.indexOf('}', start))
+test('a table keeps the words in its cells whole, so short columns keep their width', () => {
+  const start = P2PMD_NOTE_STYLES.indexOf('.p2pmd-note th,\n.p2pmd-note td {')
+  const cells = P2PMD_NOTE_STYLES.slice(start, P2PMD_NOTE_STYLES.indexOf('}', start))
   assert.match(cells, /overflow-wrap: break-word;/)
   assert.match(cells, /min-width: 7ch;/)
   assert.doesNotMatch(cells, /anywhere/)
   // Only a link or code, which can be one long word, breaks anywhere.
-  assert.match(result.html, /th a,\s+th code,\s+td a,\s+td code \{\s+overflow-wrap: anywhere;/)
+  assert.match(P2PMD_NOTE_STYLES, /\.p2pmd-note th a,\s+\.p2pmd-note th code,\s+\.p2pmd-note td a,\s+\.p2pmd-note td code \{\s+overflow-wrap: anywhere;/)
   // A screen scrolls a wide table.
-  assert.match(result.html, /@media screen \{\s+table \{\s+display: block;\s+overflow-x: auto;/)
+  assert.match(P2PMD_NOTE_STYLES, /@media screen \{\s+\.p2pmd-note table \{\s+display: block;\s+overflow-x: auto;/)
 })
 
-// Paper does not scroll, so a table too wide for it was cut off at the edge
-// of the page. In print its columns share the page.
-test('a table too wide for the page fits it in print', async () => {
-  const result = await exportMarkdownDocument({ content: '| A | B |\n|---|---|\n| 1 | 2 |', mode: 'note' }, { readFile: files({}).readFile })
-  assert.match(result.html, /@media print \{\s+table \{\s+table-layout: fixed;\s+width: 100%;\s+\}\s+th,\s+td \{\s+min-width: 0;\s+overflow-wrap: anywhere;/)
+// Paper does not scroll. A table too wide for the page is printed smaller,
+// its words whole, by as much as the editor measured; it had every cell wrap
+// a letter or two a line. Without measurements its columns share the page.
+test('a table too wide for the page is printed smaller to fit it', async () => {
+  const content = '| A | B |\n|---|---|\n| 1 | 2 |\n\n| C |\n|---|\n| 3 |\n\n| D |\n|---|\n| 4 |'
+  const fitted = await exportMarkdownDocument({ content, mode: 'note', tableZooms: [0.62, 1, 0] }, { readFile: files({}).readFile })
+  assert.match(fitted.html, /<main id="note" class="p2pmd-note p2pmd-note--fitted">/)
+  assert.match(fitted.html, /<table style="zoom: 0\.62">[\s\S]*<table>[\s\S]*<table class="p2pmd-table-wrap">/)
+  // Measurements of other tables than the note's, or bad ones, are left out.
+  for (const tableZooms of [[0.62], [0.62, 1, 0, 1], [0.2, 1, 1], ['1', 1, 1], 'x']) {
+    const other = await exportMarkdownDocument({ content, mode: 'note', tableZooms }, { readFile: files({}).readFile })
+    assert.match(other.html, /<main id="note" class="p2pmd-note">/)
+    assert.doesNotMatch(other.html, /<table [^>]/)
+  }
+  assert.match(P2PMD_NOTE_STYLES, /@media print \{\s+\.p2pmd-note:not\(\.p2pmd-note--fitted\) table,\s+\.p2pmd-note table\.p2pmd-table-wrap \{\s+table-layout: fixed;\s+width: 100%;/)
+  assert.equal(noteTableZoom(500, NOTE_PRINT_WIDTH), 1)
+  assert.equal(noteTableZoom(NOTE_PRINT_WIDTH * 2, NOTE_PRINT_WIDTH), 0.5)
+  assert.equal(noteTableZoom(NOTE_PRINT_WIDTH * 3, NOTE_PRINT_WIDTH), 0)
+  assert.equal(NOTE_PRINT_WIDTH, 816 - 2 * 38.4 - 2 * 32)
+  assert.deepEqual(cleanTableZooms(Array(501).fill(1)), null)
 })
 
 test('a research paper prints from the pages the editor laid out, a page to a sheet of A4', async () => {

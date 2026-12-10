@@ -39,9 +39,15 @@ export function createP2pmdPaperScript (nonce) {
   return `window.__p2pmdPaperForExport && window.__p2pmdPaperForExport(${JSON.stringify(String(nonce || ''))}); true;`
 }
 
+// How much smaller each of a note's tables prints, as the editor measured
+// it: a number a table, at most this many.
+const MAX_TABLE_ZOOMS = 500
+
 /**
- * The editor's answer for this nonce: { html }, html being null for a note
- * that is not a paper. null for anything that is not that answer.
+ * The editor's answer for this nonce: { html, tableZooms }. html is a
+ * paper's pages, null for a note that is not a paper; tableZooms is, for a
+ * note, how much smaller each table prints to fit the page (checked again in
+ * the backend), or null. null for anything that is not that answer.
  */
 export function readP2pmdPaper (message, nonce) {
   if (!message || message.type !== P2PMD_PAPER_TYPE) return null
@@ -49,7 +55,12 @@ export function readP2pmdPaper (message, nonce) {
   const html = typeof message.html === 'string' && message.html.length > 0 && message.html.length <= MAX_PAPER_LENGTH
     ? message.html
     : null
-  return { html }
+  const zooms = message.tableZooms
+  const tableZooms = Array.isArray(zooms) && zooms.length <= MAX_TABLE_ZOOMS &&
+    zooms.every((zoom) => typeof zoom === 'number' && Number.isFinite(zoom) && zoom >= 0 && zoom <= 1)
+    ? zooms.slice()
+    : null
+  return { html, tableZooms }
 }
 
 // Named as the desktop names an export (normalizeFileBase in p2pmd's p2p.js):

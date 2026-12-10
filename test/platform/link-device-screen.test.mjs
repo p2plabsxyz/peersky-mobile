@@ -15,6 +15,7 @@ import {
   formatBackupSize,
   MIN_BACKUP_PASSPHRASE_LENGTH,
   parseProgressEvent,
+  removedAIModelsNote,
   toBareFsPath
 } from '../../app/settings/link-device-state.mjs'
 
@@ -68,6 +69,11 @@ test('what a backup holds is said the way a person would say it', () => {
   assert.equal(formatBackupSize(500), 'under 1 MB')
   assert.equal(formatBackupSize(120 * 1024 * 1024), '120 MB')
   assert.equal(formatBackupSize(2.5 * 1024 * 1024 * 1024), '2.5 GB')
+  // Remove my data says the AI models go, and the space they free.
+  assert.equal(removedAIModelsNote(0), '')
+  assert.equal(removedAIModelsNote(undefined), '')
+  assert.equal(removedAIModelsNote(532517120), 'Your AI chats and downloaded AI models (508 MB) go too.')
+  assert.equal(removedAIModelsNote(2.5 * 1024 * 1024 * 1024), 'Your AI chats and downloaded AI models (2.5 GB) go too.')
 
   const day = new Date('2026-09-29T12:00:00.000Z').toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' })
   assert.equal(describeBackupOrigin({ createdAt: '2026-09-29T12:00:00.000Z', platform: 'ios' }), `Made on an iPhone, ${day}`)
@@ -146,6 +152,9 @@ test('Link Device is laid out like a sync screen, not a debug page', async () =>
   const remove = screen.slice(screen.indexOf('function removeData ()'), screen.indexOf('return (', screen.indexOf('function removeData ()')))
   assert.match(remove, /tablet \? t\('Remove your data from this device\?'\) : t\('Remove your data from this phone\?'\)/)
   assert.match(remove, /tablet\n\s+\? t\('[^']+Anything that is only on this device is gone for good\.[^']+'\)\n\s+: t\('[^']+Anything that is only on this phone is gone for good\.[^']+'\)/)
+  // With the AI models it takes, and their size, read before it asks.
+  assert.match(remove, /const models = removedAIModelsNote\(downloadedAIModelBytes\(\)\)/)
+  assert.match(remove, /\n\s+models\n\s+\]\.filter\(Boolean\)\.join\('\\n\\n'\)/)
   const questions = await read('app/peerchat/questions.mjs')
   assert.match(questions, /Linking a new phone is a deliberate step: remove the identity from the old one first\./)
   assert.doesNotMatch(questions, /Moving to a new phone/)

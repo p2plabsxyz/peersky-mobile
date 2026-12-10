@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, Platform } from 'react-native'
+import { Keyboard, Platform, useWindowDimensions } from 'react-native'
+import { isPhoneSideways } from './phone-sideways.mjs'
 
 /**
  * Whether the keyboard is on screen.
@@ -27,4 +28,17 @@ export function useKeyboardVisible () {
   }, [])
 
   return isVisible
+}
+
+/**
+ * Whether this is a phone held sideways (isPhoneSideways), and whether the
+ * keyboard is up on it. The keyboard leaves a third of the screen then, so a
+ * chat's header and a new chat's welcome step aside, as P2PMD's note rows
+ * do: with files waiting or a long message, the message box and the line
+ * being typed went behind it.
+ */
+export function usePhoneSideways () {
+  const keyboardVisible = useKeyboardVisible()
+  const sideways = isPhoneSideways(useWindowDimensions())
+  return { sideways, typing: sideways && keyboardVisible }
 }

@@ -418,7 +418,7 @@ describe('mobile platform runtime configuration', () => {
     const indexSource = await readFile(repoFile('app/index.tsx'), 'utf8')
     assert.match(indexSource, /if \(!browserSessionReady \|\| !pendingIncomingUrl\) return\n(?:\s+\/\/[^\n]*\n)+\s+if \(needsWorklet\(pendingIncomingUrl\) && \(isBooting \|\| !rpcRef\.current\)\) return/)
     assert.match(indexSource, /\}, \[browserSessionReady, isBooting, pendingIncomingUrl\]\)/)
-    assert.match(indexSource, /const waitsForWorklet = [^\n]*\(shortcut\?\.name === 'open' && !!shortcut\.target && needsWorklet\(shortcut\.target\)\)\n\s+if \(waitsForWorklet && \(isBooting \|\| !rpcRef\.current\)\) return\n\s+setPendingHomeShortcutUrl\(null\)/)
+    assert.match(indexSource, /const waitsForWorklet = [^\n]*\n\s+\(shortcut\?\.name === 'open' && !!shortcut\.target && needsWorklet\(shortcut\.target\)\) \|\|\n[^\n]+\n\s+if \(waitsForWorklet && \(isBooting \|\| !rpcRef\.current\)\) return\n\s+setPendingHomeShortcutUrl\(null\)/)
     assert.match(indexSource, /\}, \[browserSessionReady, isBooting, pendingHomeShortcutUrl\]\)/)
     const start = indexSource.indexOf('onOpenRoom: (roomKey) => {')
     const tap = indexSource.slice(start, indexSource.indexOf('\n    }', start))
@@ -480,8 +480,9 @@ describe('mobile platform runtime configuration', () => {
     const packageJson = JSON.parse(await readFile(repoFile('package.json'), 'utf8'))
     const scripts = packageJson.scripts || {}
 
-    assert.equal(scripts.preandroid, 'npm run bundle:bare')
-    assert.equal(scripts.preios, 'npm run bundle:bare')
+    // After the check that android/ and ios/ hold this checkout's native code.
+    assert.equal(scripts.preandroid, 'node scripts/check-native-folder.mjs android && npm run bundle:bare')
+    assert.equal(scripts.preios, 'node scripts/check-native-folder.mjs ios && npm run bundle:bare')
     assert.match(scripts['bundle:bare'], /bare-pack/)
     assert.match(scripts['bundle:bare'], /update:content-blocking-snapshot/)
     assert.match(scripts['bundle:bare'], /--host android-arm64/)

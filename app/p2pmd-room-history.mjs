@@ -3,6 +3,9 @@
 // thirty-five copies), so any note on it reopens with what was in it.
 export const MAX_P2PMD_RECENT_ROOMS = 30
 export const P2PMD_RECENT_SEARCH_AFTER = 10
+// And shows this many at a time, with pages to go through rather than a long
+// list to scroll, as the desktop does.
+export const P2PMD_RECENT_PAGE_SIZE = 10
 export const MAX_P2PMD_ROOM_HISTORY_FILE_BYTES = 32 * 1024
 
 const MAX_P2PMD_ROOM_KEY_LENGTH = 256
@@ -51,6 +54,14 @@ export function filterP2pmdRoomHistory (rooms, query) {
   if (!needle) return rooms
   return rooms.filter((room) => [room.label, room.key]
     .some((value) => typeof value === 'string' && value.toLocaleLowerCase().includes(needle)))
+}
+
+/** One page of the notes (those the search found): its notes, which page it is, from 1, and how many. */
+export function pageOfP2pmdRooms (rooms, page, size = P2PMD_RECENT_PAGE_SIZE) {
+  const list = Array.isArray(rooms) ? rooms : []
+  const pages = Math.max(1, Math.ceil(list.length / size))
+  const at = Math.min(Math.max(1, Math.floor(Number(page)) || 1), pages)
+  return { rooms: list.slice((at - 1) * size, at * size), page: at, pages }
 }
 
 export function serializeP2pmdRoomHistory (rooms) {

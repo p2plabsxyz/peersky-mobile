@@ -59,7 +59,7 @@ test('PeerTunes never opens the server\'s drive reads as a page', async () => {
 
 test('the P2PMD editor gets its room\'s token, and loads again with a new one', async () => {
   const app = await read('app/index.tsx')
-  assert.match(app, /injectedJavaScriptBeforeContentLoaded=\{`\$\{createServerTokenScript\(p2pmdRoom\.token\)\}\\n\$\{p2pmdThemeScript\(browserIsDark\)\}`\}/)
+  assert.match(app, /injectedJavaScriptBeforeContentLoaded=\{`\$\{createServerTokenScript\(p2pmdRoom\.token\)\}\\n\$\{p2pmdThemeScript\(browserIsDark\)\}\\n\$\{p2pmdAiScript\(aiSettingOn\)\}`\}/)
   // The nonce is in the editor's address, which keys its WebView.
   assert.match(app, /\[p2pmdRoom\?\.key, p2pmdRoom\?\.role, p2pmdUrl, p2pmdRoom\?\.token\]/)
   assert.match(app, /key=\{`\$\{p2pmdEditorBaseUrl\}:/)

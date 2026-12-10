@@ -46,7 +46,12 @@ release.
   portal. The widgets need iOS 17.
 - **App Privacy.** Data Not Collected. There are no analytics, no accounts and
   no servers. Peers see each other's IP address because devices connect
-  directly; that is not collection by us.
+  directly; that is not collection by us. AI keeps it so: models run on the
+  person's own devices, and what AI sends goes only where the person sends it,
+  to be used then: their own devices, strangers' devices only with the public
+  mesh turned on, DuckDuckGo for web search, OpenStreetMap for a place, Hugging
+  Face for a model they download. None of them is ours or works for us, and
+  `PRIVACY.md` names each one.
 - **Export compliance.** `ITSAppUsesNonExemptEncryption` is `false`. PeerSky
   uses standard encryption (Noise and libsodium for connections, AES-GCM for
   attachments, Argon2id for backup passphrases), no proprietary algorithms, and
@@ -58,7 +63,31 @@ release.
   it has approved encryption documentation and the build carries its code as
   `ITSEncryptionExportComplianceCode`.
 - **Age rating.** Unrestricted web access and user-generated content (PeerChat)
-  both get answered yes, which puts PeerSky in the top age band.
+  both get answered yes, which makes PeerSky 16+. AI Chat answers whatever it
+  is asked, so Profanity or Crude Humor, Horror/Fear Themes, Alcohol, Tobacco,
+  or Drug Use or References, Medical or Treatment Information, Health or
+  Wellness Topics and Mature or Suggestive Themes are Infrequent; it stays
+  16+. Dating and Relationships and Shared Location are No: AI Chat is no
+  companion, and nothing in PeerSky shares where the person is with others.
+- **AI answers.** Apps that make content with AI need the same safeguards as
+  chat: a way to report, to block and to reach us. **Report** under each AI
+  answer and picture, and beside what Local AI wrote in a P2PMD note, writes
+  an email to contact@p2plabs.xyz. A stranger's
+  device on the public mesh can be set to Never use, the public mesh is off
+  until the person turns it on, and made pictures are checked on the phone
+  before they show.
+- **Review notes for AI.** AI needs no account and no other device. In
+  Settings > Local AI, under Recommended for this phone (Recommended for this
+  device on an iPad), download Qwen3.5 0.8B (508 MB), quick on Wi-Fi, then
+  ask anything in AI Chat (the robot in the home screen's search bar).
+  AI Chat's own list starts with bigger models,
+  which answer better but take longer to download. Agents work best with
+  Qwen3.5 4B (2.6 GB); with a smaller model they say they may not work well.
+  The public mesh stays off until it is turned on in Settings > Local AI >
+  Public mesh, where the line above its switch says strangers' devices read
+  what is sent there. Report, under each answer and beside what Local AI
+  wrote in a P2PMD note (the robot in the note's toolbar), writes an email to
+  us.
 - **URLs.** Privacy policy: `PRIVACY.md` on GitHub. Support: the repository, or
   contact@p2plabs.xyz.
 
@@ -87,6 +116,15 @@ release.
   contact@p2plabs.xyz as the point of contact.
 - **Content rating.** Answer yes to users interacting, user-generated content
   and unrestricted internet access.
+- **AI-generated content.** Play asks apps that make text or pictures with AI
+  for a way to report what it made from inside the app. **Report** under each
+  AI answer and picture (`app/ai/report-send.ts`) says what it sends, then
+  opens an email to contact@p2plabs.xyz with the question and the answer, as
+  PeerChat's report does. Local AI in P2PMD has the same Report beside what it
+  wrote, with the prompt and the text. Read them with PeerChat's. Data safety
+  stays No: the models run on the person's own devices, the public mesh and
+  web search are theirs to turn on or off with what they send said in the app,
+  and a report leaves only when they send it from their email app.
 - **Target API and page size.** Expo builds target API 36, and
   `plugins/with-android-16kb-libs.js` keeps native libraries 16 KB aligned.
 - **Sensitive permissions.** None that need a declaration form. Camera,
@@ -100,7 +138,10 @@ release.
 pushed (or a release is made with a new tag on GitHub), signs it, and attaches
 `PeerSky-<tag>.apk` (64-bit ARM, which every recent phone is) and its SHA-256
 to the release. The tag has to match
-`version` in `app.json`, so `v0.1.0` for 0.1.0, or the run stops.
+`version` in `app.json`, so `v0.1.0` for 0.1.0, or the run stops. Gradle runs
+through `scripts/gradle-retry.sh`, as in CI: a download Maven Central turns
+away (429 Too Many Requests) is tried again a minute later, three tries in all,
+and a compile error stops the run at once.
 
 The release notes start with that checksum and the command to check a
 download against it, `openssl sha256 PeerSky-<tag>.apk`. A release made by

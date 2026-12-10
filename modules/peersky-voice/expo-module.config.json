@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "podspecPath": "PeerSkyVoice.podspec",
+    "modules": ["PeerSkyVoiceModule"]
+  },
+  "android": {
+    "modules": ["xyz.p2plabs.peersky.voice.PeerSkyVoiceModule"]
+  }
+}
