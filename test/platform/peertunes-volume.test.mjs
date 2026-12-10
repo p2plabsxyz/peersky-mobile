@@ -229,21 +229,26 @@ function hasCompiler () {
 }
 
 test('a turn starts from the volume as it is, never from a reading the wheel already moved past', { skip: !hasCompiler() && 'no C compiler' }, async () => {
+  // C leaves open the order a call's arguments are worked out in: GCC on Linux
+  // read from before PeerSkyVolumeNow set it, clang after. NOW keeps the volume
+  // first, then prints it with from.
   const lines = await runVolumeMath(`
   int from = -1;
+  float got;
+#define NOW(...) (got = PeerSkyVolumeNow(__VA_ARGS__), printf("%.4f %d\\n", got, from))
   PeerSkyVolumeMark marks[3] = { { 0.55f, 10.0 }, { 0.50f, 10.2 }, { 0.45f, 10.4 } };
   /* No turn yet: the slider's reading. */
-  printf("%.4f %d\\n", PeerSkyVolumeNow(0.6875f, marks, 0, 10.0, &from), from);
+  NOW(0.6875f, marks, 0, 10.0, &from);
   /* Just after quick turns the slider can still show any of them: the last counts. */
-  printf("%.4f %d\\n", PeerSkyVolumeNow(0.55f, marks, 3, 10.5, &from), from);
-  printf("%.4f %d\\n", PeerSkyVolumeNow(0.45f, marks, 3, 10.5, &from), from);
+  NOW(0.55f, marks, 3, 10.5, &from);
+  NOW(0.45f, marks, 3, 10.5, &from);
   /* A reading the wheel never set, the side buttons say, wins and says so. */
-  printf("%.4f %d\\n", PeerSkyVolumeNow(0.8125f, marks, 3, 10.5, &from), from);
+  NOW(0.8125f, marks, 3, 10.5, &from);
   /* A second after the last turn the reading is the truth, set or not. */
-  printf("%.4f %d\\n", PeerSkyVolumeNow(1.0f, marks, 3, 11.4, &from), from);
+  NOW(1.0f, marks, 3, 11.4, &from);
   /* A value the wheel set more than a second ago is not one of ours any more. */
   PeerSkyVolumeMark late[2] = { { 0.30f, 5.0 }, { 0.25f, 10.4 } };
-  printf("%.4f %d\\n", PeerSkyVolumeNow(0.30f, late, 2, 10.5, &from), from);
+  NOW(0.30f, late, 2, 10.5, &from);
   /* Steps stay between 0 and 1, down to 0 and back up. */
   printf("%.4f\\n", PeerSkyVolumeStep(0.03f, -0.05));
   printf("%.4f\\n", PeerSkyVolumeStep(0.0f, 0.05));

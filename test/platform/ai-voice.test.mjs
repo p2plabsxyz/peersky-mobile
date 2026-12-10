@@ -570,7 +570,7 @@ describe('the voice engine in builds', () => {
     const fetch = release.indexOf('run: node scripts/fetch-voice-android.mjs')
     assert.ok(fetch > 0)
     assert.ok(fetch < release.indexOf('npx expo prebuild --platform android'))
-    assert.ok(fetch < release.indexOf('./gradlew :app:assembleRelease'))
+    assert.ok(fetch < release.indexOf('gradle-retry.sh :app:assembleRelease'))
     for (const entry of ['lib/arm64-v8a/libsherpa-onnx-jni.so', 'lib/arm64-v8a/libonnxruntime.so', 'assets/silero_vad.onnx']) assert.ok(release.includes(entry), entry)
     // A file that is not the pinned one stops the job.
     const script = await read('scripts/fetch-voice-android.mjs')

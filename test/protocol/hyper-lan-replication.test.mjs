@@ -14,7 +14,10 @@ test('downloads a Hyperdrive folder over LAN and reopens it offline', { timeout:
   const replicaStorage = path.join(storage, 'second')
   const bus = new Set()
   const sdks = []
-  const lanPort = 40000 + (process.pid % 10000)
+  // Below 32768, where Linux starts handing out ports to sockets that ask for
+  // any, so another test file's socket cannot be holding it; 28800 to 29399,
+  // apart from the other LAN tests.
+  const lanPort = 28800 + (process.pid % 300) * 2
 
   t.after(async () => {
     await Promise.allSettled(sdks.map((sdk) => sdk.close()))

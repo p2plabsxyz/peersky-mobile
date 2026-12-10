@@ -142,9 +142,11 @@ jobs:
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
 
+      # A download Maven Central turns away (429) is tried again; a compile
+      # error stops at once.
       - name: Compile Android native integration
         working-directory: android
-        run: ./gradlew :app:compileDebugKotlin
+        run: bash ../scripts/gradle-retry.sh :app:compileDebugKotlin
 
   ios-content-blocking:
     runs-on: macos-26

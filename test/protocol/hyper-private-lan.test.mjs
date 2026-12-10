@@ -21,7 +21,10 @@ test('a private file comes over the LAN with no internet at all', { timeout: 30_
   const storage = await mkdtemp(path.join(tmpdir(), 'peersky-private-lan-'))
   const bus = new Set()
   const sdks = []
-  const lanPort = 30000 + (process.pid % 10000)
+  // Below 32768, where Linux starts handing out ports to sockets that ask for
+  // any, so another test file's socket cannot be holding it; 28000 to 28799,
+  // apart from the other LAN tests.
+  const lanPort = 28000 + (process.pid % 400) * 2
   t.after(async () => {
     await Promise.allSettled(sdks.map((sdk) => sdk.close()))
     await rm(storage, { recursive: true, force: true })

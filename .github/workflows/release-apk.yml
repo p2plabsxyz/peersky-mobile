@@ -109,7 +109,7 @@ jobs:
       # an APK carrying all four CPU types. Play serves the rest.
       - name: Build the release APK
         working-directory: android
-        run: ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        run: bash ../scripts/gradle-retry.sh :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
 
       # A release without the voice engine or its voice detection would build
       # and only say so on the phone.

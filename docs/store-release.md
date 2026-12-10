@@ -138,7 +138,10 @@ release.
 pushed (or a release is made with a new tag on GitHub), signs it, and attaches
 `PeerSky-<tag>.apk` (64-bit ARM, which every recent phone is) and its SHA-256
 to the release. The tag has to match
-`version` in `app.json`, so `v0.1.0` for 0.1.0, or the run stops.
+`version` in `app.json`, so `v0.1.0` for 0.1.0, or the run stops. Gradle runs
+through `scripts/gradle-retry.sh`, as in CI: a download Maven Central turns
+away (429 Too Many Requests) is tried again a minute later, three tries in all,
+and a compile error stops the run at once.
 
 The release notes start with that checksum and the command to check a
 download against it, `openssl sha256 PeerSky-<tag>.apk`. A release made by
