@@ -313,8 +313,9 @@ describe('the chat screen', () => {
     assert.match(ask, /step\(fromMemory && memory\.text \? remember : doing\)/)
     assert.match(ask, /\{ kind: 'pictures', topic, count: pictures \}/)
     assert.match(devicesAsk, /onAsking\(\)\n\s+let timer/)
-    // Voice mode is fed the same line.
-    assert.match(chat, /const voiceTask = voiceAnswer \? describeAIVoiceStatus\(voiceAnswer\) : ''/)
+    // Voice mode is fed the same line, and how far a picture is as it is made.
+    assert.match(chat, /const voicePictureStep = voiceAnswer\?\.status === 'waiting' \? \(voiceAnswer as ChatMessage\)\.pictureStep : null/)
+    assert.match(chat, /const voiceTask = voicePictureStep \? describePictureStep\(voicePictureStep\) : voiceAnswer \? describeAIVoiceStatus\(voiceAnswer\) : ''/)
     assert.match(chat, /task=\{voiceTask\}/)
   })
 

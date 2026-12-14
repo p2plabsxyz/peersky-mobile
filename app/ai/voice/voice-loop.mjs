@@ -1,5 +1,6 @@
+import { msg, tIn } from '../../i18n/i18n.mjs'
 import { callEnd } from './call-end.mjs'
-import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-text.mjs'
+import { SUPERTONIC_LANGUAGES, SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-text.mjs'
 
 // Voice mode's back and forth, apart from the screen: it listens, writes
 // down what was said, asks the model the way a typed question goes, and
@@ -33,11 +34,13 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // again: in place of the last one, which was stopped to add to it;
 // tap.update(content) hears the answer so far, tap.restart() that the
 // words so far were not the answer (an agent's words before it used a
-// tool): what is not said yet is not said, and tap.end({ answer, aborted })
-// its end. stopAnswer() stops it. whenIdle() resolves once no
-// answer is on its way. onChange(view) gets { state, heard, said, muted,
-// error }. onEnd() is told when the person asked to end the call, after
-// the loop closed. setTimer and clearTimer are the clock; tests give theirs.
+// tool): what is not said yet is not said, tap.making() that a picture is
+// being made for it, and tap.end({ answer, aborted, picture }) its end,
+// picture being the one made ({ uri, width, height, prompt }).
+// stopAnswer() stops it. whenIdle() resolves once no answer is on its way.
+// onChange(view) gets { state, heard, said, picture, muted, error }.
+// onEnd() is told when the person asked to end the call, after the loop
+// closed. setTimer and clearTimer are the clock; tests give theirs.
 
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
@@ -97,6 +100,8 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   let muted = false
   let heard = ''
   let said = ''
+  // The picture the answer made, shown small under its words until the next question.
+  let picture = null
   let error = ''
   let heardLang = ''
   // The language what is said so far was heard in, before any of it was
@@ -141,7 +146,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   let live = null
 
   function tell () {
-    if (open) onChange({ state, heard, said, muted, error })
+    if (open) onChange({ state, heard, said, picture, muted, error })
   }
 
   function setState (next) {
@@ -168,6 +173,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     muted = false
     heard = ''
     said = ''
+    picture = null
     error = ''
     stretch = 0
     liveLang = ''
@@ -297,6 +303,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       cut = !wasHeld
       if (wasHeld) {
         said = ''
+        picture = null
         tell()
       }
     }
@@ -407,14 +414,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       if (before) {
         heard = before.heard
         said = before.said
+        picture = before.picture
         before = null
       }
       tell()
       return
     }
-    if (!before) before = { heard, said }
+    if (!before) before = { heard, said, picture }
     heard = [carry?.words, words].filter(Boolean).join(' ')
     said = ''
+    picture = null
     error = ''
     tell()
   }
@@ -456,6 +465,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       cut = false
       heard = words
       said = ''
+      picture = null
       interrupt({ listen: true })
       return
     }
@@ -463,6 +473,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       if (shown) {
         heard = shown.heard
         said = shown.said
+        picture = shown.picture
       }
       // No words, a cough over an answer still on its way: asked again as
       // it was. One that had come in full stays as it is.
@@ -478,6 +489,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     const all = [joins?.words, words].filter(Boolean).join(' ')
     heard = all
     said = ''
+    picture = null
     error = ''
     askFor(all, { again: joins?.again === true, hold: !sure }).catch(() => {})
   }
@@ -489,7 +501,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   async function askFor (words, { again = false, hold = false } = {}) {
     cut = false
     interrupt({ listen: false })
-    const answer = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words, held: hold, wake: null, talkEnd }
+    const answer = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words, held: hold, wake: null, talkEnd, making: false }
     if (hold) held = answer
     // A phone with little memory lets speech to text go while the answer is
     // made, once the turn is over; talk loads it again.
@@ -507,6 +519,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         const fresh = content.slice(answer.text.length)
         answer.text = content
         said = shownAnswer(content)
+        picture = null
         tell()
         for (const sentence of answer.feed.push(fresh)) line(answer, sentence)
       },
@@ -516,9 +529,17 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         answer.feed = new SentenceFeed()
         answer.text = ''
         said = ''
+        picture = null
         tell()
       },
-      end ({ answer: text = '', aborted = false } = {}) {
+      // A picture is being made for the question: voice mode says so, once,
+      // and thinks meanwhile, the screen saying how far it is.
+      making () {
+        if (speech !== answer || answer.making) return
+        answer.making = true
+        own(answer, 'making')
+      },
+      end ({ answer: text = '', aborted = false, picture: made = null } = {}) {
         if (speech !== answer) return
         if (aborted) {
           speech = null
@@ -526,10 +547,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
           listen()
           return
         }
-        if (typeof text === 'string' && text.length > answer.text.length) tap.update(text)
+        if (typeof made?.uri === 'string' && made.uri) {
+          // The picture is in the chat: said, and shown small here.
+          own(answer, 'ready', { uri: made.uri, width: Number(made.width) || 0, height: Number(made.height) || 0, prompt: typeof made.prompt === 'string' ? made.prompt.slice(0, 300) : '' })
+        } else if (answer.making && !answer.text && !(typeof text === 'string' && text.trim())) {
+          // Being made, and none came: said too, never left to wait.
+          own(answer, 'failed')
+        } else if (typeof text === 'string' && text.length > answer.text.length) tap.update(text)
         for (const sentence of answer.feed.flush()) line(answer, sentence)
         answer.ended = true
-        if (!answer.queue.length && !answer.busy && !answer.playing) finishSpeaking(answer)
+        idle(answer)
       }
     }
     try {
@@ -546,6 +573,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   function line (mine, sentence) {
     mine.queue.push(sentence)
     pump(mine)
+  }
+
+  // Voice mode's own words for the answer (VOICE_LINES): shown in place of
+  // its words, with the picture when one came, and said in their language.
+  function own (mine, key, shownPicture = null) {
+    const spoken = voiceLine(key, heardLang)
+    said = spoken.text
+    picture = shownPicture
+    tell()
+    line(mine, spoken)
   }
 
   // The sentences in line, made into speech one after another: each plays
@@ -567,8 +604,10 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
           await new Promise((resolve) => { mine.wake = resolve })
           continue
         }
-        const sentence = mine.queue.shift()
-        const lang = speechLang(sentence, heardLang)
+        const next = mine.queue.shift()
+        // Voice mode's own words come with their language.
+        const sentence = typeof next === 'string' ? next : next.text
+        const lang = typeof next === 'string' ? speechLang(sentence, heardLang) : next.lang
         const text = spokenSentence(sentence, lang)
         if (!text) continue
         let done = null
@@ -584,8 +623,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       }
     } finally {
       mine.busy = false
-      if (speech === mine && mine.ended && !mine.queue.length && !mine.playing) finishSpeaking(mine)
+      idle(mine)
     }
+  }
+
+  // Nothing left to say for now: the answer is over, or a picture is still
+  // being made and it thinks again, how far it is showing.
+  function idle (mine) {
+    if (speech !== mine || mine.queue.length || mine.busy || mine.playing) return
+    if (mine.ended) finishSpeaking(mine)
+    else if (mine.making && state === 'speaking') setState('thinking')
   }
 
   function onPlayback ({ playing } = {}) {
@@ -593,7 +640,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     if (!mine || mine.held) return
     mine.playing = playing === true
     if (mine.playing && state !== 'speaking') setState('speaking')
-    if (!mine.playing && mine.ended && !mine.queue.length && !mine.busy) finishSpeaking(mine)
+    if (!mine.playing) idle(mine)
   }
 
   function finishSpeaking (mine) {
@@ -712,6 +759,32 @@ export function soundsUnfinished (words) {
   if (!/[.!?。！？؟।]["'”’)\]]*$/.test(text)) return true
   const last = text.replace(/[.!?。！？؟।"'”’)\]]+$/, '').split(/\s+/).pop().toLowerCase()
   return UNFINISHED_LAST.has(last)
+}
+
+// What voice mode says itself while a picture is made for a spoken
+// question, and once it shows in the chat or could not be made.
+export const VOICE_LINES = Object.freeze({
+  making: msg('Making the picture.'),
+  ready: msg('The picture is ready in the chat.'),
+  failed: msg('The picture could not be made.')
+})
+
+// The app's own words for a language Whisper names: Portuguese is Brazil's.
+const CATALOG_FOR = Object.freeze({ pt: 'pt-BR' })
+
+/**
+ * One of VOICE_LINES in the language the person spoke, when the voice
+ * speaks it and PeerSky has its words in it, else in English, with the
+ * language to say it in.
+ * @param {keyof typeof VOICE_LINES} key
+ * @param {string} heard The language Whisper heard last ('' before any).
+ * @returns {{ text: string, lang: string }}
+ */
+export function voiceLine (key, heard = '') {
+  const english = VOICE_LINES[key] || ''
+  if (typeof heard !== 'string' || heard === 'en' || !SUPERTONIC_LANGUAGES.has(heard)) return { text: english, lang: 'en' }
+  const text = tIn(CATALOG_FOR[heard] || heard, english)
+  return text !== english ? { text, lang: heard } : { text: english, lang: 'en' }
 }
 
 // The answer as voice mode shows it: all of it, up to a few thousand

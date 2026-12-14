@@ -18,12 +18,13 @@ import {
   voiceSetupProgress
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, END_PAUSE_MS, GATE, JOIN_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, shownAnswer, soundsUnfinished } from '../../app/ai/voice/voice-loop.mjs'
+import { createVoiceLoop, END_PAUSE_MS, GATE, JOIN_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, VOICE_LINES, shownAnswer, soundsUnfinished, voiceLine } from '../../app/ai/voice/voice-loop.mjs'
 import { audioCtxFor, AUDIO_CTX_MARGIN_MS, createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS, PRIMER_MS } from '../../app/ai/voice/speech-queue.mjs'
 import { callEnd, plainSaid } from '../../app/ai/voice/call-end.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
 import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
+import { registerCatalogs, tIn } from '../../app/i18n/i18n.mjs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -1918,5 +1919,129 @@ describe('voice mode is quick on a phone', () => {
     const view = await read('app/ai/voice/VoiceMode.tsx')
     assert.match(view, /const unhold = holdAIEngine\(\)/)
     assert.match(view, /return \(\) => \{\n\s+cancelled = true\n\s+unhold\(\)/)
+  })
+})
+
+// "Draw a cat sleeping in the snow" in voice mode: it said "Listening" while
+// the picture was made, and nothing once it was in the chat.
+describe('a picture asked for in voice mode', () => {
+  const picture = { uri: 'data:image/png;base64,iVBORw0KGgo=', width: 512, height: 512, prompt: 'a cat sleeping in the snow' }
+  const spoken = (native) => native.calls.filter((call) => call[0] === 'speak').map((call) => [call[1], call[2]])
+
+  test('says it is being made, thinks while it is, then says it is in the chat and shows it small until the next question', async () => {
+    const native = fakeNative()
+    const { loop, views, tap, clock } = makeLoop(native, { transcribe: async () => ({ text: 'Draw a cat sleeping in the snow.', language: 'en' }) })
+    await loop.start()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1800)
+    tap().making()
+    await ticks()
+    assert.deepEqual(spoken(native), [['Making the picture.', 'en']])
+    assert.equal(views.at(-1).said, 'Making the picture.')
+    assert.equal(loop.state, 'speaking')
+    // Said: it thinks again while the picture is made, so the screen says how far it is.
+    native.emit('onPlayback', { playing: false })
+    assert.equal(loop.state, 'thinking')
+    // Said once, however often the screen hears of it.
+    tap().making()
+    await ticks()
+    assert.equal(spoken(native).length, 1)
+
+    tap().end({ answer: '', picture })
+    await ticks()
+    assert.deepEqual(spoken(native).at(-1), ['The picture is ready in the chat.', 'en'])
+    assert.equal(views.at(-1).said, 'The picture is ready in the chat.')
+    assert.deepEqual(views.at(-1).picture, picture)
+    native.emit('onPlayback', { playing: false })
+    assert.equal(loop.state, 'listening')
+    assert.deepEqual(views.at(-1).picture, picture, 'it stays while voice mode listens')
+    // The next question takes its place.
+    native.emit('onSpeaking', { speaking: true })
+    await quietAfter(native, clock, '/tmp/heard-2.wav', 1500)
+    assert.equal(views.at(-1).picture, null)
+    assert.equal(views.at(-1).said, '')
+  })
+
+  test('a picture that could not be made, or was not shown, is said too', async () => {
+    const native = fakeNative()
+    const { loop, tap, clock } = makeLoop(native)
+    await loop.start()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1500)
+    tap().making()
+    tap().end({ answer: '' })
+    await ticks()
+    assert.deepEqual(spoken(native).map(([text]) => text), ['Making the picture.', 'The picture could not be made.'])
+    native.emit('onPlayback', { playing: false })
+    assert.equal(loop.state, 'listening')
+
+    await quietAfter(native, clock, '/tmp/heard-2.wav', 1500)
+    tap().making()
+    tap().end({ answer: 'This picture looked explicit, so it was not shown.' })
+    await ticks()
+    assert.deepEqual(spoken(native).slice(2).map(([text]) => text).join(' '), 'Making the picture. This picture looked explicit, so it was not shown.')
+  })
+
+  test('stopped while it is made, nothing more is said; an answer with no picture is as it was', async () => {
+    const native = fakeNative()
+    const { loop, tap, stops, clock } = makeLoop(native)
+    await loop.start()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1500)
+    tap().making()
+    await ticks()
+    native.emit('onPlayback', { playing: false })
+    native.emit('onSpeaking', { speaking: true })
+    assert.equal(stops(), 1, 'talk stops the picture as it stops any answer')
+    tap().end({ answer: '', aborted: true })
+    await ticks()
+    assert.deepEqual(spoken(native).map(([text]) => text), ['Making the picture.'])
+
+    const other = fakeNative()
+    const second = makeLoop(other)
+    await second.loop.start()
+    await quietAfter(other, second.clock, '/tmp/heard-1.wav', 1500)
+    second.tap().end({ answer: '' })
+    await ticks()
+    assert.deepEqual(spoken(other), [], 'no picture was being made: nothing to say')
+    assert.equal(second.loop.state, 'listening')
+  })
+
+  test('said in the language the person spoke when the voice speaks it and PeerSky has the words, else in English', async () => {
+    registerCatalogs({
+      es: () => require('../../app/i18n/locales/es.json'),
+      'pt-BR': () => require('../../app/i18n/locales/pt-BR.json'),
+      'zh-Hans': () => require('../../app/i18n/locales/zh-Hans.json')
+    })
+    assert.deepEqual(voiceLine('ready', 'es'), { text: 'La imagen está lista en el chat.', lang: 'es' })
+    // Whisper's Portuguese is the app's Brazilian Portuguese.
+    assert.deepEqual(voiceLine('making', 'pt'), { text: 'Criando a imagem.', lang: 'pt' })
+    // The voice does not speak Chinese, and PeerSky has no Swedish: English, said as English.
+    assert.deepEqual(voiceLine('ready', 'zh'), { text: 'The picture is ready in the chat.', lang: 'en' })
+    assert.deepEqual(voiceLine('failed', 'sv'), { text: 'The picture could not be made.', lang: 'en' })
+    assert.deepEqual(voiceLine('making', ''), { text: 'Making the picture.', lang: 'en' })
+    assert.equal(tIn('es', 'Making the picture.'), 'Creando la imagen.')
+    assert.equal(tIn('xx', 'Making the picture.'), 'Making the picture.')
+
+    // Through voice mode: asked in Spanish, said in Spanish.
+    const native = fakeNative()
+    const { loop, tap, views, clock } = makeLoop(native, { transcribe: async () => ({ text: 'Dibuja un gato durmiendo en la nieve.', language: 'es' }) })
+    await loop.start()
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 1800)
+    tap().making()
+    tap().end({ picture })
+    await ticks()
+    assert.deepEqual(spoken(native), [['Creando la imagen.', 'es'], ['La imagen está lista en el chat.', 'es']])
+    assert.equal(views.at(-1).said, 'La imagen está lista en el chat.')
+  })
+
+  test('every language PeerSky has has the words, and the chat tells voice mode of the picture and how far it is', async () => {
+    for (const code of ['ar', 'bn', 'de', 'es', 'fa', 'fr', 'hi', 'id', 'it', 'ja', 'ko', 'mr', 'nl', 'pl', 'pt-BR', 'ru', 'sa', 'th', 'tr', 'uk', 'ur', 'vi', 'zh-Hans', 'zh-Hant']) {
+      const catalog = require(`../../app/i18n/locales/${code}.json`)
+      for (const text of Object.values(VOICE_LINES)) assert.ok(typeof catalog[text] === 'string' && catalog[text] && catalog[text] !== text, `${code}: ${text}`)
+    }
+    const chat = await read('app/ai/AIChatScreen.tsx')
+    assert.match(chat, /patch\(\{ pictureStep: \{ phase: 'start', device: '' \} \}\)\n\s+\/\/ [^\n]*\n\s+const voice = voiceTapRef\.current\n\s+if \(voice\?\.answerId === answerId\) voice\.tap\.making\?\.\(\)/)
+    assert.match(chat, /picture: picture \? \{ uri: picture\.uri, width: picture\.width, height: picture\.height, prompt: picture\.prompt \} : null/)
+    assert.match(chat, /const voiceTask = voicePictureStep \? describePictureStep\(voicePictureStep\) : /)
+    const view = await read('app/ai/voice/VoiceMode.tsx')
+    assert.match(view, /\{view\.picture && \(\n\s+<Image/)
   })
 })

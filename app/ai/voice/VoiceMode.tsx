@@ -6,6 +6,7 @@ import {
   Animated,
   AppState,
   Easing,
+  Image,
   Linking,
   Modal,
   Pressable,
@@ -52,8 +53,13 @@ export type VoiceTap = {
   update: (content: string) => void
   // The words so far were not the answer: an agent's before it used a tool.
   restart: () => void
-  end: (result: { answer?: string, aborted?: boolean }) => void
+  // A picture is being made for the question: voice mode says so.
+  making?: () => void
+  // picture: the one made, which voice mode shows small and says is in the chat.
+  end: (result: { answer?: string, aborted?: boolean, picture?: VoicePicture | null }) => void
 }
+
+export type VoicePicture = { uri: string, width: number, height: number, prompt?: string }
 
 type Props = {
   visible: boolean
@@ -78,7 +84,7 @@ type Props = {
   onOpenUrl: (url: string) => void
 }
 
-type View_ = { state: string, heard: string, said: string, muted: boolean, error: string }
+type View_ = { state: string, heard: string, said: string, picture?: VoicePicture | null, muted: boolean, error: string }
 type SetupPlan = { missing: string[], get: Array<{ id: string, kind: string, name: string, bytes: number }>, bytes: number }
 type SetupDownload = { ids: string[], percent: number, checking: boolean }
 
@@ -414,6 +420,16 @@ export function VoiceMode ({ visible, isDark, call, ask, stopAnswer, whenIdle, s
               onOpenUrl={onOpenUrl}
             />
           )}
+          {/* The picture the answer made, small: it is in the chat too. */}
+          {view.picture && (
+            <Image
+              accessibilityIgnoresInvertColors
+              accessibilityLabel={view.picture.prompt || t('Picture')}
+              resizeMode='contain'
+              source={{ uri: view.picture.uri }}
+              style={[styles.picture, { aspectRatio: view.picture.width > 0 && view.picture.height > 0 ? view.picture.width / view.picture.height : 1 }]}
+            />
+          )}
           {message !== '' && <Text style={[styles.setup, { color: colors.text }]}>{message}</Text>}
           {setup && view.error === 'models' && plan && (
             <View style={styles.getVoice}>
@@ -593,6 +609,7 @@ const styles = StyleSheet.create({
   captionsContent: { gap: 10, paddingBottom: 8 },
   heard: { fontSize: 15, fontStyle: 'italic', lineHeight: 21, textAlign: 'center' },
   said: { fontSize: 16, lineHeight: 23, textAlign: 'center' },
+  picture: { alignSelf: 'center', borderRadius: 12, height: 160, maxWidth: '100%' },
   setup: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
   getVoice: { alignItems: 'stretch', gap: 10 },
   getTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },

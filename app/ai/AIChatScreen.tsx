@@ -1079,7 +1079,13 @@ export function AIChatScreen ({
       if (voice?.answerId === answerId) {
         voiceTapRef.current = null
         const answer = messagesRef.current.find((message) => message.id === answerId)
-        voice.tap.end({ answer: answer?.status === 'done' ? answer.content : '', aborted: run.stopped })
+        // A picture shows small on the voice screen too, which says it is here.
+        const picture = answer?.status === 'done' ? (answer as ChatMessage).picture : null
+        voice.tap.end({
+          answer: answer?.status === 'done' ? answer.content : '',
+          aborted: run.stopped,
+          picture: picture ? { uri: picture.uri, width: picture.width, height: picture.height, prompt: picture.prompt } : null
+        })
       }
       if (chatIdRef.current === chatId) saveChat()
     }
@@ -1093,6 +1099,9 @@ export function AIChatScreen ({
     const answerId = run.answerId
     const patch = (fields: Partial<ChatMessage>) => updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, ...fields } as AIMessage : message))
     patch({ pictureStep: { phase: 'start', device: '' } })
+    // Asked in voice mode: it says the picture is being made.
+    const voice = voiceTapRef.current
+    if (voice?.answerId === answerId) voice.tap.making?.()
     const outcome = await makePicture({
       call,
       question,
@@ -1888,8 +1897,9 @@ export function AIChatScreen ({
   // longer, by the same rule as here.
   const voiceAnswer = voiceVisible && voiceTapRef.current ? messages.find((message) => message.id === voiceTapRef.current?.answerId) : undefined
   const voiceSlow = voiceAnswer ? isSlowAnswer(voiceAnswer as ChatMessage, askedAtRef.current.get(voiceAnswer.id), clock) : false
-  // And what it does meanwhile, in the same words as here.
-  const voiceTask = voiceAnswer ? describeAIVoiceStatus(voiceAnswer) : ''
+  // And what it does meanwhile, in the same words as here: a picture says how far it is.
+  const voicePictureStep = voiceAnswer?.status === 'waiting' ? (voiceAnswer as ChatMessage).pictureStep : null
+  const voiceTask = voicePictureStep ? describePictureStep(voicePictureStep) : voiceAnswer ? describeAIVoiceStatus(voiceAnswer) : ''
   // The sources of the answer it shows, until the next question: its [n]
   // open them there too.
   const voiceShown = voiceVisible && voiceAskedRef.current ? messages.find((message) => message.id === voiceAskedRef.current?.answerId) : undefined
