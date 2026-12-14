@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import vm from 'node:vm'
+import z32 from 'z32'
 import {
   PEERTUNES_SCAN_BRIDGE_SCRIPT,
-  keptFolderUrls,
+  driveKeyZ32,
+  keptFolderState,
   parsePeerTunesKeptFoldersRequest
 } from '../../app/peertunes/peertunes-screen.mjs'
 
@@ -15,12 +17,16 @@ const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8
 
 // Removing a folder in Settings, P2P Data takes the songs PeerTunes read from
 // it out of PeerTunes. Before, they stayed listed with nothing behind them.
-test('PeerTunes forgets a folder that was kept and no longer is', async (t) => {
+test('PeerTunes forgets a folder the person removed in Settings', async (t) => {
   const asked = []
   globalThis.window = {
     peerskyKeptFolders: async (urls) => {
       asked.push(urls)
-      return { ok: true, kept: urls.filter((url) => url !== 'hyper://c/removed/' && url !== 'hyper://d/never-kept/') }
+      return {
+        ok: true,
+        kept: urls.filter((url) => url !== 'hyper://c/removed/' && url !== 'hyper://d/never-kept/'),
+        removed: ['hyper://c/removed/', 'hyper://d/never-kept/']
+      }
     }
   }
   t.after(() => { delete globalThis.window })
@@ -42,6 +48,23 @@ test('PeerTunes forgets a folder that was kept and no longer is', async (t) => {
   assert.deepEqual(lib.forgotten, ['hyper://c/removed/'])
   // Kept now, so a later removal counts. One never kept is left alone.
   assert.deepEqual(lib.marked, ['hyper://b/new/'])
+})
+
+// 435 songs from hyper://<key>/just%20again/ were gone after the app was
+// swiped away and opened again: the phone keeps that folder as "/just again/",
+// the check as PeerTunes opened did not find it, and dropped every song.
+test('PeerTunes keeps the songs of a kept folder the phone does not list', async (t) => {
+  t.after(() => { delete globalThis.window })
+  const url = `hyper://${KEY}/just%20again/`
+  const lib = {
+    sources: [{ url, kept: true }],
+    async _markKept () { throw new Error('not expected') },
+    async forgetSource () { throw new Error('not expected') }
+  }
+  globalThis.window = { peerskyKeptFolders: async () => ({ ok: true, kept: [] }) }
+  assert.equal(await Library.prototype.syncKeptSources.call(lib), 0)
+  // And it is found, spelled as the phone keeps it.
+  assert.deepEqual(keptFolderState([url], [{ driveKey: KEY, path: '/just again/' }]), { kept: [url], removed: [] })
 })
 
 test('PeerTunes keeps every song when the host cannot say or is not PeerSky', async (t) => {
@@ -102,18 +125,60 @@ test('forgetting a folder removes its songs and its empty playlist only', async 
   assert.deepEqual(lib.droppedSources, ['hyper://c/y/'])
 })
 
+const KEY = 'ybndrfg8ejkmcpqxot1uwisza345h769ybndrfg8ejkmcpqxot1u'
+const HEX = 'ab'.repeat(32)
+
+test('a folder is the same folder however its address is spelled', () => {
+  const items = [{ driveKey: KEY, path: '/just again/' }, { driveKey: driveKeyZ32(HEX), path: '/100%/Café/' }]
+  const urls = [
+    `hyper://${KEY}/just%20again/`,
+    `hyper://${KEY.toUpperCase()}/just%20again`,
+    `hyper://${KEY}/just%20again/disc%202/`,
+    `hyper://${HEX}/100%25/Caf%C3%A9/`,
+    `hyper://${HEX.toUpperCase()}/100%25/Caf%C3%A9/live/`,
+    `hyper://${KEY}/just%2520again/`,
+    `hyper://${KEY}/other/`,
+    'hyper://music.example.com/just%20again/',
+    `hyper://${KEY}/bad%E0%A4%A/`
+  ]
+  assert.deepEqual(keptFolderState(urls, items).kept, urls.slice(0, 5))
+  assert.deepEqual(keptFolderState(urls, items).removed, [])
+})
+
+test('only the exact folder removed, and not one still kept, loses its songs', () => {
+  const removed = [{ driveKey: KEY, path: '/just again/' }, { driveKey: KEY, path: '/old/' }]
+  const urls = [`hyper://${KEY}/just%20again/`, `hyper://${KEY}/just%20again/disc%202/`, `hyper://${KEY}/old/`, 'hyper://music.example.com/old/']
+  assert.deepEqual(keptFolderState(urls, [], removed), { kept: [], removed: [urls[0], urls[2]] })
+  // Kept again under a folder above it: kept wins.
+  assert.deepEqual(keptFolderState(urls, [{ driveKey: KEY, path: '/' }], removed), { kept: urls.slice(0, 3), removed: [] })
+  assert.deepEqual(keptFolderState(urls, null, null), { kept: [], removed: [] })
+  assert.deepEqual(keptFolderState(null, [], removed), { kept: [], removed: [] })
+})
+
+test('a hex drive key reads as the z-base-32 one the phone keeps', () => {
+  for (const fill of [0, 7, 0xab, 0xff]) {
+    const key = Buffer.alloc(32, fill)
+    assert.equal(driveKeyZ32(key.toString('hex')), z32.encode(key))
+    assert.equal(driveKeyZ32(key.toString('hex').toUpperCase()), z32.encode(key))
+  }
+  const random = Buffer.from(Array.from({ length: 32 }, (_, index) => (index * 37 + 11) % 256))
+  assert.equal(driveKeyZ32(random.toString('hex')), z32.encode(random))
+  assert.equal(driveKeyZ32(KEY.toUpperCase()), KEY)
+  assert.equal(driveKeyZ32('abc123'), null)
+  assert.equal(driveKeyZ32('music.example.com'), null)
+})
+
 test('the host reports which of the page folders are still kept', () => {
-  const items = [{ driveKey: 'AbC123', path: '/music/' }, { driveKey: 'f00', path: '/' }]
-  assert.deepEqual(keptFolderUrls([
-    'hyper://abc123/music/',
-    'hyper://abc123/music/album/',
-    'hyper://ABC123/music',
-    'hyper://abc123/other/',
-    'hyper://f00/anything/',
+  const items = [{ driveKey: KEY, path: '/music/' }, { driveKey: driveKeyZ32(HEX), path: '/' }]
+  assert.deepEqual(keptFolderState([
+    `hyper://${KEY}/music/`,
+    `hyper://${KEY}/music/album/`,
+    `hyper://${KEY}/music`,
+    `hyper://${KEY}/other/`,
+    `hyper://${HEX}/anything/`,
     'hyper://zzz/music/'
-  ], items), ['hyper://abc123/music/', 'hyper://abc123/music/album/', 'hyper://ABC123/music', 'hyper://f00/anything/'])
-  assert.deepEqual(keptFolderUrls(['hyper://abc123/music/'], null), [])
-  assert.deepEqual(keptFolderUrls(['hyper://abc123/music/'], [{ path: '/music/' }]), [])
+  ], items).kept, [`hyper://${KEY}/music/`, `hyper://${KEY}/music/album/`, `hyper://${KEY}/music`, `hyper://${HEX}/anything/`])
+  assert.deepEqual(keptFolderState([`hyper://${KEY}/music/`], [{ path: '/music/' }]).kept, [])
 })
 
 test('only a well formed folder check is read', () => {

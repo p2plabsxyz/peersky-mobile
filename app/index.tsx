@@ -344,7 +344,7 @@ import {
   syncChatSealKey
 } from './backend'
 import { PeerTunesScreen } from './peertunes/PeerTunesScreen'
-import { keptFolderUrls } from './peertunes/peertunes-screen.mjs'
+import { keptFolderState } from './peertunes/peertunes-screen.mjs'
 import { peerSkyWebViewNativeConfig } from './downloads/PeerSkyWebView'
 import { WEBVIEW_DECELERATION_RATE } from './webview-scroll.mjs'
 import {
@@ -489,8 +489,9 @@ type RpcResponse = {
   room?: P2pmdRoom | null
   noHost?: boolean
   notes?: P2pmdRoomHistoryEntry[]
-  // Offline folders, from RPC_HYPER_OFFLINE_LIST.
+  // Offline folders, from RPC_HYPER_OFFLINE_LIST, and the ones removed.
   items?: unknown[]
+  removed?: unknown[]
   name?: string
 }
 
@@ -2340,13 +2341,15 @@ export default function App () {
     }
   }
 
-  // Which of the PeerTunes page's folders are still kept on the device.
+  // Which of the PeerTunes page's folders are still kept on the device, and
+  // which were removed in Settings, P2P Data: only those lose their songs.
   async function peerTunesKeptFolders (urls: string[]) {
     try {
       const response = await callRpc(RPC_HYPER_OFFLINE_LIST, {})
       if (!response.ok) return { ok: false, error: response.error || 'Unable to read offline folders.' }
       const items = Array.isArray(response.items) ? response.items as { driveKey?: string, path?: string }[] : []
-      return { ok: true, kept: keptFolderUrls(urls, items) }
+      const removed = Array.isArray(response.removed) ? response.removed as { driveKey?: string, path?: string }[] : []
+      return { ok: true, ...keptFolderState(urls, items, removed) }
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }

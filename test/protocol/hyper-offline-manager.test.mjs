@@ -558,3 +558,30 @@ async function waitFor (condition) {
   }
   throw new Error('Timed out waiting for test condition.')
 }
+
+// PeerTunes reads this to drop the songs of folders the person removed, and
+// only those.
+test('lists the folders removed on purpose with the kept ones', async () => {
+  const drive = createDrive()
+  const harness = createHarness(drive, { items: [{ driveKey: DRIVE_KEY, path: '/docs/', wantedAt: 1 }] })
+  assert.deepEqual((await harness.manager.list()).removed, [])
+
+  const removed = [{ driveKey: DRIVE_KEY, path: '/old/', removedAt: 5 }]
+  const withRemoved = createHyperOfflineManager({
+    runWithRuntime: async (_address, task) => task({ getDrive: async () => drive }),
+    addWantedItem: async () => true,
+    listWantedItems: async () => [],
+    removeWantedItem: async () => true,
+    listRemovedItems: async () => removed
+  })
+  assert.deepEqual(await withRemoved.list(), { ok: true, items: [], removed })
+
+  const unreadable = createHyperOfflineManager({
+    runWithRuntime: async (_address, task) => task({ getDrive: async () => drive }),
+    addWantedItem: async () => true,
+    listWantedItems: async () => [],
+    removeWantedItem: async () => true,
+    listRemovedItems: async () => { throw new Error('gone') }
+  })
+  assert.deepEqual(await unreadable.list(), { ok: true, items: [], removed: [] })
+})

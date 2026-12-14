@@ -181,25 +181,75 @@ export function parsePeerTunesKeptFoldersRequest (raw) {
 }
 
 /**
- * Which of a page's folder addresses an offline folder still covers. The
- * offline list keeps a drive key and a folder path; a page's address is the
- * one it asked to keep, so the two meet in the same key form. A folder kept
- * under another spelling of its key is simply not reported, which keeps its
- * songs rather than dropping them.
+ * Which of a page's folder addresses an offline folder still covers, and
+ * which name a folder the person removed in Settings, P2P Data. The offline
+ * list keeps a drive key, as z-base-32, and a decoded path; the page keeps
+ * the address it was given, so "just%20again" there is "just again" here,
+ * and its key may be hex. Both are spelled one way before they are compared.
+ * A folder that cannot be spelled so (a DNS name) is in neither list, and
+ * PeerTunes keeps its songs: only a folder named as removed loses them, and
+ * never one still covered by a kept folder.
  * @param {string[]} urls
  * @param {{ driveKey?: string, path?: string }[]} items
+ * @param {{ driveKey?: string, path?: string }[]} [removed]
+ * @returns {{ kept: string[], removed: string[] }}
  */
-export function keptFolderUrls (urls, items) {
-  const folders = (Array.isArray(items) ? items : [])
+export function keptFolderState (urls, items, removed = []) {
+  const kept = folderKeys(items)
+  const gone = new Set(folderKeys(removed))
+  const out = { kept: [], removed: [] }
+  for (const url of Array.isArray(urls) ? urls : []) {
+    const match = typeof url === 'string' ? /^hyper:\/\/([^/?#]+)(\/[^?#]*)?/i.exec(url) : null
+    const folder = match ? folderKey(match[1], (match[2] || '/').split('/'), true) : null
+    if (!folder) continue
+    if (kept.some((prefix) => folder.startsWith(prefix))) out.kept.push(url)
+    else if (gone.has(folder)) out.removed.push(url)
+  }
+  return out
+}
+
+function folderKeys (items) {
+  return (Array.isArray(items) ? items : [])
     .filter((item) => typeof item?.driveKey === 'string' && typeof item?.path === 'string')
-    .map((item) => `hyper://${item.driveKey.toLowerCase()}${item.path.endsWith('/') ? item.path : `${item.path}/`}`)
-  return urls.filter((url) => {
-    const match = /^hyper:\/\/([^/?#]+)(\/[^?#]*)?/i.exec(url)
-    if (!match) return false
-    const path = match[2] || '/'
-    const folder = `hyper://${match[1].toLowerCase()}${path.endsWith('/') ? path : `${path}/`}`
-    return folders.some((kept) => folder.startsWith(kept))
-  })
+    .map((item) => folderKey(item.driveKey, item.path.split('/'), false))
+    .filter(Boolean)
+}
+
+// hyper://<z-base-32 key>/<each name encoded>/, or null.
+function folderKey (key, parts, encoded) {
+  const drive = driveKeyZ32(key)
+  if (!drive) return null
+  const names = []
+  for (const part of parts) {
+    if (!part) continue
+    try {
+      names.push(encodeURIComponent(encoded ? decodeURIComponent(part) : part))
+    } catch {
+      return null
+    }
+  }
+  return `hyper://${drive}/${names.map((name) => `${name}/`).join('')}`
+}
+
+const Z32_ALPHABET = 'ybndrfg8ejkmcpqxot1uwisza345h769'
+
+// A drive key as the offline list keeps it, z-base-32, from either spelling.
+export function driveKeyZ32 (value) {
+  const key = String(value || '').toLowerCase()
+  if (/^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/.test(key)) return key
+  if (!/^[0-9a-f]{64}$/.test(key)) return null
+  let out = ''
+  let bits = 0
+  let buffer = 0
+  for (let index = 0; index < key.length; index += 2) {
+    buffer = ((buffer << 8) | parseInt(key.slice(index, index + 2), 16)) & 0xfff
+    bits += 8
+    while (bits >= 5) {
+      out += Z32_ALPHABET[(buffer >> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  return bits ? out + Z32_ALPHABET[(buffer << (5 - bits)) & 31] : out
 }
 
 // Words PeerTunes shares with PeerSky's own screens, where they mean
