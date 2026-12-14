@@ -72,6 +72,12 @@ serializable state rather than an active renderer.
 Closing the last tab, or every tab, in the tab list shows the home page, with
 **Undo** there. Undo brings the tabs back in place of the empty one left.
 
+A link from another app, with PeerSky as the default browser, opens in a tab
+of its own, and the tab on screen stays as it was, whether PeerSky was open
+or not. A tab with only the home page in it is used instead, and a link to an
+app already open in a tab shows that tab. The same link again within 3
+seconds is the same tap and opens once (`app/incoming-url-queue.mjs`).
+
 ## HTTP and HTTPS
 
 Web pages use `react-native-webview`. Navigation callbacks synchronize the

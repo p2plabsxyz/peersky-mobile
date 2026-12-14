@@ -90,6 +90,7 @@ import {
   isAppInBrowserTabs,
   isCurrentBrowserTabEntry,
   isInactiveBrowserTab,
+  isUntouchedHomeTab,
   MAX_BROWSER_TABS,
   moveBrowserTabState,
   normalizeBrowserPageZoom,
@@ -1584,10 +1585,7 @@ export default function App () {
     setBrowserSettingsVisible(false)
     setBrowserSettingsInitialPage(undefined)
     setBrowserTabsVisible(false)
-    // In front of whatever this tab was about to bring back, which stays
-    // behind it in the tab's history.
-    setPendingRestoredUrl(null)
-    void loadBrowserUrl(incomingUrl)
+    openIncomingUrl(incomingUrl)
   }, [browserSessionReady, isBooting, pendingIncomingUrl])
 
   useEffect(() => {
@@ -3071,7 +3069,7 @@ export default function App () {
   // A link tapped inside one of the built-in apps is leaving that app. Opening
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
-  function openBrowserUrlInNewTab (targetUrl: string) {
+  function openBrowserUrlInNewTab (targetUrl: string, { fromTab = true }: { fromTab?: boolean } = {}) {
     // Not a tab left blank behind the App Store.
     const appStoreLink = getBrowserAppStoreLink(targetUrl)
     if (appStoreLink) {
@@ -3082,10 +3080,36 @@ export default function App () {
     if (createBrowserTab(targetUrl)) {
       // Back from it, with nowhere further back in it, returns to this tab:
       // a link tapped in a chat went back to the home screen instead.
-      if (openerTabId) browserTabOpenersRef.current.set(browserTabsStateRef.current.activeTabId, openerTabId)
+      if (fromTab && openerTabId) browserTabOpenersRef.current.set(browserTabsStateRef.current.activeTabId, openerTabId)
       return
     }
     void loadBrowserUrl(targetUrl)
+  }
+
+  // A link from another app, with PeerSky as the default browser, or a
+  // notification: in a tab of its own, as other browsers do, and the tab on
+  // screen stays as it was. It took that tab's place. An app open in a tab
+  // already is shown there, and a tab with only the home page in it will do.
+  // Android's Back from it goes back to the app the link came from.
+  function openIncomingUrl (url: string) {
+    const tabsState = browserTabsStateRef.current
+    const app = getRuntimeAppFromUrl(url)
+    const appTab = app ? findBrowserTabShowingApp(tabsState, app) as BrowserTab | null : null
+    const activeTab = tabsState.tabs.find((tab) => tab.id === tabsState.activeTabId)
+    if (appTab && appTab.id !== tabsState.activeTabId) {
+      onBrowserSwitchTab(appTab.id)
+      // Once the tab is on screen, so an invite in the link still opens.
+      setPendingRestoredUrl(url)
+      return
+    }
+    if (appTab || isUntouchedHomeTab(activeTab)) {
+      // In front of whatever this tab was about to bring back, which stays
+      // behind it in the tab's history.
+      setPendingRestoredUrl(null)
+      void loadBrowserUrl(url)
+      return
+    }
+    openBrowserUrlInNewTab(url, { fromTab: false })
   }
 
   // A tab opened from another, by a link or a page's new window, closes back

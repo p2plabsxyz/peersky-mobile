@@ -78,7 +78,7 @@ describe('browser downloads', () => {
   test('back from a tab a link opened, with nowhere further back, returns to the tab it came from', () => {
     const index = readFileSync(new URL('../../app/index.tsx', import.meta.url), 'utf8')
     // An App Store app page goes to the App Store first, with no tab at all.
-    assert.match(index, /function openBrowserUrlInNewTab \(targetUrl: string\) \{[\s\S]{0,300}?const openerTabId = browserTabsStateRef\.current\.activeTabId\s+if \(createBrowserTab\(targetUrl\)\) \{[\s\S]*?browserTabOpenersRef\.current\.set\(browserTabsStateRef\.current\.activeTabId, openerTabId\)/)
+    assert.match(index, /function openBrowserUrlInNewTab \(targetUrl: string[^\n]*\) \{[\s\S]{0,300}?const openerTabId = browserTabsStateRef\.current\.activeTabId\s+if \(createBrowserTab\(targetUrl\)\) \{[\s\S]*?browserTabOpenersRef\.current\.set\(browserTabsStateRef\.current\.activeTabId, openerTabId\)/)
     assert.match(index, /else if \(canBrowserGoBack\) onBrowserBack\(\)\s+else if \(closeTabToOpener\(\)\) return true\s+else return false/)
     assert.match(index, /function closeTabToOpener \(\) \{[\s\S]*?onBrowserCloseTab\(tabsState\.activeTabId, openerTabId\)/)
   })

@@ -10,10 +10,16 @@
 // Enough for a burst of taps. Beyond that the oldest is the one nobody is
 // waiting on any more.
 export const MAX_QUEUED_INCOMING_URLS = 4
+// The same link again this soon is the same tap heard twice, not a second
+// one. Each link opens a tab of its own, so a repeat would be a second tab.
+export const REPEATED_INCOMING_URL_MS = 3000
+const MAX_RECENT_INCOMING_URLS = 16
 
-export function createIncomingUrlQueue () {
+export function createIncomingUrlQueue ({ now = Date.now } = {}) {
   let queued = []
   let deliver = null
+  // When each recent link came, oldest first.
+  const recent = new Map()
 
   return {
     /** A link arrived. Delivered now if anyone is listening, held if not. */
@@ -22,6 +28,13 @@ export function createIncomingUrlQueue () {
       // Already waiting: a cold start reads the launch URL and hears the same
       // one as an event, and that should open one tab, not two.
       if (!value || queued.includes(value)) return
+      const at = now()
+      if (at - (recent.get(value) ?? -Infinity) < REPEATED_INCOMING_URL_MS) return
+      for (const [key, time] of recent) {
+        if (at - time >= REPEATED_INCOMING_URL_MS) recent.delete(key)
+      }
+      recent.set(value, at)
+      if (recent.size > MAX_RECENT_INCOMING_URLS) recent.delete(recent.keys().next().value)
       queued = [...queued, value].slice(-MAX_QUEUED_INCOMING_URLS)
       if (deliver) deliver(value)
     },

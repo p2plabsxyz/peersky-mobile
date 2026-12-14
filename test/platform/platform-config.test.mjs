@@ -386,7 +386,7 @@ describe('mobile platform runtime configuration', () => {
     assert.match(indexSource, /subscribeToIncomingUrls\(\(url\) => \{/)
     assert.match(indexSource, /!isWebUrl\(url\) && !isHyperUrl\(url\)/)
     assert.match(indexSource, /if \(!browserSessionReady \|\| !pendingIncomingUrl\) return/)
-    assert.match(indexSource, /void loadBrowserUrl\(incomingUrl\)/)
+    assert.match(indexSource, /openIncomingUrl\(incomingUrl\)/)
     // The browser says when it has dealt with one, so a link that arrived on
     // the way to expo-router's unmatched route is not lost with the screen.
     assert.match(indexSource, /settleIncomingUrl\(incomingUrl\)/)
@@ -395,7 +395,7 @@ describe('mobile platform runtime configuration', () => {
   // A link that started the app counted as something done in it, and the
   // restore skips last time's tabs once anything has been done. Opening a
   // link with PeerSky closed left one tab, and the next save lost the rest.
-  it('keeps last time\'s tabs when a link starts the app, and opens the link over them', async () => {
+  it('keeps last time\'s tabs when a link starts the app, and opens the link beside them', async () => {
     const indexSource = await readFile(repoFile('app/index.tsx'), 'utf8')
     const subscriber = indexSource.slice(
       indexSource.indexOf('useEffect(() => subscribeToIncomingUrls('),
@@ -403,9 +403,9 @@ describe('mobile platform runtime configuration', () => {
     )
     assert.doesNotMatch(subscriber, /browserUserInteractedRef\.current = true/)
     assert.match(subscriber, /setPendingIncomingUrl\(url\)/)
-    // The link goes in front of the restored page, and the page does not
-    // load over it afterwards.
-    assert.match(indexSource, /setPendingRestoredUrl\(null\)\s+void loadBrowserUrl\(incomingUrl\)/)
+    // The link goes in a tab of its own, or in front of the restored page of
+    // a tab it may take, and the page does not load over it afterwards.
+    assert.match(indexSource, /setPendingRestoredUrl\(null\)\s+void loadBrowserUrl\(url\)/)
     assert.match(indexSource, /if \(!pendingRestoredUrl\) return\s+\/\/[^\n]*\n\s+\/\/[^\n]*\n\s+if \(pendingIncomingUrl\) return/)
     assert.match(indexSource, /\}, \[isBooting, pendingIncomingUrl, pendingRestoredUrl\]\)/)
   })
