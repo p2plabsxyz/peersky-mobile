@@ -396,8 +396,8 @@ describe('previews of the files in AI Chat on the phone', () => {
     assert.match(files, /accessibilityLabel=\{t\('Open \{name\}', \{ name: file\.name \}\)\}\n\s+accessibilityRole='button'/)
     // Back on Android, a tap beside the picture, a swipe down and Close shut it.
     assert.match(files, /onRequestClose=\{onClose\}/)
-    assert.match(files, /<Pressable accessible=\{false\} onPress=\{onClose\} style=\{styles\.viewerBackdrop\}/)
-    assert.match(files, /if \(g\.dy > 120 \|\| g\.vy > 1\.2\) onClose\(\)/)
+    assert.match(files, /<Pressable\n\s+ref=\{roomRef\}\n\s+accessible=\{false\}\n\s+onPress=\{onClose\}\n\s+style=\{styles\.viewerBackdrop\}/)
+    assert.match(files, /if \(at && !at\.pinch && shown\.current\.zoom <= 1 && \(g\.dy - at\.dy > 120 \|\| g\.vy > 1\.2\)\) onClose\(\)/)
     // Text shows as text, and nothing else of a file is opened.
     assert.match(files, /<Text selectable style=\{\[styles\.sheetText, \{ color: colors\.text \}\]\}>\{text\.slice\(0, MAX_VIEW_TEXT\)\}<\/Text>/)
     assert.doesNotMatch(files, /WebView|Linking|openURL/)

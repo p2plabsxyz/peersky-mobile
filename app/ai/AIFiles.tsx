@@ -1,6 +1,7 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   Animated,
   Image,
   Modal,
@@ -11,7 +12,10 @@ import {
   StyleSheet,
   Text,
   View,
-  findNodeHandle
+  findNodeHandle,
+  type GestureResponderEvent,
+  type NativeTouchEvent,
+  type PanResponderGestureState
 } from 'react-native'
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 
@@ -21,6 +25,8 @@ import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { MAX_VIEW_TEXT, extensionOf, sizeText, typeText } from './attachments.mjs'
 import type { Attachment } from './attachments-read'
 import type { AIChatColors } from './ai-colors'
+import { DOUBLE_TAP_MS, DOUBLE_TAP_ZOOM, fingerDistance, fingersMiddle, heldPan, pinchZoom, zoomAbout } from './picture-zoom.mjs'
+import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 import FileCodeIcon from '../../assets/icons/bootstrap/file-code.svg'
 import FilePdfIcon from '../../assets/icons/bootstrap/filetype-pdf.svg'
 import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
@@ -29,14 +35,20 @@ import XIcon from '../../assets/icons/bootstrap/x-lg.svg'
 
 // Files in AI Chat as small previews, in the message box and in the
 // questions they went with, and bigger when one is tapped: a picture over
-// the chat, fit to the screen, or a file's name, kind and size with the
-// text the model reads of it, set as text. Nothing in a file runs here.
+// the chat, fit to the screen, to pinch to zoom, or a file's name, kind and
+// size with the text the model reads of it, set as text. A picture AI Chat
+// made opens there too, with Save, as on the desktop. Nothing in a file
+// runs here.
 
 /** A file a question went with, as the chat shows and keeps it (ai-chats.mjs). */
 export type ChatFile = { name: string, kind: 'image' | 'text', size?: number, pages?: number, thumb?: string, id?: string }
-/** What a preview opens: what the chat keeps, and what was read while the app has it. */
-export type ShownFile = ChatFile & { read?: Attachment }
-export type OpenedFile = { file: ShownFile, from: RefObject<View | null> }
+/**
+ * What a preview opens: what the chat keeps, and what was read while the app
+ * has it. meta: the line under its name, in place of its kind and size.
+ */
+export type ShownFile = ChatFile & { read?: Attachment, meta?: string }
+/** save: a picture AI Chat made, to Photos or the gallery; it says where it went. */
+export type OpenedFile = { file: ShownFile, from: RefObject<View | null>, save?: () => Promise<string> }
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
 const CODE = new Set(['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'rb', 'go', 'rs', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'cs', 'php', 'sh', 'json', 'html', 'css', 'xml', 'yaml', 'yml', 'sql'])
@@ -140,51 +152,186 @@ function fitted (width: number, height: number, room: { width: number, height: n
   return { width: Math.round(width * scale), height: Math.round(height * scale) }
 }
 
-function PictureView ({ file, onClose }: { file: ShownFile, onClose: () => void }) {
+function PictureView ({ file, onClose, onSave }: { file: ShownFile, onClose: () => void, onSave?: () => Promise<string> }) {
   const full = file.read?.dataUrl || ''
   const uri = full || file.thumb || ''
   const [shape, setShape] = useState(full && file.read?.width && file.read?.height ? { width: file.read.width, height: file.read.height } : null)
   const [room, setRoom] = useState({ width: 0, height: 0 })
+  const [saving, setSaving] = useState(false)
+  const [saveNote, setSaveNote] = useState('')
   const drag = useRef(new Animated.Value(0)).current
+  // The zoom and the move, drawn by the native driver, and as they are now
+  // for the next gesture to start from (picture-zoom.mjs).
+  const zoom = useRef(new Animated.Value(1)).current
+  const panX = useRef(new Animated.Value(0)).current
+  const panY = useRef(new Animated.Value(0)).current
+  const shown = useRef({ zoom: 1, x: 0, y: 0 })
+  const lastTap = useRef(0)
+  // The room's middle on the screen, and the sizes the sums need.
+  const roomRef = useRef<View>(null)
+  const place = useRef({ middle: { x: 0, y: 0 }, box: { width: 0, height: 0 }, room: { width: 0, height: 0 } })
   useEffect(() => {
     if (shape || !uri) return
     let live = true
     Image.getSize(uri, (width, height) => { if (live) setShape({ width, height }) }, () => {})
     return () => { live = false }
   }, [shape, uri])
-  // Swiped down far or fast, it shuts; otherwise it goes back in place.
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
-    onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 120 || g.vy > 1.2) onClose()
-      else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()
-    },
-    onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()
-  }), [drag, onClose])
   // A small copy is drawn no larger than its own size.
   const box = shape ? fitted(shape.width, shape.height, full ? room : { width: Math.min(room.width, shape.width), height: Math.min(room.height, shape.height) }) : null
+  place.current.box = box || { width: 0, height: 0 }
+  place.current.room = room
+
+  const showZoom = useCallback((next: { zoom: number, x: number, y: number }, animate = false) => {
+    const held = { zoom: next.zoom, ...heldPan(next, place.current.box, place.current.room, next.zoom) }
+    shown.current = held
+    if (!animate) {
+      zoom.setValue(held.zoom)
+      panX.setValue(held.x)
+      panY.setValue(held.y)
+      return
+    }
+    Animated.parallel([
+      Animated.timing(zoom, { toValue: held.zoom, duration: 180, useNativeDriver: true }),
+      Animated.timing(panX, { toValue: held.x, duration: 180, useNativeDriver: true }),
+      Animated.timing(panY, { toValue: held.y, duration: 180, useNativeDriver: true })
+    ]).start()
+  }, [panX, panY, zoom])
+  // Turned, or its size read: the move is held to the new room.
+  useEffect(() => {
+    showZoom(shown.current)
+  }, [showZoom, room.width, room.height, box?.width, box?.height])
+
+  // A point on the screen, from the middle of the room.
+  const fromMiddle = (point: { x: number, y: number }) => ({ x: point.x - place.current.middle.x, y: point.y - place.current.middle.y })
+
+  // Two fingers pinch it bigger or smaller, about the point between them.
+  // One finger moves it while it is zoomed, and swipes it down to shut it
+  // while it is not: far or fast, it shuts; otherwise it goes back in place.
+  const pan = useMemo(() => {
+    let from: { pinch: boolean, zoom: number, x: number, y: number, distance: number, focus: { x: number, y: number }, dx: number, dy: number } | null = null
+    const begin = (touches: NativeTouchEvent[], g: PanResponderGestureState) => {
+      const pinch = touches.length >= 2
+      if (pinch) drag.setValue(0)
+      from = { pinch, ...shown.current, distance: fingerDistance(touches), focus: fromMiddle(fingersMiddle(touches)), dx: g.dx, dy: g.dy }
+      return from
+    }
+    const settle = () => {
+      // Pinched back to about its size, it settles there, in the middle.
+      if (shown.current.zoom < 1.05) showZoom({ zoom: 1, x: 0, y: 0 }, true)
+      Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()
+    }
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (e) => e.nativeEvent.touches.length >= 2,
+      onMoveShouldSetPanResponderCapture: (_, g) => g.numberActiveTouches >= 2 || (shown.current.zoom > 1
+        ? Math.abs(g.dx) + Math.abs(g.dy) > 4
+        : g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5),
+      onPanResponderGrant: (e, g) => { begin(e.nativeEvent.touches, g) },
+      onPanResponderMove: (e, g) => {
+        const touches = e.nativeEvent.touches
+        // A finger came or went: the gesture goes on from where it is.
+        const at = from && from.pinch === (touches.length >= 2) ? from : begin(touches, g)
+        if (at.pinch) {
+          const next = pinchZoom(at.zoom, at.distance, fingerDistance(touches))
+          const focus = fromMiddle(fingersMiddle(touches))
+          const kept = zoomAbout(at.focus, at, at.zoom, next)
+          showZoom({ zoom: next, x: kept.x + focus.x - at.focus.x, y: kept.y + focus.y - at.focus.y })
+        } else if (at.zoom > 1) {
+          showZoom({ zoom: at.zoom, x: at.x + g.dx - at.dx, y: at.y + g.dy - at.dy })
+        } else {
+          drag.setValue(Math.max(0, g.dy - at.dy))
+        }
+      },
+      onPanResponderRelease: (_, g) => {
+        const at = from
+        from = null
+        if (at && !at.pinch && shown.current.zoom <= 1 && (g.dy - at.dy > 120 || g.vy > 1.2)) onClose()
+        else settle()
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: () => {
+        from = null
+        settle()
+      }
+    })
+  }, [drag, onClose, showZoom])
+
+  // A double tap on the picture zooms in on that point, and back out.
+  function tapped (e: GestureResponderEvent) {
+    const now = Date.now()
+    if (now - lastTap.current > DOUBLE_TAP_MS) {
+      lastTap.current = now
+      return
+    }
+    lastTap.current = 0
+    if (shown.current.zoom > 1) {
+      showZoom({ zoom: 1, x: 0, y: 0 }, true)
+      return
+    }
+    const at = zoomAbout(fromMiddle({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }), { x: 0, y: 0 }, 1, DOUBLE_TAP_ZOOM)
+    showZoom({ zoom: DOUBLE_TAP_ZOOM, ...at }, true)
+  }
+
+  async function save () {
+    if (!onSave || saving) return
+    setSaving(true)
+    setSaveNote('')
+    try {
+      setSaveNote(await onSave())
+    } catch (error) {
+      setSaveNote(error instanceof Error ? error.message : '')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.viewer}>
       <View style={styles.viewerHeader}>
         <View style={styles.viewerTitle}>
           <Text numberOfLines={1} style={styles.viewerName}>{file.name}</Text>
-          <Text numberOfLines={1} style={styles.viewerMeta}>{metaText(file)}</Text>
+          <Text numberOfLines={1} style={styles.viewerMeta}>{file.meta ?? metaText(file)}</Text>
         </View>
+        {/* Save, as PeerChat's picture view has it, for a picture AI Chat made. */}
+        {onSave && (
+          <Pressable
+            accessibilityLabel={Platform.OS === 'ios' ? t('Save to Photos') : t('Save to gallery')}
+            accessibilityRole='button'
+            disabled={saving}
+            hitSlop={8}
+            onPress={() => void save()}
+            style={styles.viewerClose}
+          >
+            {saving ? <ActivityIndicator color='#f2f3f7' /> : <DownloadIcon width={20} height={20} color='#f2f3f7' />}
+          </Pressable>
+        )}
         <Pressable accessibilityLabel={t('Close media viewer')} accessibilityRole='button' hitSlop={8} onPress={onClose} style={styles.viewerClose}>
           <XIcon width={20} height={20} color='#f2f3f7' />
         </Pressable>
       </View>
+      {saveNote !== '' && <Text accessibilityLiveRegion='polite' style={styles.viewerNote}>{saveNote}</Text>}
       <Animated.View
         {...pan.panHandlers}
         style={[styles.viewerBody, { opacity: drag.interpolate({ inputRange: [0, 300], outputRange: [1, 0.4], extrapolate: 'clamp' }), transform: [{ translateY: drag }] }]}
       >
         {/* A tap beside the picture shuts it; a tap on it does not. */}
-        <Pressable accessible={false} onPress={onClose} style={styles.viewerBackdrop} onLayout={(e) => setRoom({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+        <Pressable
+          ref={roomRef}
+          accessible={false}
+          onPress={onClose}
+          style={styles.viewerBackdrop}
+          onLayout={(e) => {
+            setRoom({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
+            roomRef.current?.measureInWindow((x, y, width, height) => { place.current.middle = { x: x + width / 2, y: y + height / 2 } })
+          }}
+        >
           {box && (
-            <View onStartShouldSetResponder={() => true}>
+            <Animated.View
+              onStartShouldSetResponder={() => true}
+              onResponderRelease={tapped}
+              style={[box, { transform: [{ translateX: panX }, { translateY: panY }, { scale: zoom }] }]}
+            >
               <Image accessibilityIgnoresInvertColors accessibilityLabel={file.name} resizeMode='contain' source={{ uri }} style={box} />
-            </View>
+            </Animated.View>
           )}
         </Pressable>
       </Animated.View>
@@ -237,7 +384,7 @@ export function FileView ({ colors, opened, onClose }: { colors: AIChatColors, o
     >
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <View accessibilityViewIsModal style={styles.fill}>
-          {file && (picture ? <PictureView file={file} onClose={onClose} /> : <TextView colors={colors} file={file} onClose={onClose} />)}
+          {file && (picture ? <PictureView file={file} onClose={onClose} onSave={opened?.save} /> : <TextView colors={colors} file={file} onClose={onClose} />)}
         </View>
       </SafeAreaProvider>
     </Modal>
@@ -264,7 +411,8 @@ const styles = StyleSheet.create({
   viewerName: { color: '#f2f3f7', fontSize: 14, fontWeight: '700' },
   viewerMeta: { color: '#c9ccd6', fontSize: 12 },
   viewerClose: { alignItems: 'center', height: 40, justifyContent: 'center', width: 40 },
-  viewerBody: { flex: 1 },
+  // A zoomed picture stays under the header.
+  viewerBody: { flex: 1, overflow: 'hidden' },
   viewerBackdrop: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   viewerNote: { color: '#c9ccd6', fontSize: 13, paddingBottom: 8, paddingHorizontal: 14, textAlign: 'center' },
   sheet: { flex: 1 },

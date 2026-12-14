@@ -113,7 +113,7 @@ import { SITE_MAX_TOKENS, asksForSite, publishSiteToHyper, siteOf, siteRecord } 
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
 import { budgetFor, cleanAttached, KEPT_SIDE, MAX_ATTACHMENTS, messageContent, pictureRefusal, pictureRoom, picturesAgain, planSmaller, scaledSize, textTokens, THUMB_SIDE, unseenNote } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
-import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, shownAttachment } from './AIFiles'
+import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, type ShownFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
 import { reportAIAnswer } from './report-send'
@@ -2163,6 +2163,7 @@ export function AIChatScreen ({
                   split={describeAISplit((item as ChatMessage).split)}
                   thinkingOpen={openThinking.has(item.id)}
                   where={describeAIAnswerLine(item.model, item.route, devices, { tablet })}
+                  onOpenPicture={setOpenedFile}
                   onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
                   onOpenUrl={openUrlFromRow}
                   onPublishSite={(title) => rowActionsRef.current.publishSite(item.id, title)}
@@ -2510,6 +2511,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   split,
   thinkingOpen,
   where,
+  onOpenPicture,
   onOpenSettings,
   onOpenUrl,
   onPublishSite,
@@ -2536,6 +2538,8 @@ const AnswerBubble = memo(function AnswerBubble ({
   thinkingOpen: boolean
   // The model that answered and where it ran, once the mesh says.
   where: string
+  // The picture it made, bigger over the chat (AIFiles.tsx).
+  onOpenPicture: (opened: OpenedFile) => void
   onOpenSettings: () => void
   onOpenUrl: (url: string) => void
   onPublishSite: (title: string) => Promise<string>
@@ -2559,6 +2563,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   const streaming = message.status !== 'done' || cut
   const pictureStep = message.pictureStep && message.status === 'waiting' ? message.pictureStep : null
   const picture = message.picture || null
+  const pictureRef = useRef<View>(null)
   const [saveNote, setSaveNote] = useState('')
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
   // A site in a finished answer shows under it (site.mjs).
@@ -2574,13 +2579,22 @@ const AnswerBubble = memo(function AnswerBubble ({
       <View style={[styles.bubble, styles.answerBubble, message.content !== '' || search || message.map || picture || pictureStep ? styles.answerBubbleWide : message.status === 'waiting' ? styles.answerBubbleWaiting : null, { backgroundColor: colors.peerBubble }]}>
         {picture && (
           <View style={styles.picture}>
-            <Image
-              accessibilityLabel={picture.prompt}
-              accessibilityIgnoresInvertColors
-              resizeMode='contain'
-              source={{ uri: picture.uri }}
-              style={[styles.pictureImage, { aspectRatio: picture.width > 0 && picture.height > 0 ? picture.width / picture.height : 1 }]}
-            />
+            {/* Tapped, it opens over the chat to pinch to zoom, with Save,
+                as on the desktop. */}
+            <Pressable
+              ref={pictureRef}
+              accessibilityLabel={t('Open {name}', { name: picture.prompt || t('Picture') })}
+              accessibilityRole='button'
+              onPress={() => onOpenPicture({ file: madePictureFile(picture), from: pictureRef, save: async () => (await savePicture(picture))?.message || '' })}
+              style={({ pressed }) => (pressed ? styles.pressed : null)}
+            >
+              <Image
+                accessibilityIgnoresInvertColors
+                resizeMode='contain'
+                source={{ uri: picture.uri }}
+                style={[styles.pictureImage, { aspectRatio: picture.width > 0 && picture.height > 0 ? picture.width / picture.height : 1 }]}
+              />
+            </Pressable>
             <View style={styles.pictureBar}>
               <Text numberOfLines={1} style={[styles.note, styles.pictureCaption, { color: colors.muted }]}>
                 {picture.ms > 0 ? `${Math.max(1, Math.round(picture.ms / 1000))} s` : ''}
@@ -2735,6 +2749,18 @@ const AnswerBubble = memo(function AnswerBubble ({
     </View>
   )
 }, sameAIAnswerRow)
+
+// A picture AI Chat made, as the picture view shows it: named for what it
+// was asked for, with the model and how long it took under it, as on the
+// desktop (media.js pictureCaption).
+function madePictureFile (picture: MadePicture): ShownFile {
+  return {
+    name: picture.prompt || t('Picture'),
+    kind: 'image',
+    meta: [picture.model, picture.ms > 0 ? `${Math.max(1, Math.round(picture.ms / 1000))} s` : ''].filter(Boolean).join(' · '),
+    read: { id: '', name: picture.prompt, kind: 'image', dataUrl: picture.uri, width: picture.width, height: picture.height }
+  }
+}
 
 // How far a picture is: "Generating… step 3 of 8 · Studio".
 function describePictureStep (step: PictureStep) {
