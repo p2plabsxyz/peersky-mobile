@@ -224,6 +224,32 @@ const chatStore = createAIChatStore()
 // (null for a new one), and what the list said of the agent when it opened.
 type AgentView = { agentId: string, chatId: string | null, nonce: number, summary: AgentSummary }
 const agentViews = new Map<string, AgentView>()
+// A tab's chat while the app runs, past the screen. index.tsx draws the
+// screen for the tab on show only, so going to another tab took the screen
+// down and the answer on its way with it. The answer carries on now, shown or
+// not, and is there when the tab is back: it stops on Stop, a new chat in the
+// tab, the tab closing (forgetAIChatTab), or PeerSky quitting. Shared by the
+// screens drawn for the tab and the answer that fills it (ask), and let go
+// once neither needs it: the chat stays in chatStore.
+type LiveScreen = { messages: (next: AIMessage[]) => void, answering: (on: boolean) => void, web: (on: boolean) => void }
+type LiveChat = {
+  messages: { current: AIMessage[] }
+  modelId: { current: string }
+  chatId: { current: string }
+  run: { current: AnswerRun | null }
+  // When each answer was asked for, for the note that local models take
+  // longer, and the files each question went with, for Try again.
+  askedAt: { current: Map<string, number> }
+  files: { current: Map<string, Attachment[]> }
+  savedAt: { current: number }
+  // How the screen asks the backend, for the tab closing with no screen.
+  call: AICallRpc | null
+  // The screen on show for the tab, if one is: what it draws from.
+  shown: LiveScreen | null
+  // The tab closed: nothing of it is kept in memory any more.
+  gone: boolean
+}
+const liveChats = new Map<string, LiveChat>()
 // The sites' icons the backend fetched, while the app runs: null for a site
 // without one.
 const iconCache = new Map<string, string | null>()
@@ -245,6 +271,74 @@ let focusHandled = 0
 let reloadHandled = 0
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function liveChatOf (key: string): LiveChat {
+  const kept = liveChats.get(key)
+  if (kept) return kept
+  const stored = chatStore.read(key)
+  const live: LiveChat = {
+    messages: { current: (stored ? stored.messages : []) as AIMessage[] },
+    // A new chat starts with the model picked in Settings > Local AI.
+    modelId: { current: stored ? stored.modelId : readAISettings().model },
+    chatId: { current: stored?.chatId || createAIChatId({ incognito: stored?.incognito === true }) },
+    run: { current: null },
+    askedAt: { current: new Map() },
+    files: { current: new Map() },
+    savedAt: { current: 0 },
+    call: null,
+    shown: null,
+    gone: false
+  }
+  liveChats.set(key, live)
+  return live
+}
+
+// No screen shows it and nothing is on its way to it.
+function letGoLiveChat (key: string, live: LiveChat) {
+  if (!live.shown && !live.run.current && liveChats.get(key) === live) liveChats.delete(key)
+}
+
+// Saved among the past chats as it is now, while memory is on, and never
+// an incognito chat.
+function saveLiveChat (live: LiveChat) {
+  const id = live.chatId.current
+  if (!isAIMemoryOn() || isIncognitoChat(id) || live.messages.current.length === 0) return
+  void getAIChatHistory().save({ id, messages: live.messages.current, model: live.modelId.current })
+}
+
+// An answer stopped on its way: the backend's stream, or the picture one of
+// the person's desktops makes.
+function cancelRun (run: AnswerRun, call: AICallRpc) {
+  run.stopped = true
+  if (run.streamId) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
+  if (run.pictureJob) stopPicture(call, run.pictureJob)
+}
+
+// What came of a stopped answer stays, marked stopped.
+function stoppedAnswer (messages: AIMessage[], answerId: string) {
+  return stopAIAnswer(messages, answerId).map((message: AIMessage) => message.id === answerId ? { ...message, pictureStep: null } : message) as AIMessage[]
+}
+
+/**
+ * A browser tab closed (index.tsx forgetBrowserTabResources): its chat goes
+ * from memory, and an answer still on its way to it stops, as on Stop, and
+ * is saved among the past chats while memory is on.
+ */
+export function forgetAIChatTab (tabId: string) {
+  const live = liveChats.get(tabId)
+  liveChats.delete(tabId)
+  agentViews.delete(tabId)
+  chatStore.forget(tabId)
+  if (!live) return
+  live.gone = true
+  const run = live.run.current
+  if (!run || !live.call) return
+  live.run.current = null
+  cancelRun(run, live.call)
+  live.messages.current = stoppedAnswer(live.messages.current, run.answerId)
+  live.shown?.answering(false)
+  saveLiveChat(live)
+}
 
 /**
  * AI Chat: chat with the models on this phone and the devices in your mesh.
@@ -271,25 +365,20 @@ export function AIChatScreen ({
   const colors = isDark ? darkColors : lightColors
   // The screen is drawn again for each tab (index.tsx keys it by tab).
   const conversationKey = tabId || 'ai'
-  const [initial] = useState(() => chatStore.read(conversationKey) || {
-    messages: [],
-    // A new chat starts with the model picked in Settings > Local AI.
-    modelId: readAISettings().model,
-    chatId: createAIChatId(),
-    incognito: false
-  })
-  const [messages, setMessages] = useState<AIMessage[]>(initial.messages as AIMessage[])
-  const messagesRef = useRef<AIMessage[]>(initial.messages as AIMessage[])
-  const [modelId, setModelId] = useState<string>(initial.modelId)
-  const modelIdRef = useRef(initial.modelId)
-  const chatIdRef = useRef<string>(initial.chatId || createAIChatId({ incognito: initial.incognito }))
-  const [incognito, setIncognito] = useState<boolean>(initial.incognito)
+  // The tab's chat, and the answer on its way to it, if one is (liveChats).
+  const [live] = useState(() => liveChatOf(conversationKey))
+  const [messages, setMessages] = useState<AIMessage[]>(live.messages.current)
+  const messagesRef = live.messages
+  const [modelId, setModelId] = useState<string>(live.modelId.current)
+  const modelIdRef = live.modelId
+  const chatIdRef = live.chatId
+  const [incognito, setIncognito] = useState<boolean>(() => isIncognitoChat(live.chatId.current))
   const [status, setStatus] = useState<AIStatus | null>(null)
   // The message box keeps each chat's draft, past a restart too
   // (chat-drafts.mjs): none in an incognito chat, or with memory off, which
   // keep nothing of a chat.
   const draftKeyOf = (id: string, started: boolean) => isAIMemoryOn() && !isIncognitoChat(id) ? aiChatDraftKey(id, { started }) : ''
-  const [composer, setComposer] = useState(() => chatDrafts.get(draftKeyOf(chatIdRef.current, initial.messages.length > 0)))
+  const [composer, setComposer] = useState(() => chatDrafts.get(draftKeyOf(chatIdRef.current, live.messages.current.length > 0)))
   // The message box full screen, and whether its words fill the small one.
   const [fullScreen, setFullScreen] = useState(false)
   const tallWords = useTallWords()
@@ -317,16 +406,16 @@ export function AIChatScreen ({
   // The search box of the list of chats has the focus: the list is the
   // past chats alone, so the box and what it finds sit above the keyboard.
   const [searchFocused, setSearchFocused] = useState(false)
-  const [answering, setAnswering] = useState(false)
+  const [answering, setAnswering] = useState(() => live.run.current !== null)
   // Search the web: on to start with, and as the person last left it.
   const [webSearch, setWebSearch] = useState(() => readAISettings().web)
   const [icons, setIcons] = useState<ReadonlyMap<string, string | null>>(() => new Map(iconCache))
   const [suggestions] = useState(() => pickAISuggestions(4))
-  const runRef = useRef<AnswerRun | null>(null)
+  const runRef = live.run
   const mountedRef = useRef(true)
   // A model picked in this chat's menu. Until then an empty chat follows
   // the one picked in Settings > Local AI, changed there or not.
-  const pickedRef = useRef(initial.messages.length > 0)
+  const pickedRef = useRef(live.messages.current.length > 0)
   // Files waiting in the message box, and a line about any that could not go.
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const attachmentsRef = useRef<Attachment[]>([])
@@ -341,14 +430,14 @@ export function AIChatScreen ({
   const [openedFile, setOpenedFile] = useState<OpenedFile | null>(null)
   const [voiceVisible, setVoiceVisible] = useState(false)
   // The files each question went with, while the app runs, for Try again.
-  const filesRef = useRef(new Map<string, Attachment[]>())
+  const filesRef = live.files
   // Voice mode hears the answer to what it asked as it comes. The last
   // question it asked, and its answer, which a question added to replaces.
   const voiceTapRef = useRef<{ answerId: string, tap: VoiceTap } | null>(null)
   const voiceAskedRef = useRef<{ questionId: string, answerId: string } | null>(null)
   // When each answer was asked for, and a clock while one comes, for the
   // note that local models take longer.
-  const askedAtRef = useRef(new Map<string, number>())
+  const askedAtRef = live.askedAt
   // What an answer's buttons do, as the screen is when one is pressed. An
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
@@ -377,7 +466,7 @@ export function AIChatScreen ({
   // Scrolled up to read, it stays where it is, and a button leads back
   // (ListFollow.tsx).
   const { listRef, away, list } = useListFollow<AIMessage>(answering)
-  const savedAtRef = useRef(0)
+  const savedAtRef = live.savedAt
 
   // The parent builds a new onCallRpc on every render, so effects read it
   // through a ref rather than run again each time.
@@ -386,15 +475,17 @@ export function AIChatScreen ({
   const call = useCallback<AICallRpc>((command, data = {}) => onCallRpcRef.current(command, data), [])
 
   const remember = useCallback((next: AIMessage[]) => {
-    chatStore.write(conversationKey, { messages: next, modelId: modelIdRef.current, chatId: chatIdRef.current, incognito: isIncognitoChat(chatIdRef.current) })
-  }, [conversationKey])
+    if (!live.gone) chatStore.write(conversationKey, { messages: next, modelId: modelIdRef.current, chatId: chatIdRef.current, incognito: isIncognitoChat(chatIdRef.current) })
+  }, [conversationKey, live])
 
+  // Drawn by the screen on show for the tab, which may be a later one than
+  // the screen an answer was asked on.
   const updateMessages = useCallback((update: (current: AIMessage[]) => AIMessage[]) => {
     const next = update(messagesRef.current)
     messagesRef.current = next
     remember(next)
-    if (mountedRef.current) setMessages(next)
-  }, [remember])
+    live.shown?.messages(next)
+  }, [live, remember])
 
   const onAgentNotesRef = useRef(onAgentNotes)
   onAgentNotesRef.current = onAgentNotes
@@ -437,13 +528,12 @@ export function AIChatScreen ({
         const found = reply.ok && Array.isArray(reply.agents) ? (reply.agents as AgentSummary[]).find((agent) => agent.id === agentId) : null
         if (!found || !mountedRef.current) return
         setAgents(reply.agents as AgentSummary[])
-        stop()
         setAgentView({ agentId, chatId, nonce: Date.now(), summary: found })
       })
       return
     }
-    // The plain chat's answer stops, as when its screen is left.
-    stop()
+    // The plain chat's answer carries on, as when the tab is left, and is
+    // there when the chat is opened again from the list.
     setAgentView({ agentId, chatId, nonce: Date.now(), summary })
   }
 
@@ -538,13 +628,7 @@ export function AIChatScreen ({
     )
   }
 
-  // Saved among the past chats as it is now, while memory is on, and never
-  // an incognito chat.
-  const saveChat = useCallback(() => {
-    const id = chatIdRef.current
-    if (!isAIMemoryOn() || isIncognitoChat(id) || messagesRef.current.length === 0) return
-    void getAIChatHistory().save({ id, messages: messagesRef.current, model: modelIdRef.current })
-  }, [])
+  const saveChat = useCallback(() => saveLiveChat(live), [live])
 
   const refreshingRef = useRef(false)
   const refreshAgainRef = useRef(false)
@@ -619,8 +703,6 @@ export function AIChatScreen ({
     }
   }, [refreshStatus])
 
-  // Leaving the app's screen stops an answer still coming: nothing would be
-  // reading it, and the device answering is freed for the next one.
   // The chat's draft as the box changes; an edit is no draft. Drafts kept
   // before a restart come once their file is read.
   const draftKey = draftKeyOf(chatIdRef.current, messages.length > 0)
@@ -635,40 +717,22 @@ export function AIChatScreen ({
     })
   }, [])
 
+  // The screen draws the tab's chat while it is on show. Left for another
+  // tab, an answer on its way carries on, and shows here when the tab is
+  // back, with what came meanwhile.
   useEffect(() => {
     mountedRef.current = true
+    const screen: LiveScreen = { messages: setMessages, answering: setAnswering, web: setWebSearch }
+    live.shown = screen
+    live.call = call
+    setMessages(live.messages.current)
+    setAnswering(live.run.current !== null)
     return () => {
       mountedRef.current = false
-      const run = runRef.current
-      runRef.current = null
-      if (!run) return
-      run.stopped = true
-      if (run.streamId) void onCallRpcRef.current(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
-      if (run.pictureJob) stopPicture(onCallRpcRef.current, run.pictureJob)
-      const next = stopAIAnswer(messagesRef.current, run.answerId) as AIMessage[]
-      messagesRef.current = next
-      remember(next)
-      saveChat()
+      if (live.shown === screen) live.shown = null
+      letGoLiveChat(conversationKey, live)
     }
-  }, [remember, saveChat])
-
-  // Kept on while an answer comes. Locked, iOS stops PeerSky and the answer
-  // with it.
-  useEffect(() => {
-    if (!answering) return
-    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {})
-    return () => { void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {}) }
-  }, [answering])
-
-  // Leaving PeerSky in the middle of an answer: what is written so far is
-  // saved now, since iOS may stop the app before it is back.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && runRef.current) runRef.current.left = true
-      if (state !== 'active' && runRef.current) saveChat()
-    })
-    return () => subscription.remove()
-  }, [saveChat])
+  }, [call, conversationKey, live])
 
   // A tap on the Local AI widget: the message box takes the keyboard, once
   // the screen has it to show.
@@ -758,8 +822,8 @@ export function AIChatScreen ({
   }
 
   function setWeb (on: boolean) {
-    setWebSearch(on)
     saveAISettings({ ...readAISettings(), web: on })
+    live.shown?.web(on)
   }
 
   async function readAnswer (run: AnswerRun) {
@@ -910,6 +974,17 @@ export function AIChatScreen ({
     const step = (next: AIStep) => {
       if (!run.stopped) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, step: next } as AIMessage : message))
     }
+    // Kept on while it comes, on show or not: locked, iOS stops PeerSky and
+    // the answer with it. Leaving PeerSky in the middle of it, what is
+    // written so far is saved now, since iOS may stop the app before it is
+    // back.
+    const awake = `${KEEP_AWAKE_TAG}-${answerId}`
+    void activateKeepAwakeAsync(awake).catch(() => {})
+    const leaving = AppState.addEventListener('change', (state) => {
+      if (run.stopped) return
+      if (state === 'background') run.left = true
+      if (state !== 'active') saveChat()
+    })
     try {
       // Links in the question: the page at each one is read on this phone,
       // and the answer is from them, with the pages as its sources, in place
@@ -1101,9 +1176,11 @@ export function AIChatScreen ({
     } catch {
       if (!run.stopped) updateMessages((current) => failAIAnswer(current, answerId, '') as AIMessage[])
     } finally {
+      leaving.remove()
+      void deactivateKeepAwake(awake).catch(() => {})
       if (runRef.current === run) {
         runRef.current = null
-        if (mountedRef.current) setAnswering(false)
+        live.shown?.answering(false)
       }
       askedAtRef.current.delete(answerId)
       const voice = voiceTapRef.current
@@ -1119,6 +1196,7 @@ export function AIChatScreen ({
         })
       }
       if (chatIdRef.current === chatId) saveChat()
+      letGoLiveChat(conversationKey, live)
     }
   }
 
@@ -1487,10 +1565,8 @@ export function AIChatScreen ({
     const run = runRef.current
     if (!run) return
     runRef.current = null
-    run.stopped = true
-    if (run.streamId) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
-    if (run.pictureJob) stopPicture(call, run.pictureJob)
-    updateMessages((current) => stopAIAnswer(current, run.answerId).map((message: AIMessage) => message.id === run.answerId ? { ...message, pictureStep: null } : message) as AIMessage[])
+    cancelRun(run, call)
+    updateMessages((current) => stoppedAnswer(current, run.answerId))
     setAnswering(false)
     saveChat()
   }

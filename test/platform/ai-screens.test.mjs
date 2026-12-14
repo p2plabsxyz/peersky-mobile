@@ -117,19 +117,56 @@ describe('the chat screen', () => {
     assert.match(chat, /from = result\.next/)
   })
 
-  test('stops the answer on Stop and on leaving the screen', () => {
+  test('stops the answer on Stop, and when its tab closes', () => {
+    const cancel = chat.slice(chat.indexOf('function cancelRun'), chat.indexOf('function stoppedAnswer'))
+    assert.match(cancel, /run\.stopped = true\n\s+if \(run\.streamId\) void call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)/)
+    assert.match(cancel, /if \(run\.pictureJob\) stopPicture\(call, run\.pictureJob\)/)
     const stop = chat.slice(chat.indexOf('function stop ()'), chat.indexOf('function startNewChat'))
-    assert.match(stop, /call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)/)
-    const cleanup = chat.slice(chat.indexOf('mountedRef.current = false'), chat.indexOf('}, [conversationKey])', chat.indexOf('mountedRef.current = false')))
-    assert.match(cleanup, /RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}/)
-    assert.match(cleanup, /stopAIAnswer\(messagesRef\.current, run\.answerId\)/)
+    assert.match(stop, /cancelRun\(run, call\)\n\s+updateMessages\(\(current\) => stoppedAnswer\(current, run\.answerId\)\)/)
+    // A closed tab: its answer stops and is saved, and its chat leaves memory.
+    const forget = chat.slice(chat.indexOf('export function forgetAIChatTab'), chat.indexOf('export function AIChatScreen'))
+    assert.match(forget, /liveChats\.delete\(tabId\)\n\s+agentViews\.delete\(tabId\)\n\s+chatStore\.forget\(tabId\)/)
+    assert.match(forget, /cancelRun\(run, live\.call\)\n\s+live\.messages\.current = stoppedAnswer\(live\.messages\.current, run\.answerId\)/)
+    assert.match(forget, /saveLiveChat\(live\)/)
+    const resources = index.slice(index.indexOf('function forgetBrowserTabResources'), index.indexOf('function onBrowserCloseTabs'))
+    assert.match(resources, /forgetAIChatTab\(tabId\)/)
+    // All tabs closed at once: the new tab may take an old one's id.
+    const reset = index.slice(index.indexOf('function onBrowserResetTabs'), index.indexOf('const reset = createBrowserResetSession'))
+    assert.match(reset, /for \(const \{ id \} of browserTabsStateRef\.current\.tabs\) forgetAIChatTab\(id\)/)
     // A stop that comes before the backend named its stream still stops it.
     assert.match(chat, /if \(run\.stopped\) \{[\s\S]{0,200}RPC_AI_CHAT_CANCEL, \{ streamId: reply\.streamId \}/)
   })
 
-  test('keeps the screen on while an answer comes', () => {
-    assert.match(chat, /if \(!answering\) return\n\s+void activateKeepAwakeAsync\(KEEP_AWAKE_TAG\)/)
-    assert.match(chat, /deactivateKeepAwake\(KEEP_AWAKE_TAG\)/)
+  // Going to another tab took the screen down, and the answer on its way
+  // with it: it said Stopped when the tab was back. It carries on now.
+  test('an answer carries on in a tab not on show, and shows when the tab is back', () => {
+    // The screen draws the tab's chat, and leaves the answer be as it goes.
+    const shown = chat.slice(chat.indexOf('const screen: LiveScreen'), chat.indexOf('}, [call, conversationKey, live])'))
+    assert.match(shown, /live\.shown = screen\n\s+live\.call = call\n\s+setMessages\(live\.messages\.current\)\n\s+setAnswering\(live\.run\.current !== null\)/)
+    assert.match(shown, /if \(live\.shown === screen\) live\.shown = null\n\s+letGoLiveChat\(conversationKey, live\)/)
+    assert.doesNotMatch(shown, /RPC_AI_CHAT_CANCEL|stopAIAnswer|cancelRun/)
+    // What the answer fills is the tab's, not the screen's.
+    assert.match(chat, /const \[live\] = useState\(\(\) => liveChatOf\(conversationKey\)\)/)
+    assert.match(chat, /const messagesRef = live\.messages\n/)
+    assert.match(chat, /const runRef = live\.run\n/)
+    assert.match(chat, /const \[answering, setAnswering\] = useState\(\(\) => live\.run\.current !== null\)/)
+    const update = chat.slice(chat.indexOf('const updateMessages = useCallback'), chat.indexOf('const onAgentNotesRef'))
+    assert.match(update, /live\.shown\?\.messages\(next\)/)
+    assert.match(chat, /if \(runRef\.current === run\) \{\n\s+runRef\.current = null\n\s+live\.shown\?\.answering\(false\)/)
+    // Let go once no screen shows it and nothing is on its way.
+    assert.match(chat, /if \(!live\.shown && !live\.run\.current && liveChats\.get\(key\) === live\) liveChats\.delete\(key\)/)
+    // A chat that closed with its tab is not written back.
+    assert.match(chat, /if \(!live\.gone\) chatStore\.write\(conversationKey,/)
+    // Opening an agent leaves the plain chat's answer be too.
+    const open = chat.slice(chat.indexOf('function openAgent'), chat.indexOf('function setAgentChat'))
+    assert.doesNotMatch(open, /stop\(\)/)
+  })
+
+  test('keeps the screen on while an answer comes, on show or not', () => {
+    const asking = chat.slice(chat.indexOf('async function ask ('), chat.indexOf('async function askForPicture'))
+    assert.match(asking, /const awake = `\$\{KEEP_AWAKE_TAG\}-\$\{answerId\}`\n\s+void activateKeepAwakeAsync\(awake\)/)
+    assert.match(asking, /\} finally \{\n\s+leaving\.remove\(\)\n\s+void deactivateKeepAwake\(awake\)/)
+    assert.doesNotMatch(chat, /if \(!answering\) return\n\s+void activateKeepAwakeAsync/)
   })
 
   test('reads the status on a change and every few seconds while on screen', () => {
@@ -141,9 +178,10 @@ describe('the chat screen', () => {
   test('keeps past chats only while memory is on, never an incognito one, and through the locked file only', () => {
     assert.doesNotMatch(chat, /expo-file-system|RPC_PRIVATE_APP_FILE/)
     assert.match(chat, /const chatStore = createAIChatStore\(\)/)
-    const save = chat.slice(chat.indexOf('const saveChat = useCallback'), chat.indexOf('const refreshingRef'))
-    assert.match(save, /if \(!isAIMemoryOn\(\) \|\| isIncognitoChat\(id\) \|\| messagesRef\.current\.length === 0\) return/)
-    assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
+    assert.match(chat, /const saveChat = useCallback\(\(\) => saveLiveChat\(live\), \[live\]\)/)
+    const save = chat.slice(chat.indexOf('function saveLiveChat'), chat.indexOf('function cancelRun'))
+    assert.match(save, /if \(!isAIMemoryOn\(\) \|\| isIncognitoChat\(id\) \|\| live\.messages\.current\.length === 0\) return/)
+    assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: live\.messages\.current, model: live\.modelId\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
     assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){12}\s+const memory = keep && !help && !linked && \(!withFiles \|\| aiAsksMemory\(question\)\)\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\), chatId\)\n\s+: \{ text: '', devices: \[\] \}/)
@@ -550,7 +588,7 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(models, /title=\{t\('Automatic'\)\}/)
     assert.match(models, /onPress=\{\(\) => onChoose\(model\.id\)\}/)
     assert.match(settings, /const next = \{ \.\.\.readAISettings\(\), model: id \}/)
-    assert.match(chat, /modelId: readAISettings\(\)\.model/)
+    assert.match(chat, /modelId: \{ current: stored \? stored\.modelId : readAISettings\(\)\.model \}/)
   })
 
   test('Clear AI memory takes the past chats too', () => {
@@ -747,14 +785,14 @@ describe('AI Chat on a phone in the hand', () => {
     assert.match(bubble, /\{message\.status === 'stopped' && \(\n(?:\s+\/\/[^\n]*\n)+\s+<View style=\{styles\.stoppedRow\}>\n\s+<Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.doesNotMatch(chat, /⚠/)
     assert.match(chat, /if \(Date\.now\(\) - savedAtRef\.current > SAVE_WHILE_ANSWERING_MS\) \{\n\s+savedAtRef\.current = Date\.now\(\)\n\s+saveChat\(\)/)
-    assert.match(chat, /if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+    assert.match(chat, /if \(state !== 'active'\) saveChat\(\)/)
   })
 
   // Leaving PeerSky mid-answer showed "The answer was cut off" in red, while
   // Stop and leaving the AI app show a quiet Stopped.
   test('an answer cut off by leaving PeerSky reads as stopped, with Try again', () => {
     // The run notes the leave, and its reads and ends go by it.
-    assert.match(chat, /if \(state === 'background' && runRef\.current\) runRef\.current\.left = true\n\s+if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+    assert.match(chat, /const leaving = AppState\.addEventListener\('change', \(state\) => \{\n\s+if \(run\.stopped\) return\n\s+if \(state === 'background'\) run\.left = true\n\s+if \(state !== 'active'\) saveChat\(\)/)
     assert.match(chat, /pictureJob: '', left: false \}/)
     const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
     assert.match(read, /applyAIChatRead\(answer, reply, from, \{ left: run\.left \}\)/)

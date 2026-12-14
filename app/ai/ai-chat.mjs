@@ -701,6 +701,11 @@ export function createAIChatStore ({ maxConversations = MAX_CONVERSATIONS } = {}
       conversations.set(key, { messages: messages.slice(-MAX_KEPT_MESSAGES), modelId, chatId, incognito })
       while (conversations.size > maxConversations) conversations.delete(conversations.keys().next().value)
     },
+    // A tab that closed.
+    /** @param {string} key */
+    forget (key) {
+      conversations.delete(key)
+    },
     clear () {
       conversations.clear()
     }

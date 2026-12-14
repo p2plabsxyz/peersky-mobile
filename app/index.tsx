@@ -307,7 +307,7 @@ import { getFolderViewerRedirect, normalizeViewerUrl, parseViewerUrl, viewerTitl
 import { canUseNetworkForOfflineHyper } from './hyperdrive/offline-network.mjs'
 import { isMeteredNetwork } from './linked-devices.mjs'
 import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen'
-import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
+import { AIChatScreen, forgetAIChatTab, type AIPendingQuestion } from './ai/AIChatScreen'
 import { AIHomeSearch } from './ai/AIHomeSearch'
 import { installAgentHost, isAgentTabUrl, setAgentTabOpener } from './ai/agent-host'
 import { installAIEngineHost } from './ai/ai-engine-host'
@@ -3653,6 +3653,8 @@ export default function App () {
     browserTabOpenersRef.current.delete(tabId)
     hyperBridgePendingRef.current.delete(tabId)
     llmPageHostRef.current?.forgetTab(tabId)
+    // An AI Chat answer on its way to the tab stops with it, and is saved.
+    forgetAIChatTab(tabId)
     browserWebViewGenerationsRef.current.delete(tabId)
     setBrowserWebViewGenerations((current) => {
       if (!(tabId in current)) return current
@@ -3810,6 +3812,9 @@ export default function App () {
   function onBrowserResetTabs (clearPreviews = true) {
     browserUserInteractedRef.current = true
     cancelPendingBrowserLoad()
+    // The new tab may take an old one's id: no AI Chat of the old tabs
+    // carries on into it.
+    for (const { id } of browserTabsStateRef.current.tabs) forgetAIChatTab(id)
     const reset = createBrowserResetSession(
       browserWebViewRefs.current,
       browserTabsStateRef.current.viewMode
