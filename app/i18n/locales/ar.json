@@ -2885,6 +2885,7 @@
   "{device} is not answering. Still trying.": "{device} لا يستجيب. المحاولة مستمرة.",
   "A device is not answering. Still trying.": "أحد الأجهزة لا يستجيب. المحاولة مستمرة.",
   "Here is what you told me about yourself in earlier chats:": "هذا ما أخبرتني به عن نفسك في محادثات سابقة:",
+  "Here it is again: {prompt}": "ها هي الصورة مرة أخرى: {prompt}",
   "A table": "جدول",
   "Add a file": "إضافة ملف",
   "Add a link": "إضافة رابط",

@@ -63,8 +63,10 @@ function forget (uri: string) {
 }
 
 // A picture's copy as a JPEG data URL at most `side` on its longer side
-// and `max` long, or '': its small copy, and the one kept for follow-ups.
-async function copyOf (uri: string, width: number, height: number, side: number, max: number, qualities: number[]) {
+// and `max` long, or '': its small copy, the one kept for follow-ups, and
+// the one of a picture AI Chat made kept with its chat (pictures.ts).
+// `uri` may be a data URL: it is read in memory.
+export async function copyOf (uri: string, width: number, height: number, side: number, max: number, qualities: number[]) {
   const size = scaledSize(width, height, side)
   for (const compress of qualities) {
     let saved: { uri: string, base64?: string } | null = null

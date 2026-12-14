@@ -55,7 +55,7 @@ export const P2P_IDENTITY_ENTRIES = Object.freeze([
   // files locked with a key whose check goes below.
   'ai-mesh',
   // The rest of what AI keeps is not P2P data, and stays: AI Chat's past
-  // chats, the pictures sent in them and what is typed and not sent
+  // chats, the pictures sent and made in them and what is typed and not sent
   // (app/ai/ai-chats.mjs, chat-drafts.mjs), what memory keeps
   // (app/ai/ai-memory.mjs), the agents (ai/agent-files.mjs), the chat and
   // voice models downloaded (ai/mesh.mjs), and the AI settings with the

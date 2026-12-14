@@ -971,7 +971,9 @@ export function createAIMeshClient (options = {}) {
     const pictures = hasPictures(messages)
     // A picture or audio asked of models that write text: the app says so,
     // and nothing goes to a model, which would only pretend (AI Chat only).
-    if (!pictures && (payload.search === true || payload.autoSearch === true)) {
+    // make: AI Chat's question about the past, which is never searched, and
+    // still asks for one ("draw the lighthouse picture again").
+    if (!pictures && (payload.search === true || payload.autoSearch === true || payload.make === true)) {
       const kind = (await import('./search.mjs')).askedToMake(lastQuestion(messages))
       if (kind) return { generate: kind }
     }

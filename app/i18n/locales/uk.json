@@ -2729,6 +2729,7 @@
   "{device} is not answering. Still trying.": "{device} не відповідає. Спроби тривають.",
   "A device is not answering. Still trying.": "Пристрій не відповідає. Спроби тривають.",
   "Here is what you told me about yourself in earlier chats:": "Ось що ви розповіли мені про себе в попередніх чатах:",
+  "Here it is again: {prompt}": "Ось це зображення знову: {prompt}",
   "A table": "Таблиця",
   "Add a file": "Додати файл",
   "Add a link": "Додати посилання",

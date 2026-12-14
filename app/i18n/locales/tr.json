@@ -2573,6 +2573,7 @@
   "{device} is not answering. Still trying.": "{device} yanıt vermiyor. Denemeye devam ediliyor.",
   "A device is not answering. Still trying.": "Bir cihaz yanıt vermiyor. Denemeye devam ediliyor.",
   "Here is what you told me about yourself in earlier chats:": "Önceki sohbetlerde bana kendin hakkında anlattıkların:",
+  "Here it is again: {prompt}": "İşte resim yeniden: {prompt}",
   "A table": "Tablo",
   "Add a file": "Dosya ekle",
   "Add a link": "Bağlantı ekle",

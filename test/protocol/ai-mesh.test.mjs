@@ -980,6 +980,14 @@ describe('the phone in an AI mesh', () => {
       const about = await client.chatStart({ messages: [{ role: 'user', content: 'How do I draw a cat?' }], autoSearch: true })
       assert.equal(typeof about.streamId, 'string')
       await readAll(client, about.streamId)
+      // AI Chat's question about the past is never searched (make, no
+      // search): one that asks for a picture still gets one, and one about
+      // the pictures made goes to the model with no search.
+      assert.deepEqual(await client.chatStart({ messages: [{ role: 'user', content: 'Draw a picture of the lighthouse again' }], make: true }), { ok: true, generate: 'image' })
+      const past = await client.chatStart({ messages: [{ role: 'user', content: 'What pictures did you make for me?' }], make: true })
+      assert.equal(typeof past.streamId, 'string')
+      assert.equal('search' in await readAll(client, past.streamId), false)
+      assert.equal(web.asked.length, 0)
     })
   })
 

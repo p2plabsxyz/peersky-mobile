@@ -2495,6 +2495,7 @@
   "{device} is not answering. Still trying.": "{device} không trả lời. Vẫn đang thử.",
   "A device is not answering. Still trying.": "Một thiết bị không trả lời. Vẫn đang thử.",
   "Here is what you told me about yourself in earlier chats:": "Đây là những điều bạn đã kể về mình trong các cuộc trò chuyện trước:",
+  "Here it is again: {prompt}": "Đây là hình đó một lần nữa: {prompt}",
   "A table": "Bảng",
   "Add a file": "Thêm tệp",
   "Add a link": "Thêm liên kết",

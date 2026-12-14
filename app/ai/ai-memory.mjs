@@ -123,17 +123,39 @@ export const RELEVANT_CHARS = 2400
 // Words that say what is asked for, not what it is about.
 const ASK_WORDS = new Set('help pick choose give show tell list lists create build find explain describe idea ideas short simple quick easy best kind sort type please could would make write plan plans start'.split(' '))
 // A question that points back at what was said before: "did I ask about
-// rivers?" too.
+// rivers?" too, and one about a picture made before (aiAsksPictures).
 const POINTS_BACK = /\b(?:remember|recall|earlier|last time|previous(?:ly)?|you (?:said|told|wrote|suggested|gave)|i (?:said|told you|asked|wrote|mentioned)|we (?:talked|discussed|spoke)|what did (?:i|you|we)|did (?:i|we) (?:ask|say|write|mention|tell|talk|discuss))\b/i
 // Or that names another of the person's devices: "on my Studio", "from my
 // Mac". A name must be capitalized, so "on my mind" is not one.
 const OTHER_DEVICE = /\b(?:on|from) my (?:phone|laptop|computer|desktop|tablet|mac|macbook|iphone|ipad|pc|other devices?)\b/i
 const OTHER_DEVICE_NAME = /\b[Oo]n [Mm]y \p{Lu}|\b[Ff]rom [Mm]y \p{Lu}/u
 
-/** Whether a question points back at what was said before, here or on another device. */
+/** Whether a question points back at what was said or made before, here or on another device. */
 export function aiPointsBack (question) {
   const text = String(question || '').slice(0, 4000)
-  return POINTS_BACK.test(text) || OTHER_DEVICE.test(text) || OTHER_DEVICE_NAME.test(text)
+  return POINTS_BACK.test(text) || OTHER_DEVICE.test(text) || OTHER_DEVICE_NAME.test(text) || aiAsksPictures(text)
+}
+
+// A question about the pictures AI Chat made in earlier chats: "what
+// pictures did you make for me?", "show me the cat picture from before",
+// "do you remember the dragon image?". Memory keeps a picture as its words
+// ("Picture: a cat in the snow", ai-chat.mjs aiAnswerWords), which such a
+// question shares one word with at most. A picture word, and words that
+// point back: PeerSky Desktop's rule (asksPictures in its AI Chat's
+// memory.js), so both answer alike.
+const PICTURE_WORD = /(?<![\p{L}\p{N}])(?:pictures?|images?|photos?|pics?|drawings?|paintings?|artworks?|illustrations?)(?![\p{L}\p{N}])/iu
+const PICTURE_PAST = /(?<![\p{L}\p{N}])(?:(?:you|u)(?: have| had|'ve| just)? (?:made|generated|created|drew|drawn|painted|rendered)|(?:did|have) (?:you|u) (?:make|made|generate|generated|create|created|draw|drawn|paint|painted|render|rendered)|i (?:asked|wanted|requested|had you|got)|before|earlier|previous(?:ly)?|yesterday|ago|last time|the other day|last (?:week|night|month)|remember|recall|again)(?![\p{L}\p{N}])/iu
+// A picture AI Chat made, as memory keeps its answer.
+const MADE_PICTURE = /^Picture: ([\s\S]+)$/
+// At most this many pictures go with such a question.
+export const PICTURES_LISTED = 8
+// Words of such a question that say nothing of what was in the pictures.
+const PICTURE_ASKING = new Set('picture image photo pics pic drawing painting artwork illustration generate generated created drew drawn painted rendered remember recall'.split(' '))
+
+/** Whether a question asks about pictures AI Chat made before ("what pictures did you make?"). */
+export function aiAsksPictures (question) {
+  const text = String(question || '').slice(0, 4000).replace(/[‘’]/g, "'")
+  return PICTURE_WORD.test(text) && PICTURE_PAST.test(text)
 }
 
 // The words of a question or an exchange that can say what it is about.
@@ -322,6 +344,8 @@ export function aiMemoryContextWith (entries, question, { chatId = '' } = {}) {
   const none = { text: '', devices: [] }
   // The chat being answered has its messages in the ask already.
   const list = chatId && Array.isArray(entries) ? entries.filter((entry) => entry?.device || entry?.appId !== 'ai-chat' || entry.sessionId !== chatId) : entries
+  // About the pictures AI Chat made: those pictures, or that there are none.
+  if (aiAsksPictures(question)) return picturesMade(list, question)
   const ranked = pickGroups(aiMemoryRead(list), question)
   if (!ranked) return none
   // Asked about themselves: what they said, to answer from.
@@ -361,6 +385,107 @@ export function aiMemoryContextWith (entries, question, { chatId = '' } = {}) {
     text: "\n\nFrom the person's earlier chats in PeerSky, picked for this question, newest first (" + kinds.join('; ') + '). Use them only if the question needs them' + (devices.length > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n'),
     devices
   }
+}
+
+// The pictures memory keeps, oldest first, each once: { entry, words } of
+// "Picture: words" answers.
+function madePictures (entries) {
+  const seen = new Set()
+  const made = []
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (entry?.role !== 'assistant' || typeof entry.content !== 'string') continue
+    const words = MADE_PICTURE.exec(entry.content.trim())?.[1]
+    const key = `${entry.device || ''}\0${entry.sessionId || ''}\0${entry.ts || ''}\0${words}`
+    if (!words || seen.has(key)) continue
+    seen.add(key)
+    made.push({ entry, words })
+  }
+  return made
+}
+
+// The pictures AI Chat made in earlier chats, for a question about them
+// (aiAsksPictures): what each showed, when, with which model and on which
+// device, oldest first. Those whose words share one with the question
+// ("cat") when there are any, else the newest; at most PICTURES_LISTED.
+// With none made, the model is told so, so it does not make one up. As
+// PeerSky Desktop gives them (picturesMade in its AI Chat's memory.js).
+function picturesMade (entries, question) {
+  const made = madePictures(entries).map(({ entry, words }) => ({ entry, words: shortened(words.replace(/\s+/g, ' '), CONTEXT_CHARS).text }))
+  const asked = topicsOf(String(question || '').slice(0, 4000))
+  for (const word of PICTURE_ASKING) asked.delete(word)
+  const about = made.filter(({ words }) => [...topicWords(words).keys()].some((word) => asked.has(word)))
+  const listed = (about.length > 0 ? about : made).slice(-PICTURES_LISTED)
+  if (listed.length === 0) {
+    return { text: '\n\nIn the earlier chats PeerSky remembers, you made no pictures for the person. Their question is about pictures you made: tell them none were made in earlier chats.', devices: [] }
+  }
+  const lines = []
+  const devices = new Set()
+  let used = 0
+  for (const { entry, words } of listed.reverse()) {
+    // eslint-disable-next-line no-control-regex
+    const model = typeof entry.model === 'string' ? entry.model.replace(/[\u0000-\u001f\u007f[\]()"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : ''
+    const line = '- ' + (String(entry.ts || '').slice(0, 16).replace('T', ' ') || 'Earlier') + (entry.device ? ' on ' + entry.device : '') + ': ' + JSON.stringify(words) + (model ? ', made with ' + model : '')
+    if (used + line.length > RELEVANT_CHARS) break
+    lines.unshift(line)
+    if (entry.device) devices.add(entry.device)
+    used += line.length + 1
+  }
+  return {
+    text: '\n\nPictures you made for the person in earlier chats in PeerSky, with a picture model on their devices, oldest first' + (devices.size > 0 ? '. ' + FROM_DEVICES : ':') + '\n' + lines.join('\n') + '\nTheir question is about pictures you made. Answer from this list: say what each one showed and when. Each picture is in the chat it was made in, in the chat list, where they can open it again.',
+    devices: [...devices]
+  }
+}
+
+// An ask to see one of them again: "show me the lighthouse picture again",
+// "can I see the cat image from before?". It shows again from the copy kept
+// with its chat (AIChatScreen.tsx showPictureAgain), where a model could
+// only say which chat it was in. "Show me the pictures you made" asks for a
+// list, which the model gives.
+const SHOW_AGAIN = /^(?:(?:hey|hi|ok|okay|so|now|and|please|pls|plz|can|could|would|will|may|you|u|i|we|me|us|let|let's|lets|just|want|wanna|to|like|i'd)\s+)*(?:show|see|display|open|view|bring back|bring up|pull up|give)(?![\p{L}\p{N}])/iu
+const PICTURES_WORD = /(?<![\p{L}\p{N}])(?:pictures|images|photos|pics|drawings|paintings|artworks|illustrations)(?![\p{L}\p{N}])/iu
+
+// An ask that changes it is for a new picture: "show me the lighthouse
+// picture again but at night", "give me the cat picture again, but make it
+// a dog". After the picture's name these words ask for a change, and "with",
+// "in", "at" and the like after what says it was made before too: "the
+// picture with the cat again" names the picture.
+const CHANGE = /(?<![\p{L}\p{N}])(?:but|instead|except|make|turn|change|edit|different|without|this time)(?![\p{L}\p{N}])/iu
+const CHANGE_AFTER = /(?<![\p{L}\p{N}])(?:with|in|at|on|as|into|more|less|bigger|smaller|larger|brighter|darker|add|remove)(?![\p{L}\p{N}])/iu
+// Where it was made, which changes nothing: "in the other chat".
+const MADE_IN = /(?<![\p{L}\p{N}])(?:in|from|at|on) (?:the|this|that|our|my|your|an?|another) (?:other |last |previous |earlier |first |same )?(?:chat|conversation|session|thread|tab|window)s?(?![\p{L}\p{N}])/giu
+const PICTURE_PAST_ALL = new RegExp(PICTURE_PAST.source, 'giu')
+
+function asksChange (text) {
+  const named = PICTURE_WORD.exec(text)
+  if (!named) return false
+  const from = named.index + named[0].length
+  if (CHANGE.test(text.slice(from).replace(MADE_IN, ' '))) return true
+  let past = 0
+  for (const m of text.matchAll(PICTURE_PAST_ALL)) past = m.index + m[0].length
+  return CHANGE_AFTER.test(text.slice(Math.max(from, past)).replace(MADE_IN, ' '))
+}
+
+/**
+ * For an ask to see a picture AI Chat made before again: the pictures it may
+ * be, best first ({ sessionId, words, ts }), or null when it is no such ask.
+ * Those whose words share the most with the question, the newest first
+ * among them; with no such words, the newest, unless it asks for several.
+ * Only AI Chat's on this phone: another device's picture is not kept here.
+ */
+export function aiPicturesToShow (entries, question) {
+  const text = String(question || '').slice(0, 4000).replace(/[‘’]/g, "'").trim()
+  if (!aiAsksPictures(text) || !SHOW_AGAIN.test(text) || asksChange(text)) return null
+  const made = madePictures(entries).filter(({ entry }) => !entry.device && entry.appId === 'ai-chat' && entry.sessionId)
+  const again = ({ entry, words }) => ({ sessionId: entry.sessionId, words, ts: entry.ts || '' })
+  const asked = topicsOf(text)
+  for (const word of PICTURE_ASKING) asked.delete(word)
+  if (asked.size === 0) return PICTURES_WORD.test(text) ? null : made.slice(-1).map(again)
+  const shared = ({ words }) => [...topicWords(words).keys()].filter((word) => asked.has(word)).length
+  return made
+    .map((m, at) => ({ m, at, n: shared(m) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || b.at - a.at)
+    .map((x) => again(x.m))
 }
 
 // What another device sent is quoted data: said so, each time it is used.
@@ -905,6 +1030,15 @@ export function createAIMemory (call) {
         return aiMemoryContextFor(await load(), question)
       } catch {
         return ''
+      }
+    },
+    // An ask to see a picture made before again: the pictures it may be
+    // (aiPicturesToShow), or null for no such ask.
+    async picturesToShow (question) {
+      try {
+        return aiPicturesToShow(await load(), question)
+      } catch {
+        return null
       }
     },
     // What the person said of themselves here, for a question that asks

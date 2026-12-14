@@ -119,12 +119,28 @@ export function jsonByteLength (text) {
   return bytes
 }
 
+// A picture AI Chat made, in its chat's turns and in memory, as PeerSky
+// Desktop keeps it: "Picture: a cat in the snow".
+export const AI_PICTURE_WORDS = 'Picture: '
+
+/**
+ * An answer's words as the chat's turns and memory have them. A picture AI
+ * Chat made has none on screen: it is the words it was made from, so a
+ * model knows of it ("what did you just draw?").
+ */
+export function aiAnswerWords (message) {
+  const content = typeof message?.content === 'string' ? message.content : ''
+  const prompt = message?.role === 'assistant' && typeof message.picture?.prompt === 'string' ? message.picture.prompt.trim() : ''
+  return !content.trim() && prompt ? AI_PICTURE_WORDS + prompt : content
+}
+
 /**
  * The messages a chat sends, in order. Answers that never came are left
  * out, and with them the question left without one: a model's template
  * wants a question and an answer in turn, and the person asked again after
  * it anyway. The newest messages that fit go; the oldest go first. The
- * question being asked always goes.
+ * question being asked always goes. A picture AI Chat made goes as its
+ * words (aiAnswerWords).
  */
 export function buildAIChatMessages (messages, {
   maxMessages = AI_MAX_REQUEST_MESSAGES,
@@ -138,7 +154,7 @@ export function buildAIChatMessages (messages, {
   const turns = []
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role !== 'user' && message?.role !== 'assistant') continue
-    const content = typeof message.content === 'string' ? message.content : ''
+    const content = aiAnswerWords(message)
     if (!content.trim()) continue
     const last = turns[turns.length - 1]
     // Two questions in a row: the first had no answer.

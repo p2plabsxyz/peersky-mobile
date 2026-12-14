@@ -499,19 +499,21 @@ describe('the app\'s own files with chats and notes', () => {
     assert.equal(P2P_IDENTITY_ENTRIES.includes('ai-drafts.json'), false)
   })
 
-  // The copies of the pictures sent in AI Chat's chats, for follow-ups:
-  // locked as the chats are, at the largest the app writes, and kept by
-  // Clear all P2P data as the chats are.
-  it('keep the pictures sent in AI Chat\'s chats locked, and keep them through Clear all P2P data', async (t) => {
+  // The copies of the pictures sent in AI Chat's chats, for follow-ups, and
+  // of those it made, to show again: locked as the chats are, at the
+  // largest the app writes, and kept by Clear all P2P data as the chats are.
+  it('keep the pictures sent and made in AI Chat\'s chats locked, and keep them through Clear all P2P data', async (t) => {
     setChatSealKey(CHAT_KEY)
     const documentsPath = await tempDir(t, 'documents-pictures')
     const pictures = JSON.stringify({ version: 1, pictures: [{ id: 'att-1', chat: 'c1', at: 1, url: 'data:image/jpeg;base64,' + 'QmlzY3VpdA'.repeat(180 * 1024), width: 1024, height: 768 }] })
     assert.ok(pictures.length > 1800 * 1024)
-    assert.deepEqual(await writePrivateAppFile({ name: 'ai-sent-pictures.json', text: pictures }, { documentsPath }), { ok: true })
-    assert.equal(isChatSealedFile(path.join(documentsPath, 'ai-sent-pictures.json')), true)
-    assert.equal(readFileSync(path.join(documentsPath, 'ai-sent-pictures.json'), 'utf8').includes('QmlzY3VpdA'), false)
-    assert.equal((await readPrivateAppFile({ name: 'ai-sent-pictures.json' }, { documentsPath })).text, pictures)
-    assert.equal(P2P_IDENTITY_ENTRIES.includes('ai-sent-pictures.json'), false)
+    for (const name of ['ai-sent-pictures.json', 'ai-made-pictures.json']) {
+      assert.deepEqual(await writePrivateAppFile({ name, text: pictures }, { documentsPath }), { ok: true })
+      assert.equal(isChatSealedFile(path.join(documentsPath, name)), true)
+      assert.equal(readFileSync(path.join(documentsPath, name), 'utf8').includes('QmlzY3VpdA'), false)
+      assert.equal((await readPrivateAppFile({ name }, { documentsPath })).text, pictures)
+      assert.equal(P2P_IDENTITY_ENTRIES.includes(name), false)
+    }
   })
 
   it('wait for the unlock rather than read or write without the key', async (t) => {

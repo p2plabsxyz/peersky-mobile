@@ -51,12 +51,14 @@ import {
   AI_MAX_PROMPT_CHARS,
   AI_MAX_REQUEST_MESSAGES,
   AI_MAX_REQUEST_TOKENS,
+  AI_PICTURE_WORDS,
   AI_READ_WAIT_MS,
   AI_REPEAT_CHECK_CHARS,
   AI_VOICE_MAX_TOKENS,
   aiAboutMeAnswer,
   aiAnswerModelIsSmall,
   aiAnswerNote,
+  aiAnswerWords,
   aiChatStaysOwn,
   aiIconHosts,
   aiLinkLabel,
@@ -117,7 +119,7 @@ import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, type 
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
 import { reportAIAnswer } from './report-send'
-import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
+import { type MadePicture, makePicture, newPictureId, pictureCopy, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { ToLatest, useListFollow } from './ListFollow'
 import { isSlowAnswer } from './slow-note.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
@@ -304,6 +306,13 @@ function saveLiveChat (live: LiveChat) {
   const id = live.chatId.current
   if (!isAIMemoryOn() || isIncognitoChat(id) || live.messages.current.length === 0) return
   void getAIChatHistory().save({ id, messages: live.messages.current, model: live.modelId.current })
+}
+
+// A picture AI Chat made, kept with its chat as a copy (pictures.ts
+// pictureCopy) while memory is on: the chat opened again shows it.
+async function keepPicture (chatId: string, picture: MadePicture) {
+  const url = await pictureCopy(picture)
+  if (url) await getAIChatHistory().keepMadePicture(chatId, { id: picture.id, url, ...scaledSize(picture.width, picture.height, KEPT_SIDE) })
 }
 
 // An answer stopped on its way: the backend's stream, or the picture one of
@@ -986,6 +995,10 @@ export function AIChatScreen ({
       if (state !== 'active') saveChat()
     })
     try {
+      // "Show me the lighthouse picture again": a picture made in an earlier
+      // chat shows here again, from the copy kept with it, and no model is
+      // asked (ai-memory.mjs aiPicturesToShow), as on the desktop.
+      if (fromMemory && await showPictureAgain(run, question, chatId)) return
       // Links in the question: the page at each one is read on this phone,
       // and the answer is from them, with the pages as its sources, in place
       // of a web search for its words (links-read.ts). A link needs the web
@@ -1116,6 +1129,9 @@ export function AIChatScreen ({
         ...(linked
           ? { pages: linked.pages, unread: linked.unread }
           : withFiles || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        // One about the past is never searched, and still makes a picture
+        // when it asks for one ("draw the lighthouse picture again").
+        ...(fromMemory && !linked ? { make: true } : {}),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote). PeerSky's own
@@ -1145,7 +1161,7 @@ export function AIChatScreen ({
       }
       // A picture: one of the person's own desktops makes it, when one can.
       if (reply?.ok && reply.generate === 'image') {
-        await askForPicture(run, question)
+        await askForPicture(run, question, keep ? chatId : '')
         return
       }
       // Audio asked of a model that writes text: PeerSky answers, and
@@ -1203,8 +1219,9 @@ export function AIChatScreen ({
   // A picture of what the question asks for, made by one of the person's
   // desktops, with how far it is while it comes. It is checked on this
   // phone before it shows (pictures.ts). With no desktop that makes
-  // pictures, the answer says what would.
-  async function askForPicture (run: AnswerRun, question: string) {
+  // pictures, the answer says what would. keepIn: the chat it is kept
+  // with, '' with memory off or in incognito.
+  async function askForPicture (run: AnswerRun, question: string, keepIn: string) {
     const answerId = run.answerId
     const patch = (fields: Partial<ChatMessage>) => updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, ...fields } as AIMessage : message))
     patch({ pictureStep: { phase: 'start', device: '' } })
@@ -1223,6 +1240,13 @@ export function AIChatScreen ({
       case 'shown':
         // Labeled as every answer is: "SDXS 512 · On Studio Mac".
         patch({ status: 'done', pictureStep: null, picture: outcome.picture, model: describeAIAnswerLine(outcome.picture.model, { executorName: outcome.picture.device }) })
+        // Kept with its chat, and in memory as its words: opened again,
+        // the chat shows it, and another chat can ask about it or to see
+        // it again, after a restart too.
+        if (keepIn && question.trim()) {
+          void keepPicture(keepIn, outcome.picture)
+          void getAIMemory().add({ appId: 'ai-chat', sessionId: keepIn, prompt: question, answer: AI_PICTURE_WORDS + outcome.picture.prompt, model: outcome.picture.model })
+        }
         return
       case 'refused':
         patch({
@@ -1249,6 +1273,28 @@ export function AIChatScreen ({
       default:
         failAnswer(run, outcome.code)
     }
+  }
+
+  // A picture made before, shown again in this answer from the copy kept
+  // with its chat. This chat keeps a copy of its own, as on the desktop: a
+  // chat deleted takes its pictures with it. False when it is no such ask,
+  // or none of the pictures it may be is kept any more: a model answers
+  // from what memory keeps of them then.
+  async function showPictureAgain (run: AnswerRun, question: string, chatId: string) {
+    for (const made of await getAIMemory().picturesToShow(question) || []) {
+      const kept = await getAIChatHistory().madePicture(made.sessionId, made.words)
+      if (run.stopped) return true
+      if (!kept) continue
+      const picture: MadePicture = { ...kept, id: newPictureId() }
+      const content = t('Here it is again: {prompt}', { prompt: picture.prompt || made.words })
+      updateMessages((current) => current.map((message) => message.id === run.answerId
+        ? { ...message, status: 'done', step: null, content, picture, model: describeAIAnswerLine(picture.model, { executorName: picture.device }) } as AIMessage
+        : message))
+      void getAIChatHistory().keepMadePicture(chatId, { id: picture.id, url: picture.uri, ...scaledSize(picture.width, picture.height, KEPT_SIDE) })
+      void getAIMemory().add({ appId: 'ai-chat', sessionId: chatId, prompt: question, answer: content, model: picture.model })
+      return true
+    }
+    return false
   }
 
   // An answer that could not go on, with the backend's code. Cut off because
@@ -1479,10 +1525,12 @@ export function AIChatScreen ({
   // an edit replaces them.
   function forgetFrom (from: number) {
     const replaced = messagesRef.current.slice(Math.max(0, from))
+    // A picture made is in memory as its words (aiAnswerWords).
     const words = replaced.flatMap((message, at) => {
       const next = replaced[at + 1]
-      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && next.content.trim()
-        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: next.content }]
+      const answer = next ? aiAnswerWords(next) : ''
+      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && answer.trim()
+        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: answer }]
         : []
     })
     if (words.length > 0) void getAIMemory().removeWords(chatIdRef.current, words)
@@ -1668,8 +1716,10 @@ export function AIChatScreen ({
 
   async function showChat (id: string) {
     const chat = await getAIChatHistory().get(id)
-    if (!chat || !mountedRef.current) return
-    resetChat({ id: chat.id, messages: restoreAIMessages(chat.messages) as AIMessage[], model: chat.model })
+    // With the pictures AI Chat made in it, from their copies kept.
+    const made = chat ? await getAIChatHistory().madePictures(chat.id) : null
+    if (!chat || !made || !mountedRef.current) return
+    resetChat({ id: chat.id, messages: restoreAIMessages(chat.messages, made) as AIMessage[], model: chat.model })
   }
 
   function confirmDelete (chat: ChatSummary) {
@@ -2577,7 +2627,15 @@ const AnswerBubble = memo(function AnswerBubble ({
           out of the bubble. A short wait stays small, and a longer one
           grows to fit its status line. */}
       <View style={[styles.bubble, styles.answerBubble, message.content !== '' || search || message.map || picture || pictureStep ? styles.answerBubbleWide : message.status === 'waiting' ? styles.answerBubbleWaiting : null, { backgroundColor: colors.peerBubble }]}>
-        {picture && (
+        {/* A chat opened again whose picture's copy is no longer kept (the
+            oldest go when they no longer fit): what it showed. */}
+        {picture && !picture.uri && (
+          <View style={styles.picture}>
+            {picture.prompt !== '' && <Text style={[styles.note, { color: colors.text }]}>{picture.prompt}</Text>}
+            <Text style={[styles.note, { color: colors.muted }]}>{t('Only its name is kept with the chat.')}</Text>
+          </View>
+        )}
+        {picture && picture.uri !== '' && (
           <View style={styles.picture}>
             {/* Tapped, it opens over the chat to pinch to zoom, with Save,
                 as on the desktop. */}

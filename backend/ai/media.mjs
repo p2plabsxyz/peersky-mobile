@@ -161,7 +161,9 @@ export function createImageJobs ({ now = Date.now, logger = console } = {}) {
     const job = new ImageJob(b4a.toString(randomBytes(16), 'hex'), { now })
     jobs.set(job.id, job)
     run(mesh, job, words, models)
-    return { jobId: job.id, models }
+    // The words it draws go back too: the app shows and keeps them with the
+    // picture, as PeerSky Desktop does ("a cat in the snow").
+    return { jobId: job.id, models, prompt: words }
   }
 
   async function run (mesh, job, prompt, models) {

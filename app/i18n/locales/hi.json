@@ -2573,6 +2573,7 @@
   "{device} is not answering. Still trying.": "{device} जवाब नहीं दे रहा है। कोशिश जारी है।",
   "A device is not answering. Still trying.": "एक डिवाइस जवाब नहीं दे रहा है। कोशिश जारी है।",
   "Here is what you told me about yourself in earlier chats:": "पिछली चैट में आपने मुझे अपने बारे में यह बताया था:",
+  "Here it is again: {prompt}": "यह रही तस्वीर फिर से: {prompt}",
   "A table": "टेबल",
   "Add a file": "फ़ाइल जोड़ें",
   "Add a link": "लिंक जोड़ें",

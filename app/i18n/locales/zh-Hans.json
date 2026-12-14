@@ -2495,6 +2495,7 @@
   "{device} is not answering. Still trying.": "{device} 没有响应。仍在重试。",
   "A device is not answering. Still trying.": "有一台设备没有响应。仍在重试。",
   "Here is what you told me about yourself in earlier chats:": "这是你在之前的聊天中告诉我的关于你自己的事：",
+  "Here it is again: {prompt}": "再给你看一次：{prompt}",
   "A table": "表格",
   "Add a file": "添加文件",
   "Add a link": "添加链接",

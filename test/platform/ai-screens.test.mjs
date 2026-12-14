@@ -200,7 +200,7 @@ describe('the chat screen', () => {
     assert.match(chat, /accessibilityLabel=\{t\('Past chats'\)\}/)
     assert.match(chat, /visible=\{historyVisible\}/)
     assert.match(chat, /onPress=\{\(\) => openChat\(chat\.id\)\}/)
-    assert.match(chat, /resetChat\(\{ id: chat\.id, messages: restoreAIMessages\(chat\.messages\) as AIMessage\[\], model: chat\.model \}\)/)
+    assert.match(chat, /resetChat\(\{ id: chat\.id, messages: restoreAIMessages\(chat\.messages, made\) as AIMessage\[\], model: chat\.model \}\)/)
     // Each chat in a box of its own.
     assert.match(chat, /style=\{\[styles\.historyRow, \{ borderColor: current \? colors\.accent : colors\.border \}/)
     assert.match(chat, /historyRow: \{ alignItems: 'center', borderRadius: 12, borderWidth: 1,/)
@@ -358,7 +358,7 @@ describe('the chat screen', () => {
   test('a picture or audio asked of a text model is answered by PeerSky, with the way to Settings', () => {
     // A picture goes to one of the person's desktops when one makes them
     // (askForPicture); audio, and a picture none can make, get PeerSky's words.
-    assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'image'\) \{\n\s+await askForPicture\(run, question\)/)
+    assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'image'\) \{\n\s+await askForPicture\(run, question, keep \? chatId : ''\)/)
     assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'audio'\)/)
     assert.match(chat, /content: describeAIGenerate\(\{ tablet \}\)/)
     assert.match(chat, /describeAIGenerate\(\{ tablet \}\) \+ '\\n\\n' \+ \(tablet \? t\('A computer with PeerSky and a picture model can make pictures for this device\.'\) : t\('A computer with PeerSky and a picture model can make pictures for this phone\.'\)\)/)
@@ -937,7 +937,7 @@ describe('the home screen\'s search bar', () => {
 })
 
 describe('pictures AI Chat shows', () => {
-  test('stay in memory and are never written as plain files, but for a moment while saved', async () => {
+  test('stay in memory and are never kept as plain files, but for a moment while copied or saved', async () => {
     const pictures = await read('app/ai/pictures.ts')
     const save = await read('app/peerchat/media-save.ts')
     const shown = pictures.slice(pictures.indexOf('async function checkAndKeep'), pictures.indexOf('export function stopPicture'))

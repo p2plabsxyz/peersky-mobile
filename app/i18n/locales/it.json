@@ -2573,6 +2573,7 @@
   "{device} is not answering. Still trying.": "{device} non risponde. Nuovo tentativo in corso.",
   "A device is not answering. Still trying.": "Un dispositivo non risponde. Nuovo tentativo in corso.",
   "Here is what you told me about yourself in earlier chats:": "Ecco cosa mi hai detto di te nelle chat precedenti:",
+  "Here it is again: {prompt}": "Eccola di nuovo: {prompt}",
   "A table": "Una tabella",
   "Add a file": "Aggiungi un file",
   "Add a link": "Aggiungi un link",

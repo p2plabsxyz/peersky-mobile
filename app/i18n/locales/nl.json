@@ -2573,6 +2573,7 @@
   "{device} is not answering. Still trying.": "{device} antwoordt niet. Er wordt verder geprobeerd.",
   "A device is not answering. Still trying.": "Een apparaat antwoordt niet. Er wordt verder geprobeerd.",
   "Here is what you told me about yourself in earlier chats:": "Dit heb je me in eerdere chats over jezelf verteld:",
+  "Here it is again: {prompt}": "Hier is de afbeelding nog een keer: {prompt}",
   "A table": "Een tabel",
   "Add a file": "Bestand toevoegen",
   "Add a link": "Link toevoegen",

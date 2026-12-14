@@ -2495,6 +2495,7 @@
   "{device} is not answering. Still trying.": "{device}이(가) 응답하지 않습니다. 계속 시도하는 중입니다.",
   "A device is not answering. Still trying.": "기기 하나가 응답하지 않습니다. 계속 시도하는 중입니다.",
   "Here is what you told me about yourself in earlier chats:": "이전 채팅에서 자신에 대해 알려 주신 내용입니다:",
+  "Here it is again: {prompt}": "다시 보여 드릴게요: {prompt}",
   "A table": "표",
   "Add a file": "파일 추가",
   "Add a link": "링크 추가",
