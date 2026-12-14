@@ -2766,5 +2766,6 @@
   "Show more": "مزید دکھائیں",
   "Showing {shown} of {count}": "{count} میں سے {shown} دکھائے جا رہے ہیں",
   "It shows again if it connects.": "اگر یہ جڑ گیا تو دوبارہ نظر آئے گا۔",
-  "Run": "چلائیں"
+  "Run": "چلائیں",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔"
 }

@@ -429,6 +429,63 @@ describe('PeerTunes loopback server with injectable Node server', () => {
   })
 })
 
+// The first import of a big folder from a drive this phone had just been
+// given said "No songs found", and the second one worked: its listing gave
+// up after six seconds of "Peers Not Found", where the rest of the phone
+// looks for someone who has a drive for thirty.
+describe('PeerTunes listings of a drive this phone has not read', () => {
+  const asset = (localUrl, url) => `${localUrl}/hyper/asset?url=${encodeURIComponent(url)}&token=${TOKEN}`
+  const json = { headers: { accept: 'application/json' } }
+
+  async function serve (waitForPeer) {
+    const calls = []
+    const server = createPeerTunesHttpServer({ httpImpl: http, fetch: createFakeHyperFetch(calls), waitForPeer, token: TOKEN })
+    return { server, calls, localUrl: await listen(server) }
+  }
+
+  it('looks for someone who has the drive before it lists a folder', async () => {
+    const order = []
+    const { server, calls, localUrl } = await serve(async (url) => { order.push(`wait ${url}`); return true })
+    try {
+      const response = await fetch(asset(localUrl, 'hyper://abc/music/'), json)
+      assert.equal(response.status, 200)
+      assert.deepEqual(order, ['wait hyper://abc/music/'])
+      assert.equal(calls.length, 1)
+    } finally {
+      await closeServer(server)
+    }
+  })
+
+  it('says nobody was found, without asking the drive, when nobody answered', async () => {
+    const { server, calls, localUrl } = await serve(async () => false)
+    try {
+      const response = await fetch(asset(localUrl, 'hyper://abc/music/'), json)
+      assert.equal(response.status, 404)
+      assert.match(await response.text(), /Peers Not Found/)
+      assert.equal(calls.length, 0)
+    } finally {
+      await closeServer(server)
+    }
+  })
+
+  it('lists the folder anyway when the wait itself breaks', async () => {
+    const { server, localUrl } = await serve(async () => { throw new Error('runtime closed') })
+    try {
+      const response = await fetch(asset(localUrl, 'hyper://abc/music/'), json)
+      assert.equal(response.status, 200)
+    } finally {
+      await closeServer(server)
+    }
+  })
+
+  it('takes the wait from the phone\'s Hyper reads', async () => {
+    const source = await readFile(new URL('../../backend/peertunes/server.mjs', import.meta.url), 'utf8')
+    assert.match(source, /waitForPeer: waitForHyperPeer/)
+    const hyper = await readFile(new URL('../../backend/hyper/fetch.mjs', import.meta.url), 'utf8')
+    assert.match(hyper, /export function waitForHyperPeer \(url\) \{\n[\s\S]{0,200}waitForFirstPeer\(drive, runtime/)
+  })
+})
+
 // PeerTunes on the phone publishes as it does on the desktop: the drive by
 // name, then each song and the playlist file. Its web view cannot fetch
 // hyper://, so the writes come through here.

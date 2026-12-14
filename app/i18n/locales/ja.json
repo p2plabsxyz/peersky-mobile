@@ -2683,5 +2683,6 @@
   "Show more": "さらに表示",
   "Showing {shown} of {count}": "{count} 件中 {shown} 件を表示",
   "It shows again if it connects.": "接続すると、また表示されます。",
-  "Run": "実行"
+  "Run": "実行",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。"
 }

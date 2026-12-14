@@ -2849,5 +2849,6 @@
   "Show more": "अधिकं दर्शयतु",
   "Showing {shown} of {count}": "{count} मध्ये {shown} दर्शितानि",
   "It shows again if it connects.": "यदि तत् पुनः सम्बध्यते तर्हि पुनः दृश्यते।",
-  "Run": "चालयतु"
+  "Run": "चालयतु",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।"
 }

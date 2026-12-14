@@ -3098,5 +3098,6 @@
   "Show more": "عرض المزيد",
   "Showing {shown} of {count}": "المعروض {shown} من {count}",
   "It shows again if it connects.": "سيظهر مجددًا إذا اتصل.",
-  "Run": "تشغيل"
+  "Run": "تشغيل",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد يستغرق ظهور مساحات التخزين الجديدة دقيقة، لذا أعد المحاولة بعد قليل."
 }

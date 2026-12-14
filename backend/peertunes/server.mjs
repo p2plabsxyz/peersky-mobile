@@ -2,6 +2,7 @@ import b4a from 'b4a'
 import { createLoopbackToken, isLoopbackToken, isOwnLoopbackRequest } from '../loopback-request.mjs'
 import { streamHyperAsset } from '../hyper/asset-server-core.mjs'
 import { isPeerDiscoveryError } from '../hyper/fetch-retry.mjs'
+import { NO_PEERS_ERROR } from '../hyper/peer-wait.mjs'
 import { headersToObject } from '../hyper/assets.mjs'
 import { parseHyperUrl } from '../hyper/url.mjs'
 import { PEERTUNES_LOOPBACK_HOST, PEERTUNES_LOOPBACK_PORT } from './constants.mjs'
@@ -24,7 +25,9 @@ const LISTING_ATTEMPTS = 3
 const LISTING_RETRY_DELAY_MS = 400
 // A drive this phone has never read answers 404 "Peers Not Found" until a peer
 // connects. The browser waits that out, and this did not, so the first add of
-// a new drive failed and the second one worked.
+// a new drive failed and the second one worked. Someone who has the drive is
+// looked for first, as long as a page's read of it waits (waitForPeer); these
+// cover a peer that drops off as the listing starts.
 const DISCOVERY_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 2000]
 
 // Content types the proxy will hand back as-is. Everything else is forced to
@@ -120,7 +123,7 @@ export async function startPeerTunesServer ({ httpImpl: testHttp = null, port = 
     }
 
     const httpImpl = testHttp || await getBareHttp()
-    const { ensureFetchGlobals, fetchHyper, refreshHyperNetworkFor, routedHyperFetch, routedHyperRangeFetch } = testHyper || await getHyperFetchModule()
+    const { ensureFetchGlobals, fetchHyper, refreshHyperNetworkFor, routedHyperFetch, routedHyperRangeFetch, waitForHyperPeer } = testHyper || await getHyperFetchModule()
     const { withHyperRuntimeForAddress } = testHyper || await getHyperRuntimeModule()
     const { hyperOfflineNetworkAllowed } = testHyper || await import('../hyper/offline-manager.mjs')
     const keeper = createSongKeeper({
@@ -142,6 +145,7 @@ export async function startPeerTunesServer ({ httpImpl: testHttp = null, port = 
       fetchRange: routedHyperRangeFetch,
       ensureGlobals: ensureFetchGlobals,
       refreshNetwork: refreshHyperNetworkFor,
+      waitForPeer: waitForHyperPeer,
       keepSongs: keeper.keep,
       write: typeof fetchHyper === 'function' ? (request) => fetchHyper({ ...request, site: PEERTUNES_SITE }) : null,
       token
@@ -209,6 +213,9 @@ export function createPeerTunesHttpServer ({
   fetchRange,
   ensureGlobals = () => {},
   refreshNetwork = async () => {},
+  // True once someone who has the drive behind a url answered, false when
+  // nobody did in time. Folder listings wait on it.
+  waitForPeer = async () => true,
   keepSongs = null,
   write = null,
   maxPublishBytes = MAX_PUBLISH_FILE_BYTES,
@@ -225,7 +232,7 @@ export function createPeerTunesHttpServer ({
   }
 
   return httpImpl.createServer((req, res) => {
-    handleRequest(req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork, keepSongs, write, maxPublishBytes, token })
+    handleRequest(req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork, waitForPeer, keepSongs, write, maxPublishBytes, token })
   })
 }
 
@@ -258,7 +265,7 @@ export function injectHyperBridge (html) {
   return `${source.slice(0, insertAt)}${HYPER_BRIDGE_SCRIPT}${source.slice(insertAt)}`
 }
 
-function handleRequest (req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork, keepSongs, write, maxPublishBytes, token }) {
+function handleRequest (req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork, waitForPeer, keepSongs, write, maxPublishBytes, token }) {
   const requestUrl = parseRequestUrl(req.url)
   if (!requestUrl) {
     sendText(res, 400, 'Bad request')
@@ -287,7 +294,7 @@ function handleRequest (req, res, { fetch, fetchRange, ensureGlobals, refreshNet
   }
 
   if (requestUrl.pathname === '/hyper/asset') {
-    serveHyperAsset(req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork }, requestUrl.searchParams.get('url'))
+    serveHyperAsset(req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork, waitForPeer }, requestUrl.searchParams.get('url'))
       .catch((error) => sendError(req, res, error))
     return
   }
@@ -317,7 +324,7 @@ function handleRequest (req, res, { fetch, fetchRange, ensureGlobals, refreshNet
   sendStaticAsset(req, res, asset)
 }
 
-async function serveHyperAsset (req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork }, assetUrl) {
+async function serveHyperAsset (req, res, { fetch, fetchRange, ensureGlobals, refreshNetwork, waitForPeer }, assetUrl) {
   if (!assetUrl) {
     sendText(res, 400, 'Missing asset url')
     return
@@ -334,7 +341,7 @@ async function serveHyperAsset (req, res, { fetch, fetchRange, ensureGlobals, re
   // Folder listings and playlist manifests are small documents. Forwarding
   // Accept lets hypercore-fetch answer a folder with its JSON listing.
   if (wantsJson(req)) {
-    const response = await fetchListing(fetch, assetUrl, req, res, refreshNetwork)
+    const response = await fetchListing(fetch, assetUrl, req, res, refreshNetwork, waitForPeer)
     if (!response) return
 
     const headers = headersToObject(response.headers)
@@ -555,10 +562,17 @@ function safeProxyContentType (value) {
   return PROXYABLE_CONTENT_TYPES.test(contentType) ? contentType : 'application/octet-stream'
 }
 
-async function fetchListing (fetch, assetUrl, req, res, refreshNetwork) {
+async function fetchListing (fetch, assetUrl, req, res, refreshNetwork, waitForPeer = async () => true) {
   let failure = null
   let slowReads = 0
   let discoveries = 0
+
+  // A drive this phone has never read is looked for first, so its first
+  // listing is not "Peers Not Found" before anyone could be asked. A wait
+  // that breaks is no answer: the listing itself says what went wrong.
+  if (!await Promise.resolve(waitForPeer(assetUrl)).catch(() => true)) {
+    throw createHttpError(404, `Peers Not Found: ${NO_PEERS_ERROR}`)
+  }
 
   while (true) {
     if (req.aborted || res.destroyed) return null

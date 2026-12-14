@@ -2766,5 +2766,6 @@
   "Show more": "نمایش بیشتر",
   "Showing {shown} of {count}": "نمایش {shown} از {count}",
   "It shows again if it connects.": "اگر دوباره وصل شود، دوباره نمایش داده می‌شود.",
-  "Run": "اجرا"
+  "Run": "اجرا",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید."
 }

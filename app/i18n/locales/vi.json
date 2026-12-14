@@ -2683,5 +2683,6 @@
   "Show more": "Hiện thêm",
   "Showing {shown} of {count}": "Đang hiện {shown} trên {count}",
   "It shows again if it connects.": "Thiết bị sẽ hiện lại nếu kết nối.",
-  "Run": "Chạy"
+  "Run": "Chạy",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất một phút mới hiện ra, vì vậy hãy thử lại sau giây lát."
 }

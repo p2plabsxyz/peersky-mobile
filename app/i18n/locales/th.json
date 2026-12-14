@@ -2683,5 +2683,6 @@
   "Show more": "แสดงเพิ่ม",
   "Showing {shown} of {count}": "แสดง {shown} จาก {count}",
   "It shows again if it connects.": "จะแสดงอีกครั้งเมื่อเชื่อมต่อ",
-  "Run": "รัน"
+  "Run": "รัน",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาราวหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่"
 }

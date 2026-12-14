@@ -2766,5 +2766,6 @@
   "Show more": "Afficher plus",
   "Showing {shown} of {count}": "{shown} sur {count} affichés",
   "It shows again if it connects.": "Il réapparaît s’il se connecte.",
-  "Run": "Exécuter"
+  "Run": "Exécuter",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Nous cherchons toujours ce drive. Un nouveau drive peut mettre une minute à apparaître, alors réessayez dans un instant."
 }

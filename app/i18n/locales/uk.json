@@ -2932,5 +2932,6 @@
   "Show more": "Показати більше",
   "Showing {shown} of {count}": "Показано {shown} з {count}",
   "It shows again if it connects.": "Він з'явиться знову, якщо під'єднається.",
-  "Run": "Запустити"
+  "Run": "Запустити",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ми все ще шукаємо цей диск. Новий диск може з’явитися лише за хвилину, тож спробуйте ще раз трохи згодом."
 }

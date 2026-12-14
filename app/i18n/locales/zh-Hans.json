@@ -2683,5 +2683,6 @@
   "Show more": "显示更多",
   "Showing {shown} of {count}": "显示 {shown}/{count}",
   "It shows again if it connects.": "它连接后会再次显示。",
-  "Run": "运行"
+  "Run": "运行",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在寻找此网盘。新网盘可能需要一分钟才会出现，请稍后再试。"
 }
