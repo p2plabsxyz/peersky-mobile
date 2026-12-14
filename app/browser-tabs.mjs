@@ -447,15 +447,27 @@ export function forgetClosedBrowserTab (list, key) {
 }
 
 /**
+ * A tab that has only ever shown the home page, with nothing of the person's
+ * in it, so a link or an undone close can take it over.
+ *
+ * @param {any} tab
+ */
+export function isUntouchedHomeTab (tab) {
+  return Boolean(tab) && !tab.incognito && tab.history?.length === 1 && tab.history[0]?.url === BROWSER_HOME_URL
+}
+
+/**
  * The closed tab back in a tab of its own, after the others and on screen.
  * Undo puts it back where it was instead, on screen only if it was before.
+ * Undo after closing every tab takes the place of the empty tab the close
+ * left, named by replacing, while that tab is still untouched and alone.
  *
  * @param {any} state
  * @param {any} snapshot
  * @param {number} [now]
- * @param {{ restorePlace?: boolean }} [options]
+ * @param {{ restorePlace?: boolean, replacing?: string }} [options]
  */
-export function reopenClosedBrowserTabState (state, snapshot, now = Date.now(), { restorePlace = false } = {}) {
+export function reopenClosedBrowserTabState (state, snapshot, now = Date.now(), { restorePlace = false, replacing } = {}) {
   if (!snapshot || state.tabs.length >= MAX_BROWSER_TABS) return state
   const usedIds = new Set(state.tabs.map((tab) => tab.id))
   let nextTabIndex = state.nextTabIndex
@@ -470,19 +482,21 @@ export function reopenClosedBrowserTabState (state, snapshot, now = Date.now(), 
     lastOpenedAt: now
   })
   if (!tab) return state
+  const replaced = Boolean(replacing) && state.tabs.length === 1 &&
+    state.tabs[0].id === replacing && isUntouchedHomeTab(state.tabs[0])
+  const tabs = replaced ? [] : [...state.tabs]
   if (restorePlace && Number.isInteger(snapshot.index)) {
-    const tabs = [...state.tabs]
     tabs.splice(Math.max(0, Math.min(tabs.length, snapshot.index)), 0, tab)
     return {
       ...state,
       tabs,
-      activeTabId: snapshot.wasActive ? tab.id : state.activeTabId,
+      activeTabId: snapshot.wasActive || replaced ? tab.id : state.activeTabId,
       nextTabIndex: nextTabIndex + 1
     }
   }
   return {
     ...state,
-    tabs: [...state.tabs, tab],
+    tabs: [...tabs, tab],
     activeTabId: tab.id,
     nextTabIndex: nextTabIndex + 1
   }

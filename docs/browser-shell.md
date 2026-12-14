@@ -69,6 +69,9 @@ error HTML. On restoration, those URLs are fetched again. At most five browser
 WebViews remain live at once; background tabs outside that set retain their
 serializable state rather than an active renderer.
 
+Closing the last tab, or every tab, in the tab list shows the home page, with
+**Undo** there. Undo brings the tabs back in place of the empty one left.
+
 ## HTTP and HTTPS
 
 Web pages use `react-native-webview`. Navigation callbacks synchronize the

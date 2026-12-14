@@ -15,6 +15,7 @@ import {
   INACTIVE_BROWSER_TAB_AFTER_MS,
   isCurrentBrowserTabEntry,
   isInactiveBrowserTab,
+  isUntouchedHomeTab,
   MAX_BROWSER_TITLE_LENGTH,
   MAX_BROWSER_TABS,
   MAX_RECENTLY_CLOSED_TABS,
@@ -634,6 +635,55 @@ describe('recently closed tabs', () => {
     assert.equal(undone.activeTabId, 'tab-3')
     // Neither is saved: they are for straight after closing.
     assert.equal(parseRecentlyClosedBrowserTabs(serializeRecentlyClosedBrowserTabs([snapshot]))[0].index, undefined)
+  })
+
+  // Closing the last tab in the tab list showed a list with one empty new
+  // tab. It goes to the home page now, and Undo there brings the tabs back
+  // in place of that empty tab instead of beside it.
+  test('undo after closing every tab takes the place of the empty tab left', () => {
+    let state = withPages(createBrowserTabsState(), 'tab-1', ['https://a.example/'], 'A')
+    state = withPages(addBrowserTabState(state), 'tab-2', ['https://b.example/'], 'B')
+    const snapshots = [
+      snapshotClosedBrowserTab(state.tabs[0], 7, { index: 0, wasActive: false }),
+      snapshotClosedBrowserTab(state.tabs[1], 8, { index: 1, wasActive: true })
+    ]
+    state = closeBrowserTabsState(state, ['tab-1', 'tab-2'])
+    assert.equal(state.tabs.length, 1)
+    const emptyTabId = state.activeTabId
+    assert.equal(isUntouchedHomeTab(getActiveBrowserTab(state)), true)
+
+    for (const snapshot of snapshots) {
+      state = reopenClosedBrowserTabState(state, snapshot, 9, { restorePlace: true, replacing: emptyTabId })
+    }
+    assert.deepEqual(state.tabs.map((tab) => tab.title), ['A', 'B'])
+    assert.equal(getActiveBrowserTab(state).title, 'B')
+
+    // One the person has used since stays, and so does any other tab.
+    let used = closeBrowserTabState(withPages(createBrowserTabsState(), 'tab-1', ['https://a.example/'], 'A'), 'tab-1')
+    used = withPages(used, used.activeTabId, ['https://c.example/'], 'C')
+    const kept = reopenClosedBrowserTabState(used, snapshots[0], 9, { restorePlace: true, replacing: used.activeTabId })
+    assert.deepEqual(kept.tabs.map((tab) => tab.title), ['A', 'C'])
+    const other = addBrowserTabState(createBrowserTabsState())
+    const beside = reopenClosedBrowserTabState(other, snapshots[0], 9, { restorePlace: true, replacing: 'tab-1' })
+    assert.equal(beside.tabs.length, 3)
+  })
+
+  test('only a tab that never left home is untouched', () => {
+    const state = addBrowserTabState(createBrowserTabsState(), { incognito: true })
+    assert.equal(isUntouchedHomeTab(state.tabs[0]), true)
+    assert.equal(isUntouchedHomeTab(state.tabs[1]), false)
+    assert.equal(isUntouchedHomeTab(withPages(state, 'tab-1', ['https://a.example/']).tabs[0]), false)
+    assert.equal(isUntouchedHomeTab(undefined), false)
+  })
+
+  test('the tab list hands closing every tab to the app, which shows the home page with Undo', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+    assert.match(app, /onCloseTab=\{onBrowserTabsScreenCloseTab\}/)
+    assert.match(app, /onCloseTabs=\{onBrowserTabsScreenCloseTabs\}/)
+    const show = app.slice(app.indexOf('function showHomeAfterClosingEveryTab ('), app.indexOf('function onBrowserReopenClosedTabs ('))
+    assert.match(show, /setBrowserTabsVisible\(false\)/)
+    assert.match(show, /onAction: \(\) => onBrowserReopenClosedTabs\(keys, emptyTabId\)/)
   })
 
   test('a private tab and a tab that never left home are not kept, and the list is bounded', () => {

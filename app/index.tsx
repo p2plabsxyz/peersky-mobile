@@ -3653,8 +3653,41 @@ export default function App () {
     return closed.map((item) => item.key)
   }
 
+  // Closing every tab in the tab list lands on the home page, as closing the
+  // last one does anywhere else: the list stayed open on one empty new tab.
+  // Undo is on the home page then, since the list is gone.
+  function onBrowserTabsScreenCloseTab (tabId: string): string | null {
+    if (browserTabsStateRef.current.tabs.length > 1) return onBrowserCloseTab(tabId)
+    const key = onBrowserCloseTab(tabId)
+    showHomeAfterClosingEveryTab(key ? [key] : [])
+    return null
+  }
+
+  function onBrowserTabsScreenCloseTabs (tabIds: string[]): string[] {
+    const closingEvery = browserTabsStateRef.current.tabs.every((tab) => tabIds.includes(tab.id))
+    const keys = onBrowserCloseTabs(tabIds)
+    if (!closingEvery) return keys
+    showHomeAfterClosingEveryTab(keys)
+    return []
+  }
+
+  function showHomeAfterClosingEveryTab (keys: string[]) {
+    setBrowserTabsVisible(false)
+    if (keys.length === 0) return
+    const emptyTabId = browserTabsStateRef.current.activeTabId
+    setBrowserToast({
+      id: Date.now(),
+      message: keys.length === 1
+        ? t('Tab closed')
+        : tp({ one: '{count} tab closed', other: '{count} tabs closed' }, keys.length),
+      actionLabel: t('Undo'),
+      onAction: () => onBrowserReopenClosedTabs(keys, emptyTabId)
+    })
+  }
+
   // Undo for several at once: each back in its place, in the order they were.
-  function onBrowserReopenClosedTabs (keys: string[]) {
+  // After closing every tab, they take the place of the empty one left.
+  function onBrowserReopenClosedTabs (keys: string[], replacing?: string) {
     const wanted = keys
       .map((key) => recentlyClosedTabsRef.current.find((item) => item.key === key))
       .filter(Boolean) as ClosedBrowserTab[]
@@ -3663,7 +3696,7 @@ export default function App () {
     let nextState = currentTabsState
     const reopened: string[] = []
     for (const closed of wanted) {
-      const state = reopenClosedBrowserTabState(nextState, closed, Date.now(), { restorePlace: true }) as BrowserTabsState
+      const state = reopenClosedBrowserTabState(nextState, closed, Date.now(), { restorePlace: true, replacing }) as BrowserTabsState
       if (state === nextState) continue
       nextState = state
       reopened.push(closed.key)
@@ -3674,6 +3707,7 @@ export default function App () {
     const activeChanged = nextState.activeTabId !== currentTabsState.activeTabId
     if (activeChanged) cancelPendingBrowserLoad()
     updateBrowserTabsState(nextState)
+    if (replacing && !nextState.tabs.some((item) => item.id === replacing)) forgetBrowserTabResources(replacing)
     const tab = nextState.tabs.find((item) => item.id === nextState.activeTabId)
     if (activeChanged && tab) applyBrowserTab(tab)
   }
@@ -6432,8 +6466,8 @@ export default function App () {
           onClearRecentlyClosed={() => updateRecentlyClosedTabs([])}
           onCloseAllTabs={onBrowserCloseAllTabs}
           onClose={() => setBrowserTabsVisible(false)}
-          onCloseTab={onBrowserCloseTab}
-          onCloseTabs={onBrowserCloseTabs}
+          onCloseTab={onBrowserTabsScreenCloseTab}
+          onCloseTabs={onBrowserTabsScreenCloseTabs}
           onCopyTabLinks={onBrowserCopyTabLinks}
           onNewTab={onBrowserNewTab}
           onPreviewError={clearBrowserTabPreview}
