@@ -63,6 +63,8 @@ and transport formats as PeerSky Desktop.
   again from Recents does not show it again, and a new share still arrives
   after Android closed PeerSky in the background.
 - Start direct-message conversations through an explicit accept or decline flow.
+- Keep one direct chat per person, whichever of their devices or yours it
+  began on (see One chat per person).
 - Take pages from the browser's Send to Your Devices into your chat with
   yourself. With no such chat yet, one is started with another of your devices
   and the page waits, in memory, until that device accepts it, which it does by
@@ -252,6 +254,46 @@ id, which is short enough to grind. A personal link or QR code carries the full
 key, so a request from one goes to that key alone. A request started from a
 member list, or from an older link with only the 8-character id, goes to the one
 connected key with that id, and while two share it, the invite waits.
+
+### One chat per person
+
+A direct chat is with a person, not with one of their devices. Each of their
+devices proves on its own connection whose it is (the person proof in
+`backend/peerchat/person-proof.mjs`), and a chat keeps the key it is bound to
+and the person that key proved. So:
+
+- Messaging any of their devices, `bob@mobile` say, opens the chat you have
+  with Bob and asks that device into it. No second request.
+- A request from another device of someone you already talk to opens into
+  that chat by itself, up to 8 chats with one person; past that they wait as
+  requests. A request you sent goes to their other devices too once they prove
+  who they are, so any of them can take it.
+- Chats with one person that an earlier build kept apart, or that two of your
+  devices began, show as one: the lowest key among the open ones, with the
+  history, unread count and search of all of them, under the person's name
+  without a device label. Leaving it leaves them all. It is worked out again on
+  every start and every change (`mergedDirectChats` in
+  `backend/peerchat/person-chat.mjs`), so running it twice changes nothing.
+- A device of yours that was away when a chat began gets it from the other
+  person's devices. Each side sends the other its ticket for the chat,
+  `HMAC-SHA256(SHA-256("peersky-chat:dm-ticket:" + link key), "peersky-chat/2 dm ticket\n" + room key)`
+  (`dmTicket` in `backend/peerchat/device-link.mjs`), which only your own
+  devices can make or check, and the other person's device hands your ticket
+  to your device that lacks the chat. That device opens it with its history and
+  no request, only with a ticket your devices made for that chat, and never one
+  it left. With nobody of theirs online, it comes when your own devices meet,
+  as before.
+- Their devices on an older PeerChat keep those chats apart. A message goes
+  into the chat shown unless none of their devices online is in it, and then
+  into another of the chats shown in it that one of them is in. A file sealed
+  with the chat's own key stays in it, as that key goes in no other chat. A
+  reaction goes into the chat its message is in. A decline from any of their
+  devices closes only a request still waiting: a chat they took stays open,
+  and a device of theirs that turned it down is not offered it again
+  (`test/protocol/peerchat-dm-older-devices.test.mjs`).
+
+PeerChat on the desktop does the same, and both pin one ticket vector
+(`test/protocol/peerchat-dm-devices.test.mjs`).
 
 ### Keys that rotate
 
