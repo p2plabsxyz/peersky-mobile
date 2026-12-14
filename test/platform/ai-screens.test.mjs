@@ -542,6 +542,30 @@ describe('Settings > Local AI says what happened where it can be seen', () => {
 })
 
 describe('Settings > Local AI\'s models', () => {
+  // A model asked for from far down the page, or from a search, showed
+  // nothing for it: its progress bar was up under Downloading, out of sight.
+  // The desktop goes there.
+  test('goes up to a new download\'s progress bar, unless it is on screen already', async () => {
+    const ui = await read('app/settings/SettingsUI.tsx')
+    assert.match(ui, /export type SettingsReveal = \(target: View \| null, options\?: \{ ifHidden\?: boolean \}\) => void/)
+    const start = settingsScreen.indexOf('const reveal = useCallback<SettingsReveal>')
+    assert.ok(start > 0)
+    const reveal = settingsScreen.slice(start, settingsScreen.indexOf('}, [])', start))
+    assert.match(reveal, /if \(!ifHidden \|\| !page\) \{\n\s+scroll\(\)\n\s+return\n\s+\}/)
+    assert.match(reveal, /if \(y < pageY \|\| y \+ height > pageY \+ pageHeight\) scroll\(\)/)
+
+    assert.match(models, /function startDownload \(target: ModelDownload, id: string\) \{\n\s+showDownloadRef\.current = id\n[^\n]*\n\s+Keyboard\.dismiss\(\)\n\s+onDownload\(target\)/)
+    assert.match(models, /onPress=\{\(\) => startDownload\(\{ id: model\.id \}, model\.id\)\}/)
+    assert.match(models, /startDownload\(\{ repo, file: file\.file, [^\n]+\}, file\.id\)/)
+    assert.match(models, /<View ref=\{downloadsRef\} collapsable=\{false\}>\n\s+<Text style=\{\[styles\.subhead, \{ color: muted \}\]\}>\{t\('Downloading'\)\}<\/Text>/)
+    assert.match(models, /onLayout=\{\(\) => showDownload\(model\)\}/)
+    const show = models.slice(models.indexOf('function showDownload ('), models.indexOf('const text = isDark'))
+    assert.match(show, /if \(showDownloadRef\.current !== model\.id \|\| model\.download\?\.state === 'failed'\) return/)
+    assert.match(show, /showDownloadRef\.current = null\n\s+reveal\(downloadsRef\.current, \{ ifHidden: true \}\)/)
+    // Try again on a row already under Downloading leaves the page as it is.
+    assert.match(models, /<SmallButton primary label=\{t\('Try again'\)\} onPress=\{\(\) => onDownload\(\{ id: model\.id \}\)\} \/>/)
+  })
+
   // Nothing showed where to type: the box was a grey fill on a white page.
   test('draws the search box with a border you can see, in light and dark', () => {
     assert.match(models, /search: \{ backgroundColor: '#f7f9fc', borderColor: '#c3cddb', borderRadius: 10, borderWidth: 1,/)

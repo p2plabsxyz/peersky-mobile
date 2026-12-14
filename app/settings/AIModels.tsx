@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { RPC_AI_MODEL_FIND } from '../../backend/rpc/commands.mjs'
 import type { AICallRpc, AIPhoneModel } from '../ai/ai-types'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { t } from '../i18n/i18n.mjs'
 import { isTablet } from '../tablet'
-import { useSettingsDarkMode } from './SettingsUI'
+import { useSettingsDarkMode, useSettingsReveal } from './SettingsUI'
 import {
   aiDeviceWords,
   aiDownloadPercent,
@@ -73,6 +73,11 @@ export function AIModels ({
   const repoRef = useRef(0)
   const mountedRef = useRef(true)
   useEffect(() => () => { mountedRef.current = false }, [])
+  // The model just asked for. Once its row is up under Downloading, the page
+  // goes to it, as on the desktop, unless it is all on screen already.
+  const reveal = useSettingsReveal()
+  const downloadsRef = useRef<View>(null)
+  const showDownloadRef = useRef<string | null>(null)
 
   // Live, a moment after typing stops: the newest search wins.
   useEffect(() => {
@@ -130,12 +135,27 @@ export function AIModels ({
     setRepos((all) => ({ ...all, [repo]: next }))
   }
 
+  function startDownload (target: ModelDownload, id: string) {
+    showDownloadRef.current = id
+    // The keyboard of a search would cover the page it goes back up.
+    Keyboard.dismiss()
+    onDownload(target)
+  }
+
   function download (repo: string, file: RepoFile) {
-    onDownload({ repo, file: file.file, name: [file.name, file.quant].filter(Boolean).join(' '), bytes: file.bytes })
+    startDownload({ repo, file: file.file, name: [file.name, file.quant].filter(Boolean).join(' '), bytes: file.bytes }, file.id)
     // The search has done its job: it clears, ready for the next one.
     setQuery('')
     setResults(null)
     setRepos({})
+  }
+
+  // Called as each row under Downloading is laid out, the new one first.
+  function showDownload (model: AIPhoneModel) {
+    // One that failed at once says why at the top of the page instead.
+    if (showDownloadRef.current !== model.id || model.download?.state === 'failed') return
+    showDownloadRef.current = null
+    reveal(downloadsRef.current, { ifHidden: true })
   }
 
   const text = isDark ? BROWSER_PALETTES.dark.text : '#1f2a44'
@@ -171,7 +191,7 @@ export function AIModels ({
       )}
 
       {sections.coming.length > 0 && (
-        <>
+        <View ref={downloadsRef} collapsable={false}>
           <Text style={[styles.subhead, { color: muted }]}>{t('Downloading')}</Text>
           {sections.coming.map((model, index) => {
             const job = model.download
@@ -182,7 +202,7 @@ export function AIModels ({
                 ? describeAIModelError(job?.error)
                 : t('Downloading, {percent}%', { percent: aiDownloadPercent(job) })
             return (
-              <View key={model.id} style={[styles.row, index > 0 ? [styles.divider, divider] : null]}>
+              <View key={model.id} style={[styles.row, index > 0 ? [styles.divider, divider] : null]} onLayout={() => showDownload(model)}>
                 <View style={styles.copy}>
                   <Text style={[styles.title, { color: text }]}>{modelTitle(model)}</Text>
                   <Text style={[styles.detail, { color: failed ? DANGER : muted }]}>{[formatAIModelSize(model.bytes), detail].filter(Boolean).join(' · ')}</Text>
@@ -207,7 +227,7 @@ export function AIModels ({
               </View>
             )
           })}
-        </>
+        </View>
       )}
 
       <Text style={[styles.subhead, { color: muted }]}>{words.recommended}</Text>
@@ -233,7 +253,7 @@ export function AIModels ({
             </View>
             {busyId === model.id
               ? <ActivityIndicator size='small' />
-              : <SmallButton primary icon label={t('Download')} onPress={() => onDownload({ id: model.id })} />}
+              : <SmallButton primary icon label={t('Download')} onPress={() => startDownload({ id: model.id }, model.id)} />}
           </View>
         ))}
 
