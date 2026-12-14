@@ -2975,7 +2975,7 @@ export function PeerChatScreen ({
     )
     return (
       <View style={[styles.introScreen, { backgroundColor: colors.background }]}>
-        <ScrollView contentContainerStyle={styles.introContent}>
+        <ScrollView contentContainerStyle={styles.introContent} keyboardShouldPersistTaps='handled'>
           <Image source={PEERCHAT_ICON} style={styles.introLogo} />
           <Text style={[styles.introTitle, { color: colors.text }]}>{t('Chat directly with your peers')}</Text>
           {missedTransferNote}
@@ -3527,6 +3527,10 @@ export function PeerChatScreen ({
           ref={messageListRef}
           data={displayedMessages}
           inverted
+          // A tap in the chat puts the keyboard away before a link or a
+          // picture in it opens, so the keyboard is not left up over them.
+          // Send is under the list, and takes the first tap.
+          keyboardShouldPersistTaps='never'
           keyExtractor={(item) => item.id}
           contentContainerStyle={displayedMessages.length > 0 ? styles.messageList : styles.emptyMessageList}
           onContentSizeChange={() => {
@@ -5811,7 +5815,7 @@ function PeerChatQuestions ({
 
 function PeerChatAboutPage ({ colors }: { colors: typeof lightColors }) {
   return (
-    <ScrollView contentContainerStyle={styles.profileSettings}>
+    <ScrollView contentContainerStyle={styles.profileSettings} keyboardShouldPersistTaps='handled'>
       <Text style={[styles.aboutLead, { color: colors.text }]}>
         {t('PeerChat is chat straight between devices. No accounts, no servers, works without internet, and every message is end to end encrypted.')}
       </Text>

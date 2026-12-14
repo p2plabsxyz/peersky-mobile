@@ -3066,6 +3066,13 @@ export default function App () {
     void loadBrowserUrl(getRuntimeAppUrl('ai'))
   }
 
+  // A shortcut or a favourite tapped while the AI bar has the keyboard up.
+  // The home page stays mounted underneath, and so would its keyboard.
+  function openFromHome (targetUrl: string) {
+    Keyboard.dismiss()
+    void loadBrowserUrl(targetUrl)
+  }
+
   // A link tapped inside one of the built-in apps is leaving that app. Opening
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
@@ -6542,13 +6549,18 @@ export default function App () {
                   }
                 ]}
                 keyboardDismissMode='on-drag'
+                // The AI bar's send button, a shortcut or a favourite works
+                // on the first tap with the keyboard up. That tap only put the
+                // keyboard away, so asking took two. A tap on nothing still
+                // puts it away.
+                keyboardShouldPersistTaps='handled'
               >
                 <View ref={onboardingTargets.ref('apps')} collapsable={false} style={styles.browserShortcutGrid}>
                   {homeShortcuts.map((app, index) => (
                     <Pressable
                       key={app.id}
                       style={styles.browserShortcut}
-                      onPress={() => void loadBrowserUrl(app.url)}
+                      onPress={() => openFromHome(app.url)}
                     >
                       <View
                         ref={onboardingTargets.ref(`apps.${index}`, 'icon')}
@@ -6608,7 +6620,7 @@ export default function App () {
                   favourites={browserFavourites}
                   palette={browserChrome}
                   titleStyle={browserIsDark ? styles.browserShortcutTitleOnDark : styles.browserShortcutTitleOnLight}
-                  onOpen={(targetUrl) => void loadBrowserUrl(targetUrl)}
+                  onOpen={openFromHome}
                   onRemove={onBrowserRemoveFavourite}
                 />
               </ScrollView>
@@ -6778,6 +6790,9 @@ export default function App () {
                   activeTab === 'p2pmd' ? [styles.p2pmdAppContent, p2pmdTheme?.p2pmdAppContent] : null
                 ]}
                 keyboardDismissMode='on-drag'
+                // A button under a field, as Join under a note key, works on
+                // the first tap with the keyboard up.
+                keyboardShouldPersistTaps='handled'
               >
                 {activeTab !== 'p2pmd' && (
                   <View style={styles.runtimeHeader}>

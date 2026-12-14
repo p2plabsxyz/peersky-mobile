@@ -184,7 +184,7 @@ describe('the chat screen', () => {
     assert.match(chat, /<View ref=\{headerTargetRef\}[^\n]*>\n\s+\{pastChats\}\n/)
     const empty = chat.slice(chat.indexOf("if (notReady && (messages.length === 0 || availability === 'off')) {"), chat.indexOf('// An edited question may be its files alone'))
     assert.match(empty, /const aiOn = availability !== 'off'/)
-    assert.match(empty, /\{aiOn && \(\n\s+<View style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}\]\}>\n\s+\{pastChats\}\n\s+<\/View>\n\s+\)\}\n\s+<ScrollView contentContainerStyle=\{styles\.emptyContent\}>/)
+    assert.match(empty, /\{aiOn && \(\n\s+<View style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}\]\}>\n\s+\{pastChats\}\n\s+<\/View>\n\s+\)\}\n\s+<ScrollView contentContainerStyle=\{styles\.emptyContent\} keyboardShouldPersistTaps='handled'>/)
     // The list, with Add from an invite, and the sheets it opens.
     assert.match(empty, /\{aiOn && chatList\}\n\s+\{aiOn && agentSheets\}\n\s+<\/View>/)
     // How to get a model stays on the screen.
@@ -333,7 +333,7 @@ describe('the chat screen', () => {
     assert.match(markdown, /onPress=\{\(\) => onOpenUrl\(source\.url\)\}/)
     // A code block scrolls sideways only, so it is as tall as its code: a
     // height limit cut a longer function off after its first 18 lines.
-    assert.match(markdown, /<ScrollView horizontal style=\{\[styles\.codeBlock,/)
+    assert.match(markdown, /<ScrollView horizontal keyboardShouldPersistTaps='handled' style=\{\[styles\.codeBlock,/)
     assert.doesNotMatch(markdown.match(/codeBlock: \{[^}]*\}/)[0], /maxHeight|height:/)
     // The icons come from the backend, as data addresses, never from a page.
     assert.match(chat, /call\(RPC_AI_WEB, \{ op: 'icons', hosts \}\)/)

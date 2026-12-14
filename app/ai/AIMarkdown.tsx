@@ -73,8 +73,10 @@ const BlockView = memo(function BlockView ({ block, context, depth }: { block: B
         </Text>
       )
     case 'code':
+      // In the chat's list, which takes a tap with the keyboard up. A scroll
+      // view decides that for itself, so this one has to say it too.
       return (
-        <ScrollView horizontal style={[styles.codeBlock, { backgroundColor: colors.code, borderColor: colors.border }]}>
+        <ScrollView horizontal keyboardShouldPersistTaps='handled' style={[styles.codeBlock, { backgroundColor: colors.code, borderColor: colors.border }]}>
           <Text selectable style={[styles.codeText, styles.room, { color: colors.text }]}>{block.text}</Text>
         </ScrollView>
       )
@@ -105,7 +107,7 @@ const BlockView = memo(function BlockView ({ block, context, depth }: { block: B
       // One width a column, so every row's cells line up under the head's.
       const widths = tableColumnWidths(block.head, block.rows) as number[]
       return (
-        <ScrollView horizontal style={styles.tableScroll}>
+        <ScrollView horizontal keyboardShouldPersistTaps='handled' style={styles.tableScroll}>
           <View style={[styles.table, { borderColor: colors.border }]}>
             {[block.head, ...block.rows].map((row: string[], rowIndex: number) => (
               <View key={rowIndex} style={[styles.tableRow, rowIndex > 0 ? { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth } : null]}>

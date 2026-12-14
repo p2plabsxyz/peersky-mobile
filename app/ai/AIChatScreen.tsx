@@ -1845,7 +1845,7 @@ export function AIChatScreen ({
             {pastChats}
           </View>
         )}
-        <ScrollView contentContainerStyle={styles.emptyContent}>
+        <ScrollView contentContainerStyle={styles.emptyContent} keyboardShouldPersistTaps='handled'>
           <AIChatLogo width={64} height={64} />
           <Text style={[styles.emptyTitle, { color: colors.text }]}>{empty.title}</Text>
           <Text style={[styles.emptyBody, { color: colors.muted }]}>{empty.body}</Text>
@@ -2308,7 +2308,7 @@ export function AIChatScreen ({
                 <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
               </Pressable>
             </View>
-            <ScrollView style={styles.sheetList}>
+            <ScrollView style={styles.sheetList} keyboardShouldPersistTaps='handled'>
               <Pressable
                 accessibilityRole='radio'
                 accessibilityState={{ selected: selectedModelId === AI_AUTOMATIC }}
