@@ -154,6 +154,9 @@ type AIChatScreenProps = {
   // Counts taps on the Local AI widget: each new one puts the cursor in the
   // message box (index.tsx, the local-ai shortcut).
   focusRequest?: number
+  // Counts reloads of an AI Chat tab (index.tsx reloadBrowserPage): each new
+  // one ends a ghost chat, as a reload does on the desktop.
+  reloadRequest?: number
   // Notes an agent made, for P2PMD's Recent notes: the keys it took.
   onAgentNotes?: (notes: Array<{ key: string, name: string }>) => Promise<string[]>
 }
@@ -236,6 +239,8 @@ const SENT_ECHO_MS = 400
 // The widget tap last answered, kept past the screen: it is drawn again for
 // each tab, and must not take the keyboard again for an old tap.
 let focusHandled = 0
+// The reload last answered, kept past the screen in the same way.
+let reloadHandled = 0
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -257,6 +262,7 @@ export function AIChatScreen ({
   pendingQuestion = null,
   onPendingQuestionHandled,
   focusRequest = 0,
+  reloadRequest = 0,
   onAgentNotes
 }: AIChatScreenProps) {
   const colors = isDark ? darkColors : lightColors
@@ -670,6 +676,14 @@ export function AIChatScreen ({
     // each time PeerSky comes to the front: the tap would then do nothing.
     setTimeout(() => { if (mountedRef.current) composerRef.current?.focus() }, 350)
   }, [focusRequest, status])
+
+  // A reload of the tab ends a ghost chat, as on the desktop: it was kept
+  // nowhere, and the ghost goes off with it. Any other chat stays.
+  useEffect(() => {
+    if (reloadRequest <= reloadHandled) return
+    reloadHandled = reloadRequest
+    if (isIncognitoChat(chatIdRef.current)) resetChat()
+  }, [reloadRequest])
 
   // A clock while an answer comes, so a slow first word gets its note.
   useEffect(() => {
@@ -1515,8 +1529,13 @@ export function AIChatScreen ({
   }
 
   // The ghost: a new chat that is not saved and reads no memory, and back.
+  // It stays lit all through a ghost chat; tapped there, it leaves for a new
+  // chat, asking first as New chat does, since the chat is kept nowhere.
   function toggleIncognito () {
-    if (messagesRef.current.length > 0) return
+    if (messagesRef.current.length > 0) {
+      if (incognito) startNewChat()
+      return
+    }
     // Into incognito, what is typed is no draft kept any more.
     if (!incognito) chatDrafts.delete(draftKeyRef.current)
     resetChat({ incognito: !incognito, keepBox: true })
@@ -1935,8 +1954,9 @@ export function AIChatScreen ({
             <ChevronRightIcon width={14} height={14} color={colors.muted} style={styles.chevronDown} />
           )}
         </Pressable>
-        {/* Only in a new, empty chat, as on the desktop. */}
-        {empty && (
+        {/* In a new, empty chat, and all through a ghost chat, so it is
+            clear the chat is not kept, as on the desktop. */}
+        {(empty || incognito) && (
           <Pressable
             accessibilityLabel={incognito ? t('Leave incognito') : t('Incognito chat')}
             accessibilityRole='switch'

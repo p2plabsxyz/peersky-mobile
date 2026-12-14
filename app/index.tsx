@@ -922,6 +922,8 @@ export default function App () {
   // The Local AI widget was tapped: AI Chat puts the cursor in its message
   // box, once for each count.
   const [aiFocusRequest, setAiFocusRequest] = useState(0)
+  // An AI Chat tab was reloaded: a ghost chat in it ends, once for each count.
+  const [aiReloadRequest, setAiReloadRequest] = useState(0)
   const [pendingIncomingUrl, setPendingIncomingUrl] = useState<string | null>(null)
   const [browserCanGoBack, setBrowserCanGoBack] = useState(false)
   const [browserCanGoForward, setBrowserCanGoForward] = useState(false)
@@ -2934,6 +2936,7 @@ export default function App () {
 
     if (browserSource.kind === 'app') {
       openInternalApp(browserSource.app, false)
+      if (browserSource.app === 'ai') setAiReloadRequest((count) => count + 1)
     }
   }
 
@@ -6771,6 +6774,7 @@ export default function App () {
                   onPendingQuestionHandled={(id) => setAiPendingQuestion((current) => current?.id === id ? null : current)}
                   onAgentNotes={takeAgentNotes}
                   tabId={browserTabsState.activeTabId}
+                  reloadRequest={aiReloadRequest}
                 />
                 )
               : activeTab === 'peertunes'

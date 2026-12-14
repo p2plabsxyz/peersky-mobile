@@ -238,12 +238,26 @@ describe('the chat screen', () => {
     assert.ok(pending.indexOf("availability === 'ready' && messagesRef.current.length > 0") < pending.indexOf('askToClear('))
   })
 
-  test('the ghost is only in a new, empty chat', () => {
+  // Sent a question, a ghost chat lost its ghost: nothing said the chat was
+  // not kept. It stays lit now until the chat ends.
+  test('the ghost shows in a new, empty chat and all through a ghost chat', () => {
     const header = chat.slice(chat.indexOf('<View ref={headerTargetRef}'), chat.indexOf("accessibilityLabel={t('New chat')}"))
-    assert.match(header, /\{empty && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)
+    assert.match(header, /\{\(empty \|\| incognito\) && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)
     assert.match(chat, /const empty = messages\.length === 0/)
+    // Tapped in a ghost chat with messages, it leaves for a new chat, asking
+    // first as New chat does; in a kept chat with messages it is not there.
     const toggle = chat.slice(chat.indexOf('function toggleIncognito'), chat.indexOf('async function openHistory'))
-    assert.match(toggle, /if \(messagesRef\.current\.length > 0\) return/)
+    assert.match(toggle, /if \(messagesRef\.current\.length > 0\) \{\n\s+if \(incognito\) startNewChat\(\)\n\s+return\n\s+\}/)
+  })
+
+  test('a reload of the tab ends a ghost chat, and only a ghost chat', () => {
+    assert.match(index, /openInternalApp\(browserSource\.app, false\)\n\s+if \(browserSource\.app === 'ai'\) setAiReloadRequest\(\(count\) => count \+ 1\)/)
+    assert.match(index, /reloadRequest=\{aiReloadRequest\}/)
+    const reload = chat.slice(chat.indexOf('if (reloadRequest <= reloadHandled) return'), chat.indexOf('}, [reloadRequest])'))
+    assert.match(reload, /reloadHandled = reloadRequest\n\s+if \(isIncognitoChat\(chatIdRef\.current\)\) resetChat\(\)/)
+    // Kept past the screen, which is drawn again for each tab: an old reload
+    // never ends another tab's ghost chat.
+    assert.match(chat, /^let reloadHandled = 0$/m)
   })
 
   test('a new chat shows the logo, four things to ask and where chats go, as the desktop\'s does', () => {
