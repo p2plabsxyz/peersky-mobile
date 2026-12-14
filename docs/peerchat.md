@@ -582,6 +582,16 @@ phone", and the service starts PeerChat again when it hears the phone unlocked
 (`ACTION_USER_PRESENT`). A phone that was unlocked when PeerChat started keeps
 it running, and showing messages, while it is locked again.
 
+A notification is for a chat's newest message, once. A message that comes
+late and older, as history from a device that was away does, adds to the
+unread count without showing the newest message again (`isNewerMessage` in
+`app/peerchat/notification-state.mjs`). The system dates a notification when it
+is made, so one for a message that waited, as messages do while PeerSky is
+closed, showed "now". A message more than a minute old says when it was sent,
+in its title: "Family · 2 hours ago", "Yesterday", "3 days ago", "2 months
+ago", in the language picked. expo-notifications cannot give Android another
+time either, so Android shows the same title.
+
 Android and supported iOS launchers receive the
 current unread badge total, and the PeerChat home shortcut shows the same total.
 On iOS, background delivery is best effort only: messages can arrive until iOS

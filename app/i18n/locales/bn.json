@@ -2770,5 +2770,18 @@
   "Showing {shown} of {count}": "{count}টির মধ্যে {shown}টি দেখানো হচ্ছে",
   "It shows again if it connects.": "এটি আবার যুক্ত হলে আবার দেখা যাবে।",
   "Run": "চালান",
+  "{count} hours ago": {
+    "one": "{count} ঘণ্টা আগে",
+    "other": "{count} ঘণ্টা আগে"
+  },
+  "{count} months ago": {
+    "one": "{count} মাস আগে",
+    "other": "{count} মাস আগে"
+  },
+  "{count} years ago": {
+    "one": "{count} বছর আগে",
+    "other": "{count} বছর আগে"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "এই ড্রাইভটি এখনও খোঁজা হচ্ছে। নতুন ড্রাইভ দেখা দিতে এক মিনিট লাগতে পারে, তাই একটু পরে আবার চেষ্টা করুন।"
 }

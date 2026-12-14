@@ -2770,5 +2770,18 @@
   "Showing {shown} of {count}": "نمایش {shown} از {count}",
   "It shows again if it connects.": "اگر دوباره وصل شود، دوباره نمایش داده می‌شود.",
   "Run": "اجرا",
+  "{count} hours ago": {
+    "one": "{count} ساعت پیش",
+    "other": "{count} ساعت پیش"
+  },
+  "{count} months ago": {
+    "one": "{count} ماه پیش",
+    "other": "{count} ماه پیش"
+  },
+  "{count} years ago": {
+    "one": "{count} سال پیش",
+    "other": "{count} سال پیش"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید."
 }

@@ -2687,5 +2687,15 @@
   "Showing {shown} of {count}": "{count}개 중 {shown}개 표시",
   "It shows again if it connects.": "다시 연결되면 다시 보여요.",
   "Run": "실행",
+  "{count} hours ago": {
+    "other": "{count}시간 전"
+  },
+  "{count} months ago": {
+    "other": "{count}개월 전"
+  },
+  "{count} years ago": {
+    "other": "{count}년 전"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "이 드라이브를 아직 찾고 있어요. 새 드라이브는 나타나기까지 1분 정도 걸릴 수 있으니 잠시 후 다시 시도해 주세요."
 }

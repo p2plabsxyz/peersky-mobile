@@ -2770,5 +2770,18 @@
   "Showing {shown} of {count}": "{count} cihazdan {shown} tanesi gösteriliyor",
   "It shows again if it connects.": "Bağlanırsa yeniden görünür.",
   "Run": "Çalıştır",
+  "{count} hours ago": {
+    "one": "{count} saat önce",
+    "other": "{count} saat önce"
+  },
+  "{count} months ago": {
+    "one": "{count} ay önce",
+    "other": "{count} ay önce"
+  },
+  "{count} years ago": {
+    "one": "{count} yıl önce",
+    "other": "{count} yıl önce"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Bu sürücü hâlâ aranıyor. Yeni sürücülerin görünmesi bir dakika sürebilir, bu yüzden birazdan yeniden deneyin."
 }

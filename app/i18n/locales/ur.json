@@ -2770,5 +2770,18 @@
   "Showing {shown} of {count}": "{count} میں سے {shown} دکھائے جا رہے ہیں",
   "It shows again if it connects.": "اگر یہ جڑ گیا تو دوبارہ نظر آئے گا۔",
   "Run": "چلائیں",
+  "{count} hours ago": {
+    "one": "{count} گھنٹہ پہلے",
+    "other": "{count} گھنٹے پہلے"
+  },
+  "{count} months ago": {
+    "one": "{count} مہینہ پہلے",
+    "other": "{count} مہینے پہلے"
+  },
+  "{count} years ago": {
+    "one": "{count} سال پہلے",
+    "other": "{count} سال پہلے"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔"
 }

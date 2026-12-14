@@ -2853,5 +2853,21 @@
   "Showing {shown} of {count}": "{count} मध्ये {shown} दर्शितानि",
   "It shows again if it connects.": "यदि तत् पुनः सम्बध्यते तर्हि पुनः दृश्यते।",
   "Run": "चालयतु",
+  "{count} hours ago": {
+    "one": "{count} होरायाः पूर्वम्",
+    "two": "{count} होराभ्यां पूर्वम्",
+    "other": "{count} होराभ्यः पूर्वम्"
+  },
+  "{count} months ago": {
+    "one": "{count} मासात् पूर्वम्",
+    "two": "{count} मासाभ्यां पूर्वम्",
+    "other": "{count} मासेभ्यः पूर्वम्"
+  },
+  "{count} years ago": {
+    "one": "{count} वर्षात् पूर्वम्",
+    "two": "{count} वर्षाभ्यां पूर्वम्",
+    "other": "{count} वर्षेभ्यः पूर्वम्"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।"
 }

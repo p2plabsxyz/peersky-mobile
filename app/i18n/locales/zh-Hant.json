@@ -2687,5 +2687,15 @@
   "Showing {shown} of {count}": "顯示 {shown}/{count}",
   "It shows again if it connects.": "它連線後會再次顯示。",
   "Run": "執行",
+  "{count} hours ago": {
+    "other": "{count} 小時前"
+  },
+  "{count} months ago": {
+    "other": "{count} 個月前"
+  },
+  "{count} years ago": {
+    "other": "{count} 年前"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能需要一分鐘才會出現，請稍後再試一次。"
 }

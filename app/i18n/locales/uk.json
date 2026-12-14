@@ -2936,5 +2936,24 @@
   "Showing {shown} of {count}": "Показано {shown} з {count}",
   "It shows again if it connects.": "Він з'явиться знову, якщо під'єднається.",
   "Run": "Запустити",
+  "{count} hours ago": {
+    "one": "{count} годину тому",
+    "few": "{count} години тому",
+    "many": "{count} годин тому",
+    "other": "{count} години тому"
+  },
+  "{count} months ago": {
+    "one": "{count} місяць тому",
+    "few": "{count} місяці тому",
+    "many": "{count} місяців тому",
+    "other": "{count} місяця тому"
+  },
+  "{count} years ago": {
+    "one": "{count} рік тому",
+    "few": "{count} роки тому",
+    "many": "{count} років тому",
+    "other": "{count} року тому"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ми все ще шукаємо цей диск. Новий диск може з’явитися лише за хвилину, тож спробуйте ще раз трохи згодом."
 }

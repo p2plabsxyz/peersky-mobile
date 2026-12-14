@@ -2687,5 +2687,15 @@
   "Showing {shown} of {count}": "แสดง {shown} จาก {count}",
   "It shows again if it connects.": "จะแสดงอีกครั้งเมื่อเชื่อมต่อ",
   "Run": "รัน",
+  "{count} hours ago": {
+    "other": "{count} ชั่วโมงที่แล้ว"
+  },
+  "{count} months ago": {
+    "other": "{count} เดือนที่แล้ว"
+  },
+  "{count} years ago": {
+    "other": "{count} ปีที่แล้ว"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาราวหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่"
 }

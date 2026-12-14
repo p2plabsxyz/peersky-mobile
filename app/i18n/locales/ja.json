@@ -2687,5 +2687,15 @@
   "Showing {shown} of {count}": "{count} 件中 {shown} 件を表示",
   "It shows again if it connects.": "接続すると、また表示されます。",
   "Run": "実行",
+  "{count} hours ago": {
+    "other": "{count}時間前"
+  },
+  "{count} months ago": {
+    "other": "{count}か月前"
+  },
+  "{count} years ago": {
+    "other": "{count}年前"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。"
 }

@@ -1,8 +1,12 @@
-import { t } from '../i18n/i18n.mjs'
+import { t, tp } from '../i18n/i18n.mjs'
 
 export const PEERCHAT_NOTIFICATION_PREFERENCES_VERSION = 1
 export const PEERCHAT_NOTIFICATION_PREFERENCES_MAX_BYTES = 256
 export const MAX_PEERCHAT_NOTIFICATIONS_PER_POLL = 3
+// A message newer than this shows as it is, where the system's "now" is
+// right. An older one, as from a chat that caught up when PeerSky opened,
+// says when it was sent: the system shows when the notification was made.
+export const PEERCHAT_FRESH_MESSAGE_MS = 60_000
 
 export const DEFAULT_PEERCHAT_NOTIFICATION_PREFERENCES = Object.freeze({
   notifications: true,
@@ -35,7 +39,7 @@ export function serializePeerChatNotificationPreferences (preferences) {
   })
 }
 
-export function collectPeerChatNotificationCandidates (previousRooms, nextRooms) {
+export function collectPeerChatNotificationCandidates (previousRooms, nextRooms, now = Date.now()) {
   if (!Array.isArray(previousRooms) || !Array.isArray(nextRooms)) return []
   const previousByKey = new Map(previousRooms.map((room) => [room?.roomKey, room]))
 
@@ -51,13 +55,14 @@ export function collectPeerChatNotificationCandidates (previousRooms, nextRooms)
         room.unreadCount > Math.max(0, Number(previous.unreadCount) || 0) &&
         room?.lastMessage &&
         room.lastMessage.sender &&
-        room.lastMessage.message
+        room.lastMessage.message &&
+        isNewerMessage(room.lastMessage, previous.lastMessage)
     })
     .sort((left, right) => Number(left.lastMessage.timestamp) - Number(right.lastMessage.timestamp))
     .slice(-MAX_PEERCHAT_NOTIFICATIONS_PER_POLL)
     .map((room) => ({
       roomKey: room.roomKey,
-      title: truncateText(room.name || 'PeerChat', 80),
+      title: withSentTime(truncateText(room.name || 'PeerChat', 80), room.lastMessage.timestamp, now),
       // In a direct message the room is named after the one person in it, so
       // prefixing the body with their name says it twice: "Akhilesh" over
       // "Akhilesh: Hi". A room needs the prefix, because anyone in it could
@@ -69,6 +74,40 @@ export function collectPeerChatNotificationCandidates (previousRooms, nextRooms)
         180
       )
     }))
+}
+
+// Whether a chat's newest message is newer than at the last look. One that
+// came late and older leaves the newest as it was, which was notified then
+// or was there when PeerChat started, so it is not notified again.
+function isNewerMessage (next, previous) {
+  if (!previous) return true
+  const at = Number(next.timestamp) || 0
+  const before = Number(previous.timestamp) || 0
+  return at > before || (at === before && (next.sender !== previous.sender || next.message !== previous.message))
+}
+
+function withSentTime (title, timestamp, now) {
+  const when = formatPeerChatSentTime(timestamp, now)
+  return when ? t('{chat} · {when}', { chat: title, when }) : title
+}
+
+// When a message was sent, as a notification says it: "5 min ago",
+// "2 hours ago", "Yesterday", "3 days ago", "2 months ago". Empty for one
+// sent just now, or with a time that is not one.
+export function formatPeerChatSentTime (timestamp, now = Date.now()) {
+  const sent = Number(timestamp)
+  if (!Number.isFinite(sent) || sent <= 0) return ''
+  const elapsed = now - sent
+  if (!(elapsed >= PEERCHAT_FRESH_MESSAGE_MS)) return ''
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 60) return tp({ one: '{count} min ago', other: '{count} min ago' }, minutes)
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return tp({ one: '{count} hour ago', other: '{count} hours ago' }, hours)
+  const days = Math.floor(hours / 24)
+  if (days === 1) return t('Yesterday')
+  if (days < 30) return tp({ one: '{count} day ago', other: '{count} days ago' }, days)
+  if (days < 365) return tp({ one: '{count} month ago', other: '{count} months ago' }, Math.min(11, Math.floor(days / 30)))
+  return tp({ one: '{count} year ago', other: '{count} years ago' }, Math.floor(days / 365))
 }
 
 // A chat's notifications are taken away once nothing in it is unread, which is

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
+import { registerCatalogs, setLanguage } from '../../app/i18n/i18n.mjs'
 import {
   collectPeerChatNotificationCandidates,
   collectSeenPeerChatNotifications,
   DEFAULT_PEERCHAT_NOTIFICATION_PREFERENCES,
+  formatPeerChatSentTime,
   MAX_PEERCHAT_NOTIFICATIONS_PER_POLL,
   parsePeerChatNotificationPreferences,
   serializePeerChatNotificationPreferences,
@@ -76,12 +78,89 @@ test('PeerChat notification text is sanitized and bounded', () => {
       name: `Room\u0000${'x'.repeat(100)}`,
       unreadCount: 1,
       lastMessage: { sender: 'peer', senderName: 'Alice', message: 'y'.repeat(300), timestamp: 1 }
-    }]
+    }],
+    1
   )
 
   assert.equal(Array.from(candidate.title).length, 80)
   assert.equal(Array.from(candidate.body).length, 180)
   assert.equal(candidate.title.includes('\u0000'), false)
+})
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const NOW = Date.UTC(2026, 11, 13, 12)
+
+// iOS dates a notification when it is made, so a message that waited, as
+// one does for a phone that was away, showed as "now". Its title says when
+// it was sent.
+test('PeerChat says when a message that came late was sent', () => {
+  assert.equal(formatPeerChatSentTime(NOW - 30_000, NOW), '')
+  assert.equal(formatPeerChatSentTime(NOW + HOUR, NOW), '', 'a clock ahead of this one is now')
+  assert.equal(formatPeerChatSentTime(0, NOW), '')
+  assert.equal(formatPeerChatSentTime('soon', NOW), '')
+  assert.equal(formatPeerChatSentTime(NOW - 5 * MINUTE, NOW), '5 min ago')
+  assert.equal(formatPeerChatSentTime(NOW - HOUR, NOW), '1 hour ago')
+  assert.equal(formatPeerChatSentTime(NOW - 2 * HOUR - 5 * MINUTE, NOW), '2 hours ago')
+  assert.equal(formatPeerChatSentTime(NOW - 30 * HOUR, NOW), 'Yesterday')
+  assert.equal(formatPeerChatSentTime(NOW - 3 * DAY, NOW), '3 days ago')
+  assert.equal(formatPeerChatSentTime(NOW - 65 * DAY, NOW), '2 months ago')
+  assert.equal(formatPeerChatSentTime(NOW - 364 * DAY, NOW), '11 months ago')
+  assert.equal(formatPeerChatSentTime(NOW - 800 * DAY, NOW), '2 years ago')
+
+  const room = { roomKey: 'room', name: 'Family', unreadCount: 1 }
+  const [late] = collectPeerChatNotificationCandidates([{ roomKey: 'room', unreadCount: 0 }], [{
+    ...room,
+    lastMessage: { sender: 'peer', senderName: 'Ada', message: 'Dinner at 7?', timestamp: NOW - 2 * HOUR }
+  }], NOW)
+  assert.equal(late.title, 'Family · 2 hours ago')
+  assert.equal(late.body, 'Ada: Dinner at 7?')
+  const [fresh] = collectPeerChatNotificationCandidates([{ roomKey: 'room', unreadCount: 0 }], [{
+    ...room,
+    lastMessage: { sender: 'peer', senderName: 'Ada', message: 'Dinner at 7?', timestamp: NOW - 2000 }
+  }], NOW)
+  assert.equal(fresh.title, 'Family')
+})
+
+test('PeerChat says when a message was sent in the language picked', async () => {
+  const load = async (code) => JSON.parse(await readFile(new URL(`../../app/i18n/locales/${code}.json`, import.meta.url), 'utf8'))
+  const catalogs = { es: await load('es'), ru: await load('ru'), ja: await load('ja') }
+  registerCatalogs({ es: () => catalogs.es, ru: () => catalogs.ru, ja: () => catalogs.ja })
+  try {
+    setLanguage('es')
+    assert.equal(formatPeerChatSentTime(NOW - 2 * HOUR, NOW), 'Hace 2 horas')
+    assert.equal(formatPeerChatSentTime(NOW - 30 * HOUR, NOW), 'Ayer')
+    setLanguage('ru')
+    assert.equal(formatPeerChatSentTime(NOW - 5 * 30 * DAY, NOW), '5 месяцев назад')
+    assert.equal(formatPeerChatSentTime(NOW - 3 * DAY, NOW), '3 дня назад')
+    setLanguage('ja')
+    assert.equal(formatPeerChatSentTime(NOW - 400 * DAY, NOW), '1年前')
+  } finally {
+    setLanguage('en')
+  }
+})
+
+// A message that comes late and older, as history from a device that was
+// away, adds to the unread count, and the chat's newest message stays what
+// it was. That one was notified already, or was there when PeerChat
+// started, and showed again each time PeerSky opened.
+test('PeerChat never notifies a chat\'s newest message twice', () => {
+  const newest = { sender: 'peer', senderName: 'Ada', message: 'See you', timestamp: NOW - HOUR }
+  const before = [{ roomKey: 'room', name: 'Family', unreadCount: 1, lastMessage: newest }]
+  const caughtUp = [{ roomKey: 'room', name: 'Family', unreadCount: 4, lastMessage: { ...newest } }]
+  assert.equal(collectPeerChatNotificationCandidates(before, caughtUp, NOW).length, 0)
+
+  // The newest taken away leaves an older one, which is no news either.
+  const older = { sender: 'peer', senderName: 'Ada', message: 'Hi', timestamp: NOW - 2 * HOUR }
+  assert.equal(collectPeerChatNotificationCandidates(before, [{ ...caughtUp[0], lastMessage: older }], NOW).length, 0)
+
+  // A new message is, and so is another sent in the same millisecond.
+  const next = { sender: 'peer', senderName: 'Ada', message: 'On my way', timestamp: NOW - 1000 }
+  assert.deepEqual(collectPeerChatNotificationCandidates(before, [{ ...caughtUp[0], lastMessage: next }], NOW)
+    .map((candidate) => candidate.body), ['Ada: On my way'])
+  const sameTime = { ...newest, sender: 'other', senderName: 'Bo', message: 'Me too' }
+  assert.equal(collectPeerChatNotificationCandidates(before, [{ ...caughtUp[0], lastMessage: sameTime }], NOW).length, 1)
 })
 
 test('PeerChat handles notifications in-app only while its screen is foreground-active', () => {
@@ -403,7 +482,7 @@ test('a direct message notification does not repeat the sender', () => {
     lastMessage: { sender: 'peer', senderName: 'Akhilesh', message: 'Hi', timestamp: 2 }
   }]
 
-  assert.deepEqual(collectPeerChatNotificationCandidates(previous, next), [{
+  assert.deepEqual(collectPeerChatNotificationCandidates(previous, next, 2), [{
     roomKey: 'a'.repeat(64),
     title: 'Akhilesh',
     body: 'Hi'
@@ -419,7 +498,7 @@ test('a room notification still says who sent it', () => {
     lastMessage: { sender: 'peer', senderName: 'Bob', message: 'Hi', timestamp: 2 }
   }]
 
-  assert.deepEqual(collectPeerChatNotificationCandidates(previous, next), [{
+  assert.deepEqual(collectPeerChatNotificationCandidates(previous, next, 2), [{
     roomKey: 'b'.repeat(64),
     title: 'Peer-to-Peer Republic',
     body: 'Bob: Hi'

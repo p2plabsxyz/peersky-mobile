@@ -2936,5 +2936,24 @@
   "Showing {shown} of {count}": "Pokazano {shown} z {count}",
   "It shows again if it connects.": "Pojawi się znowu, gdy się połączy.",
   "Run": "Uruchom",
+  "{count} hours ago": {
+    "one": "{count} godzinę temu",
+    "few": "{count} godziny temu",
+    "many": "{count} godzin temu",
+    "other": "{count} godziny temu"
+  },
+  "{count} months ago": {
+    "one": "{count} miesiąc temu",
+    "few": "{count} miesiące temu",
+    "many": "{count} miesięcy temu",
+    "other": "{count} miesiąca temu"
+  },
+  "{count} years ago": {
+    "one": "{count} rok temu",
+    "few": "{count} lata temu",
+    "many": "{count} lat temu",
+    "other": "{count} roku temu"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Wciąż szukamy tego dysku. Nowy dysk może pojawić się dopiero po minucie, więc spróbuj ponownie za chwilę."
 }

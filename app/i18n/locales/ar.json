@@ -3102,5 +3102,30 @@
   "Showing {shown} of {count}": "المعروض {shown} من {count}",
   "It shows again if it connects.": "سيظهر مجددًا إذا اتصل.",
   "Run": "تشغيل",
+  "{count} hours ago": {
+    "zero": "منذ {count} ساعة",
+    "one": "منذ {count} ساعة",
+    "two": "منذ {count} ساعة",
+    "few": "منذ {count} ساعات",
+    "many": "منذ {count} ساعة",
+    "other": "منذ {count} ساعة"
+  },
+  "{count} months ago": {
+    "zero": "منذ {count} شهر",
+    "one": "منذ {count} شهر",
+    "two": "منذ {count} شهر",
+    "few": "منذ {count} أشهر",
+    "many": "منذ {count} شهرًا",
+    "other": "منذ {count} شهر"
+  },
+  "{count} years ago": {
+    "zero": "منذ {count} سنة",
+    "one": "منذ {count} سنة",
+    "two": "منذ {count} سنة",
+    "few": "منذ {count} سنوات",
+    "many": "منذ {count} سنة",
+    "other": "منذ {count} سنة"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد يستغرق ظهور مساحات التخزين الجديدة دقيقة، لذا أعد المحاولة بعد قليل."
 }

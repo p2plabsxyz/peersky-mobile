@@ -2369,6 +2369,7 @@
     "your maps app",
     "your messaging app",
     "your phone app",
+    "{chat} · {when}",
     "{code}\n\nEverything from the other phone will replace what is on this one. PeerSky restarts to finish.",
     "{code}\n\nYour data from the desktop will be added to this phone. PeerSky restarts to finish.",
     "{code}\n\n{what} from the desktop will be added to this phone. PeerSky restarts to finish.",
@@ -2499,6 +2500,10 @@
       "other": "{count} h ago"
     },
     {
+      "one": "{count} hour ago",
+      "other": "{count} hours ago"
+    },
+    {
       "one": "{count} inactive tab closed",
       "other": "{count} inactive tabs closed"
     },
@@ -2533,6 +2538,10 @@
     {
       "one": "{count} min left",
       "other": "{count} min left"
+    },
+    {
+      "one": "{count} month ago",
+      "other": "{count} months ago"
     },
     {
       "one": "{count} movie",
@@ -2605,6 +2614,10 @@
     {
       "one": "{count} video",
       "other": "{count} videos"
+    },
+    {
+      "one": "{count} year ago",
+      "other": "{count} years ago"
     },
     {
       "one": "{count}+ file",

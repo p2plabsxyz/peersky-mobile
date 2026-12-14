@@ -2770,5 +2770,18 @@
   "Showing {shown} of {count}": "Mostrando {shown} de {count}",
   "It shows again if it connects.": "Ele aparece de novo se conectar.",
   "Run": "Executar",
+  "{count} hours ago": {
+    "one": "Há {count} hora",
+    "other": "Há {count} horas"
+  },
+  "{count} months ago": {
+    "one": "Há {count} mês",
+    "other": "Há {count} meses"
+  },
+  "{count} years ago": {
+    "one": "Há {count} ano",
+    "other": "Há {count} anos"
+  },
+  "{chat} · {when}": "{chat} · {when}",
   "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ainda procurando este drive. Drives novos podem levar um minuto para aparecer, então tente de novo daqui a pouco."
 }
