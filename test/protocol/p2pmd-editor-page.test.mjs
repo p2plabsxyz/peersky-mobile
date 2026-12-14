@@ -464,6 +464,101 @@ describe('p2pmd mobile editor page routing', () => {
     assert.match(html, /source[.]onopen = \(\) => \{[^}]*\}\s*hostReachable = true\s*if \(seededFromHost\) void syncWithHost\(\)/)
   })
 
+  // While Local AI put an edit in, "Error: Load failed" came and went under
+  // the note's address, and the note moved up and down with it: each change
+  // was sent beside the others, and each failed send was said as an error.
+  describe('note updates on their way to the room', () => {
+    const html = getP2pmdEditorPage()
+    const source = html.slice(html.indexOf('async function flushYjsUpdate()'), html.indexOf('async function initializeYjs()'))
+
+    function sender () {
+      const sent = []
+      const said = []
+      const timers = []
+      // eslint-disable-next-line no-new-func
+      const api = new Function('Y', 'sent', 'said', 'timers', `
+        const MAX_PENDING_UPDATE_BYTES = 2 * 1024 * 1024
+        const YJS_UPDATE_TRIES = 3
+        let pendingUpdate = null
+        let yjsUpdateSending = false
+        let yjsUpdateFailures = 0
+        let flushRetryTimer = null
+        const ydoc = null
+        const ytext = null
+        const lineAttributions = []
+        const localLineAttributions = []
+        const input = { value: 'note' }
+        const window = { Y }
+        const setTimeout = (fn) => { timers.push(fn); return timers.length }
+        const clearTimeout = () => {}
+        const roomUrl = (path) => path
+        const bytesToBase64 = (bytes) => Array.from(bytes).join(',')
+        const getPeerPayload = () => ({})
+        const getSyncedDocumentFromResponse = (result, content) => ({ content, updatedAt: 1 })
+        const getYTextSnapshot = () => ''
+        const noteSummaryFor = () => ({})
+        const notifyNative = (type) => said.push(type)
+        const notifyDocumentError = () => said.push('error')
+        function fetch (url, { body }) {
+          return new Promise((resolve) => sent.push({ update: JSON.parse(body).update, answer: resolve }))
+        }
+        ${source}
+        return {
+          queue (update) { pendingUpdate = pendingUpdate ? Y.mergeUpdates([pendingUpdate, update]) : update },
+          flush: flushYjsUpdate,
+          failures: () => yjsUpdateFailures
+        }
+      `)(Y, sent, said, timers)
+      return { api, sent, said, timers }
+    }
+    const update = (text) => {
+      const doc = new Y.Doc()
+      doc.getText('content').insert(0, text)
+      return Y.encodeStateAsUpdate(doc)
+    }
+    const ok = { ok: true, json: async () => ({ ok: true }) }
+    const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+    it('goes one at a time, and what changed meanwhile goes next, in one', async () => {
+      const { api, sent } = sender()
+      api.queue(update('a'))
+      api.flush()
+      api.queue(update('b'))
+      api.flush()
+      api.queue(update('c'))
+      api.flush()
+      assert.equal(sent.length, 1)
+      sent[0].answer(ok)
+      await settle()
+      assert.equal(sent.length, 2)
+      // b and c together.
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, Uint8Array.from(sent[1].update.split(',').map(Number)))
+      assert.equal(doc.getText('content').toString().length, 2)
+    })
+
+    it('goes again after a failed send with the unsaved dot, and says an error only when it keeps failing', async () => {
+      const { api, sent, said, timers } = sender()
+      api.queue(update('a'))
+      api.flush()
+      for (let i = 0; i < 2; i++) {
+        sent[i].answer(Promise.reject(new TypeError('Load failed')))
+        await settle()
+        assert.deepEqual(said.slice(-1), ['p2pmd-document-pending'])
+        timers.shift()()
+      }
+      sent[2].answer(Promise.reject(new TypeError('Load failed')))
+      await settle()
+      assert.deepEqual(said.slice(-1), ['error'])
+      timers.shift()()
+      sent[3].answer(ok)
+      await settle()
+      assert.deepEqual(said.slice(-1), ['p2pmd-document-saved'])
+      assert.equal(api.failures(), 0)
+      assert.equal(said.filter((type) => type === 'error').length, 1)
+    })
+  })
+
   // A guest typed into a note whose host was gone. It reached nobody, and was
   // gone once the host came back: the guest had started a history of its own,
   // one the host's never merges. A guest writes only while the host is there.

@@ -152,8 +152,9 @@ export async function handleP2pmdAIRequest (
     case 'ai-memory-news': {
       if (!memoryOn() || !noteKey || typeof payload.text !== 'string') return { ok: true }
       const entry = await aiNotes.get(await noteId(noteKey))
-      if (!entry) return { ok: true }
-      const news = await getAIMemory().news({ since: entry.since, text: payload.text.slice(0, MAX_NEWS_TEXT) })
+      // Kept before 1.1.1 for an edit, which had no memory to be newer than.
+      if (!entry?.used) return { ok: true }
+      const news = await getAIMemory().news({ since: entry.since, text: payload.text.slice(0, MAX_NEWS_TEXT), appId: 'p2pmd' })
       return news ? { ok: true, topic: news.topic, count: news.count } : { ok: true }
     }
     case 'ai-memory-dismiss':

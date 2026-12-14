@@ -833,20 +833,23 @@ function exchanges (entries) {
 
 /**
  * Whether memory has something new about a note: prompts and answers newer
- * than \`since\` that share distinctive words with it. Local and cheap, no
+ * than \`since\` that share distinctive words with it, from other apps than
+ * \`appId\`, the note's own: P2PMD keeps every run of every note, so its own
+ * would make each note offer what was just done in it. Local and cheap, no
  * model: a word counts when the note and something new both have it, it is
  * not a common word, and, once memory holds enough to tell, most of memory
  * does not say it. Gives { topic, count } (the note's own spelling of the
  * one or two words it shares most, in the note's order, and how many new
  * exchanges share them) or null.
  */
-export function aiMemoryNews (entries, { since = '', text = '' } = {}) {
+export function aiMemoryNews (entries, { since = '', text = '', appId = '' } = {}) {
   if (!since || !Array.isArray(entries) || entries.length === 0) return null
-  const newer = exchanges(entries.filter((entry) => entry.ts > since)).map(words)
+  const others = appId ? entries.filter((entry) => entry.appId !== appId) : entries
+  const newer = exchanges(others.filter((entry) => entry.ts > since)).map(words)
   if (newer.length === 0) return null
   const noteWords = words(text)
   if (noteWords.size === 0) return null
-  const all = exchanges(entries).map(words)
+  const all = exchanges(others).map(words)
   const seenIn = new Map()
   for (const list of all) for (const word of list.keys()) seenIn.set(word, (seenIn.get(word) || 0) + 1)
   const common = all.length >= RARE_FROM ? Math.floor(all.length * MAX_SHARE) : Infinity
