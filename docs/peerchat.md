@@ -511,8 +511,12 @@ Link previews are optional and run only when the local user sends a public HTTP
 or HTTPS URL. Preview fetching rejects credentials, loopback, link-local, and
 private-network targets, including names that resolve to one; validates every
 redirect; limits redirects and response bytes; and stops after a fixed time
-budget. Remote peers cannot use a received message to make this device fetch an
-arbitrary preview URL.
+budget. A page is read only until its head ends, where the title and
+description are, and never past 2 MB, so a page with a lot of script before its
+title, as a big video site has, still gets one; what is inside scripts, styles
+and comments is skipped. The card is text only, never a picture. Remote peers
+cannot use a received message to make this device fetch an arbitrary preview
+URL.
 
 ## Search
 

@@ -1,9 +1,12 @@
 // Adapted from PeerSky Desktop's MIT-licensed PeerChat link-preview module.
 // Keep the encrypted payload format compatible so recipients never fetch the link.
 import b4a from 'b4a'
-import { makeSearchFetch } from '../ai/search.mjs'
+import { decodeText, makeSearchFetch } from '../ai/search.mjs'
 
-export const MAX_PREVIEW_BYTES = 256 * 1024
+// A page can put most of a megabyte of inline script before its title: a big
+// video site's title comes about 900 KB in. Reading stops where the head ends,
+// so most pages are read far less than this.
+export const MAX_PREVIEW_BYTES = 2 * 1024 * 1024
 export const PREVIEW_TIMEOUT_MS = 3000
 
 const MAX_REDIRECTS = 3
@@ -26,7 +29,21 @@ const MAX_URL_LEN = 2048
 const PREVIEW_UA = 'PeerChat-link-preview/1.0'
 
 const HTTP_URL_RE = /https?:\/\/[^\s<>"'`]+/gi
-const META_TAG_RE = /<meta[^>]*>/gi
+// Where a <meta> or a <title> begins. Each tag is then read to its end once
+// (tagEnd), so a head is read in one pass, whatever shape a page gives it.
+const META_START_RE = /<meta\b/gi
+const TITLE_START_RE = /<title(?=[\s>])/gi
+const TITLE_END_RE = /<\/title>/gi
+// One attribute: its name, then a value in double quotes, single quotes or none.
+const ATTRIBUTE_RE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+// More of a title or description than a preview keeps once tags, entities
+// and spaces are gone (sanitizePreview), and little enough to clean at once.
+const MAX_TEXT_SOURCE = 8 * 1024
+// Where the head ends, and what to skip on the way: inside a script, a style
+// or a comment a tag is only text.
+const HEAD_MARK_RE = /<(?:!--|script\b|style\b|\/head\b|body\b)/gi
+const SKIP_TO = { '<!--': /-->/g, '<script': /<\/script/gi, '<style': /<\/style/gi }
+const SKIPPED_RE = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1|$)/gi
 
 const NODE_DNS = globalThis.process?.getBuiltinModule?.('dns') || null
 
@@ -215,29 +232,76 @@ function resolveRelativeLocation (base, location) {
   return validateHttpUrl(resolved.href)
 }
 
-async function readBodyCapped (res, maxBytes) {
-  if (!res.body || typeof res.body.getReader !== 'function') return ''
-  try {
-    const reader = res.body.getReader()
-    const chunks = []
-    let totalBytes = 0
-    try {
-      while (totalBytes < maxBytes) {
-        const { value, done } = await reader.read()
-        if (done) break
-        if (!value?.byteLength) continue
-        const remaining = maxBytes - totalBytes
-        const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value
-        totalBytes += chunk.byteLength
-        chunks.push(chunk)
+// Finds where a page's head ends as the page comes in: the index of its
+// </head> or <body>, or -1 until then. Call it with the page so far, each time
+// longer; it goes on from where it stopped.
+function createHeadEndFinder () {
+  let pos = 0
+  let skipTo = null
+  let end = -1
+  return (html) => {
+    while (end === -1 && pos < html.length) {
+      const re = skipTo || HEAD_MARK_RE
+      re.lastIndex = pos
+      const match = re.exec(html)
+      if (!match) {
+        // A mark cut in two between pieces is found the next time.
+        pos = Math.max(pos, html.length - 8)
+        return -1
       }
-    } finally {
-      try { await reader.cancel() } catch {}
+      pos = match.index + match[0].length
+      if (skipTo) {
+        skipTo = null
+        continue
+      }
+      const mark = match[0].toLowerCase()
+      if (mark === '</head' || mark === '<body') end = match.index
+      else skipTo = SKIP_TO[mark]
     }
-    return b4a.toString(b4a.concat(chunks, totalBytes), 'utf8')
-  } catch {
-    return ''
+    return end
   }
+}
+
+// Tells, piece by piece, when a page's head has ended. The bytes are read as
+// Latin-1 here, one character a byte, so the marks are found in any charset
+// that writes them as ASCII, and a character cut in two between pieces does
+// no harm. The page itself is decoded once, in its own charset.
+function headEndsIn () {
+  const headEnd = createHeadEndFinder()
+  let seen = ''
+  return (piece) => {
+    seen += b4a.toString(piece, 'latin1')
+    return headEnd(seen) !== -1
+  }
+}
+
+// Reads a page as it comes in until its head ends, where its title and
+// description are, or until maxBytes.
+async function readHtmlHead (res, maxBytes, contentType, signal) {
+  if (!res.body || typeof res.body.getReader !== 'function') return ''
+  const headEnds = headEndsIn()
+  const chunks = []
+  let totalBytes = 0
+  let reader = null
+  try {
+    reader = res.body.getReader()
+    while (totalBytes < maxBytes) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!value?.byteLength) continue
+      const piece = value.byteLength > maxBytes - totalBytes ? value.subarray(0, maxBytes - totalBytes) : value
+      totalBytes += piece.byteLength
+      chunks.push(piece)
+      if (headEnds(piece)) break
+    }
+  } catch {
+    // Out of time means no preview; a page that breaks off partway still
+    // gives what came of it.
+    if (signal?.aborted) return ''
+  } finally {
+    try { await reader?.cancel() } catch {}
+  }
+  return decodeText(b4a.concat(chunks, totalBytes), contentType)
 }
 
 async function fetchHtmlWithFetch (fetchFn, href, timeoutMs, maxBytes, lookupFn, AbortControllerImpl) {
@@ -266,9 +330,7 @@ async function fetchHtmlWithFetch (fetchFn, href, timeoutMs, maxBytes, lookupFn,
       if (!res.ok) return null
       const contentType = (res.headers && res.headers.get ? res.headers.get('content-type') : '') || ''
       if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) return null
-      const contentLength = Number(res.headers?.get?.('content-length'))
-      if (Number.isFinite(contentLength) && contentLength > maxBytes) return null
-      const body = await readBodyCapped(res, maxBytes)
+      const body = await readHtmlHead(res, maxBytes, contentType, controller.signal)
       if (!body) return null
       return { body, url: current }
     }
@@ -290,7 +352,7 @@ async function fetchHtmlSafely (href, timeoutMs, maxBytes, { network = null, loo
   const controller = new AbortControllerImpl()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetchText(href, { method: 'GET', signal: controller.signal })
+    const res = await fetchText(href, { method: 'GET', signal: controller.signal, until: headEndsIn() })
     if (!res || res.status < 200 || res.status >= 300) return null
     if (!/text\/html|application\/xhtml\+xml/i.test(res.type || '')) return null
     return res.text ? { body: res.text, url: res.url } : null
@@ -326,20 +388,6 @@ export async function resolveLinkPreview (url, options = {}) {
   })
 }
 
-function extractMetaContent (html, name) {
-  let m
-  META_TAG_RE.lastIndex = 0
-  while ((m = META_TAG_RE.exec(html)) !== null) {
-    const tag = m[0]
-    const key = (tag.match(/\b(?:name|property)\s*=\s*("|')([^"']*)\1/i) || [])[2]
-    const content = (tag.match(/\bcontent\s*=\s*("|')([^"']*)\1/i) || [])[2]
-    if (key && content && key.toLowerCase() === name) {
-      return cleanHtmlText(content)
-    }
-  }
-  return ''
-}
-
 function decodeHtmlEntities (s) {
   return s
     .replace(/&nbsp;/gi, ' ')
@@ -357,24 +405,87 @@ function decodeHtmlEntities (s) {
 }
 
 function cleanHtmlText (s) {
-  return decodeHtmlEntities(s.replace(/<[^>]*>/g, ' '))
+  return decodeHtmlEntities(s.slice(0, MAX_TEXT_SOURCE).replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-function extractTitle (html) {
-  const og = extractMetaContent(html, 'og:title')
-  if (og) return og
-  const m = html.match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i)
-  if (!m) return ''
-  return cleanHtmlText(m[1])
-}
-
+// The title and description of a page, from its head, leaving out what is
+// inside scripts, styles and comments.
 function parseLinkMetadata (html) {
   if (typeof html !== 'string' || !html) return { title: '', description: '' }
-  const title = extractTitle(html)
-  const description = extractMetaContent(html, 'description') || extractMetaContent(html, 'og:description')
-  return { title, description }
+  const end = createHeadEndFinder()(html)
+  const head = (end === -1 ? html : html.slice(0, end)).replace(SKIPPED_RE, ' ')
+  const meta = metaContents(head, ['og:title', 'description', 'og:description'])
+  return {
+    title: meta.get('og:title') || titleText(head),
+    description: meta.get('description') || meta.get('og:description') || ''
+  }
+}
+
+// Where a tag ends, just past its ">", read from `from`, or -1 when it never
+// does. A quote opens a value only after "=", as in a browser, and a ">"
+// inside it is part of the value.
+function tagEnd (html, from) {
+  let quote = ''
+  let value = false
+  for (let i = from; i < html.length; i++) {
+    const ch = html[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '>') {
+      return i + 1
+    } else if (ch === '=') {
+      value = true
+    } else if (value && (ch === '"' || ch === "'")) {
+      quote = ch
+      value = false
+    } else if (ch !== ' ' && ch !== '\t' && ch !== '\n' && ch !== '\r' && ch !== '\f') {
+      value = false
+    }
+  }
+  return -1
+}
+
+// The text of the first <title>, or ''.
+function titleText (head) {
+  TITLE_START_RE.lastIndex = 0
+  if (!TITLE_START_RE.exec(head)) return ''
+  const from = tagEnd(head, TITLE_START_RE.lastIndex)
+  if (from === -1) return ''
+  TITLE_END_RE.lastIndex = from
+  const close = TITLE_END_RE.exec(head)
+  return close ? cleanHtmlText(head.slice(from, close.index)) : ''
+}
+
+// The content of the first <meta> of each of these names that has one.
+function metaContents (head, names) {
+  const found = new Map()
+  META_START_RE.lastIndex = 0
+  let start
+  while (found.size < names.length && (start = META_START_RE.exec(head)) !== null) {
+    const end = tagEnd(head, META_START_RE.lastIndex)
+    // A tag that never ends has the rest of the head in it.
+    if (end === -1) break
+    META_START_RE.lastIndex = end
+    const attributes = attributesOf(head.slice(start.index, end))
+    const name = (attributes.get('property') || attributes.get('name') || '').toLowerCase()
+    if (!names.includes(name) || found.has(name)) continue
+    const content = cleanHtmlText(attributes.get('content') || '')
+    if (content) found.set(name, content)
+  }
+  return found
+}
+
+function attributesOf (tag) {
+  const attributes = new Map()
+  ATTRIBUTE_RE.lastIndex = '<meta'.length
+  let match
+  while ((match = ATTRIBUTE_RE.exec(tag)) !== null) {
+    const name = match[1].toLowerCase()
+    if (!attributes.has(name)) attributes.set(name, match[2] ?? match[3] ?? match[4] ?? '')
+  }
+  return attributes
 }
 
 function sanitizePreviewText (value, maxLength) {
