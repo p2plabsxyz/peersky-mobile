@@ -69,7 +69,7 @@ Only the person who made a room can edit it.
 
 ## PeerChat: send a file or a picture
 
-Tap "+" ("Attach file") left of the message box, then "Photo library", "Take a photo" or "Choose files". Pictures and videos are checked on the phone first, and explicit, violent or graphic ones are not sent.
+Tap the paperclip ("Attach file") left of the message box, then "Photo library", "Take a photo" or "Choose files". Pictures and videos are checked on the phone first, and explicit, violent or graphic ones are not sent.
 
 ## P2PMD: what it is
 

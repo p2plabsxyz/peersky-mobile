@@ -15,7 +15,7 @@ test('the send screen waits for the rules and a name, and cleans up after itself
   const intro = screen.indexOf('  if (showIntro) {')
   const onboarding = screen.indexOf('  if (isInitialized && !profile?.username) {')
   const share = screen.indexOf('  if (shownShare) {')
-  const chat = screen.indexOf('  if (activeRoom) {\n    return (')
+  const chat = screen.indexOf('  if (activeRoom) {\n')
   assert.ok(intro > 0 && onboarding > intro && share > onboarding && chat > share)
   // The same gate, the same clean copies and the same sending as a pick.
   assert.match(screen, /const checks = sharedMediaChecks\(targets\)\n\s*if \(checks\) \{[\s\S]*?assets = await screenUploads\(assets, checks\)/)

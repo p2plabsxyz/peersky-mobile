@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "そのデバイスでこのコードをスキャンするか、貼り付けてください。",
   "Scan this on the other phone": "相手のスマートフォンでこのコードをスキャンしてください",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "PeerChatのコードをスキャンします。人のコードならその人にメッセージリクエストが届き、ルームのコードならルームに参加します",
-  "Scrolls to the newest message": "最新のメッセージまでスクロールします",
   "Search": "検索",
   "Search P2P sites by title": "P2Pサイトをタイトルで検索",
   "Name or search URL": "名前または検索URL",

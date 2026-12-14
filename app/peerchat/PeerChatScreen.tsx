@@ -124,21 +124,27 @@ import {
   RPC_PRIVATE_APP_FILE_WRITE
 } from '../../backend/rpc/commands.mjs'
 import { callBackend, onBackendRequest } from '../backend'
+import { AI_CHAT_DARK, AI_CHAT_LIGHT } from '../ai/ai-colors'
+import { ToLatest } from '../ai/ListFollow'
 import { usePeerChatAttachmentGeneration } from './attachment-cache'
 import BackIcon from '../../assets/icons/bootstrap/arrow-left.svg'
 import CopyIcon from '../../assets/icons/bootstrap/copy.svg'
 import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
+import SmileIcon from '../../assets/icons/bootstrap/emoji-smile.svg'
+import FileTextIcon from '../../assets/icons/bootstrap/file-text.svg'
+import GearIcon from '../../assets/icons/bootstrap/gear.svg'
+import LinkIcon from '../../assets/icons/bootstrap/link-45deg.svg'
+import PaperclipIcon from '../../assets/icons/bootstrap/paperclip.svg'
 import PlayIcon from '../../assets/icons/bootstrap/play-fill.svg'
+import PlusIcon from '../../assets/icons/bootstrap/plus-lg.svg'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import ShareIcon from '../../assets/icons/bootstrap/share.svg'
 import CloseIcon from '../../assets/icons/bootstrap/x-lg.svg'
 import QrScanIcon from '../../assets/icons/bootstrap/qr-code-scan.svg'
-import LatestIcon from '../../assets/icons/peerchat/arrow-down.svg'
 import MuteIcon from '../../assets/icons/peerchat/mute.svg'
 import PinIcon from '../../assets/icons/peerchat/pin.svg'
 import SearchIcon from '../../assets/icons/peerchat/search.svg'
 import SendIcon from '../../assets/icons/peerchat/send.svg'
-import SettingsIcon from '../../assets/icons/peerchat/settings.svg'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { getPeerChatUploadTimeout } from './attachment-timeout.mjs'
 import {
@@ -3106,69 +3112,69 @@ export function PeerChatScreen ({
   }
 
   if (activeRoom) {
+    const headerDot = roomDotColor(activeRoom, colors)
+    // Whether this room takes new messages from this phone right now.
+    const canWrite = !(isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom)
+    const canSend = canWrite && !!composer.trim()
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        <View style={[styles.chatHeader, { borderBottomColor: colors.border }]}> 
+        {/* Laid out as AI Chat's header: round buttons, and the title on the
+            left with how the room is doing under it in grey, after a dot when
+            someone is there. A direct message has no link to share, so search
+            has the corner to itself. */}
+        <View style={[styles.chatHeader, { borderBottomColor: colors.border }]}>
           <Pressable
+            accessibilityLabel={t('Back')}
             accessibilityRole='button'
+            hitSlop={6}
             onPress={leaveActiveRoom}
-            style={styles.headerAction}
+            style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
           >
             <BackIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />
           </Pressable>
+          {/* Named outright: Android hands a reused view's old label (the
+              list's "Find people") to a button that has none of its own. */}
           <Pressable
             accessibilityHint={activeRoom.isDM ? t('Opens peer profile') : t('Opens room information')}
+            accessibilityLabel={`${activeRoom.name}, ${formatRoomConnection(activeRoom)}`}
             accessibilityRole='button'
             onPress={openHeaderDetails}
-            style={styles.chatHeaderCopy}
+            style={({ pressed }) => [styles.chatHeaderCopy, pressed ? styles.pressed : null]}
           >
-            {activeRoom.avatar
-              ? <Image source={{ uri: activeRoom.avatar }} style={styles.chatHeaderAvatar} />
-              : (
-                <View style={[styles.chatHeaderAvatar, styles.chatHeaderAvatarFallback, { backgroundColor: colors.accentSoft }]}>
-                  <Text style={[styles.chatHeaderAvatarText, { color: colors.accent }]}>{getRoomInitials(activeRoom.name)}</Text>
-                </View>
-                )}
-            <View style={styles.chatHeaderText}>
-              <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>{activeRoom.name}</Text>
-              <Text style={[
-                styles.connectionText,
-                { color: isRoomIdle(activeRoom) ? colors.idleText : isRoomOnline(activeRoom) ? colors.success : colors.muted }
-              ]}>
+            <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>{activeRoom.name}</Text>
+            <View style={styles.connectionRow}>
+              {headerDot && <View style={[styles.connectionDot, { backgroundColor: headerDot }]} />}
+              <Text numberOfLines={1} style={[styles.connectionText, { color: colors.muted }]}>
                 {formatRoomConnection(activeRoom)}
               </Text>
             </View>
           </Pressable>
-          <View style={styles.chatHeaderActions}>
-            {/* A direct message has no link to share, but the title is centred
-                between the two action groups, so the slot stays empty and the
-                search button moves out to the corner where share would be. */}
-            {activeRoom.isDM && <View style={styles.headerAction} />}
+          <Pressable
+            accessibilityLabel={isSearching ? t('Close message search') : t('Find messages')}
+            accessibilityRole='button'
+            hitSlop={6}
+            onPress={() => {
+              if (isSearching) closeMessageSearch()
+              else setIsSearching(true)
+            }}
+            style={({ pressed }) => [styles.headerAction, isSearching ? { backgroundColor: colors.accentSoft } : null, pressed ? styles.pressed : null]}
+          >
+            {isSearching
+              ? <CloseIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />
+              : <SearchIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.muted} />}
+          </Pressable>
+          {!activeRoom.isDM && (
             <Pressable
-              accessibilityLabel={isSearching ? t('Close message search') : t('Find messages')}
+              accessibilityHint={t('Shares a link that joins this room')}
+              accessibilityLabel={t('Share room')}
               accessibilityRole='button'
-              onPress={() => {
-                if (isSearching) closeMessageSearch()
-                else setIsSearching(true)
-              }}
-              style={styles.headerAction}
+              hitSlop={6}
+              onPress={() => void shareRoom()}
+              style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
             >
-              {isSearching
-                ? <CloseIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />
-                : <SearchIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />}
+              <ShareIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.muted} />
             </Pressable>
-            {!activeRoom.isDM && (
-              <Pressable
-                accessibilityHint={t('Shares a link that joins this room')}
-                accessibilityLabel={t('Share room')}
-                accessibilityRole='button'
-                onPress={() => void shareRoom()}
-                style={styles.headerAction}
-              >
-                <ShareIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />
-              </Pressable>
-            )}
-          </View>
+          )}
         </View>
 
         <Modal
@@ -3513,7 +3519,7 @@ export function PeerChatScreen ({
               placeholder={t('Search messages')}
               placeholderTextColor={colors.muted}
               returnKeyType='search'
-              style={[styles.searchInput, { backgroundColor: colors.input, color: colors.text }]}
+              style={[styles.searchInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
               value={searchQuery}
             />
             <Text style={[styles.searchCount, { color: colors.muted }]}>
@@ -3571,6 +3577,9 @@ export function PeerChatScreen ({
             const long = !item.fileName && !item.system && isLongMessage(item.message)
             const opened = long && openedLongMessages.has(item.id)
             const marked = selectedMessageIds?.has(item.id) === true || highlightedMessageId === item.id
+            const pickHint = selectedMessageIds
+              ? selectedMessageIds.has(item.id) ? t('Picked to forward. Tap to leave it out') : t('Tap to pick it to forward')
+              : ''
             const holdMessage = () => {
               tapFeedback()
               showMessageActions(item)
@@ -3578,11 +3587,7 @@ export function PeerChatScreen ({
             return (
               <View>
               {!!dateLabel && dateLabel !== previousDateLabel && (
-                <View accessibilityRole='text' style={styles.dateDivider}>
-                  <View style={[styles.dateDividerLine, { backgroundColor: colors.border }]} />
-                  <Text style={[styles.dateDividerText, { color: colors.muted }]}>{dateLabel}</Text>
-                  <View style={[styles.dateDividerLine, { backgroundColor: colors.border }]} />
-                </View>
+                <Text accessibilityRole='text' style={[styles.dateDivider, { color: colors.muted }]}>{dateLabel}</Text>
               )}
               <View style={[
                 styles.messageRow,
@@ -3591,10 +3596,31 @@ export function PeerChatScreen ({
                 place?.followed ? styles.messageRowFollowed : null
               ]}
               >
+              {/* Who sent it goes over the bubble, in grey, as AI Chat names
+                  the model over an answer. While picking, a tap on it picks. */}
+              {!item.self && !item.system && !place?.grouped && (
+                <Pressable
+                  accessibilityHint={pickHint || t("Opens {name}'s profile", { name: item.senderName })}
+                  accessibilityRole='button'
+                  hitSlop={4}
+                  onPress={() => {
+                    if (selectedMessageIds) toggleSelectedMessage(item)
+                    else openMessageSenderProfile(item)
+                  }}
+                  style={({ pressed }) => [styles.messageSenderRow, pressed ? styles.pressed : null]}
+                >
+                  {senderMember?.avatar
+                    ? <Image source={{ uri: senderMember.avatar }} style={styles.messageSenderAvatar} />
+                    : (
+                      <View style={[styles.messageSenderAvatar, styles.messageSenderAvatarFallback, { backgroundColor: colors.accentSoft }]}>
+                        <Text style={[styles.messageSenderAvatarText, { color: colors.accent }]}>{getRoomInitials(item.senderName)}</Text>
+                      </View>
+                      )}
+                  <Text numberOfLines={1} style={[styles.senderName, { color: colors.muted }]}>{item.senderName}</Text>
+                </Pressable>
+              )}
               <PressPop
-                accessibilityHint={selectedMessageIds
-                  ? selectedMessageIds.has(item.id) ? t('Picked to forward. Tap to leave it out') : t('Tap to pick it to forward')
-                  : t('Long press for message actions')}
+                accessibilityHint={pickHint || t('Long press for message actions')}
                 accessibilityRole={item.system ? 'text' : 'button'}
                 accessibilityState={selectedMessageIds ? { selected: selectedMessageIds.has(item.id) } : undefined}
                 disabled={item.system}
@@ -3616,30 +3642,12 @@ export function PeerChatScreen ({
                   item.system ? styles.systemMessage : null,
                   media ? styles.messageBubbleMedia : null,
                   place?.followed ? (item.self ? styles.messageBubbleFollowedSelf : styles.messageBubbleFollowed) : null,
-                  { backgroundColor: item.system ? colors.input : item.self ? colors.selfBubble : colors.peerBubble },
+                  // A notice such as who joined is a quiet line, not a bubble.
+                  { backgroundColor: item.system ? 'transparent' : item.self ? colors.selfBubble : colors.peerBubble },
                   // Picked to forward, or the message a reply or a search led to.
                   marked ? [styles.messageBubblePicked, { borderColor: colors.accent }] : null
                 ]}
               >
-                {!item.self && !item.system && !place?.grouped && (
-                  <Pressable
-                    accessibilityHint={t("Opens {name}'s profile", { name: item.senderName })}
-                    accessibilityRole='button'
-                    hitSlop={4}
-                    onPress={() => openMessageSenderProfile(item)}
-                  >
-                    <View style={[styles.messageSenderRow, media ? styles.messageBubbleMediaInset : null]}>
-                      {senderMember?.avatar
-                        ? <Image source={{ uri: senderMember.avatar }} style={styles.messageSenderAvatar} />
-                        : (
-                          <View style={[styles.messageSenderAvatarFallback, { backgroundColor: colors.accentSoft }]}>
-                            <Text style={[styles.messageSenderAvatarText, { color: colors.accent }]}>{getRoomInitials(item.senderName)}</Text>
-                          </View>
-                          )}
-                      <Text style={[styles.senderName, { color: colors.accent }]}>{item.senderName}</Text>
-                    </View>
-                  </Pressable>
-                )}
                 {item.forwarded && (
                   <Text style={[styles.forwardedLabel, media ? styles.messageBubbleMediaInset : null, { color: colors.muted }]}>{t('Forwarded')}</Text>
                 )}
@@ -3680,21 +3688,24 @@ export function PeerChatScreen ({
                           Files and media are never cut, so nothing sent is
                           hidden behind it. */}
                       <View style={long && !opened ? styles.messageCollapsed : null}>
-                        {renderMessageText(
-                          item.message,
-                          mentionNames,
-                          colors,
-                          {
-                            onCopyCode: copyMessageCode,
-                            onHold: () => {
-                              tapFeedback()
-                              showMessageActions(item)
-                            },
-                            onHoldLink: setLinkActionTarget,
-                            onOpenLink: openMessageLink,
-                            onOpenMention: openMentionProfile
-                          }
-                        )}
+                        {/* A notice such as who joined reads as plain grey text. */}
+                        {item.system
+                          ? <Text style={[styles.systemMessageText, { color: colors.muted }]}>{item.message}</Text>
+                          : renderMessageText(
+                            item.message,
+                            mentionNames,
+                            colors,
+                            {
+                              onCopyCode: copyMessageCode,
+                              onHold: () => {
+                                tapFeedback()
+                                showMessageActions(item)
+                              },
+                              onHoldLink: setLinkActionTarget,
+                              onOpenLink: openMessageLink,
+                              onOpenMention: openMentionProfile
+                            }
+                          )}
                       </View>
                       {long && (
                         <Pressable
@@ -3717,6 +3728,7 @@ export function PeerChatScreen ({
                         colors={colors}
                         message={item.message}
                         onOpenUrl={onOpenUrl}
+                        onShowActions={holdMessage}
                         preview={item.preview}
                       />
                     </>
@@ -3769,19 +3781,16 @@ export function PeerChatScreen ({
             </View>
           )}
           />
+          {/* AI Chat's own button back to the newest. */}
           {showScrollToLatest && !isSearching && (
-            <Pressable
-              accessibilityHint={t('Scrolls to the newest message')}
-              accessibilityRole='button'
+            <ToLatest
+              colors={colors}
               onPress={() => {
                 isNearMessageBottomRef.current = true
                 setShowScrollToLatest(false)
                 messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
               }}
-              style={[styles.scrollToLatest, { backgroundColor: colors.accent }]}
-            >
-              <LatestIcon width={18} height={18} color='#ffffff' />
-            </Pressable>
+            />
           )}
         </View>
 
@@ -3790,13 +3799,14 @@ export function PeerChatScreen ({
           <Text accessibilityLiveRegion='polite' style={[styles.chatNote, { color: colors.muted }]}>{chatNote}</Text>
         )}
 
+        {/* As AI Chat's bar over a question being edited. */}
         {replyTarget && (
-          <View style={[styles.replyComposer, { borderTopColor: colors.border, backgroundColor: colors.input }]}>
-            <View style={styles.replyComposerCopy}>
-              <Text numberOfLines={1} style={[styles.quotedReplySender, { color: colors.accent }]}>
+          <View style={[styles.replyComposer, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
+            <View style={[styles.replyComposerCopy, { borderLeftColor: colors.accent }]}>
+              <Text numberOfLines={1} style={[styles.replyComposerTitle, { color: colors.accent }]}>
                 {t('Replying to {name}', { name: replyTarget.sn || replyTarget.sender })}
               </Text>
-              <Text numberOfLines={1} style={[styles.quotedReplyText, { color: colors.muted }]}>
+              <Text numberOfLines={1} style={[styles.replyComposerText, { color: colors.muted }]}>
                 {replyTarget.text}
               </Text>
             </View>
@@ -3805,9 +3815,9 @@ export function PeerChatScreen ({
               accessibilityRole='button'
               hitSlop={8}
               onPress={() => { if (composerRoomKeyRef.current) setRoomReply(composerRoomKeyRef.current, null) }}
-              style={styles.cancelReply}
+              style={({ pressed }) => [styles.cancelReply, pressed ? styles.pressed : null]}
             >
-              <Text style={[styles.cancelReplyText, { color: colors.muted }]}>x</Text>
+              <CloseIcon width={16} height={16} color={colors.muted} />
             </Pressable>
           </View>
         )}
@@ -3928,31 +3938,43 @@ export function PeerChatScreen ({
             </View>
             )
           : (
-        <View style={[styles.composer, { borderTopColor: colors.border }]}> 
+        // AI Chat's box: round outlined buttons, a pill to type in and a round
+        // send button. The emoji button lights up while its panel is open.
+        <View style={[styles.composer, { borderTopColor: colors.border }]}>
           <Pressable
             accessibilityLabel={t('Choose emoji')}
             accessibilityRole='button'
-            disabled={isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom}
+            accessibilityState={{ disabled: !canWrite, expanded: showComposerEmoji }}
+            disabled={!canWrite}
+            hitSlop={2}
             onPress={() => {
               setEmojiSearchQuery('')
               setShowComposerEmoji((current) => !current)
             }}
-            style={[styles.emojiButton, { backgroundColor: colors.input }]}
+            style={({ pressed }) => [
+              styles.composerButton,
+              showComposerEmoji
+                ? { backgroundColor: colors.accentSoft, borderColor: colors.accent }
+                : { borderColor: colors.border },
+              !canWrite ? styles.disabled : pressed ? styles.pressed : null
+            ]}
           >
-            <Text style={[styles.emojiButtonText, { color: colors.accent }]}>:)</Text>
+            <SmileIcon width={20} height={20} color={showComposerEmoji ? colors.accent : colors.muted} />
           </Pressable>
           <Pressable
             accessibilityLabel={t('Attach file')}
             accessibilityRole='button'
-            disabled={isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom}
+            accessibilityState={{ disabled: !canWrite }}
+            disabled={!canWrite}
+            hitSlop={2}
             onPress={attachFile}
-            style={[
-              styles.attachButton,
-              { backgroundColor: colors.input },
-              isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom ? styles.disabled : null
+            style={({ pressed }) => [
+              styles.composerButton,
+              { borderColor: colors.border },
+              !canWrite ? styles.disabled : pressed ? styles.pressed : null
             ]}
           >
-            <Text style={[styles.attachButtonText, { color: colors.accent }]}>+</Text>
+            <PaperclipIcon width={19} height={19} color={colors.muted} />
           </Pressable>
           <TextInput
             value={composer}
@@ -3974,13 +3996,16 @@ export function PeerChatScreen ({
             ]}
           />
           <Pressable
+            accessibilityLabel={t('Send')}
             accessibilityRole='button'
-            disabled={!composer.trim() || isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom}
+            accessibilityState={{ disabled: !canSend }}
+            disabled={!canSend}
+            hitSlop={2}
             onPress={sendMessage}
-            style={[
+            style={({ pressed }) => [
               styles.sendButton,
               { backgroundColor: colors.accent },
-              !composer.trim() || isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom ? styles.disabled : null
+              !canSend ? styles.disabled : pressed ? styles.pressed : null
             ]}
           >
             <SendIcon width={20} height={20} color='#ffffff' />
@@ -4293,6 +4318,7 @@ export function PeerChatScreen ({
     // words in the message box still, so they are read from there.
     const draft = peerChatDraftPreview(item.roomKey === composerRoomKeyRef.current ? composer : draftsRef.current[item.roomKey])
     const [draftBefore, draftAfter] = textAround(t('Draft: {message}'), '{message}')
+    const dot = roomDotColor(item, colors)
     return (
       <Pressable
         accessibilityHint={t('Long press for chat options')}
@@ -4302,11 +4328,7 @@ export function PeerChatScreen ({
           showRoomActions(item)
         }}
         onPress={() => openRoom(item)}
-        style={({ pressed }) => [
-          styles.roomRow,
-          { borderBottomColor: colors.border },
-          pressed ? { backgroundColor: colors.input } : null
-        ]}
+        style={({ pressed }) => [styles.roomRow, pressed ? { backgroundColor: colors.input } : null]}
       >
         {item.avatar
           ? <Image source={{ uri: item.avatar }} style={styles.roomAvatarImage} />
@@ -4365,9 +4387,13 @@ export function PeerChatScreen ({
               <PinIcon width={ROOM_STATE_ICON_SIZE} height={ROOM_STATE_ICON_SIZE} color={colors.accent} />
             )}
           </View>
-          <Text style={[styles.roomPeerCount, { color: isRoomIdle(item) ? colors.idleText : (item.isDM ? isRoomOnline(item) : item.peerCount > 0) ? colors.success : colors.muted }]}>
-            {formatRoomConnection(item, true)}
-          </Text>
+          {/* Who is there, in grey after a dot, as in the chat's own bar. */}
+          <View style={styles.connectionRow}>
+            {dot && <View style={[styles.connectionDot, { backgroundColor: dot }]} />}
+            <Text style={[styles.roomPeerCount, { color: colors.muted }]}>
+              {formatRoomConnection(item, true)}
+            </Text>
+          </View>
         </View>
       </Pressable>
     )
@@ -4388,11 +4414,7 @@ export function PeerChatScreen ({
         accessibilityHint={t('Opens {name} at this message', { name: result.roomName })}
         accessibilityRole='button'
         onPress={() => openSearchResult(result)}
-        style={({ pressed }) => [
-          styles.roomRow,
-          { borderBottomColor: colors.border },
-          pressed ? { backgroundColor: colors.input } : null
-        ]}
+        style={({ pressed }) => [styles.roomRow, pressed ? { backgroundColor: colors.input } : null]}
       >
         {room?.avatar
           ? <Image source={{ uri: room.avatar }} style={styles.roomAvatarImage} />
@@ -4418,71 +4440,75 @@ export function PeerChatScreen ({
     )
   }
 
+  const profileLine = profileName ? `${profileName}${profile?.device ? `@${profile.device}` : ''}` : t('Set up your profile')
   return (
     <>
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {/* A bar that stays put, as AI Chat's does: who you are on the left,
+          under PeerChat's name, and round buttons on the right. Its button
+          is named outright, as the room's title is: Android hands a reused
+          view's old label (the room's "Back") to a button with none. */}
+      <View style={[styles.chatHeader, { borderBottomColor: colors.border }]}>
+        <Pressable
+          accessibilityHint={t('Opens your PeerChat profile')}
+          accessibilityLabel={`PeerChat, ${profileLine}`}
+          accessibilityRole='button'
+          onPress={() => {
+            if (!profile?.username) {
+              openPeerChatSettings()
+              return
+            }
+            setProfileTarget({
+              id: profile.id,
+              username: profile.displayName || profile.username,
+              bio: profile.bio || '',
+              avatar: profile.avatar || null,
+              self: true,
+              online: true
+            })
+          }}
+          style={({ pressed }) => [styles.profileSummary, pressed ? styles.pressed : null]}
+        >
+          {profileAvatar
+            ? <Image source={{ uri: profileAvatar }} style={styles.headerAvatar} />
+            : (
+              <View style={[styles.headerAvatar, styles.profileAvatarFallback, { backgroundColor: colors.accentSoft }]}>
+                <Text style={[styles.headerAvatarText, { color: colors.accent }]}>{getRoomInitials(profileName)}</Text>
+              </View>
+              )}
+          <View style={styles.profileSummaryCopy}>
+            <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>PeerChat</Text>
+            <Text numberOfLines={1} style={[styles.connectionText, { color: colors.muted }]}>{profileLine}</Text>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityHint={t('Shows your invite code and finds people to message')}
+          accessibilityLabel={t('Find people')}
+          accessibilityRole='button'
+          hitSlop={6}
+          onPress={openDiscover}
+          style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
+        >
+          <SearchIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.muted} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t('PeerChat settings')}
+          accessibilityRole='button'
+          hitSlop={6}
+          onPress={openPeerChatSettings}
+          style={({ pressed }) => [styles.headerAction, pressed ? styles.pressed : null]}
+        >
+          <GearIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.muted} />
+        </Pressable>
+      </View>
       <FlatList
-      style={[styles.screen, { backgroundColor: colors.background }]}
+      style={styles.screen}
       contentContainerStyle={styles.landingContent}
       data={landingItems}
       keyExtractor={(entry) => entry.key}
       keyboardShouldPersistTaps='handled'
       ListHeaderComponent={(
         <View style={styles.landingHeader}>
-          <View style={styles.titleRow}>
-            <Image source={PEERCHAT_ICON} style={styles.logo} />
-            <Text style={[styles.title, styles.titleCopy, { color: colors.text }]}>PeerChat</Text>
-            <Pressable
-              accessibilityHint={t('Shows your invite code and finds people to message')}
-              accessibilityLabel={t('Find people')}
-              accessibilityRole='button'
-              hitSlop={8}
-              onPress={openDiscover}
-              style={styles.settingsButton}
-            >
-              <SearchIcon width={21} height={21} color={colors.muted} />
-            </Pressable>
-            <Pressable
-              accessibilityLabel={t('PeerChat settings')}
-              accessibilityRole='button'
-              hitSlop={8}
-              onPress={openPeerChatSettings}
-              style={styles.settingsButton}
-            >
-              <SettingsIcon width={22} height={22} color={colors.muted} />
-            </Pressable>
-          </View>
-
-          <Pressable
-            accessibilityHint={t('Opens your PeerChat profile')}
-            accessibilityRole='button'
-            onPress={() => {
-              if (!profile?.username) {
-                openPeerChatSettings()
-                return
-              }
-              setProfileTarget({
-                id: profile.id,
-                username: profile.displayName || profile.username,
-                bio: profile.bio || '',
-                avatar: profile.avatar || null,
-                self: true,
-                online: true
-              })
-            }}
-            style={styles.profileSummary}
-          >
-            {profileAvatar
-              ? <Image source={{ uri: profileAvatar }} style={styles.profileAvatar} />
-              : (
-                <View style={[styles.profileAvatar, styles.profileAvatarFallback, { backgroundColor: colors.accentSoft }]}>
-                  <Text style={[styles.roomAvatarText, { color: colors.accent }]}>{getRoomInitials(profileName)}</Text>
-                </View>
-                )}
-            <Text numberOfLines={1} style={[styles.profileSummaryName, { color: colors.text }]}>
-              {profileName ? `${profileName}${profile?.device ? `@${profile.device}` : ''}` : t('Set up your profile')}
-            </Text>
-          </Pressable>
-
           <Modal
             supportedOrientations={MODAL_ORIENTATIONS}
             animationType='fade'
@@ -4710,28 +4736,38 @@ export function PeerChatScreen ({
             </KeyboardAvoidingView>
           </Modal>
 
+          {/* Outlined like AI Chat's round buttons, and lit the same way
+              while their form is open. */}
           <View style={styles.quickActions}>
             <Pressable
               accessibilityRole='button'
+              accessibilityState={{ expanded: landingAction === 'create' }}
               onPress={() => setLandingAction((current) => current === 'create' ? null : 'create')}
-              style={[
+              style={({ pressed }) => [
                 styles.quickAction,
-                { backgroundColor: landingAction === 'create' ? colors.accent : colors.surface }
+                landingAction === 'create'
+                  ? { backgroundColor: colors.accentSoft, borderColor: colors.accent }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+                pressed ? styles.pressed : null
               ]}
             >
-              <Text style={[styles.quickActionSymbol, { color: landingAction === 'create' ? '#ffffff' : colors.accent }]}>+</Text>
-              <Text style={[styles.quickActionText, { color: landingAction === 'create' ? '#ffffff' : colors.text }]}>{t('Create group')}</Text>
+              <PlusIcon width={16} height={16} color={colors.accent} />
+              <Text style={[styles.quickActionText, { color: landingAction === 'create' ? colors.accent : colors.text }]}>{t('Create group')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole='button'
+              accessibilityState={{ expanded: landingAction === 'join' }}
               onPress={() => setLandingAction((current) => current === 'join' ? null : 'join')}
-              style={[
+              style={({ pressed }) => [
                 styles.quickAction,
-                { backgroundColor: landingAction === 'join' ? colors.accent : colors.surface }
+                landingAction === 'join'
+                  ? { backgroundColor: colors.accentSoft, borderColor: colors.accent }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+                pressed ? styles.pressed : null
               ]}
             >
-              <Text style={[styles.quickActionSymbol, { color: landingAction === 'join' ? '#ffffff' : colors.accent }]}>#</Text>
-              <Text style={[styles.quickActionText, { color: landingAction === 'join' ? '#ffffff' : colors.text }]}>{t('Join group')}</Text>
+              <LinkIcon width={17} height={17} color={colors.accent} />
+              <Text style={[styles.quickActionText, { color: landingAction === 'join' ? colors.accent : colors.text }]}>{t('Join group')}</Text>
             </Pressable>
           </View>
 
@@ -4846,7 +4882,7 @@ export function PeerChatScreen ({
           {error && <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>}
           {isBusy && <ActivityIndicator color={colors.accent} />}
           <View style={styles.sectionHeading}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('Recent chats')}</Text>
+            <Text accessibilityRole='header' style={[styles.sectionTitle, { color: colors.muted }]}>{t('Recent chats')}</Text>
             {/* A line of text rather than a list. Requests used to sit open
                 above the chats and push them down, which with more than one or
                 two left the chats you actually use off the bottom. */}
@@ -4872,7 +4908,7 @@ export function PeerChatScreen ({
               placeholder={t('Search rooms and messages')}
               placeholderTextColor={colors.muted}
               returnKeyType='search'
-              style={[styles.roomSearchInput, { backgroundColor: colors.input, color: colors.text }]}
+              style={[styles.roomSearchInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
               value={roomSearchQuery}
             />
           )}
@@ -4898,6 +4934,7 @@ export function PeerChatScreen ({
         </View>
       )}
       />
+      </View>
       <PeerProfileModal
         colors={colors}
         isBlocked={isMemberBlocked(profileTarget)}
@@ -5339,11 +5376,13 @@ function PeerChatLinkCard ({
   colors,
   message,
   onOpenUrl,
+  onShowActions,
   preview
 }: {
   colors: typeof lightColors
   message: string
   onOpenUrl: (url: string) => void
+  onShowActions: () => void
   preview?: PeerChatLinkPreview | null
 }) {
   const url = preview?.url || extractFirstLink(message)
@@ -5360,16 +5399,20 @@ function PeerChatLinkCard ({
     <Pressable
       accessibilityHint={t('Opens the linked page')}
       accessibilityRole='link'
+      // A long press is the message's, as on a file: without it, holding
+      // the card opened the page.
+      onLongPress={onShowActions}
       onPress={() => onOpenUrl(preview.url || '')}
+      // As AI Chat shows a source: a white card with the site in grey.
       style={[
         styles.linkPreview,
-        { backgroundColor: colors.input, borderColor: assessment.level === LINK_SUSPICIOUS ? colors.danger : colors.border }
+        { backgroundColor: colors.surface, borderColor: assessment.level === LINK_SUSPICIOUS ? colors.danger : colors.border }
       ]}
     >
       {!!warning && (
         <Text style={[styles.linkPreviewWarning, { color: warningColor }]}>{warning}</Text>
       )}
-      <Text numberOfLines={1} style={[styles.linkPreviewHost, { color: colors.accent }]}>
+      <Text numberOfLines={1} style={[styles.linkPreviewHost, { color: colors.muted }]}>
         {preview.host || preview.url}
       </Text>
       {!!preview.title && (
@@ -5601,9 +5644,12 @@ function PeerChatAttachment ({
       disabled={isOpening}
       onLongPress={onShowActions}
       onPress={() => void openAttachment()}
-      style={[styles.attachmentCard, { backgroundColor: colors.input, borderColor: colors.muted }]}
+      style={[styles.attachmentCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
     >
-      <Text style={[styles.attachmentIcon, { color: colors.accent }]}>+</Text>
+      {/* As AI Chat shows a file. */}
+      <View style={[styles.attachmentIcon, { backgroundColor: colors.accentSoft }]}>
+        <FileTextIcon width={16} height={16} color={colors.accent} />
+      </View>
       <AttachmentCaption colors={colors} item={item} status={isOpening ? t('Opening...') : undefined} />
     </Pressable>
   )
@@ -6240,6 +6286,13 @@ function isRoomIdle (room: PeerChatListedRoom) {
   return room.isDM && room.dmIdle === true && isRoomOnline(room)
 }
 
+// The dot by a chat while someone is there, yellow when they are away, or
+// null: the words say the rest, in grey.
+function roomDotColor (room: PeerChatListedRoom, colors: typeof lightColors) {
+  if (!isRoomOnline(room)) return null
+  return isRoomIdle(room) ? colors.idle : colors.success
+}
+
 function formatMemberPresence (member: PeerChatMember) {
   if (!member.online) return t('Offline')
   return member.idle ? t('Idle') : t('Online')
@@ -6281,44 +6334,25 @@ function persistPeerChatUiState (state: PeerChatUiState) {
     })
 }
 
-// Matched to the browser shell (browser-appearance.mjs) on purpose. PeerChat
-// fills the content area while the shell paints the bottom safe area behind the
-// home indicator, and two greys a few values apart showed up as a band across
-// the bottom of the screen.
+// AI Chat's colors, so the two read as one app. They match the browser shell
+// (browser-appearance.mjs) on purpose: PeerChat fills the content area while
+// the shell paints the bottom safe area behind the home indicator, and two
+// greys a few values apart showed up as a band across the bottom of the
+// screen. PeerChat adds its own for who is online.
 const darkColors = {
-  background: '#18181b',
-  surface: '#23252c',
-  input: '#2d3039',
-  border: '#3d414d',
-  text: '#f2f3f7',
-  muted: '#9ca2b2',
-  accent: '#62a5ff',
-  accentSoft: '#243b5c',
+  ...AI_CHAT_DARK,
   success: '#6fd5a5',
   // Away: a yellow dot, and the same yellow for the word.
   idle: '#f0b232',
-  idleText: '#f0b232',
-  danger: '#ff8278',
-  selfBubble: '#234b78',
-  peerBubble: '#2c2f38'
+  idleText: '#f0b232'
 }
 
 const lightColors = {
-  background: '#f5f8ff',
-  surface: '#ffffff',
-  input: '#f0f2f5',
-  border: '#d8dce5',
-  text: '#171a21',
-  muted: '#687083',
-  accent: '#1f6fd1',
-  accentSoft: '#e5f0ff',
+  ...AI_CHAT_LIGHT,
   success: '#23845d',
   // Away: a yellow dot, and a darker yellow for the word so it reads on white.
   idle: '#e5a50a',
-  idleText: '#9a6700',
-  danger: '#c43d35',
-  selfBubble: '#dcecff',
-  peerBubble: '#eceef2'
+  idleText: '#9a6700'
 }
 
 const styles = StyleSheet.create({
@@ -6370,17 +6404,14 @@ const styles = StyleSheet.create({
   onboardingBio: { maxHeight: 110, minHeight: 76, textAlignVertical: 'top' },
   landingContent: { paddingBottom: 28 },
   landingHeader: { gap: 12, paddingHorizontal: 16, paddingTop: 14 },
-  titleRow: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  logo: { borderRadius: 10, height: 38, width: 38 },
-  titleCopy: { flex: 1 },
-  title: { fontSize: 21, fontWeight: '900' },
-  settingsButton: { alignItems: 'center', height: 40, justifyContent: 'center', width: 40 },
   helper: { fontSize: 13, lineHeight: 19 },
   profileRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   profileAvatar: { borderRadius: 21, height: 42, width: 42 },
   profileAvatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  profileSummary: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: 10, minHeight: 46 },
-  profileSummaryName: { fontSize: 15, fontWeight: '800', maxWidth: 240 },
+  profileSummary: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, minHeight: 44, paddingHorizontal: 6 },
+  profileSummaryCopy: { flex: 1, gap: 2 },
+  headerAvatar: { borderRadius: 18, height: 36, width: 36 },
+  headerAvatarText: { fontSize: 13, fontWeight: '900' },
   profileInput: { flex: 1 },
   profileDevice: { fontSize: 15, fontWeight: '700' },
   profileSettings: { gap: 10, padding: 16 },
@@ -6391,9 +6422,8 @@ const styles = StyleSheet.create({
   input: { borderRadius: 10, borderWidth: 0, fontSize: 14, minHeight: 42, paddingHorizontal: 12, paddingVertical: 9 },
   roomKeyInput: { fontFamily: 'monospace', fontSize: 13 },
   quickActions: { flexDirection: 'row', gap: 10 },
-  quickAction: { alignItems: 'center', borderRadius: 12, flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center', minHeight: 42, paddingHorizontal: 8 },
-  quickActionSymbol: { fontSize: 20, fontWeight: '500' },
-  quickActionText: { fontSize: 14, fontWeight: '800' },
+  quickAction: { alignItems: 'center', borderRadius: 22, borderWidth: 1, flex: 1, flexDirection: 'row', gap: 7, justifyContent: 'center', minHeight: 44, paddingHorizontal: 10 },
+  quickActionText: { fontSize: 14, fontWeight: '700' },
   actionPanel: { alignItems: 'center', borderRadius: 12, flexDirection: 'row', gap: 8, padding: 8 },
   createActionPanel: { alignItems: 'stretch', flexDirection: 'column' },
   createActionInput: { width: '100%' },
@@ -6409,6 +6439,7 @@ const styles = StyleSheet.create({
   actionSubmit: { alignItems: 'center', borderRadius: 9, justifyContent: 'center', minHeight: 42, minWidth: 72, paddingHorizontal: 14 },
   actionSubmitText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
   disabled: { opacity: 0.45 },
+  pressed: { opacity: 0.65 },
   error: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
   missedTransfer: { alignSelf: 'center', fontSize: 14, fontWeight: '700', lineHeight: 20, marginBottom: 16, marginTop: 8, maxWidth: 340, textAlign: 'center' },
   sectionHeading: { alignItems: 'center', columnGap: 10, flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 },
@@ -6425,38 +6456,34 @@ const styles = StyleSheet.create({
   discoverBody: { gap: 8, padding: 14 },
   discoverQr: { alignItems: 'center', paddingVertical: 6 },
   requestActionText: { fontSize: 13, fontWeight: '800' },
-  sectionTitle: { fontSize: 16, fontWeight: '900' },
-  roomSearchInput: { borderRadius: 16, fontSize: 14, minHeight: 38, paddingHorizontal: 12, paddingVertical: 8 },
+  sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  roomSearchInput: { borderRadius: 21, borderWidth: 1, fontSize: 15, minHeight: 42, paddingHorizontal: 15, paddingVertical: 9 },
   searchHeading: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4, paddingBottom: 4, paddingHorizontal: 16, paddingTop: 14, textTransform: 'uppercase' },
   searchMatch: { fontWeight: '800' },
-  searchResultTime: { alignSelf: 'flex-start', fontSize: 10, marginTop: 3 },
-  roomRow: { alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 11, minHeight: 72, paddingHorizontal: 16, paddingVertical: 10 },
+  searchResultTime: { alignSelf: 'flex-start', fontSize: 11, marginTop: 3 },
+  // Rounded rows with no lines between them, as AI Chat lists things.
+  roomRow: { alignItems: 'center', borderRadius: 12, flexDirection: 'row', gap: 12, marginHorizontal: 6, minHeight: 68, paddingHorizontal: 10, paddingVertical: 9 },
   roomAvatar: { alignItems: 'center', borderRadius: 22, height: 44, justifyContent: 'center', width: 44 },
   roomAvatarImage: { borderRadius: 22, height: 44, width: 44 },
   roomAvatarText: { fontSize: 14, fontWeight: '900' },
   roomCopy: { flex: 1, gap: 4 },
   roomTitleRow: { alignItems: 'center', flexDirection: 'row', gap: 6 },
-  roomTitle: { flexShrink: 1, fontSize: 15, fontWeight: '800' },
-  roomPreview: { fontSize: 12 },
+  roomTitle: { flexShrink: 1, fontSize: 15, fontWeight: '700' },
+  roomPreview: { fontSize: 13 },
   roomMeta: { alignItems: 'flex-end', gap: 5 },
   // Under the time: the unread count, then mute, then pin. Its height is kept
   // when it is empty and the pin comes last, so every row ends the same and
   // pins line up down the list whatever the time or count beside them.
   roomStateRow: { alignItems: 'center', flexDirection: 'row', gap: 5, minHeight: 18 },
-  roomTime: { fontSize: 10, lineHeight: ROOM_STATE_ICON_SIZE, minHeight: ROOM_STATE_ICON_SIZE },
-  roomPeerCount: { fontSize: 11, fontWeight: '700' },
+  roomTime: { fontSize: 11, lineHeight: ROOM_STATE_ICON_SIZE, minHeight: ROOM_STATE_ICON_SIZE },
+  roomPeerCount: { fontSize: 11, fontWeight: '600' },
   unreadBadge: { alignItems: 'center', borderRadius: 10, justifyContent: 'center', minWidth: 20, paddingHorizontal: 6, paddingVertical: 2 },
   unreadBadgeText: { color: '#ffffff', fontSize: 10, fontWeight: '900' },
   emptyState: { alignItems: 'center', gap: 5, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 36 },
   emptyTitle: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyHelper: { textAlign: 'center' },
-  chatHeader: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', minHeight: 62, paddingHorizontal: 8 },
-  chatHeaderCopy: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 7, paddingHorizontal: 5 },
-  chatHeaderAvatar: { borderRadius: 17, height: 34, width: 34 },
-  chatHeaderAvatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  chatHeaderAvatarText: { fontSize: 11, fontWeight: '900' },
-  chatHeaderText: { alignItems: 'center', flex: 1 },
-  chatHeaderActions: { flexDirection: 'row' },
+  chatHeader: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
+  chatHeaderCopy: { flex: 1, gap: 2, justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 },
   roomInfoModalRoot: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
   roomInfoBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.56)' },
   roomInfoPanel: { alignSelf: 'center', borderRadius: 16, elevation: 12, maxHeight: '82%', maxWidth: 440, overflow: 'hidden', width: '100%' },
@@ -6500,53 +6527,55 @@ const styles = StyleSheet.create({
   moderationWarningText: { flex: 1, fontSize: 12, lineHeight: 17 },
   moderationWarningClose: { alignItems: 'center', height: 28, justifyContent: 'center', width: 28 },
   chatTitle: { fontSize: 16, fontWeight: '800', maxWidth: '100%' },
-  connectionText: { fontSize: 11, fontWeight: '600', marginTop: 2 },
-  headerAction: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44, paddingHorizontal: 5 },
+  connectionRow: { alignItems: 'center', flexDirection: 'row', gap: 5 },
+  connectionDot: { borderRadius: 4, height: 8, width: 8 },
+  connectionText: { flexShrink: 1, fontSize: 12, fontWeight: '600', lineHeight: 16 },
+  headerAction: { alignItems: 'center', borderRadius: 22, justifyContent: 'center', minHeight: 44, minWidth: 44 },
   searchRow: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingVertical: 7 },
-  searchInput: { borderRadius: 16, flex: 1, fontSize: 14, minHeight: 36, paddingHorizontal: 12, paddingVertical: 7 },
+  searchInput: { borderRadius: 20, borderWidth: 1, flex: 1, fontSize: 15, minHeight: 40, paddingHorizontal: 13, paddingVertical: 8 },
   searchCount: { fontSize: 11, minWidth: 24, textAlign: 'center' },
   messageListContainer: { flex: 1 },
   messageList: { padding: 14, paddingBottom: 8 },
   emptyMessageList: { flexGrow: 1, justifyContent: 'center' },
-  dateDivider: { alignItems: 'center', flexDirection: 'row', gap: 9, marginBottom: 12, marginTop: 4 },
-  dateDividerLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  dateDividerText: { fontSize: 11, fontWeight: '600' },
-  messageRow: { alignItems: 'flex-start', marginBottom: 9 },
+  dateDivider: { fontSize: 12, fontWeight: '700', marginBottom: 12, marginTop: 4, textAlign: 'center' },
+  messageRow: { alignItems: 'flex-start', marginBottom: 12 },
   messageRowSelf: { alignItems: 'flex-end' },
   // Followed by another from the same person: close together, and the bubbles
   // joined along the sender's side, as on the desktop.
   messageRowFollowed: { marginBottom: 2 },
-  messageSenderRow: { alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 3 },
-  messageSenderAvatar: { borderRadius: 9, height: 18, width: 18 },
-  messageSenderAvatarFallback: { alignItems: 'center', borderRadius: 9, height: 18, justifyContent: 'center', width: 18 },
+  // The name over a bubble, the size of AI Chat's line over an answer.
+  messageSenderRow: { alignItems: 'center', flexDirection: 'row', gap: 5, marginBottom: 4, marginHorizontal: 4, maxWidth: '86%' },
+  messageSenderAvatar: { borderRadius: 8, height: 16, width: 16 },
+  messageSenderAvatarFallback: { alignItems: 'center', justifyContent: 'center' },
   messageSenderAvatarText: { fontSize: 7, fontWeight: '900' },
   systemMessageRow: { alignItems: 'center' },
-  messageBubble: { borderRadius: 15, maxWidth: '84%', minWidth: 84, paddingHorizontal: 12, paddingVertical: 8 },
+  messageBubble: { borderRadius: 15, maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 9 },
   messageBubbleFollowed: { borderBottomLeftRadius: 5 },
   messageBubbleFollowedSelf: { borderBottomRightRadius: 5 },
   // A picture or video on its own: the bubble fits it, with a thin edge.
   messageBubbleMedia: { minWidth: 0, paddingHorizontal: 4, paddingVertical: 4 },
   // What sits above the picture in such a bubble keeps off its edge.
   messageBubbleMediaInset: { marginHorizontal: 6, marginTop: 2 },
-  systemMessage: { maxWidth: '92%' },
+  systemMessage: { maxWidth: '92%', paddingVertical: 2 },
+  systemMessageText: { fontSize: 12, fontWeight: '600', lineHeight: 17, textAlign: 'center' },
   systemMessageTime: { alignSelf: 'center' },
-  quotedReply: { borderLeftWidth: 3, borderRadius: 7, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 5 },
+  quotedReply: { borderLeftWidth: 3, borderRadius: 8, marginBottom: 6, paddingHorizontal: 9, paddingVertical: 5 },
   quotedReplyMedia: { marginHorizontal: 4, marginTop: 2 },
-  quotedReplySender: { fontSize: 11, fontWeight: '800' },
-  quotedReplyText: { fontSize: 11, lineHeight: 15 },
+  quotedReplySender: { fontSize: 12, fontWeight: '700' },
+  quotedReplyText: { fontSize: 12, lineHeight: 16 },
   // Desktop hangs reactions under the bubble instead of inside it, so a long
   // reaction list never squeezes the message text.
-  reactionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -5, maxWidth: '84%', paddingHorizontal: 6 },
+  reactionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4, maxWidth: '86%', paddingHorizontal: 4 },
   reactionRowSelf: { justifyContent: 'flex-end' },
-  reactionBubble: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 7, paddingVertical: 2 },
-  reactionText: { fontSize: 12 },
-  senderName: { fontSize: 11, fontWeight: '800' },
-  messageText: { fontSize: 14, lineHeight: 19 },
+  reactionBubble: { alignItems: 'center', borderRadius: 14, borderWidth: 1, justifyContent: 'center', minHeight: 28, paddingHorizontal: 9 },
+  reactionText: { fontSize: 13 },
+  senderName: { flexShrink: 1, fontSize: 11, fontWeight: '700' },
+  messageText: { fontSize: 15, lineHeight: 21 },
   messageBody: { gap: 6 },
   // Ten lines of text, as the desktop shows about as much. 'scroll' and not
   // 'hidden': it clips the same, and the text is laid out whole first, so
   // the last line shown is not cut short at the side.
-  messageCollapsed: { maxHeight: 190, overflow: 'scroll' },
+  messageCollapsed: { maxHeight: 210, overflow: 'scroll' },
   readMore: { alignSelf: 'flex-start', marginTop: 4, minHeight: 24, justifyContent: 'center' },
   readMoreText: { fontSize: 13, fontWeight: '700', opacity: 0.85, textDecorationLine: 'underline' },
   messageBold: { fontWeight: '800' },
@@ -6559,7 +6588,7 @@ const styles = StyleSheet.create({
   codeBlockCopy: { alignItems: 'center', flexDirection: 'row', gap: 4, paddingVertical: 2 },
   codeBlockCopyText: { fontSize: 12, fontWeight: '800' },
   codeText: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12.5, lineHeight: 18 },
-  attachmentCard: { alignItems: 'center', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 9, minWidth: 190, padding: 9 },
+  attachmentCard: { alignItems: 'center', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, minWidth: 190, padding: 8 },
   // Sized from the picture or video itself. See media-fit.mjs.
   inlineMedia: { borderRadius: 12, overflow: 'hidden' },
   // Rounded by the picture itself rather than clipped by its parent: on
@@ -6579,14 +6608,14 @@ const styles = StyleSheet.create({
   mediaViewerContent: { flex: 1 },
   mediaViewerNote: { color: '#c9ccd6', fontSize: 13, paddingBottom: 8, paddingHorizontal: 14, textAlign: 'center' },
   fullScreenMedia: { height: '100%', width: '100%' },
-  attachmentIcon: { fontSize: 24, fontWeight: '500' },
+  attachmentIcon: { alignItems: 'center', borderRadius: 8, height: 32, justifyContent: 'center', width: 32 },
   attachmentCopy: { flex: 1 },
-  attachmentName: { fontSize: 13, fontWeight: '800' },
-  attachmentMeta: { fontSize: 10, marginTop: 2 },
-  linkPreview: { borderRadius: 9, borderWidth: 1, gap: 2, marginTop: 7, padding: 8 },
-  linkPreviewHost: { fontSize: 10, fontWeight: '700' },
-  linkPreviewTitle: { fontSize: 13, fontWeight: '800' },
-  linkPreviewDescription: { fontSize: 11, lineHeight: 15 },
+  attachmentName: { fontSize: 13, fontWeight: '700' },
+  attachmentMeta: { fontSize: 12, marginTop: 2 },
+  linkPreview: { borderRadius: 12, borderWidth: 1, gap: 3, marginTop: 8, padding: 10 },
+  linkPreviewHost: { fontSize: 12, fontWeight: '600' },
+  linkPreviewTitle: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
+  linkPreviewDescription: { fontSize: 12, lineHeight: 16 },
   linkPreviewWarning: { fontSize: 11, fontWeight: '700' },
   linkWarning: { fontSize: 11, fontWeight: '700', marginTop: 6 },
   preferenceRow: { alignItems: 'center', borderRadius: 12, flexDirection: 'row', gap: 10, padding: 11 },
@@ -6601,8 +6630,7 @@ const styles = StyleSheet.create({
   // No alignSelf: the row already aligns left for a peer and right for you, and
   // pinning the time to the right put a peer's timestamp across the screen from
   // the message it belonged to.
-  messageTime: { fontSize: 10, marginTop: 4 },
-  scrollToLatest: { alignItems: 'center', borderRadius: 18, bottom: 10, elevation: 3, height: 36, justifyContent: 'center', position: 'absolute', right: 14, width: 36 },
+  messageTime: { fontSize: 11, marginHorizontal: 4, marginTop: 4 },
   inlineError: { fontSize: 12, paddingHorizontal: 14, paddingVertical: 5, textAlign: 'center' },
   chatNote: { fontSize: 12, lineHeight: 17, paddingHorizontal: 14, paddingVertical: 5, textAlign: 'center' },
   reactionPickerButton: { alignItems: 'center', borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
@@ -6615,22 +6643,20 @@ const styles = StyleSheet.create({
   emojiGrid: { paddingBottom: 8 },
   emojiGridButton: { alignItems: 'center', flex: 1, height: 42, justifyContent: 'center' },
   emojiEmpty: { flex: 1, fontSize: 13, paddingVertical: 24, textAlign: 'center' },
-  replyComposer: { alignItems: 'center', borderTopWidth: 1, flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 7 },
-  replyComposerCopy: { flex: 1 },
+  replyComposer: { alignItems: 'center', borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingLeft: 14, paddingRight: 8, paddingVertical: 6 },
+  replyComposerCopy: { borderLeftWidth: 3, flex: 1, gap: 1, paddingLeft: 9 },
+  replyComposerTitle: { fontSize: 13, fontWeight: '700' },
+  replyComposerText: { fontSize: 13 },
   mentionSuggestions: { borderTopWidth: 1, paddingVertical: 6 },
   mentionSuggestionRow: { flexDirection: 'row', gap: 7, paddingHorizontal: 10 },
   mentionSuggestion: { borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
   mentionSuggestionText: { fontSize: 12, fontWeight: '800' },
-  cancelReply: { alignItems: 'center', height: 28, justifyContent: 'center', width: 28 },
-  cancelReplyText: { fontSize: 18, fontWeight: '700' },
+  cancelReply: { alignItems: 'center', borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
   // The buttons stay level with the middle of the box as it grows.
   composer: { alignItems: 'center', borderTopWidth: 1, flexDirection: 'row', gap: 8, padding: 10 },
-  attachButton: { alignItems: 'center', borderRadius: 20, height: 42, justifyContent: 'center', width: 42 },
-  attachButtonText: { fontSize: 27, fontWeight: '400', lineHeight: 29 },
-  emojiButton: { alignItems: 'center', borderRadius: 20, height: 42, justifyContent: 'center', width: 42 },
-  emojiButtonText: { fontSize: 15, fontWeight: '800' },
-  composerInput: { borderRadius: 18, borderWidth: 1, flex: 1, fontSize: 15, maxHeight: 112, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
-  sendButton: { alignItems: 'center', borderRadius: 20, height: 42, justifyContent: 'center', width: 42 },
+  composerButton: { alignItems: 'center', borderRadius: 21, borderWidth: 1, height: 42, justifyContent: 'center', width: 42 },
+  composerInput: { borderRadius: 18, borderWidth: 1, flex: 1, fontSize: 15, maxHeight: 132, minHeight: 42, paddingHorizontal: 13, paddingVertical: 9 },
+  sendButton: { alignItems: 'center', borderRadius: 21, height: 42, justifyContent: 'center', width: 42 },
   actionSheetRoot: { flex: 1, justifyContent: 'flex-end' },
   actionSheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   actionSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 18, paddingHorizontal: 18, paddingTop: 16 },

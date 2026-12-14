@@ -250,12 +250,11 @@ test('a room is shared as an invite link, and a direct message has nothing to sh
   // and says who made the room. See peerchat-room-invite.test.mjs.
   assert.match(share, /buildPeerChatInviteUrl\(activeRoom[.]roomKey, activeRoom[.]creatorKey, activeRoom[.]creatorProof\)/)
 
-  // There is nobody to invite into a one-to-one chat. The button becomes a
-  // spacer rather than simply going: the title is centred between the two
-  // action groups, and removing one shifted the name off centre. The spacer
-  // comes first so search keeps the corner the share button had.
-  assert.match(screen, /\{activeRoom[.]isDM && <View style=\{styles[.]headerAction\} \/>\}\s*\n\s*<Pressable[\s\S]{0,200}Find messages/)
-  assert.match(screen, /\{!activeRoom[.]isDM && \(\s*<Pressable[\s\S]{0,300}Share room/)
+  // There is nobody to invite into a one-to-one chat, so its share button
+  // goes. The title sits on the left, as in AI Chat's bar, so nothing moves
+  // off centre and no spacer is kept for it: search takes the corner.
+  assert.doesNotMatch(screen, /\{activeRoom[.]isDM && <View style=\{styles[.]headerAction\} \/>\}/)
+  assert.match(screen, /Find messages[\s\S]{0,900}\{!activeRoom[.]isDM && \(\s*<Pressable[\s\S]{0,300}Share room/)
 })
 
 test('creating or joining a room closes the panel behind it', async () => {

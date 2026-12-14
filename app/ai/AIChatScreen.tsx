@@ -99,6 +99,7 @@ import { askDevicesMemory } from './ai-memory-devices'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
+import { AI_CHAT_DARK, AI_CHAT_LIGHT, type AIChatColors } from './ai-colors'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { agentStockWords, newAgentDraft } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentSummary } from './agents-client'
@@ -371,7 +372,7 @@ export function AIChatScreen ({
   onTitleChange,
   onAgentNotes
 }: AIChatScreenProps) {
-  const colors = isDark ? darkColors : lightColors
+  const colors = isDark ? AI_CHAT_DARK : AI_CHAT_LIGHT
   // The screen is drawn again for each tab (index.tsx keys it by tab).
   const conversationKey = tabId || 'ai'
   // The tab's chat, and the answer on its way to it, if one is (liveChats).
@@ -2534,7 +2535,7 @@ function formatChatTime (ms: number) {
   }
 }
 
-type ChatColors = typeof lightColors
+type ChatColors = AIChatColors
 
 // An answer with no web search has no sources: the same empty list every
 // time, so its Markdown is not drawn again for a new one.
@@ -2902,38 +2903,6 @@ function describeNotice (availability: AIAvailability, status: AIStatus | null) 
     default:
       return describeAIError(status?.code)
   }
-}
-
-// Matched to PeerChat and the browser shell (browser-appearance.mjs), so the
-// app's page and the bars around it read as one.
-const darkColors = {
-  background: '#18181b',
-  surface: '#23252c',
-  input: '#2d3039',
-  border: '#3d414d',
-  text: '#f2f3f7',
-  muted: '#9ca2b2',
-  accent: '#62a5ff',
-  accentSoft: '#243b5c',
-  danger: '#ff8278',
-  selfBubble: '#234b78',
-  peerBubble: '#2c2f38',
-  code: '#1f2128'
-}
-
-const lightColors = {
-  background: '#f5f8ff',
-  surface: '#ffffff',
-  input: '#f0f2f5',
-  border: '#d8dce5',
-  text: '#171a21',
-  muted: '#687083',
-  accent: '#1f6fd1',
-  accentSoft: '#e5f0ff',
-  danger: '#c43d35',
-  selfBubble: '#dcecff',
-  peerBubble: '#eceef2',
-  code: '#e2e5eb'
 }
 
 const styles = StyleSheet.create({
