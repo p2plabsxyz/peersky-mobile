@@ -1,6 +1,6 @@
-import { msg, tIn } from '../../i18n/i18n.mjs'
+import { getLanguage, msg, tIn } from '../../i18n/i18n.mjs'
 import { callEnd } from './call-end.mjs'
-import { SUPERTONIC_LANGUAGES, SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-text.mjs'
+import { SUPERTONIC_LANGUAGES, SentenceFeed, heardWords, speechLang, speechSlip, spokenSentence, withoutSlips } from './speech-text.mjs'
 
 // Voice mode's back and forth, apart from the screen: it listens, writes
 // down what was said, asks the model the way a typed question goes, and
@@ -44,6 +44,28 @@ import { SUPERTONIC_LANGUAGES, SentenceFeed, heardWords, speechLang, spokenSente
 
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
+
+/** What a pass over what is said so far shows: its words, none for one of Whisper's slips (speech-text.mjs speechSlip). */
+export function liveWords (text, ms = 0) {
+  const words = heardWords(text)
+  return words && !speechSlip(words, Number(ms) / 1000) ? words : ''
+}
+
+/** What a stretch written down in full adds to the turn: its words, without Whisper's slips. */
+export function segmentWords (text) {
+  return heardWords(withoutSlips(text))
+}
+
+// Under a second and a half of talk, Whisper can take it for another
+// language: English said softly in a noisy room showed as "電視到K越發" or
+// "ميكا نميكا" for a moment. Before the language is known, words in English
+// or the app's language show at once, in another once two passes in a row
+// heard it (before: the language the pass before heard).
+export const SURE_LANGUAGE_MS = 1500
+export function liveLanguageSure (lang, before = '', ms = 0, appLanguage = getLanguage()) {
+  if (!(Number(ms) < SURE_LANGUAGE_MS) || typeof lang !== 'string' || !lang) return true
+  return lang === 'en' || lang === String(appLanguage || '').split('-')[0].toLowerCase() || lang === before
+}
 // How often what is said so far is written down while someone talks: the
 // newest of it goes as soon as the last pass is done. A pass reads only as
 // much as was said (speech-queue.mjs audioCtxFor), so it is quick.
@@ -58,21 +80,29 @@ export const LIVE_MS = 300
 // lost (VoiceEngine.swift, VoiceEngine.kt).
 //
 // What voice detection hears goes through the phone's VoiceGate first:
-// only sound 20 dB over the room's own, 22 dB over it while the answer
-// plays, never under -50 dBFS, within 14 dB of how loud the person was
+// only sound 18 dB over the room's own, 28 dB over it while the answer
+// plays, never under -50 dBFS, within 24 dB of how loud the person was
 // before and, while they talk, within 24 dB of their loudest. Quieter
 // sound goes to it as silence, 200 ms after the last that counted. Set
 // from clips made with macOS say over room noise at -58 dBFS, run through
-// the phone's Silero as the phone feeds it (sherpa-onnx 2.0.1), 16 of each:
-// a whisper across the room (-46 dBFS) started listening 8 times before,
-// never after; talk across the room (-40) once the person had spoken, 12
-// times before, 4 after, and cut off an answer 10 times before, twice
-// after; a voice across the room right after the person stopped kept it
-// listening 1.2 s on average (4.2 s at most) before, 0.5 s (1.4 s) after.
-// Speech near the phone, said softly (12 dB lower), in a loud room or
-// after a shout, was heard every time and as soon, its end at most 0.1 s
-// later; talk over the answer, normal or soft, stopped it every time.
-export const GATE = Object.freeze({ gateDb: 20, playGateDb: 22, minDb: -50, personDb: 14, dropDb: 24, hangMs: 200 })
+// the phone's Silero as the phone feeds it (sherpa-onnx 2.0.1), 16 of each.
+// A whisper is about 20 dB under the same person's voice: at 20 dB over
+// the room and within 14 dB of the person, one near the phone (-42 dBFS)
+// was heard 8 times, about a quarter of it, and a quiet question (-44) 3
+// times; after a question said normally, none of the whisper was written
+// down. Now the whisper is heard every time, the quiet question 8 times,
+// and after a question the whisper is written down in full. A whisper
+// across the room (-46) still never starts listening, at -42 twice where
+// it never did, and talk across the room (-40) no longer cuts off the
+// answer (12 times before). Talk across the room at -46 starts listening
+// 5 times where it never did, and a voice across the room right after the
+// person stopped keeps it listening 0.6 s on average (3.3 s at most), 0.2 s
+// (1.2 s) before. Speech near the phone, normal or soft (12 dB lower),
+// alone, in a loud room or after a question, is heard every time; talk
+// over the answer, normal or soft, stops it every time. The phones' own
+// values for a caller that gives none (VoiceEngine.swift, VoiceEngine.kt)
+// are the first ones; voice mode always gives these.
+export const GATE = Object.freeze({ gateDb: 18, playGateDb: 28, minDb: -50, personDb: 24, dropDb: 24, hangMs: 200 })
 export const LISTEN = Object.freeze({ threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS, ...GATE })
 // The turn ends once it stays quiet this long after a stretch ended: 1.3 s
 // after the last word in all. Talk is noticed 0.2 s after it starts, so a
@@ -107,6 +137,8 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   // The language what is said so far was heard in, before any of it was
   // written down in full: later passes need not tell it again.
   let liveLang = ''
+  // The language the last pass over what is said so far heard, while none is known.
+  let liveGuess = ''
   let talking = false
   // When talk last ended: the end of the turn being asked.
   let talkEnd = 0
@@ -177,6 +209,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     error = ''
     stretch = 0
     liveLang = ''
+    liveGuess = ''
     held = null
     resetTurn()
     setState('starting')
@@ -344,7 +377,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       failed = true
     }
     if (!open || !parts.includes(part)) return
-    part.words = heardWords(result?.text)
+    part.words = segmentWords(result?.text)
     if (part.words && typeof result?.language === 'string' && result.language) heardLang = result.language
     // Written down in full: these words show in place of the ones so far.
     if (live && live.index <= part.index) live = null
@@ -382,10 +415,14 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         try {
           result = await transcribeLive(newest, heardLang || liveLang)
         } catch {}
-        const words = heardWords(result?.text)
+        const words = liveWords(result?.text, next.ms)
+        const lang = typeof result?.language === 'string' ? result.language : ''
+        const guessed = !heardLang && !liveLang
+        const sure = !guessed || liveLanguageSure(lang, liveGuess, next.ms)
+        if (guessed && words) liveGuess = lang
         // A second and a half of words is enough to tell the language by.
-        if (words && !heardLang && !liveLang && next.ms >= 1500 && typeof result?.language === 'string' && /^[a-z]{2,3}$/.test(result.language)) liveLang = result.language
-        if (!open || !words || state === 'speaking' || muted) continue
+        if (words && guessed && next.ms >= SURE_LANGUAGE_MS && /^[a-z]{2,3}$/.test(lang)) liveLang = lang
+        if (!open || !words || !sure || state === 'speaking' || muted) continue
         // Only for the stretch being said, or one that ended and is still
         // being written down in full; never after its full words came.
         const index = next.index

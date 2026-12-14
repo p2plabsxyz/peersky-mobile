@@ -12,13 +12,15 @@ import {
   speechLang,
   sayNames,
   silentWav,
+  speechSlip,
   spokenSentence,
   sttPackFor,
   voiceSetupPlan,
-  voiceSetupProgress
+  voiceSetupProgress,
+  withoutSlips
 } from '../../app/ai/voice/speech-text.mjs'
 import { parseThirdPartyNotices } from '../../app/settings/third-party-notices.mjs'
-import { createVoiceLoop, END_PAUSE_MS, GATE, JOIN_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, VOICE_LINES, shownAnswer, soundsUnfinished, voiceLine } from '../../app/ai/voice/voice-loop.mjs'
+import { createVoiceLoop, END_PAUSE_MS, GATE, JOIN_MS, LISTEN, LIVE_MS, SHOWN_ANSWER_CHARS, SURE_LANGUAGE_MS, VOICE_LINES, liveLanguageSure, liveWords, segmentWords, shownAnswer, soundsUnfinished, voiceLine } from '../../app/ai/voice/voice-loop.mjs'
 import { audioCtxFor, AUDIO_CTX_MARGIN_MS, createSpeechQueue, FINAL_OPTIONS, LIVE_OPTIONS, PRIMER_MS } from '../../app/ai/voice/speech-queue.mjs'
 import { callEnd, plainSaid } from '../../app/ai/voice/call-end.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
@@ -102,6 +104,50 @@ describe('voice mode words', () => {
     assert.equal(heardWords('[BLANK_AUDIO]'), '')
     assert.equal(heardWords('(coughs) *music*'), '')
     assert.equal(heardWords(' What time is it? '), 'What time is it?')
+  })
+
+  // What showed for a moment as he began to talk, and what the phone's own
+  // whisper.cpp wrote over clips of speech in passes over the first second
+  // or two: never what a person said.
+  test('a slip of speech to text is told from words by rule', () => {
+    const slips = [
+      'XXXXAAAAAAAAACAXAXAXAXAXAXAX',
+      'Make an image of the image of the image of the image of the image of the',
+      'Draw a picture of a picture of a picture of a picture of a picture of',
+      'draw a picture of a cat sleeping in the sun '.repeat(5),
+      'and image of the red flag, and image of the red flag, and image of the red flag, and image of the red flag,',
+      'no no no no no',
+      '画像を生成画像を生成画像を生成画像を生成'
+    ]
+    for (const text of slips) assert.equal(speechSlip(text), true, text)
+    // More than anyone says in the time: 25 letters a second and some.
+    assert.equal(speechSlip('What is the weather like in Paris today and tomorrow and next week?', 1), true)
+    assert.equal(speechSlip('What is the weather like in Paris today and tomorrow and next week?', 4), false)
+    const words = [
+      'What is the weather like in Paris today?',
+      'very very very good',
+      'What is one plus one plus one plus one?',
+      'What is 1 + 1 + 1 + 1 + 1 + 1?',
+      'What is 1000000 times 2?',
+      'Donaudampfschifffahrtsgesellschaftskapitän',
+      'Mississippi',
+      '今天天气怎么样？',
+      '是的是的是的',
+      'Расскажи мне сказку про дракона.',
+      'मुझे एक बिल्ली की तस्वीर बनाओ'
+    ]
+    for (const text of words) assert.equal(speechSlip(text, 3), false, text)
+    // Written down in full: words said over and over once, no letter runs.
+    assert.equal(withoutSlips('Draw a picture of a cat sleeping in a cat sleeping in a cat sleeping in a cat sleeping in'), 'Draw a picture of a cat sleeping in')
+    assert.equal(withoutSlips('Hmmmmm, what is two plus two?'), 'what is two plus two?')
+    assert.equal(heardWords(withoutSlips('XXXXAAAAAAAAACAXAXAXAXAXAXAX')), '')
+    assert.equal(withoutSlips('ありがとうございますありがとうございますありがとうございますありがとうございます'), 'ありがとうございます')
+    for (const text of words) assert.equal(withoutSlips(text), text)
+    // As voice mode takes them: a pass over what is said so far, and a stretch said in full.
+    assert.equal(liveWords('XXXXAAAAAAAAACAXAXAXAXAXAXAX', 900), '')
+    assert.equal(liveWords('[BLANK_AUDIO]', 900), '')
+    assert.equal(liveWords(' What is the ', 900), 'What is the')
+    assert.equal(segmentWords('Draw a picture of a picture of a picture of a picture of a picture of a cat.'), 'Draw a picture of a cat.')
   })
 
   test('says what is missing, and picks whisper base unless the phone has room for small', () => {
@@ -630,6 +676,63 @@ describe('voice mode as it hears', () => {
     await quietAfter(native, clock, '/tmp/heard-1.wav', 2600)
     assert.deepEqual(asked, ['What is the capital of France?'])
     assert.equal(views.at(-1).heard, 'What is the capital of France?')
+  })
+
+  test('a slip of speech to text never shows, the words before stay, and a stretch said in full goes without it', async () => {
+    const native = fakeNative()
+    const { loop, views, asked, clock } = makeLoop(native, {
+      transcribe: heardFrom({ '/tmp/heard-1.wav': 'Draw a picture of a picture of a picture of a picture of a cat sleeping in the snow.' }),
+      transcribeLive: async (newest) => ({ text: { '/tmp/partial-1.wav': 'Draw a', '/tmp/partial-2.wav': 'XXXXAAAAAAAAACAXAXAXAXAXAXAX', '/tmp/partial-3.wav': 'Draw a picture of a picture of a picture of a picture of a picture of' }[newest().path] || '', language: 'en' })
+    })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    for (const [n, ms] of [[1, 900], [2, 1200], [3, 1500]]) {
+      native.emit('onPartial', { path: `/tmp/partial-${n}.wav`, ms })
+      await ticks()
+    }
+    assert.deepEqual([...new Set(views.map((view) => view.heard).filter(Boolean))], ['Draw a'])
+    await quietAfter(native, clock, '/tmp/heard-1.wav', 2200)
+    assert.deepEqual(asked, ['Draw a picture of a cat sleeping in the snow.'])
+    assert.equal(views.at(-1).heard, 'Draw a picture of a cat sleeping in the snow.')
+  })
+
+  // English said softly in a noisy room showed as "電視到K越發" for a moment.
+  test('before the language is known, a short pass in another language than English or the app\'s shows once a second one hears it too', async () => {
+    assert.equal(SURE_LANGUAGE_MS, 1500)
+    assert.equal(liveLanguageSure('en', '', 900, 'en'), true)
+    assert.equal(liveLanguageSure('zh', '', 900, 'en'), false)
+    assert.equal(liveLanguageSure('zh', 'zh', 1200, 'en'), true)
+    assert.equal(liveLanguageSure('zh', 'en', 1200, 'en'), false)
+    assert.equal(liveLanguageSure('zh', '', 900, 'zh-Hans'), true)
+    assert.equal(liveLanguageSure('pt', '', 900, 'pt-BR'), true)
+    assert.equal(liveLanguageSure('hi', '', SURE_LANGUAGE_MS, 'en'), true)
+    // Whisper gave no language: nothing to go by.
+    assert.equal(liveLanguageSure('', '', 900, 'en'), true)
+
+    const native = fakeNative()
+    const passes = {
+      '/tmp/partial-1.wav': { text: '電視到K越發', language: 'zh' },
+      '/tmp/partial-2.wav': { text: 'What is the', language: 'en' },
+      '/tmp/partial-3.wav': { text: '¿Qué hora', language: 'es' },
+      '/tmp/partial-4.wav': { text: '¿Qué hora es?', language: 'es' }
+    }
+    const { loop, views } = makeLoop(native, { transcribeLive: async (newest) => passes[newest().path] })
+    await loop.start()
+    native.emit('onSpeaking', { speaking: true })
+    const shown = () => [...new Set(views.map((view) => view.heard).filter(Boolean))]
+    native.emit('onPartial', { path: '/tmp/partial-1.wav', ms: 900 })
+    await ticks()
+    assert.deepEqual(shown(), [])
+    native.emit('onPartial', { path: '/tmp/partial-2.wav', ms: 1200 })
+    await ticks()
+    assert.deepEqual(shown(), ['What is the'])
+    // Spanish, in an English app: once two passes in a row hear it.
+    native.emit('onPartial', { path: '/tmp/partial-3.wav', ms: 900 })
+    await ticks()
+    assert.deepEqual(shown(), ['What is the'])
+    native.emit('onPartial', { path: '/tmp/partial-4.wav', ms: 1200 })
+    await ticks()
+    assert.deepEqual(shown(), ['What is the', '¿Qué hora es?'])
   })
 
   test('words written down after all of it came, or while the answer is spoken, never show', async () => {
@@ -1828,15 +1931,29 @@ describe('voice mode is quick on a phone', () => {
     assert.deepEqual(spoken(), ['It is ten.'])
   })
 
-  test('the phone hears through VoiceGate: only sound loud enough to be the person near it goes to voice detection', async () => {
-    assert.deepEqual(GATE, { gateDb: 20, playGateDb: 22, minDb: -50, personDb: 14, dropDb: 24, hangMs: 200 })
+  // "whispering is just doesnt work at all": a whisper is about 20 dB under
+  // the same person's voice, and within 14 dB of it, 20 dB over the room,
+  // it never went to voice detection after a question said normally.
+  test('the phone hears through VoiceGate: only sound loud enough to be the person near it goes to voice detection, a whisper near it too', async () => {
+    assert.deepEqual(GATE, { gateDb: 18, playGateDb: 28, minDb: -50, personDb: 24, dropDb: 24, hangMs: 200 })
     const swift = await read('modules/peersky-voice/ios/VoiceEngine.swift')
     const kotlin = await read('modules/peersky-voice/android/src/main/java/xyz/p2plabs/peersky/voice/VoiceEngine.kt')
-    // The same settings on both phones as voice mode gives.
-    for (const [name, value] of Object.entries(GATE)) {
+    // Both phones read every setting voice mode gives, and voice mode gives
+    // them all (LISTEN), so their own values for a caller that gives none,
+    // the first ones, never apply.
+    const FIRST = { gateDb: 20, playGateDb: 22, minDb: -50, personDb: 14, dropDb: 24, hangMs: 200 }
+    for (const [name, value] of Object.entries(FIRST)) {
       assert.match(swift, new RegExp(`VoiceEngine\\.number\\(options\\["${name}"\\], ${value}, `), `iOS ${name}`)
       assert.match(kotlin, new RegExp(`number\\(options\\["${name}"\\], ${value}f, `), `Android ${name}`)
+      assert.equal(LISTEN[name], GATE[name], name)
     }
+    // Within what both phones take: gateDb 0 to 40, playGateDb 0 to 50, minDb -90 to -20, dropDb and personDb 6 to 60, hangMs 0 to 1000.
+    assert.match(swift, /gateDb = VoiceEngine\.number\(options\["gateDb"\], 20, 0, 40\)/)
+    assert.match(swift, /playGateDb = VoiceEngine\.number\(options\["playGateDb"\], 22, 0, 50\)/)
+    assert.match(swift, /personDb = VoiceEngine\.number\(options\["personDb"\], 14, 6, 60\)/)
+    assert.match(kotlin, /gateDb = number\(options\["gateDb"\], 20f, 0f, 40f\)/)
+    assert.match(kotlin, /playGateDb = number\(options\["playGateDb"\], 22f, 0f, 50f\)/)
+    assert.match(kotlin, /personDb = number\(options\["personDb"\], 14f, 6f, 60f\)/)
     // Every window goes through it before voice detection, silence in place
     // of what is too quiet; what is kept for speech to text is as heard.
     assert.match(swift, /let through = window\.withUnsafeBufferPointer \{ gate\.letThrough\(\$0, talking: detected, playing: playing\) \}\n\s+let given = through \? window : Self\.silentWindow\[\.\.\.\]\n\s+given\.withUnsafeBufferPointer \{ SherpaOnnxVoiceActivityDetectorAcceptWaveform\(vad, \$0\.baseAddress, Int32\(Self\.window\)\) \}\n\s+remember\(window, given: given\)/)
