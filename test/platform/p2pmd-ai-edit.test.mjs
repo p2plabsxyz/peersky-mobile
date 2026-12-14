@@ -34,7 +34,8 @@ const {
   changedWords,
   appliedWords,
   editProgress,
-  MAX_HUNKS
+  MAX_HUNKS,
+  EDIT_PRESENCE_PENALTY
 } = createP2pmdAiEdit(ai)
 
 const NOTE = `# Trip to Lisbon
@@ -137,6 +138,31 @@ describe('the part of the note an edit is about', () => {
     assert.ok(!user.content.includes('Packing list'))
     assert.equal(editTokens(part), 742)
     assert.equal(editTokens('x'.repeat(20000)), 4096)
+  })
+
+  // Qwen3.5's model card asks for a presence penalty of 1.5, which the phone
+  // puts in where a request names none (backend/ai/sampling.mjs). It pushed
+  // Qwen3.5 0.8B off the words it was to write again: it pasted today's date
+  // and the ask into notes. As on the desktop, an edit names none.
+  test('runs with no presence penalty, whichever part of the note it is about', async () => {
+    assert.equal(EDIT_PRESENCE_PENALTY, 0)
+    const untitled = 'Call the plumber today, it is urgent.\nThe kitchen tap has been leaking since Monday.\n'
+    const line = NOTE.indexOf('We arrive on Friday')
+    const asks = [
+      [untitled, 'Add a title.', {}, 'title'],
+      [NOTE, 'Write the title in capital letters.', {}, 'heading'],
+      [NOTE, 'Fix the typo in the Plan section.', {}, 'section'],
+      [NOTE, 'Make it bold.', { selStart: line, selEnd: line + 19 }, 'selection'],
+      [NOTE, 'Add a cat emoji after the second sentence.', {}, 'note']
+    ]
+    for (const [note, ask, selection, kind] of asks) {
+      assert.equal(ai.chooseMode(ask, note), 'edit', ask)
+      assert.equal(editScope(note, ask, selection).kind, kind, ask)
+    }
+    // Each goes with the one request the editor sends for an edit.
+    const server = await readFile(new URL('../../backend/p2pmd/server.mjs', import.meta.url), 'utf8')
+    const start = server.slice(server.indexOf("const started = await callNativeBridge('ai-start', {"), server.indexOf('if (started.error) throw'))
+    assert.match(start, /\n\s+\.\.\.\(mode === 'edit' \? \{ presencePenalty: aiEdit\.EDIT_PRESENCE_PENALTY \} : \{\}\)\n/)
   })
 })
 

@@ -5077,7 +5077,9 @@ export function getP2pmdEditorPage () {
             // update from news in memory, which is about that memory.
             // Nor a question about a long note, which fills what is read.
             memory: (mode !== 'edit' && !fitted) || fromNews,
-            temperature: 0.6
+            temperature: 0.6,
+            // An edit writes the note's own words again (ai-edit.mjs).
+            ...(mode === 'edit' ? { presencePenalty: aiEdit.EDIT_PRESENCE_PENALTY } : {})
           })
           if (started.error) throw Object.assign(new Error(started.error), { settings: started.settings === true })
           if (run !== aiFollow) {

@@ -9,7 +9,7 @@ import { createP2pmdAIJobs } from './p2pmd-ai-jobs.mjs'
 import { createP2pmdAINotes } from './p2pmd-memory.mjs'
 import { isAISettingOn, readAIStatus } from './ai-setting'
 import type { AICallRpc, AIStatus } from './ai-types'
-import { describeAIUnavailable, NOTE_TOO_LONG, noteTooLong, pageChatMessages, replyErrorCode } from './page-ai.mjs'
+import { describeAIUnavailable, NOTE_TOO_LONG, noteTooLong, pageChatMessages, presencePenaltyOf, replyErrorCode } from './page-ai.mjs'
 import { reportNoteAI } from './report-send'
 
 // The app's side of Local AI in the P2PMD editor (backend/p2pmd/
@@ -106,6 +106,7 @@ export async function handleP2pmdAIRequest (
         if (context.text || devices) messages[0] = { ...messages[0], content: messages[0].content + context.text + devices }
         if (context.text) memoryAt = context.at
       }
+      const presencePenalty = presencePenaltyOf(payload.presencePenalty)
       const started = await jobs.begin(noteKey, {
         prompt: typeof payload.prompt === 'string' ? payload.prompt : '',
         meta: payload.meta,
@@ -116,7 +117,9 @@ export async function handleP2pmdAIRequest (
         // Today's date, which the backend adds to the chat, as for AI Chat.
         today: true,
         maxTokens: Number.isInteger(payload.maxTokens) ? Math.min(payload.maxTokens as number, ANSWER_TOKENS) : ANSWER_TOKENS,
-        ...(typeof payload.temperature === 'number' ? { temperature: payload.temperature } : {})
+        ...(typeof payload.temperature === 'number' ? { temperature: payload.temperature } : {}),
+        // None for an edit, which writes the note's own words again.
+        ...(presencePenalty !== undefined ? { presencePenalty } : {})
       })
       if (!started.ok) return { ok: true, error: started.error, settings: started.settings === true }
       return { ok: true, job: started.job }

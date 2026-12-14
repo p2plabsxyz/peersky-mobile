@@ -746,6 +746,13 @@ item items entry entries about called named name each all every please also only
     return Math.max(700, Math.min(4096, Math.round(String(part || '').length / 2) + 700))
   }
 
+  // An edit runs with no presence penalty: it writes words that are in the
+  // note already. With the 1.5 of Qwen3.5's model card, which PeerSky puts
+  // in where a request names none, Qwen3.5 0.8B got 43% of peer-llm's bench
+  // edits right against 62% without, and pasted today's date and the ask
+  // into notes.
+  const EDIT_PRESENCE_PENALTY = 0
+
   // Where an ask to add puts what the model gave back alone: at the start
   // for "before" or "start", else at the end.
   function addsAtStart (instruction) {
@@ -775,5 +782,5 @@ item items entry entries about called named name each all every please also only
     return `Nothing in ${label} was changed.`
   }
 
-  return { MAX_HUNKS, headingsOf, sectionsOf, editScope, editMessages, cleanRewrite, diffHunks, planEdit, placeHunk, hunksFor, applyHunk, undoHunks, asksForLess, editTokens, editSummary, asksAboutTitle, newTitleIn, titleLine, asksToAddOnly, addsAtStart, editProgress, changedWords, appliedWords }
+  return { MAX_HUNKS, EDIT_PRESENCE_PENALTY, headingsOf, sectionsOf, editScope, editMessages, cleanRewrite, diffHunks, planEdit, placeHunk, hunksFor, applyHunk, undoHunks, asksForLess, editTokens, editSummary, asksAboutTitle, newTitleIn, titleLine, asksToAddOnly, addsAtStart, editProgress, changedWords, appliedWords }
 }

@@ -53,7 +53,7 @@ import {
 import { AI_SMALL_MODEL_BYTES, aiAboutMeAnswer, aiAnswerModelIsSmall, createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
 import { RAW_PARAMS, continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
-import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, replyErrorCode } from '../../app/ai/page-ai.mjs'
+import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, presencePenaltyOf, replyErrorCode } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 import { aiAnswerRanOn } from '../../app/ai/report.mjs'
 import { describeAIAnswerLine } from '../../app/settings/ai-state.mjs'
@@ -800,6 +800,17 @@ describe('what a page may send the AI', () => {
     assert.deepEqual(pageChatOptions({ maxTokens: 1.5, temperature: 'hot' }), {})
     assert.equal(describeAIUnavailable('off'), 'Turn on AI in Settings first.')
     assert.equal(describeAIUnavailable('no-models'), 'No models yet')
+  })
+
+  // P2PMD's edits run with no presence penalty (backend/p2pmd/ai-edit.mjs).
+  test('a presence penalty from -2 to 2 from P2PMD, and none from any other page', async () => {
+    for (const value of [0, -2, 2, 1.5]) assert.equal(presencePenaltyOf(value), value)
+    for (const value of [undefined, null, '0', true, NaN, Infinity, -2.5, 3, [0], { value: 0 }]) assert.equal(presencePenaltyOf(value), undefined, String(value))
+    const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
+    assert.match(p2pmd, /\n\s+const presencePenalty = presencePenaltyOf\(payload\.presencePenalty\)\n/)
+    assert.match(p2pmd, /\n\s+\.\.\.\(presencePenalty !== undefined \? \{ presencePenalty \} : \{\}\)\n/)
+    // window.llm on other pages sends what it sent before.
+    assert.deepEqual(pageChatOptions({ maxTokens: 50, presencePenalty: 0, presence_penalty: 0 }), { maxTokens: 50 })
   })
 })
 

@@ -6,6 +6,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/peer-llm'
 import { cleanDeviceState, createAppEngineHost, lendingState, modelBudget, PHONE_RUN, PhoneEngine, phoneNeed, phonePlan as planForPhone, SHORT_MEMORY_MS } from '../../backend/ai/engine.mjs'
 import { createAIMeshClient } from '../../backend/ai/mesh.mjs'
+import { llamaParams } from '../../app/ai/llama-params.mjs'
 
 // The phone's engine (backend/ai/engine.mjs): llama.cpp runs in the app,
 // and the backend asks it to over the app's IPC. Here the app is a fake that
@@ -623,6 +624,15 @@ describe('a computer using the phone\'s model', () => {
     // As Qwen3.5's model card says, the computer having named nothing.
     const run = app.calls.find((call) => call.op === 'run')
     assert.deepEqual([run.body.temperature, run.body.top_k, run.body.presence_penalty], [0.7, 20, 1.5])
+    assert.equal(llamaParams(run.kind, run.body).penalty_present, 1.5)
+
+    // P2PMD's edits name no presence penalty, and llama.rn runs them so.
+    const edit = computer.chat({ model: { id: MODEL_ID }, body: { messages: [{ role: 'user', content: 'Hi' }], temperature: 0.6, presence_penalty: 0 } })
+    for (let step = await edit.next(); !step.done; step = await edit.next());
+    const edited = app.calls.filter((call) => call.op === 'run').at(-1)
+    assert.notEqual(edited, run)
+    assert.deepEqual([edited.body.temperature, edited.body.top_k, edited.body.presence_penalty], [0.6, 20, 0])
+    assert.equal(llamaParams(edited.kind, edited.body).penalty_present, 0)
   })
 
   it('answers on a 4 GB iPhone with Qwen3.5 0.8B, which a computer\'s plan would not fit', async () => {

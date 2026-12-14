@@ -1022,9 +1022,11 @@ export function createAIMeshClient (options = {}) {
     // spend the answer's whole length before it says anything.
     const body = { messages, chat_template_kwargs: { enable_thinking: payload.think === true } }
     // P2PMD and pages may ask for a longer answer or a cooler one, within
-    // bounds. Left out, the device that runs it decides.
+    // bounds, and P2PMD for no presence penalty for an edit, which writes the
+    // note's own words again. Left out, the device that runs it decides.
     if (Number.isInteger(payload.maxTokens) && payload.maxTokens > 0) body.max_tokens = Math.min(payload.maxTokens, MAX_ANSWER_TOKENS)
     if (typeof payload.temperature === 'number' && Number.isFinite(payload.temperature)) body.temperature = Math.min(2, Math.max(0, payload.temperature))
+    if (Number.isFinite(payload.presencePenalty) && payload.presencePenalty >= -2 && payload.presencePenalty <= 2) body.presence_penalty = payload.presencePenalty
     // With 'auto' the Mesh picks again as it runs, so its route says which
     // model and why (route.choice). The graph is the one just planned on.
     const request = { model: auto ? AUTO_MODEL : { id: plan.model.id }, body, ...(own && { public: false }) }
