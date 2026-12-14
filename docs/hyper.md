@@ -237,6 +237,14 @@ When no peer is reachable, an uncached URL fails within a bounded time instead
 of waiting indefinitely. Use **Keep offline** when the entire directory must be
 available without a network connection.
 
+A drive nobody who has it answered for (`no-peers`) is often a new one, which
+can take a minute to show up. Fetch in Hyperdrive, Keep offline, P2P Data, the
+drive viewer and a `hyper://` link opened in the browser all say "Still
+looking for this drive. New drives can take a minute to show up, so try again
+shortly." with **Try again** beside it: the same Fetch again, the offline
+download resumed, the listing again, or the same address loaded again in its
+own step.
+
 ## Keep a folder offline
 
 Offline retention is explicit and scoped to a folder. PeerSky does not provide

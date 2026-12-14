@@ -31,12 +31,29 @@ describe('a page that would not load', () => {
   })
 
   // What the phone says when nobody who has a drive answered. It read as
-  // "This drive answered, but there is nothing at this address".
-  test('a drive nobody answered for says nobody is sharing it', () => {
+  // "This drive answered, but there is nothing at this address", and then as
+  // nobody being online, with nothing to press: a new drive takes a minute.
+  test('a drive nobody answered for says it is still looking, with Try again', () => {
     const key = 'hyper://smhy768hq9d4kyznaeff97ogsz8arswo1crpdubnpfgjxkpqdjjo/'
-    assert.equal(describeBrowserError(key, 'Nobody who has this drive could be reached.').title, 'Nobody is sharing this yet')
+    const stillLooking = {
+      title: '',
+      body: 'Still looking for this drive. New drives can take a minute to show up, so try again shortly.',
+      retry: true
+    }
+    assert.deepEqual(describeBrowserError(key, 'Nobody who has this drive could be reached.', 'no-peers'), stillLooking)
+    // By the backend's code, whatever the words, and by the words alone.
+    assert.deepEqual(describeBrowserError(key, 'HTTP 503', 'no-peers'), stillLooking)
+    assert.deepEqual(describeBrowserError(key, 'Nobody who has this drive could be reached.'), stillLooking)
+    // Another peer address is not a drive, and says nobody is sharing it.
+    const ipfs = describeBrowserError(`ipfs://${'b'.repeat(59)}/`, 'no one is sharing this', 'no-peers')
+    assert.equal(ipfs.title, 'Nobody is sharing this yet')
+    assert.equal(ipfs.retry, undefined)
     // The same words from an ordinary site are not about peers.
     assert.equal(describeBrowserError('https://example.com/', 'Nobody who has this drive could be reached.').title, 'This page would not load')
+    assert.equal(describeBrowserError('https://example.com/', 'Nobody who has this drive could be reached.', 'no-peers').title, 'This page would not load')
+    // Only that one offers Try again.
+    assert.equal(describeBrowserError(key, 'Not Found').retry, undefined)
+    assert.doesNotMatch(createBrowserErrorHtml(key, 'Not Found'), /class="retry"/)
   })
 
   // A name with no spaces in it, like an IPFS address, is wider than a phone.
@@ -106,7 +123,8 @@ describe('a page that would not load', () => {
   })
 
   test('a peer address that nobody is seeding says so', () => {
-    const { title, body } = describeBrowserError(`hyper://${'b'.repeat(64)}/`, 'No peers found')
+    // A drive says it is still looking instead (above).
+    const { title, body } = describeBrowserError(`ipfs://${'b'.repeat(59)}/`, 'No peers found')
 
     assert.equal(title, 'Nobody is sharing this yet')
     assert.match(body, /as soon as one is/)

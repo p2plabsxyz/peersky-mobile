@@ -684,6 +684,11 @@ html.has-audio-bar .hd-main {
   line-height: 1.5;
 }
 
+/* With no title, the text is all it says, so it is not greyed out. */
+.hd-state-icon + .hd-state-text {
+  color: var(--hd-text);
+}
+
 .hd-state-actions {
   display: flex;
   flex-wrap: wrap;

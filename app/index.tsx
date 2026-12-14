@@ -2174,7 +2174,11 @@ export default function App () {
       if (isStaleBrowserLoad(loadSeq, browserLoadSeqRef.current)) return
 
       if (!response.ok) {
-        throw new Error(response.error || response.statusText || t('Unable to load Hyper page'))
+        // With the backend's code, so a drive not found yet says so.
+        throw Object.assign(
+          new Error(response.error || response.statusText || t('Unable to load Hyper page')),
+          { code: typeof response.code === 'string' ? response.code : undefined }
+        )
       }
 
       const responseUrl = response.url &&
@@ -2256,9 +2260,10 @@ export default function App () {
       if (isStaleBrowserLoad(loadSeq, browserLoadSeqRef.current)) return
 
       const message = error instanceof Error ? error.message : String(error)
+      const code = (error as { code?: unknown } | null)?.code
       const source: BrowserSource = {
         kind: 'error',
-        html: createBrowserErrorHtml(nextUrl, message, browserIsDark)
+        html: createBrowserErrorHtml(nextUrl, message, browserIsDark, typeof code === 'string' ? code : undefined)
       }
 
       if (shouldCommit) {
@@ -2898,7 +2903,7 @@ export default function App () {
 
   function onBrowserReload () {
     browserUserInteractedRef.current = true
-    if (browserIsLoading && browserSource.kind === 'web') {
+    if (browserIsLoading && (browserSource.kind === 'web' || browserSource.kind === 'error')) {
       cancelPendingBrowserLoad()
       browserWebViewRefs.current.get(browserTabsState.activeTabId)?.stopLoading()
       return
@@ -4088,7 +4093,13 @@ export default function App () {
 
     if (action.action === 'load-hyper' && action.url) {
       if (isActive) {
-        void loadBrowserUrl(action.url)
+        // Try again on a page that would not load is that page again, in its
+        // own step: not one more step of it to go back past.
+        if (expectedEntry.source.kind === 'error' && expectedEntry.url === action.url) {
+          void loadHyperBrowserUrl(action.url, false)
+        } else {
+          void loadBrowserUrl(action.url)
+        }
       } else {
         updateBackgroundBrowserEntry(tabId, expectedEntry, action.url, {
           kind: 'restore',
@@ -5307,6 +5318,9 @@ export default function App () {
   ) || browserSource.kind === 'viewer' || (
     // A tab opened for a link spins where reload goes until its page is there.
     browserSource.kind === 'restore' && browserSource.opening === true && browserIsLoading
+  ) || (
+    // So does a page that would not load, while Try again loads it again.
+    browserSource.kind === 'error' && browserIsLoading
   )
   // A web page gets its edge swipe from WKWebView. peersky:// pages are React
   // Native screens with no web history behind them, so the same gesture is
