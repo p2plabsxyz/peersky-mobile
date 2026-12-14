@@ -119,6 +119,20 @@
     "notice": "PeerChat's word filter starts from Luis von Ahn's list of offensive words, published by his research group at Carnegie Mellon University, https://www.cs.cmu.edu/~biglou/resources/. PeerChat took out words that are not offensive on their own."
   },
   {
+    "name": "LDNOOBW",
+    "license": "CC-BY-4.0",
+    "copyright": "Shutterstock",
+    "url": "https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+    "notice": "PeerChat's word filter blocks words in more languages picked from the List of Dirty, Naughty, Obscene, and Otherwise Bad Words by Shutterstock, https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, licensed under the Creative Commons Attribution 4.0 International License, https://creativecommons.org/licenses/by/4.0/. PeerChat picked terms per language, wrote hyphens as spaces, and also wrote Turkish terms without Turkish letters."
+  },
+  {
+    "name": "Toxicity-200",
+    "license": "CC-BY-SA-4.0",
+    "copyright": "NLLB team, Meta AI",
+    "url": "https://github.com/facebookresearch/flores/tree/main/toxicity",
+    "notice": "PeerChat's word filter blocks words in more languages picked from Toxicity-200 by the NLLB team at Meta AI, https://github.com/facebookresearch/flores/tree/main/toxicity, licensed under the Creative Commons Attribution-ShareAlike 4.0 International License, https://creativecommons.org/licenses/by-sa/4.0/. PeerChat picked terms per language and wrote hyphens as spaces, and shares its list of these words under the same license."
+  },
+  {
     "name": "PeerChat sounds",
     "license": "Pixabay Content License",
     "copyright": "Pixabay",

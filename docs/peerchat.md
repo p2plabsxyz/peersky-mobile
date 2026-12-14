@@ -142,7 +142,11 @@ result, no report.
 
 In a group, a message with threats, slurs or an adult-domain link is held back
 and a notice takes its place. So is a file whose name has them, since the name
-shows in the chat list, a search and a notification. A picture that looks
+shows in the chat list, a search and a notification. The word lists cover
+English and 30 more languages, the same as on the desktop, and a word is found
+however it is typed: upper case, full-width or look-alike letters, hidden
+characters. Chinese, Japanese, Korean and Thai terms are found inside the text
+(see [moderation data](../backend/peerchat/MODERATION_DATA.md)). A picture that looks
 explicit, violent or graphic is refused before it is sent, by two models that
 run on the device: one for nudity, one for gore and graphic violence. Five
 checks are on in every new group, and whoever made the group can turn any of
