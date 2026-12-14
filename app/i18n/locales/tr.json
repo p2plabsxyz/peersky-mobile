@@ -1248,6 +1248,7 @@
   "Stop loading page": "Sayfa yüklemeyi durdur",
   "Stop sending": "Göndermeyi durdur",
   "Stopped": "Durduruldu",
+  "Stopped: the model kept repeating itself.": "Durduruldu: model sürekli aynı şeyi tekrarlıyordu.",
   "Stored note data": "Kayıtlı not verileri",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Yalnızca bu cihazda saklanır. Asla eşitlenmez. Ayarlar > Cihaz bağla bölümünden alınan bir yedek, bu telefon kaybolursa bir kopyasını saklar.",
   "Suggest another name": "Başka bir ad öner",

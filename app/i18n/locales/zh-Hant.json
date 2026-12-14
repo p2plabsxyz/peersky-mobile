@@ -1241,6 +1241,7 @@
   "Stop loading page": "停止載入網頁",
   "Stop sending": "停止傳送",
   "Stopped": "已停止",
+  "Stopped: the model kept repeating itself.": "已停止：模型一直在重複同樣的內容。",
   "Stored note data": "已儲存的筆記資料",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "僅儲存在此裝置上，絕不會同步。在「設定」>「連結裝置」中建立的備份會保留一份副本，以防這支手機遺失。",
   "Suggest another name": "換一個名字",

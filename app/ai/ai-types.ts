@@ -180,7 +180,8 @@ export type AIMessage = {
   // why there was no route.
   device?: string
   why?: string
-  // How a finished answer ended: 'stop', or 'length' at the model's limit.
+  // How a finished answer ended: 'stop', 'length' at the model's limit, or
+  // 'repeat' when AI Chat stopped it for writing the same thing over and over.
   finish: string
   search: AISearch | null
   // A small map of the place a question was about, when there is one.

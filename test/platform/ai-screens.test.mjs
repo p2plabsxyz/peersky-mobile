@@ -324,10 +324,10 @@ describe('the chat screen', () => {
     assert.match(bubble, /<AIMarkdown\n\s+colors=\{markdownColors\}\n\s+sources=\{sources\}\n\s+streaming=\{streaming\}/)
     // The Markdown as it comes, its marks never shown, each [n] a link.
     assert.match(markdown, /parseBlocks\(streaming \? streamingMarkdown\(text\) : text\)/)
-    // An answer cut off (stopped, its device went away, or it hit the
-    // length limit) ended "the **Lighthouse of Phar": only one the model
-    // ended itself is drawn as written.
-    assert.match(bubble, /const streaming = message\.status !== 'done' \|\| message\.finish === 'length'\n/)
+    // An answer cut off (stopped, its device went away, it hit the length
+    // limit or kept repeating itself) ended "the **Lighthouse of Phar":
+    // only one the model ended itself is drawn as written.
+    assert.match(bubble, /const cut = message\.finish === 'length' \|\| message\.finish === 'repeat'\n\s+const streaming = message\.status !== 'done' \|\| cut\n/)
     assert.match(markdown, /citationParts\(node\.text, \(n: number\) => bySource\.has\(n\)\)/)
     assert.match(markdown, /onPress=\{\(\) => onOpenUrl\(source\.url\)\}/)
     // A code block scrolls sideways only, so it is as tall as its code: a
@@ -377,6 +377,24 @@ describe('the chat screen', () => {
   test('says when no device lends its models, and when an answer hit the length limit', () => {
     assert.match(chat, /case 'not-lending':\n\s+return \{\n\s+title: t\('No device is lending its models'\)/)
     assert.match(chat, /message\.status === 'done' && message\.finish === 'length'/)
+  })
+
+  // Qwen3.5 0.8B, asked to explain in Marathi, wrote the same line until it
+  // was stopped by hand.
+  test('stops an answer that keeps repeating itself, keeps its first copy and says so', () => {
+    const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
+    // Looked at as it comes, and at a run that hit the length limit, never
+    // at one the model ended itself.
+    assert.match(read, /if \(\(!result\.done \|\| result\.message\.finish === 'length'\) && looked - checkedAt >= AI_REPEAT_CHECK_CHARS\) \{/)
+    assert.match(read, /const repeated = stopAIRepeat\(result\.message\) as AIMessage \| null\n\s+if \(repeated\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === run\.answerId \? repeated : message\)\)\n\s+if \(!result\.done\) void call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)\.catch\(\(\) => \{\}\)\n\s+return\n/)
+    // Before it is drawn: the repeats are never shown.
+    assert.ok(read.indexOf('stopAIRepeat(result.message)') < read.indexOf('? result.message : message'))
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /\{message\.status === 'done' && message\.finish === 'repeat' && \([\s\S]{0,300}\{t\('Stopped: the model kept repeating itself\.'\)\}/)
+    // With nothing kept, Try again is there to ask again.
+    assert.match(bubble, /t\('Stopped: the model kept repeating itself\.'\)\}<\/Text>\n\s+\{message\.content === '' && isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    // Its site, if it names one, is not shown under a cut answer.
+    assert.match(bubble, /message\.status === 'done' && !cut \? siteOf\(message\.content\) : null/)
   })
 
   test('tries to turn AI on again when Try again is pressed', () => {
@@ -699,11 +717,13 @@ describe('AI Chat on a phone in the hand', () => {
   test('Try again shows only while a model can answer, and the bar under the chat says why not', () => {
     assert.match(chat, /<AnswerBubble\n\s+busy=\{answering \|\| editing !== null\}\n\s+canAsk=\{!notReady\}/)
     const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
-    // Stopped, failed, or a whole answer's own Try again.
+    // Stopped, failed, stopped for repeating itself with no words, or a
+    // whole answer's own Try again.
     assert.match(bubble, /\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.match(bubble, /\{describeAIError\(message\.error, message\.reason, message\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    assert.match(bubble, /\{t\('Stopped: the model kept repeating itself\.'\)\}<\/Text>\n\s+\{message\.content === '' && isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.match(bubble, /<MessageActions busy=\{busy \|\| !canAsk\} colors=\{colors\} text=\{message\.content\} onReport=\{onReport\}/)
-    assert.equal((bubble.match(/onPress=\{onRetry\}/g) || []).length, 2)
+    assert.equal((bubble.match(/onPress=\{onRetry\}/g) || []).length, 3)
     // Asked anyway, it still does nothing.
     assert.match(chat, /function retry \(answerId: string\) \{\n\s+if \(runRef\.current \|\| models\.length === 0\) return/)
     // Why: the bar shows whenever no model can answer, with its way on.

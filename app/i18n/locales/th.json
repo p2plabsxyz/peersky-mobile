@@ -1241,6 +1241,7 @@
   "Stop loading page": "หยุดโหลดหน้าเว็บ",
   "Stop sending": "หยุดส่ง",
   "Stopped": "หยุดแล้ว",
+  "Stopped: the model kept repeating itself.": "หยุดแล้ว: โมเดลพูดซ้ำเดิมไปเรื่อยๆ",
   "Stored note data": "ข้อมูลโน้ตที่เก็บไว้",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "เก็บไว้ในอุปกรณ์นี้เท่านั้น ไม่มีการซิงค์ ข้อมูลสำรองจาก “การตั้งค่า > เชื่อมโยงอุปกรณ์” จะเก็บสำเนาไว้หากโทรศัพท์เครื่องนี้หาย",
   "Suggest another name": "แนะนำชื่ออื่น",

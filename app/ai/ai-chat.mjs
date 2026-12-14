@@ -4,6 +4,7 @@
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { splitThink } from './thinking.mjs'
 import { textTokens } from './attachments.mjs'
+import { repeatCut } from './repeat.mjs'
 import { SITE_RULES, asksForSite } from './site.mjs'
 import { asksNearby } from '../../backend/ai/nearby.mjs'
 import { aiAnswerModelName, aiNoRouteReason, aiRouteModelName, cleanCode, cleanText, describeAIWait, isAIStopCode, shapeAIRecovered, shapeAISplit, shapeAIWaiting } from '../settings/ai-state.mjs'
@@ -73,8 +74,9 @@ export function createAIUserMessage (content) {
 }
 
 // An answer on its way: 'waiting' until the first words, 'streaming' while
-// they come, then 'done' (with how it ended: 'stop', or 'length' at the
-// model's limit), 'stopped' or 'error' (with the backend's code, and its
+// they come, then 'done' (with how it ended: 'stop', 'length' at the
+// model's limit, or 'repeat' when it was stopped for writing the same thing
+// over and over), 'stopped' or 'error' (with the backend's code, and its
 // reason when there was no route). `model` is the name of the model that
 // answers, and `recovered` each device that carried it on after the one
 // running it stopped. `search` is the web search before it, when there was
@@ -241,6 +243,34 @@ export function applyAIChatRead (message, reply, from = 0, { left = false } = {}
     // answered at once. The loop waits a little before the next read.
     progressed: done || next !== from || text !== '' || reasoning !== '' || searchMoved
   }
+}
+
+// How much more of an answer comes before it is looked at again for a loop.
+export const AI_REPEAT_CHECK_CHARS = 24
+
+/**
+ * An answer that keeps writing the same thing over and over (repeat.mjs),
+ * stopped after the first copy: its words cut there, or its thinking while
+ * it has no words yet, and done with finish 'repeat', which says so under
+ * it. Once words have come, only they are looked at. null while it does
+ * not loop.
+ */
+export function stopAIRepeat (message) {
+  const content = typeof message?.content === 'string' ? message.content : ''
+  const reasoning = typeof message?.reasoning === 'string' ? message.reasoning : ''
+  const inAnswer = repeatCut(content)
+  const inThought = !inAnswer && !content ? repeatCut(reasoning) : null
+  if (!inAnswer && !inThought) return null
+  let kept = inAnswer ? content.slice(0, inAnswer.at).trimEnd() : content
+  let thought = inThought ? reasoning.slice(0, inThought.at).trimEnd() : reasoning
+  // Thinking sent inside the answer (an older PeerSky) goes with the
+  // thinking, as at the end of any answer.
+  if (/<\/?think>/i.test(kept)) {
+    const parts = splitThink(kept)
+    kept = parts.answer
+    thought = [thought, parts.thought].filter(Boolean).join('\n').slice(0, MAX_ANSWER_CHARS)
+  }
+  return { ...message, content: kept, reasoning: thought, status: 'done', finish: 'repeat', waiting: null }
 }
 
 const SEARCH_STEPS = new Set(['queries', 'searching', 'searched', 'reading', 'answering', 'done'])

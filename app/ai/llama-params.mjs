@@ -6,6 +6,25 @@
 
 const MAX_PREDICT = 32768
 const DEFAULT_PREDICT = 2048
+// llama.rn keeps a context's sampling from one run to the next: a value a
+// run leaves out is the one the run before it had. After the web search
+// asked for its queries at temperature 0, the answer after it, which named
+// none, ran at 0 too, and a small model at 0 loops. So every run names each
+// one: as the request has it, else as llama.cpp starts with it. The phone's
+// engine has already put in what the model's makers say to run it with
+// (backend/ai/sampling.mjs).
+const SAMPLING = Object.freeze({
+  temperature: 0.8,
+  top_k: 40,
+  top_p: 0.95,
+  min_p: 0.05,
+  penalty_last_n: 64,
+  penalty_repeat: 1,
+  penalty_freq: 0,
+  penalty_present: 0
+})
+// What a run with a raw prompt keeps of a chat's params (ai-engine-host.ts).
+export const RAW_PARAMS = Object.freeze(['n_predict', ...Object.keys(SAMPLING), 'seed'])
 const ROLES = new Set(['system', 'user', 'assistant', 'tool'])
 const MODEL_FILE = /\.gguf$/i
 
@@ -37,6 +56,7 @@ export function llamaParams (kind, body = {}, { contextLength = 8192 } = {}) {
   }
   const asked = Number.isInteger(body.max_tokens) && body.max_tokens > 0 ? body.max_tokens : DEFAULT_PREDICT
   params.n_predict = Math.min(asked, MAX_PREDICT, Math.max(1, contextLength))
+  Object.assign(params, SAMPLING)
   copyNumber(body, params, 'temperature', 'temperature')
   copyNumber(body, params, 'top_p', 'top_p')
   copyNumber(body, params, 'top_k', 'top_k')

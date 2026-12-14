@@ -52,7 +52,7 @@ import {
 } from '../../app/ai/ai-chats.mjs'
 import { AI_SMALL_MODEL_BYTES, aiAboutMeAnswer, aiAnswerModelIsSmall, createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
-import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
+import { RAW_PARAMS, continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
 import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, replyErrorCode } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 import { aiAnswerRanOn } from '../../app/ai/report.mjs'
@@ -105,6 +105,26 @@ describe('what llama.rn is asked for', () => {
     assert.deepEqual(params.stop, ['END'])
     assert.deepEqual(params.response_format, { type: 'json_object' })
     assert.equal(llamaParams('chat', { messages: [{ role: 'user', content: 'x' }] }).n_predict, 2048)
+  })
+
+  // llama.rn keeps what a run leaves out from the run before. The web search
+  // asks for its queries at temperature 0, and the answer after it, which
+  // named none, ran at 0 too: Qwen3.5 0.8B, asked to explain in Marathi,
+  // wrote the same line until it was stopped.
+  test('every run names all its sampling, so none is left from the run before', () => {
+    const SAMPLING = ['temperature', 'top_k', 'top_p', 'min_p', 'penalty_last_n', 'penalty_repeat', 'penalty_freq', 'penalty_present']
+    const sampling = (params) => Object.fromEntries(SAMPLING.map((key) => [key, params[key]]))
+    const messages = [{ role: 'user', content: 'Explain in Marathi' }]
+    assert.equal(llamaParams('chat', { messages, temperature: 0, max_tokens: 64 }).temperature, 0)
+    // Named nowhere: as llama.cpp starts with it.
+    const plain = { temperature: 0.8, top_k: 40, top_p: 0.95, min_p: 0.05, penalty_last_n: 64, penalty_repeat: 1, penalty_freq: 0, penalty_present: 0 }
+    assert.deepEqual(sampling(llamaParams('chat', { messages })), plain)
+    assert.deepEqual(sampling(llamaParams('completion', { prompt: 'Once' })), plain)
+    // What the phone's engine put in for Qwen3.5 (backend/ai/sampling.mjs).
+    const qwen = llamaParams('chat', { messages, temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.5 })
+    assert.deepEqual(sampling(qwen), { ...plain, temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0, penalty_present: 1.5 })
+    // A run from a raw prompt (ai-engine-host.ts) keeps every one of them.
+    for (const key of [...SAMPLING, 'n_predict', 'seed']) assert.ok(RAW_PARAMS.includes(key), key)
   })
 
   test('text only, and a completion needs its prompt', () => {

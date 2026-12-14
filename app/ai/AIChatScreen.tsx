@@ -52,6 +52,7 @@ import {
   AI_MAX_REQUEST_MESSAGES,
   AI_MAX_REQUEST_TOKENS,
   AI_READ_WAIT_MS,
+  AI_REPEAT_CHECK_CHARS,
   AI_VOICE_MAX_TOKENS,
   aiAboutMeAnswer,
   aiAnswerModelIsSmall,
@@ -87,7 +88,8 @@ import {
   sameAIAnswerRow,
   setAIAnswerModel,
   shapeAIMap,
-  stopAIAnswer
+  stopAIAnswer,
+  stopAIRepeat
 } from './ai-chat.mjs'
 import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
 import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout } from './ai-memory.mjs'
@@ -734,6 +736,8 @@ export function AIChatScreen ({
     let failures = 0
     // The web search's last step seen: a read returns as soon as it moves.
     let searchVersion = 0
+    // How much of the answer, words and thinking, was last looked at for a loop.
+    let checkedAt = 0
     while (!run.stopped) {
       let reply: AIRpcReply
       try {
@@ -754,6 +758,19 @@ export function AIChatScreen ({
       // Cleared by a new chat while it was on its way.
       if (!answer) return
       const result = applyAIChatRead(answer, reply, from, { left: run.left }) as { message: AIMessage, next: number, done: boolean, progressed: boolean }
+      // A small model can write the same thing over and over until its
+      // length runs out: it is stopped after the first copy, and the run on
+      // the device with it (stopAIRepeat).
+      const looked = result.message.content.length + result.message.reasoning.length
+      if ((!result.done || result.message.finish === 'length') && looked - checkedAt >= AI_REPEAT_CHECK_CHARS) {
+        checkedAt = looked
+        const repeated = stopAIRepeat(result.message) as AIMessage | null
+        if (repeated) {
+          updateMessages((current) => current.map((message) => message.id === run.answerId ? repeated : message))
+          if (!result.done) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
+          return
+        }
+      }
       updateMessages((current) => current.map((message) => message.id === run.answerId ? result.message : message))
       if (Date.now() - savedAtRef.current > SAVE_WHILE_ANSWERING_MS) {
         savedAtRef.current = Date.now()
@@ -2413,15 +2430,17 @@ const AnswerBubble = memo(function AnswerBubble ({
   const searchNote = describeAISearchNote(search)
   const sources = answerSources(search)
   // Still coming, or cut off before its end (stopped, the device went
-  // away, or it hit the length limit): what the model opened and never
-  // closed is closed for it, so a cut answer shows no "**" either.
-  const streaming = message.status !== 'done' || message.finish === 'length'
+  // away, it hit the length limit or kept repeating itself): what the model
+  // opened and never closed is closed for it, so a cut answer shows no "**"
+  // either.
+  const cut = message.finish === 'length' || message.finish === 'repeat'
+  const streaming = message.status !== 'done' || cut
   const pictureStep = message.pictureStep && message.status === 'waiting' ? message.pictureStep : null
   const picture = message.picture || null
   const [saveNote, setSaveNote] = useState('')
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
   // A site in a finished answer shows under it (site.mjs).
-  const site = useMemo(() => message.status === 'done' && message.finish !== 'length' ? siteOf(message.content) : null, [message.status, message.finish, message.content])
+  const site = useMemo(() => message.status === 'done' && !cut ? siteOf(message.content) : null, [message.status, cut, message.content])
 
   return (
     <View style={styles.messageRow}>
@@ -2563,6 +2582,18 @@ const AnswerBubble = memo(function AnswerBubble ({
         {message.status === 'done' && message.finish === 'length' && (
           // The most one answer may be, counting the thinking too.
           <Text style={[styles.note, { color: colors.muted }]}>{t('This answer hit the length limit.')}</Text>
+        )}
+        {message.status === 'done' && message.finish === 'repeat' && (
+          // Stopped for writing the same thing over and over: what came
+          // before stays, and with no words to ask again under, the way to.
+          <View style={styles.stoppedRow}>
+            <Text style={[styles.note, { color: colors.muted }]}>{t('Stopped: the model kept repeating itself.')}</Text>
+            {message.content === '' && isLast && canAsk && (
+              <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
+                <Text style={[styles.retry, styles.stoppedRetry, { color: colors.accent }]}>{t('Try again')}</Text>
+              </Pressable>
+            )}
+          </View>
         )}
         {message.status === 'error' && (
           <View style={styles.errorBlock}>

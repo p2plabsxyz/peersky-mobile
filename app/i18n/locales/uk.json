@@ -1262,6 +1262,7 @@
   "Stop loading page": "Зупинити завантаження сторінки",
   "Stop sending": "Зупинити надсилання",
   "Stopped": "Зупинено",
+  "Stopped: the model kept repeating itself.": "Зупинено: модель повторювала одне й те саме.",
   "Stored note data": "Збережені дані нотаток",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Зберігається лише на цьому пристрої й ніколи не синхронізується. Резервна копія з «Налаштування > Прив'язка пристрою» збереже копію, якщо телефон загубиться.",
   "Suggest another name": "Запропонувати інше ім'я",

@@ -1241,6 +1241,7 @@
   "Stop loading page": "ページの読み込みを中止",
   "Stop sending": "送信を停止",
   "Stopped": "停止しました",
+  "Stopped: the model kept repeating itself.": "停止しました：モデルが同じ内容を繰り返していました。",
   "Stored note data": "保存されたノートのデータ",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "このデバイスにのみ保存されています。同期されることはありません。「設定」>「デバイスをリンク」でバックアップを作っておけば、このスマートフォンを紛失してもコピーが残ります。",
   "Suggest another name": "別の名前を提案",

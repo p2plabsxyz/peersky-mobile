@@ -1248,6 +1248,7 @@
   "Stop loading page": "Arrêter le chargement de la page",
   "Stop sending": "Arrêter l’envoi",
   "Stopped": "Arrêtée",
+  "Stopped: the model kept repeating itself.": "Arrêtée : le modèle se répétait sans cesse.",
   "Stored note data": "Données des notes stockées",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Stocké uniquement sur cet appareil. Il n’est jamais synchronisé. Une sauvegarde depuis Paramètres > Associer un appareil en garde une copie si ce téléphone est perdu.",
   "Suggest another name": "Proposer un autre nom",
