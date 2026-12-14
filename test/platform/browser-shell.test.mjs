@@ -1182,6 +1182,54 @@ describe('a link to another app', () => {
     assert.equal(normalizeBrowserAddress('example.com:8080'), 'https://example.com:8080')
   })
 
+  // http://HP489EBD862B70.local. opened on the desktop and not on the phone,
+  // which sent it to https:// for the dot at the end of the name.
+  test('a device on the local network opens over http://, however it is typed', () => {
+    for (const [typed, url] of [
+      ['HP489EBD862B70.local.', 'http://HP489EBD862B70.local.'],
+      ['printer.local', 'http://printer.local'],
+      ['nas.local.:5000/files', 'http://nas.local.:5000/files'],
+      ['homeassistant.local:8123', 'http://homeassistant.local:8123'],
+      ['router.home', 'http://router.home'],
+      ['app.localhost:3000', 'http://app.localhost:3000'],
+      ['box.home.arpa/', 'http://box.home.arpa/'],
+      ['router:8080', 'http://router:8080'],
+      ['nas/', 'http://nas/'],
+      ['localhost', 'http://localhost'],
+      ['192.168.1.20', 'http://192.168.1.20'],
+      ['10.0.0.40:21480/a?b=1', 'http://10.0.0.40:21480/a?b=1'],
+      ['172.20.0.4', 'http://172.20.0.4'],
+      ['169.254.1.1', 'http://169.254.1.1'],
+      ['0.0.0.0:8080', 'http://0.0.0.0:8080'],
+      ['[::1]:3000', 'http://[::1]:3000'],
+      ['[fe80::1]', 'http://[fe80::1]'],
+      ['[fd00::5]:8080/', 'http://[fd00::5]:8080/']
+    ]) {
+      assert.equal(normalizeBrowserAddress(typed), url, typed)
+    }
+  })
+
+  test('a site on the web still opens over https://, a dot at the end too', () => {
+    for (const [typed, url] of [
+      ['example.com.', 'https://example.com.'],
+      ['example.com/a/', 'https://example.com/a/'],
+      ['93.184.215.14', 'https://93.184.215.14'],
+      ['[2606:4700::1111]', 'https://[2606:4700::1111]'],
+      ['bücher.example', 'https://bücher.example']
+    ]) {
+      assert.equal(normalizeBrowserAddress(typed), url, typed)
+    }
+  })
+
+  test('words, numbers and mail addresses are searched, not opened', () => {
+    for (const typed of [
+      'peersky', 'router', '3.14', '1.2.3', 'user@example.com', 'a..b', '.', 'note: buy milk',
+      'router:99999', 'router:', '0.1.2.3', '[not an address]', 'javascript:alert(1)'
+    ]) {
+      assert.match(normalizeBrowserAddress(typed), /^https:\/\/duckduckgo\.com\/\?q=/, typed)
+    }
+  })
+
   test('the app asks first, and Android opens it as Chrome does', async () => {
     const { readFile } = await import('node:fs/promises')
     const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
@@ -1217,6 +1265,7 @@ describe('an http:// page', () => {
     assert.equal(getHttpsUpgradeUrl('http://example.com:80/a?b=1#c'), 'https://example.com/a?b=1#c')
     assert.equal(getHttpsUpgradeUrl('http://neverssl.com'), 'https://neverssl.com/')
     assert.equal(getHttpsUpgradeUrl('http://93.184.215.14/'), 'https://93.184.215.14/')
+    assert.equal(getHttpsUpgradeUrl('http://example.com./'), 'https://example.com./')
   })
 
   test('is left as it is on this phone and the local network', () => {
@@ -1225,6 +1274,7 @@ describe('an http:// page', () => {
       'http://127.0.0.1:18777/a', 'http://10.0.2.2/', 'http://192.168.1.1/', 'http://172.20.0.4/',
       'http://169.254.1.1/', 'http://100.64.0.1/', 'http://[::1]/', 'http://[fd00::1]/', 'http://[fe80::1]/',
       'http://router/', 'http://printer.local/', 'http://nas.lan/', 'http://box.home.arpa/', 'http://app.localhost/',
+      'http://HP489EBD862B70.local./', 'http://printer.local.:631/', 'http://router.home/', 'http://localhost./',
       'http://example.com:8080/', 'http://user:pass@example.com/', 'not a url', ''
     ]) {
       assert.equal(getHttpsUpgradeUrl(url), null, url)

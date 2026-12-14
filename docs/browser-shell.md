@@ -19,6 +19,17 @@ Inputs without a URL scheme are treated as either a web address or a search.
 The default search engine is DuckDuckGo; a custom HTTPS search template can be
 configured in Settings.
 
+A dotted name (`example.com`, `printer.local.`), an IP address
+(`192.168.1.20`, `[fe80::1]`) and a name with a port or a slash at the end
+(`router:8080`, `nas/`) are addresses, as on the desktop. A lone word, a
+number such as `3.14`, `user@host` and anything with a space are searched. A
+device on the local network opens over `http://`, since few of them have
+`https://`: a private or link-local IP address, a single name, and names
+ending in `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` and the like,
+with or without the dot at the end. Everything else opens over `https://`. An
+`http://` page on the web is tried over `https://` first, and one on the local
+network opens as it is (`getHttpsUpgradeUrl`).
+
 Only supported schemes reach the browser renderer. External app schemes are
 handled separately by the permission flow, and unsupported schemes are
 blocked.
