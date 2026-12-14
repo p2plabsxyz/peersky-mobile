@@ -250,6 +250,21 @@ describe('the chat screen', () => {
     assert.match(toggle, /if \(messagesRef\.current\.length > 0\) \{\n\s+if \(incognito\) startNewChat\(\)\n\s+return\n\s+\}/)
   })
 
+  // Every AI Chat tab was called AI Chat in the tab list, whatever chat it
+  // was on. It is named after the chat now, as PeerChat's tabs are.
+  test('names its tab after the chat on screen, and AI Chat for a new or ghost chat', () => {
+    assert.match(index, /onTitleChange=\{\(title\) => showAppTabTitle\('ai', title\)\}/)
+    const shown = index.slice(index.indexOf('function showAppTabTitle'), index.indexOf('function updateBrowserTabTitle'))
+    assert.match(shown, /const title = normalizeBrowserTabTitle\(name \|\| getRuntimeAppTitle\(app\)\)\n\s+setBrowserTitle\(title\)/)
+    assert.match(shown, /function showPeerChatRoomTitle \(roomName: string \| null\) \{\n\s+showAppTabTitle\('peerchat', roomName\)/)
+    // The past chats' name for it, or an agent's chat's: '' is the app's own.
+    assert.match(chat, /const tabTitle = agentView\n\s+\? shownAgent\?\.chats\.find\(\(chat\) => chat\.id === agentView\.chatId\)\?\.title \|\| ''\n\s+: incognito \? '' : aiChatTitle\(messages\)/)
+    // Said again after a reload, which names the tab after the app.
+    assert.match(chat, /onTitleChangeRef\.current\?\.\(tabTitle\)\n\s+\}, \[tabTitle, reloadRequest\]\)/)
+    // Before the screens that return early, so it is said on every one.
+    assert.ok(chat.indexOf('const tabTitle = ') < chat.indexOf("if (availability === 'loading') {"))
+  })
+
   test('a reload of the tab ends a ghost chat, and only a ghost chat', () => {
     assert.match(index, /openInternalApp\(browserSource\.app, false\)\n\s+if \(browserSource\.app === 'ai'\) setAiReloadRequest\(\(count\) => count \+ 1\)/)
     assert.match(index, /reloadRequest=\{aiReloadRequest\}/)

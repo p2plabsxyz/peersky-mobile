@@ -1912,13 +1912,19 @@ export default function App () {
     })
   }
 
-  // A PeerChat tab is named after the chat it is on, so two of them can be
-  // told apart in the tab list. On the chat list it is PeerChat again.
-  function showPeerChatRoomTitle (roomName: string | null) {
-    const title = normalizeBrowserTabTitle(roomName || getRuntimeAppTitle('peerchat'))
+  // A PeerChat tab is named after the chat it is on, and an AI Chat tab after
+  // the chat it shows, so two of them can be told apart in the tab list. On
+  // PeerChat's list of chats, and for a new or ghost AI chat, it is the app's
+  // own name again.
+  function showAppTabTitle (app: RuntimeTab, name: string | null) {
+    const title = normalizeBrowserTabTitle(name || getRuntimeAppTitle(app))
     setBrowserTitle(title)
     const { activeTabId, tabs } = browserTabsStateRef.current
     if (tabs.find((tab) => tab.id === activeTabId)?.title !== title) updateBrowserTabTitle(activeTabId, title)
+  }
+
+  function showPeerChatRoomTitle (roomName: string | null) {
+    showAppTabTitle('peerchat', roomName)
   }
 
   function updateBrowserTabTitle (tabId: string, title: string) {
@@ -6775,6 +6781,7 @@ export default function App () {
                   onAgentNotes={takeAgentNotes}
                   tabId={browserTabsState.activeTabId}
                   reloadRequest={aiReloadRequest}
+                  onTitleChange={(title) => showAppTabTitle('ai', title)}
                 />
                 )
               : activeTab === 'peertunes'

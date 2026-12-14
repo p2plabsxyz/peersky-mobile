@@ -225,6 +225,41 @@ describe('browser tab state helpers', () => {
     assert.deepEqual(restored.tabs[0].history[0].source, { kind: 'app', app: 'ai' })
   })
 
+  // An AI Chat tab is named after its chat while the app runs. Saved, it is
+  // AI Chat again: it opens on a new chat after a restart, and the chat's
+  // words stay out of the plain session file, as the chats are locked.
+  test('an AI Chat tab named after its chat is saved as AI Chat, and a PeerChat tab keeps its room', () => {
+    let state = createBrowserTabsState()
+    state = updateBrowserTabState(state, state.activeTabId, {
+      title: 'Why is the sky blue?',
+      history: [{ url: 'peersky://p2p/ai-chat/', source: { kind: 'app', app: 'ai' } }],
+      historyIndex: 0
+    })
+    state = addBrowserTabState(state)
+    state = updateBrowserTabState(state, state.activeTabId, {
+      title: 'Hiking club',
+      history: [{ url: 'peersky://p2p/chat/', source: { kind: 'app', app: 'peerchat' } }],
+      historyIndex: 0
+    })
+    const saved = serializeBrowserTabsState(state)
+    assert.equal(saved.includes('Why is the sky blue?'), false)
+    const restored = restoreBrowserTabsState(saved)
+    assert.deepEqual(restored.tabs.map((tab) => tab.title), ['AI Chat', 'Hiking club'])
+    // Recently closed keeps it the same way.
+    const closed = snapshotClosedBrowserTab({ ...state.tabs[0], title: 'Why is the sky blue?' }, 1)
+    assert.equal(closed.title, 'AI Chat')
+    // Away from AI Chat, the tab keeps the page's own title.
+    const away = updateBrowserTabState(state, state.tabs[0].id, {
+      title: 'Example Domain',
+      history: [
+        { url: 'peersky://p2p/ai-chat/', source: { kind: 'app', app: 'ai' } },
+        { url: 'https://example.com/', source: { kind: 'web', uri: 'https://example.com/' } }
+      ],
+      historyIndex: 1
+    })
+    assert.equal(restoreBrowserTabsState(serializeBrowserTabsState(away)).tabs[0].title, 'Example Domain')
+  })
+
   // A tab left on the Holesail check in a debug build must not reopen the
   // development tool in a release build. It restores as a plain address.
   test('a Holesail tab does not reopen the dev tool in a release build', () => {

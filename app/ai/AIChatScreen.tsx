@@ -91,7 +91,7 @@ import {
   stopAIAnswer,
   stopAIRepeat
 } from './ai-chat.mjs'
-import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
+import { aiChatTitle, createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
 import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout } from './ai-memory.mjs'
 import { askDevicesMemory } from './ai-memory-devices'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
@@ -157,6 +157,8 @@ type AIChatScreenProps = {
   // Counts reloads of an AI Chat tab (index.tsx reloadBrowserPage): each new
   // one ends a ghost chat, as a reload does on the desktop.
   reloadRequest?: number
+  // What the tab is called: the chat's name, or '' for the app's own.
+  onTitleChange?: (title: string) => void
   // Notes an agent made, for P2PMD's Recent notes: the keys it took.
   onAgentNotes?: (notes: Array<{ key: string, name: string }>) => Promise<string[]>
 }
@@ -263,6 +265,7 @@ export function AIChatScreen ({
   onPendingQuestionHandled,
   focusRequest = 0,
   reloadRequest = 0,
+  onTitleChange,
   onAgentNotes
 }: AIChatScreenProps) {
   const colors = isDark ? darkColors : lightColors
@@ -684,6 +687,20 @@ export function AIChatScreen ({
     reloadHandled = reloadRequest
     if (isIncognitoChat(chatIdRef.current)) resetChat()
   }, [reloadRequest])
+
+  // The tab is named after the chat on screen, as the past chats list it,
+  // and after an agent's chat as the agents list it. A new chat, a ghost
+  // chat and an agent's new chat leave it AI Chat, as on the desktop. Said
+  // again after a reload, which names the tab after the app (index.tsx).
+  const shownAgent = agentView ? (agents || []).find((agent) => agent.id === agentView.agentId) || agentView.summary : null
+  const tabTitle = agentView
+    ? shownAgent?.chats.find((chat) => chat.id === agentView.chatId)?.title || ''
+    : incognito ? '' : aiChatTitle(messages)
+  const onTitleChangeRef = useRef(onTitleChange)
+  onTitleChangeRef.current = onTitleChange
+  useEffect(() => {
+    onTitleChangeRef.current?.(tabTitle)
+  }, [tabTitle, reloadRequest])
 
   // A clock while an answer comes, so a slow first word gets its note.
   useEffect(() => {
@@ -1635,7 +1652,6 @@ export function AIChatScreen ({
   const notReady = availability !== 'ready'
   // An agent's chat shows while AI is on, whatever the mesh has just now:
   // it says itself when no model can run it.
-  const shownAgent = agentView ? (agents || []).find((agent) => agent.id === agentView.agentId) || agentView.summary : null
   const agentShown = agentView !== null && shownAgent !== null && availability !== 'off'
   // What this phone could download, while AI is on and has nothing to ask.
   const firstModels = notReady && availability !== 'off' && availability !== 'error' && status?.local?.engine === true

@@ -6,7 +6,7 @@ import {
   MAX_BROWSER_URL_LENGTH
 } from './browser-shell.mjs'
 import { t } from './i18n/i18n.mjs'
-import { getRuntimeAppFromUrl, getRuntimeAppUrl, isLegacyAppUrl } from './internal-apps-registry.mjs'
+import { getRuntimeAppFromUrl, getRuntimeAppTitle, getRuntimeAppUrl, isLegacyAppUrl } from './internal-apps-registry.mjs'
 import { parsePeerChatDirectInvite, parsePeerChatInvite } from './peerchat/peerchat-invite.mjs'
 
 export const MAX_BROWSER_TABS = 50
@@ -155,7 +155,7 @@ function persistBrowserTab (tab) {
     id: tab.id,
     desktopView: tab.desktopView === true,
     pageZoom: normalizeBrowserPageZoom(tab.pageZoom),
-    title: normalizeBrowserTabTitle(tab.title),
+    title: savedTabTitle(tab.title, entry),
     history: persistedHistory,
     historyIndex: history.length > 0 ? historyIndex : 0,
     ...(Number.isSafeInteger(tab.lastOpenedAt) && { lastOpenedAt: tab.lastOpenedAt }),
@@ -165,6 +165,14 @@ function persistBrowserTab (tab) {
       source: { kind: 'home' }
     }
   }
+}
+
+// An AI Chat tab is named after its chat while the app runs (AIChatScreen),
+// and saved under the app's own name: the tab opens on a new chat after a
+// restart, and a chat's words stay out of this plain file, as the chats are
+// kept locked with the chat key (app/ai/ai-chats.mjs).
+function savedTabTitle (title, entry) {
+  return entry?.source?.kind === 'app' && entry.source.app === 'ai' ? getRuntimeAppTitle('ai') : normalizeBrowserTabTitle(title)
 }
 
 export function restoreBrowserTabsState (serialized) {
