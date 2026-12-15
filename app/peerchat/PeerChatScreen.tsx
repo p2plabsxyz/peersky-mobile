@@ -4447,8 +4447,10 @@ export function PeerChatScreen ({
       {/* A bar that stays put, as AI Chat's does: who you are on the left,
           under PeerChat's name, and round buttons on the right. Its button
           is named outright, as the room's title is: Android hands a reused
-          view's old label (the room's "Back") to a button with none. */}
-      <View style={[styles.chatHeader, { borderBottomColor: colors.border }]}>
+          view's old label (the room's "Back") to a button with none. No
+          line under it, as on the desktop: in the chat list only the two
+          buttons have an outline. */}
+      <View style={[styles.chatHeader, styles.listBar]}>
         <Pressable
           accessibilityHint={t('Opens your PeerChat profile')}
           accessibilityLabel={`PeerChat, ${profileLine}`}
@@ -4908,7 +4910,7 @@ export function PeerChatScreen ({
               placeholder={t('Search rooms and messages')}
               placeholderTextColor={colors.muted}
               returnKeyType='search'
-              style={[styles.roomSearchInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
+              style={[styles.roomSearchInput, { backgroundColor: colors.input, color: colors.text }]}
               value={roomSearchQuery}
             />
           )}
@@ -6403,7 +6405,9 @@ const styles = StyleSheet.create({
   onboardingLabel: { fontSize: 12, fontWeight: '800', marginTop: 4 },
   onboardingBio: { maxHeight: 110, minHeight: 76, textAlignVertical: 'top' },
   landingContent: { paddingBottom: 28 },
-  landingHeader: { gap: 12, paddingHorizontal: 16, paddingTop: 14 },
+  // The space under the search box keeps a pressed chat's grey off it, as
+  // on the desktop.
+  landingHeader: { gap: 12, paddingBottom: 8, paddingHorizontal: 16, paddingTop: 14 },
   helper: { fontSize: 13, lineHeight: 19 },
   profileRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   profileAvatar: { borderRadius: 21, height: 42, width: 42 },
@@ -6457,7 +6461,7 @@ const styles = StyleSheet.create({
   discoverQr: { alignItems: 'center', paddingVertical: 6 },
   requestActionText: { fontSize: 13, fontWeight: '800' },
   sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  roomSearchInput: { borderRadius: 21, borderWidth: 1, fontSize: 15, minHeight: 42, paddingHorizontal: 15, paddingVertical: 9 },
+  roomSearchInput: { borderRadius: 21, fontSize: 15, minHeight: 42, paddingHorizontal: 15, paddingVertical: 9 },
   searchHeading: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4, paddingBottom: 4, paddingHorizontal: 16, paddingTop: 14, textTransform: 'uppercase' },
   searchMatch: { fontWeight: '800' },
   searchResultTime: { alignSelf: 'flex-start', fontSize: 11, marginTop: 3 },
@@ -6483,6 +6487,7 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyHelper: { textAlign: 'center' },
   chatHeader: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
+  listBar: { borderBottomWidth: 0 },
   chatHeaderCopy: { flex: 1, gap: 2, justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 },
   roomInfoModalRoot: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
   roomInfoBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.56)' },

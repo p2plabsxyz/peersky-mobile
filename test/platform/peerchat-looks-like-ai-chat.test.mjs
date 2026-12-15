@@ -237,6 +237,23 @@ test('the chat list is quieter: grey presence after a dot, rows with no lines', 
   assert.match(screen, /function roomDotColor \(room: PeerChatListedRoom, colors: typeof lightColors\) \{\s+if \(!isRoomOnline\(room\)\) return null\s+return isRoomIdle\(room\) \? colors\.idle : colors\.success/)
 })
 
+// As on the desktop: in the chat list only Create group and Join group have
+// an outline, not the bar or the search box, and a pressed row's grey stops
+// short of the search box.
+test('the chat list has outlines only on its two buttons, and room under the search box', () => {
+  // The list's bar is the one drawn after the list's rows.
+  const listAt = screen.indexOf('<View style={[styles.chatHeader', screen.indexOf('  function renderRoomRow ('))
+  assert.ok(listAt > 0)
+  assert.equal(screen.slice(listAt, screen.indexOf('>', listAt) + 1), '<View style={[styles.chatHeader, styles.listBar]}>')
+  assert.match(screen, /\n {2}listBar: \{ borderBottomWidth: 0 \},/)
+  assert.match(screen, /style=\{\[styles\.roomSearchInput, \{ backgroundColor: colors\.input, color: colors\.text \}\]\}/)
+  assert.doesNotMatch(screen, /roomSearchInput: \{[^}]*border(?:Width|Color)/)
+  assert.match(screen, /landingHeader: \{ gap: 12, paddingBottom: 8, paddingHorizontal: 16, paddingTop: 14 \},/)
+  // The two buttons keep theirs.
+  assert.match(screen, /quickAction: \{[^}]*borderWidth: 1,/)
+  assert.match(screen, /: \{ backgroundColor: colors\.surface, borderColor: colors\.border \},/)
+})
+
 // The help AI Chat answers from names the buttons as they look, and the
 // screen draws them that way.
 test('PeerChat\'s help names the buttons by how they look', async () => {

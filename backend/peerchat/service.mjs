@@ -90,6 +90,16 @@ import {
 import { collapsePeerChatMembers } from './members.mjs'
 import { nameNotice } from './notice-names.mjs'
 import { mentionsPerson, personName } from './mentions.mjs'
+import {
+  LINK_READ_TYPE,
+  MAX_READ_FRAMES_PER_WINDOW,
+  READ_SEND_DELAY_MS,
+  laterRead,
+  newestIn,
+  readFrames,
+  readTime,
+  takeReadFrame
+} from './read-sync.mjs'
 import { chatWithPerson, mergedDirectChats } from './person-chat.mjs'
 import {
   acceptsPeerChatCreatorKey,
@@ -416,6 +426,11 @@ export class PeerChatService {
     // count, as peer.wanting.
     this.wantedPerRoom = new Map()
     this.wantTimer = null
+    // Chats read here or on another of this person's devices since their
+    // devices were last told, each with the connection it came from, which
+    // is not told again. See readChanged.
+    this.readsDue = new Map()
+    this.readsTimer = null
     // The whole key behind each short id, as connections proved them, so a
     // key ground to match somebody's id cannot sign as them.
     this.provenKeys = new Map()
@@ -1130,6 +1145,8 @@ export class PeerChatService {
       room.unreadCount = 0
       room.unreadMentions = 0
       room.lastReadTs = Date.now()
+      // Read up to its newest message, here and on the person's other devices.
+      this.readTo(normalized, newestIn(room))
       this.schedulePersist()
     }
     this.bumpVersion()
@@ -1501,6 +1518,8 @@ export class PeerChatService {
     this.persistTimer = null
     if (this.notifyTimer) clearTimeout(this.notifyTimer)
     this.notifyTimer = null
+    if (this.readsTimer) clearTimeout(this.readsTimer)
+    this.readsTimer = null
     if (this.presenceTimer) clearTimeout(this.presenceTimer)
     this.presenceTimer = null
     if (this.wantTimer) clearInterval(this.wantTimer)
@@ -2027,8 +2046,10 @@ export class PeerChatService {
         this.rememberDeviceLabel(message.device)
         this.takeSiblingProfile(message.link, message.avatar || null)
         if (first) {
-          // Every room this phone is in, once per connection.
+          // Every room this phone is in, once per connection, and how far
+          // each is read.
           this.sendRoomsToSibling(peer, this.sharedRoomEntries())
+          this.sendReads(peer, [...this.rooms.keys()])
           // And a chat it asked for before it had proved itself here.
           for (const pending of this.listPendingDirectMessages()) {
             if (pending.fromKey && pending.fromKey === peer.key) this.acceptSiblingDirectMessage(pending.roomKey)
@@ -2097,6 +2118,14 @@ export class PeerChatService {
       if (!this.consumeControlRate(peer)) return
       if (!peer.sibling || !this.link || !Array.isArray(message.rooms)) return
       await this.takeSiblingRooms(message.rooms)
+      return
+    }
+
+    // What another of this person's devices has read. Only from one that
+    // proved it is theirs on this connection, on a budget of its own.
+    if (message.type === LINK_READ_TYPE) {
+      if (!peer.sibling || !this.link || !this.consumeReadRate(peer)) return
+      await this.takeSiblingReads(peer, takeReadFrame(message))
       return
     }
 
@@ -3260,6 +3289,134 @@ export class PeerChatService {
     }
   }
 
+  // A chat read here as far as a message's time: kept, and told to the
+  // person's other devices.
+  readTo (roomKey, at) {
+    const room = this.rooms.get(roomKey)
+    if (!room) return
+    const next = laterRead(room.readUpTo, at)
+    if (next === readTime(room.readUpTo)) return
+    room.readUpTo = next
+    this.schedulePersist()
+    this.readChanged(roomKey)
+  }
+
+  // How far a chat is read goes to the person's other devices that are
+  // online, a moment later and many chats at once, but not back to the one
+  // it came from. The rest hear it when they next connect (sendReads).
+  readChanged (roomKey, from = null) {
+    const source = this.readsDue.has(roomKey) && this.readsDue.get(roomKey) !== from ? null : from
+    this.readsDue.set(roomKey, source)
+    if (this.readsTimer || this.closed) return
+    this.readsTimer = setTimeout(() => {
+      this.readsTimer = null
+      this.sendDueReads()
+    }, READ_SEND_DELAY_MS)
+    this.readsTimer.unref?.()
+  }
+
+  sendDueReads () {
+    const due = [...this.readsDue]
+    this.readsDue.clear()
+    for (const peer of this.peers.values()) {
+      if (!peer.sibling || this.isPeerGone(peer)) continue
+      this.sendReads(peer, due.filter(([, from]) => from !== peer).map(([roomKey]) => roomKey))
+    }
+  }
+
+  // How far each of these chats is read, to one of the person's devices. A
+  // chat that moved or shows in another goes as that one.
+  sendReads (peer, roomKeys) {
+    if (!peer?.sibling || !this.link) return
+    const reads = []
+    for (const roomKey of roomKeys) {
+      const room = this.rooms.get(roomKey)
+      if (!room || room.movedTo || room.mergedInto || !readTime(room.readUpTo)) continue
+      reads.push([wireTopic(roomKey), room.readUpTo])
+    }
+    for (const frame of readFrames(reads)) this.sendToPeer(peer, frame)
+  }
+
+  consumeReadRate (peer) {
+    const now = Date.now()
+    if (!peer.readRate || now >= peer.readRate.resetsAt) {
+      peer.readRate = { count: 1, resetsAt: now + LIVE_RATE_WINDOW_MS }
+      return true
+    }
+    if (peer.readRate.count >= MAX_READ_FRAMES_PER_WINDOW) return false
+    peer.readRate.count += 1
+    return true
+  }
+
+  // Chats read as far as these times on another of the person's devices are
+  // read here as far, and what came after stays unread. A chat this phone
+  // does not have is skipped, and nothing ever becomes unread from this.
+  async takeSiblingReads (peer, reads) {
+    let changed = false
+    for (const [topic, at] of reads) {
+      const roomKey = this.discoveryKeys.get(topic)
+      if (!roomKey || !this.rooms.has(roomKey)) continue
+      const shown = this.finalRoomKey(roomKey)
+      const room = this.rooms.get(shown)
+      if (!room || at <= readTime(room.readUpTo)) continue
+      room.readUpTo = at
+      // What comes in from before this is not news (updateUnreadState), but
+      // no later than now: a time still ahead of this phone's clock came from
+      // a clock running ahead, and what others send meanwhile is new.
+      room.lastReadTs = Math.max(normalizePeerChatReadTimestamp(room.lastReadTs), Math.min(at, Date.now()))
+      changed = true
+      this.readChanged(shown, peer)
+      if (this.activeRoomKey === shown || !(room.unreadCount > 0)) continue
+      const counted = room.unreadCount
+      const newest = newestIn(room)
+      const left = newest && newest <= at ? { count: 0, mentions: 0 } : await this.unreadAfter(shown, at)
+      // Whatever came in while this was counted counts as well.
+      const since = Math.max(0, (room.unreadCount || 0) - counted)
+      room.unreadCount = Math.min(room.unreadCount || 0, left.count + since)
+      room.unreadMentions = Math.min(room.unreadMentions || 0, left.mentions + since, room.unreadCount)
+    }
+    if (changed) {
+      this.schedulePersist()
+      this.bumpVersion()
+    }
+  }
+
+  // What a chat holds from after `at` that counts as unread, as
+  // updateUnreadState counts it: messages and reactions from other people,
+  // not from someone blocked, read back as far as a chat's history is read.
+  async unreadAfter (shown, at) {
+    const room = this.rooms.get(shown)
+    const username = this.profile.username
+    const names = (room?.members || []).map((member) => member?.username)
+    let count = 0
+    let mentions = 0
+    for (const roomKey of [...this.rooms.keys()]) {
+      if (this.finalRoomKey(roomKey) !== shown) continue
+      const feed = this.feeds.get(roomKey)
+      if (!feed) continue
+      const first = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
+      for (let index = feed.length - 1; index >= first; index -= 1) {
+        let entry
+        try {
+          entry = await feed.get(index, { wait: false })
+        } catch {
+          continue
+        }
+        if (!entry || entry.type === 'system' || normalizePeerChatTimestamp(entry.ts) <= at) continue
+        const sender = String(entry.sender || '').toLowerCase()
+        if (!sender || this.isOwnDevice(sender) || this.isPeerBlocked(sender)) continue
+        if (entry.type === 'reaction') {
+          if (entry.emoji) count += 1
+          continue
+        }
+        if (!entry.ct) continue
+        count += 1
+        if (username && mentionsPerson(this.entryToMessage(entry, roomKey).message, names, [username, this.myName()])) mentions += 1
+      }
+    }
+    return { count: Math.min(count, MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM), mentions }
+  }
+
   async takeSiblingRooms (list) {
     const added = this.addRooms(normalizeSharedRooms(list))
     this.directChatsChanged()
@@ -3754,6 +3911,8 @@ export class PeerChatService {
         unreadCount: from.unreadCount || 0,
         unreadMentions: from.unreadMentions || 0,
         lastReadTs: from.lastReadTs || 0,
+        readUpTo: readTime(from.readUpTo),
+        newestAt: readTime(from.newestAt),
         // Members already, so the new room does not greet them again.
         members: (from.members || []).map((member) => ({ ...member, joinedAt: member.joinedAt || joinedAt })),
         // Whoever proved the old room here counts in the new one, so a later
@@ -4623,9 +4782,19 @@ export class PeerChatService {
 
   updateUnreadState (roomKey, entry, shown = roomKey) {
     const room = this.rooms.get(shown)
-    if (!room || this.activeRoomKey === shown) return
-
+    if (!room) return
     const sender = String(entry?.sender || '').toLowerCase()
+    // The newest message or reaction the chat has, by its own time: a chat
+    // read is read as far as that, a sender's clock a little ahead or not.
+    const said = Boolean(sender) && !this.isPeerBlocked(sender) && Boolean(entry?.ct || (entry?.type === 'reaction' && entry.emoji))
+    if (said) room.newestAt = laterRead(room.newestAt, normalizePeerChatTimestamp(entry.ts))
+    // A chat on screen is read as it comes in, on the person's other devices
+    // too.
+    if (this.activeRoomKey === shown) {
+      if (said) this.readTo(shown, room.newestAt)
+      return
+    }
+
     // What you wrote on another of your devices is not news to you.
     if (!sender || this.isOwnDevice(sender) || this.isPeerBlocked(sender)) return
     const timestamp = normalizePeerChatTimestamp(entry?.ts)
@@ -6094,6 +6263,8 @@ export class PeerChatService {
             normalizeUnreadCount(value?.unreadMentions)
           ),
           lastReadTs: normalizePeerChatReadTimestamp(value?.lastReadTs),
+          readUpTo: readTime(value?.readUpTo),
+          newestAt: readTime(value?.newestAt),
           members: normalizePersistedRoomMembers(value?.members, this.localId)
         })
       }
