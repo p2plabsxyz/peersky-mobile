@@ -6,6 +6,30 @@ rooms keep working on a local network without internet. The mobile
 implementation uses the same room-key, topic, room-proof, message-encryption,
 and transport formats as PeerSky Desktop.
 
+## Contents
+
+- [Capabilities](#capabilities)
+- [Architecture](#architecture)
+  - [A busy room stays light](#a-busy-room-stays-light)
+- [Moderation](#moderation)
+- [Room-key security](#room-key-security)
+  - [One chat per person](#one-chat-per-person)
+  - [Keys that rotate](#keys-that-rotate)
+  - [Signed messages and passing on](#signed-messages-and-passing-on)
+  - [Removing somebody moves the room](#removing-somebody-moves-the-room)
+  - [Room details, signed by whoever made the room](#room-details-signed-by-whoever-made-the-room)
+- [Attachments and link previews](#attachments-and-link-previews)
+- [Search](#search)
+- [Invite links, blocking and reports](#invite-links-blocking-and-reports)
+- [Notifications](#notifications)
+- [Storage and deletion](#storage-and-deletion)
+- [Identity transfer](#identity-transfer)
+- [Resource limits](#resource-limits)
+- [Tested with hundreds of devices](#tested-with-hundreds-of-devices)
+  - [A thousand phones, in CI](#a-thousand-phones-in-ci)
+- [Desktop interoperability smoke test](#desktop-interoperability-smoke-test)
+- [Developer checks](#developer-checks)
+
 ## Capabilities
 
 - Create a group or join one with its 64-character room key or an invite link,

@@ -6,6 +6,26 @@ and explicitly retain folders for offline use. The first time the app opens it
 says what it does in four lines, once per phone (`AppWelcome`, marker
 `hyperdrive-welcome-seen`).
 
+## Contents
+
+- [Supported URLs](#supported-urls)
+- [Folders: Files, Photos and Videos](#folders-files-photos-and-videos)
+- [window.llm](#windowllm)
+- [What a page can do with hyper://](#what-a-page-can-do-with-hyper)
+- [Cached reads](#cached-reads)
+- [Keep a folder offline](#keep-a-folder-offline)
+- [Restart and background behavior](#restart-and-background-behavior)
+- [Wi-Fi-only downloads](#wi-fi-only-downloads)
+- [Manage offline data](#manage-offline-data)
+- [Private drives](#private-drives)
+  - [Private keys and names on the phone](#private-keys-and-names-on-the-phone)
+  - [Chats and notes on the phone](#chats-and-notes-on-the-phone)
+- [Private files on your other devices](#private-files-on-your-other-devices)
+- [Local network](#local-network)
+- [Developer notes](#developer-notes)
+- [Implementation](#implementation)
+- [Development and tests](#development-and-tests)
+
 ## Supported URLs
 
 - `hyper://<drive-key>/` opens a Hyperdrive root.

@@ -8,6 +8,30 @@ The mesh comes from the SDK, [`@p2plabs/peer-llm`](https://github.com/p2plabsxyz
 
 llama.cpp runs in the app, through [llama.rn](https://github.com/mybigday/llama.rn) 0.12.9 (MIT, llama.cpp b10256), not in the worklet. The backend is the engine the Mesh asks for (`backend/ai/engine.mjs`), and it asks the app to load a model, run a chat and stop, over the worklet's IPC (`RPC_APP_AI_ENGINE`). The app answers in `app/ai/ai-engine-host.ts`.
 
+## Contents
+
+- [Joining](#joining)
+- [Settings > AI](#settings--ai)
+- [AI Chat](#ai-chat)
+- [Models on the phone](#models-on-the-phone)
+- [Lending to your devices](#lending-to-your-devices)
+- [Web search](#web-search)
+  - [Links in a question](#links-in-a-question)
+- [Memory](#memory)
+  - [Memory on your other devices](#memory-on-your-other-devices)
+- [Agents](#agents)
+- [Pages and P2PMD](#pages-and-p2pmd)
+- [Where a chat goes](#where-a-chat-goes)
+- [Finding the devices](#finding-the-devices)
+- [When it runs](#when-it-runs)
+- [What the phone keeps](#what-the-phone-keeps)
+- [Text on screen](#text-on-screen)
+- [Limits](#limits)
+- [Building](#building)
+- [Key files](#key-files)
+- [RPC API](#rpc-api)
+- [Tests](#tests)
+
 ## Joining
 
 1. On PeerSky Desktop, open Settings > AI / LLMs, turn on **Pool this computer with your other devices**, and choose **Create a mesh**, or **Join a mesh** to join the one your other computers are in. If no computer in it has a model yet, add one there with **Get models**.

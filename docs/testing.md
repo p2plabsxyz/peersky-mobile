@@ -56,6 +56,7 @@ Platform tests live in `test/platform/` and check mobile runtime configuration.
 - Bare import aliases stay explicit.
 - Backend shutdown paths log cleanup failures instead of silently swallowing them.
 - Content blocking converts and wires the filter lists on both platforms. `cover-your-tracks.test.mjs` replays the two tracker frames [Cover Your Tracks](https://coveryourtracks.eff.org/) loads against the shipped lists, and fails unless both of its blocking questions would answer Yes.
+- A doc of 200 lines or more with four or more sections starts with an index, Contents, that matches its headings. `node scripts/docs-index.mjs` writes it.
 
 ### Live integration tests
 

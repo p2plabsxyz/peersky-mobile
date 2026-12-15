@@ -1,5 +1,14 @@
 # PeerSky Mobile Documentation
 
+## Contents
+
+- [The browser](#the-browser)
+- [Peer-to-peer](#peer-to-peer)
+- [The built-in apps](#the-built-in-apps)
+- [Working on it](#working-on-it)
+- [Features](#features)
+- [How it fits together](#how-it-fits-together)
+
 ## The browser
 
 - [Browser shell](browser-shell.md): tabs, the address bar, navigation, downloads and how a page is loaded.

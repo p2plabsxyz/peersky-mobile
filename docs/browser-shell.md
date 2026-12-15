@@ -4,6 +4,24 @@ PeerSky Mobile combines a React Native browser interface, platform WebViews,
 and a Bare runtime. The browser shell owns navigation and browser state while
 the Bare runtime provides protocol-specific services such as `hyper://`.
 
+## Contents
+
+- [URL routing](#url-routing)
+- [Browser state](#browser-state)
+- [HTTP and HTTPS](#http-and-https)
+- [Hyper](#hyper)
+- [The browser's theme for pages](#the-browsers-theme-for-pages)
+- [Internal apps](#internal-apps)
+- [Burn](#burn)
+- [Home wallpaper](#home-wallpaper)
+- [First-run arrows](#first-run-arrows)
+- [Settings and privacy](#settings-and-privacy)
+- [Incognito tabs](#incognito-tabs)
+- [Camera, microphone and location](#camera-microphone-and-location)
+- [Video and the screen](#video-and-the-screen)
+- [Native generation](#native-generation)
+- [Tests](#tests)
+
 ## URL routing
 
 The address bar accepts URLs and search terms. `app/browser-shell.mjs`
