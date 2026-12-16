@@ -619,9 +619,23 @@ describe('tab order', () => {
   test('the tab screen opens scrolled to the active tab', async () => {
     const { readFile } = await import('node:fs/promises')
     const screen = await readFile(new URL('../../app/tabs/BrowserTabsScreen.tsx', import.meta.url), 'utf8')
-    assert.match(screen, /const activeRow = activeIndex < 0 \? 0 : isList \? activeIndex : Math\.floor\(activeIndex \/ 2\)/)
     assert.match(screen, /onLayout=\{scrollToActiveTab\}/)
-    assert.match(screen, /scrollToIndex\(\{ index: activeRow, viewPosition: 0\.5, animated: false \}\)/)
+    assert.match(screen, /list\.scrollToIndex\(\{ index: row, viewPosition: 0\.5, animated: false \}\)/)
+  })
+
+  // A retry ran a moment later with the row it first asked for. The list
+  // could be shorter by then, and on Android that closed the app.
+  test('a retry finds the row in the list as it is then', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const screen = await readFile(new URL('../../app/tabs/BrowserTabsScreen.tsx', import.meta.url), 'utf8')
+    assert.match(screen, /getActiveTabScrollRow\(\{\s*items: Array\.from\(list\.props\.data \?\? \[\]\),\s*columns: list\.props\.numColumns \?\? 1\s*\}\)/)
+    const failed = screen.slice(screen.indexOf('onScrollToIndexFailed'), screen.indexOf('keyExtractor'))
+    assert.match(failed, /scrollRetryRef\.current = setTimeout\(\(\) => \{\s*scrollRetryRef\.current = null\s*scrollToActiveRow\(\)\s*\}, 60\)/)
+    assert.doesNotMatch(failed, /scrollToIndex\(\{ index[,: ]/)
+    assert.equal((screen.match(/\.scrollToIndex\(/g) || []).length, 1)
+    // A retry still waiting when the screen closes is dropped.
+    assert.match(screen, /if \(visible\) return\s*scrolledToActiveRef\.current = false\s*cancelScrollRetry\(\)/)
+    assert.match(screen, /useEffect\(\(\) => cancelScrollRetry, \[\]\)/)
   })
 })
 

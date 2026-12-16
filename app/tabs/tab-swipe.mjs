@@ -42,3 +42,16 @@ export function getTabDropIndex ({ from, dx, dy, width, height, columns, count }
   const step = columns > 1 ? down * columns + across : down
   return Math.max(0, Math.min(count - 1, from + step))
 }
+
+// The row of the tab list to bring into the middle so the tab you are on is in
+// view: one tab a row in the list, `columns` in the grid. -1 when there is
+// nothing to scroll, the tab being in the first row or not in the list. Worked
+// out from the list as it is when the scroll runs: a retry comes a moment after
+// it was asked for, a tab may have closed or the view changed by then, and
+// asking a list for a row it does not have throws and closes the app.
+export function getActiveTabScrollRow ({ items, columns }) {
+  const list = Array.isArray(items) ? items : []
+  const perRow = Number.isInteger(columns) && columns > 1 ? columns : 1
+  const index = list.findIndex((item) => item?.isActive)
+  return index < perRow ? -1 : Math.floor(index / perRow)
+}
