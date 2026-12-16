@@ -11,16 +11,19 @@
 // each at the size models read (attachments.mjs KEPT_SIDE), so a follow-up
 // sends them again after the app starts again: a chat keeps the ones a
 // follow-up sends (EARLIER_PICTURES), the newest within one file's room,
-// and they go with their chat.
+// and they go with their chat. So are the pictures AI Chat made, in a file
+// of their own: opened again, a chat shows them, and "show me the
+// lighthouse picture again" finds one in another chat (AIChatScreen.tsx).
 
 import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../backend/rpc/commands.mjs'
-import { aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
+import { aiAnswerWords, aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
 import { EARLIER_PICTURES, KEPT_SIDE, MAX_KEPT_CHARS, PICTURE_ID, THUMB_URL, cleanAttached, withThumbsWithin } from './attachments.mjs'
 import { cleanAISplit, savedAIRoute } from '../settings/ai-state.mjs'
 import { siteRecord } from './site.mjs'
 
 export const AI_CHATS_FILE = 'ai-chats.json'
 export const AI_CHAT_PICTURES_FILE = 'ai-sent-pictures.json'
+export const AI_MADE_PICTURES_FILE = 'ai-made-pictures.json'
 // Under the backend's 2 MiB for one of the app's private files.
 const MAX_PICTURES_JSON = 1800 * 1024
 export const MAX_SAVED_CHATS = 50
@@ -35,6 +38,10 @@ const MAX_CHATS_JSON = 1536 * 1024
 export const INCOGNITO_CHAT = 'incognito-'
 const CHAT_ID = /^[0-9a-z-]{1,64}$/i
 const STATUSES = new Set(['done', 'stopped', 'error'])
+// A picture AI Chat made keeps this much of the words it was made from, as
+// PeerSky Desktop keeps them, and is at most this many pixels a side.
+export const MAX_PICTURE_WORDS = 500
+const MAX_PICTURE_SIDE = 4096
 
 let lastId = 0
 
@@ -111,8 +118,28 @@ export function savedAIMessage (message) {
     if (site) out.site = site
     // It stayed on the person's own devices (ai-chat.mjs aiChatStaysOwn).
     if (message.own === true) out.own = true
+    const picture = savedPicture(message.picture)
+    if (picture) out.picture = picture
   }
   return out
+}
+
+// A picture AI Chat made, as a saved answer keeps it: what it showed and how
+// it was made, never the picture, whose copy is kept beside the chats
+// (keepMadePicture).
+function savedPicture (picture) {
+  if (!picture || typeof picture !== 'object' || typeof picture.id !== 'string' || !PICTURE_ID.test(picture.id)) return null
+  const side = (n) => (Number.isSafeInteger(n) && n > 0 && n <= MAX_PICTURE_SIDE ? n : 0)
+  if (!side(picture.width) || !side(picture.height)) return null
+  return {
+    id: picture.id,
+    width: picture.width,
+    height: picture.height,
+    prompt: cleanString(picture.prompt, MAX_PICTURE_WORDS),
+    model: cleanString(picture.model, 128),
+    device: cleanString(picture.device, 64),
+    ms: Number.isSafeInteger(picture.ms) && picture.ms > 0 ? picture.ms : 0
+  }
 }
 
 /** A chat's title: its first question, on one line, or the first file asked about. */
@@ -215,9 +242,11 @@ export function removeAIChat (chats, id) {
 
 /**
  * A saved chat's messages as the screen holds them again, to read on from.
- * A web search's sources come back as a finished search.
+ * A web search's sources come back as a finished search, and a picture AI
+ * Chat made as its copy kept in `made` (history.madePictures), or with no
+ * picture to show (uri '') once that is gone.
  */
-export function restoreAIMessages (saved) {
+export function restoreAIMessages (saved, made = new Map()) {
   return (Array.isArray(saved) ? saved : []).map(savedAIMessage).filter(Boolean).map((message) => {
     if (message.role === 'user') return { ...createAIUserMessage(message.content), ...(message.files ? { files: message.files } : {}) }
     const answer = createAIAnswerMessage()
@@ -232,6 +261,7 @@ export function restoreAIMessages (saved) {
       ...(message.map ? { map: savedAIMap(message.map) } : {}),
       ...(message.site ? { site: message.site } : {}),
       ...(message.own ? { own: true } : {}),
+      ...(message.picture ? { picture: { ...message.picture, uri: made.get(message.picture.id)?.url || '' } } : {}),
       search: message.sources
         ? { step: 'done', queries: [], sources: message.sources, searched: true, reason: '', version: 0 }
         : null
@@ -245,11 +275,11 @@ function searchWords (query) {
   return String(query ?? '').slice(0, 200).toLocaleLowerCase().split(/\s+/).filter(Boolean).slice(0, 8)
 }
 
-/** Whether a past chat has every word of a search in its title or messages. '' matches all. */
+/** Whether a past chat has every word of a search in its title or messages, a picture's words too. '' matches all. */
 export function aiChatMatches (chat, query) {
   const words = searchWords(query)
   if (words.length === 0) return true
-  const text = [chat?.title, ...(Array.isArray(chat?.messages) ? chat.messages.map((message) => message?.content) : [])]
+  const text = [chat?.title, ...(Array.isArray(chat?.messages) ? chat.messages.map(aiAnswerWords) : [])]
     .filter((part) => typeof part === 'string').join('\n').toLocaleLowerCase()
   return words.every((word) => text.includes(word))
 }
@@ -296,6 +326,34 @@ export function serializeKeptPictures (list) {
 }
 
 /**
+ * The kept copies with the one of a picture AI Chat made ({ id, url, width,
+ * height }) added for its chat, newest first. The file lets the oldest go
+ * when they no longer fit (serializeKeptPictures).
+ */
+export function keepMadePicture (list, chat, picture, now = Date.now()) {
+  const added = cleanKeptPicture({ ...picture, chat, at: now })
+  return added ? [added, ...list.filter((p) => p.id !== added.id)] : list
+}
+
+// Words as memory keeps a picture's and a saved answer its prompt: the
+// first MAX_PICTURE_WORDS, on one line, whatever the case.
+function sameWords (text) {
+  return String(text || '').slice(0, MAX_PICTURE_WORDS).replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/** The newest picture a saved chat made from these words, as its answer keeps it, or null. */
+export function aiChatPictureOf (chat, words) {
+  const want = sameWords(words)
+  const messages = Array.isArray(chat?.messages) ? chat.messages : []
+  if (!want) return null
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const picture = messages[i]?.picture
+    if (picture && sameWords(picture.prompt) === want) return picture
+  }
+  return null
+}
+
+/**
  * The kept pictures with a question's own kept for its chat ({ id, url,
  * width, height }), the ones a follow-up sends again (attachments.mjs
  * picturesAgain): the question's first, then the chat's newest.
@@ -314,34 +372,44 @@ export function keepChatPictures (list, chat, pictures, now = Date.now()) {
  */
 export function createAIChatHistory (call) {
   let chats = null
-  let pictures = null
   let task = Promise.resolve()
 
-  async function loadPictures () {
-    if (pictures) return pictures
-    const reply = await call(RPC_PRIVATE_APP_FILE_READ, { name: AI_CHAT_PICTURES_FILE })
-    if (!reply?.ok) throw new Error(reply?.error || 'Could not read the pictures')
-    pictures = parseKeptPictures(reply.text)
-    return pictures
+  // A file of kept copies: of the pictures sent, or of those AI Chat made.
+  function keptFile (name) {
+    let list = null
+    return {
+      async load () {
+        if (list) return list
+        const reply = await call(RPC_PRIVATE_APP_FILE_READ, { name })
+        if (!reply?.ok) throw new Error(reply?.error || 'Could not read the pictures')
+        list = parseKeptPictures(reply.text)
+        return list
+      },
+      save (next) {
+        list = next
+        task = task.then(async () => {
+          const reply = await call(RPC_PRIVATE_APP_FILE_WRITE, { name, text: serializeKeptPictures(next) })
+          if (!reply?.ok) throw new Error(reply?.error || 'Could not save the pictures')
+        }).catch((error) => {
+          list = null
+          console.warn('[AI chats]', error?.message || error)
+        })
+        return task
+      }
+    }
   }
-
-  function savePictures (next) {
-    pictures = next
-    task = task.then(async () => {
-      const reply = await call(RPC_PRIVATE_APP_FILE_WRITE, { name: AI_CHAT_PICTURES_FILE, text: serializeKeptPictures(next) })
-      if (!reply?.ok) throw new Error(reply?.error || 'Could not save the pictures')
-    }).catch((error) => {
-      pictures = null
-      console.warn('[AI chats]', error?.message || error)
-    })
-    return task
-  }
+  const sent = keptFile(AI_CHAT_PICTURES_FILE)
+  const made = keptFile(AI_MADE_PICTURES_FILE)
 
   // The pictures of chats that are gone go with them.
   async function dropPictures (ids) {
-    const list = await loadPictures()
-    const next = list.filter((p) => !ids.includes(p.chat))
-    if (next.length !== list.length) await savePictures(next)
+    for (const file of [sent, made]) {
+      try {
+        const list = await file.load()
+        const next = list.filter((p) => !ids.includes(p.chat))
+        if (next.length !== list.length) await file.save(next)
+      } catch {}
+    }
   }
 
   async function load () {
@@ -401,12 +469,13 @@ export function createAIChatHistory (call) {
     async clear () {
       chats = []
       await save([])
-      await savePictures([])
+      await sent.save([])
+      await made.save([])
     },
     /** The copies kept of a chat's pictures, by picture id. */
     async pictures (id) {
       try {
-        return new Map((await loadPictures()).filter((p) => p.chat === id).map((p) => [p.id, p]))
+        return new Map((await sent.load()).filter((p) => p.chat === id).map((p) => [p.id, p]))
       } catch {
         return new Map()
       }
@@ -414,8 +483,36 @@ export function createAIChatHistory (call) {
     /** Keeps the copies of a question's pictures with its chat. */
     async keepPictures (id, list) {
       try {
-        await savePictures(keepChatPictures(await loadPictures(), id, list))
+        await sent.save(keepChatPictures(await sent.load(), id, list))
       } catch {}
+    },
+    /** The copies kept of the pictures AI Chat made in a chat, by picture id. */
+    async madePictures (id) {
+      try {
+        return new Map((await made.load()).filter((p) => p.chat === id).map((p) => [p.id, p]))
+      } catch {
+        return new Map()
+      }
+    },
+    /** Keeps the copy of a picture AI Chat made ({ id, url, width, height }) with its chat. */
+    async keepMadePicture (id, picture) {
+      try {
+        await made.save(keepMadePicture(await made.load(), id, picture))
+      } catch {}
+    },
+    /**
+     * A picture made in a saved chat from these words, as memory names it
+     * (ai-memory.mjs aiPicturesToShow): its answer's record with its kept
+     * copy as uri, or null when the chat, the picture or the copy is gone.
+     */
+    async madePicture (id, words) {
+      try {
+        const picture = aiChatPictureOf((await load()).find((chat) => chat.id === id), words)
+        const kept = picture ? (await made.load()).find((p) => p.id === picture.id && p.chat === id) : null
+        return kept ? { ...picture, uri: kept.url } : null
+      } catch {
+        return null
+      }
     }
   }
 }

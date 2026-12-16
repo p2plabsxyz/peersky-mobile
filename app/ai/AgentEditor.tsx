@@ -661,7 +661,7 @@ export function AgentEditor ({
               {picker === 'note' && notes === null
                 ? <ActivityIndicator color={colors.muted} style={styles.sheetEmpty} />
                 : (
-                  <ScrollView style={styles.sheetList}>
+                  <ScrollView style={styles.sheetList} keyboardShouldPersistTaps='handled'>
                     {picker === 'note' && (notes || []).map((name) => (
                       <Pressable
                         key={name}

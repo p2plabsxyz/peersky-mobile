@@ -2,7 +2,7 @@ import { AppState, Platform } from 'react-native'
 
 import { RPC_APP_AI_ENGINE } from '../../backend/rpc/commands.mjs'
 import { getIdentityStoragePath, onBackendCall } from '../backend'
-import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from './llama-params.mjs'
+import { RAW_PARAMS, continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from './llama-params.mjs'
 
 // llama.cpp on this phone, through llama.rn (MIT). The mesh runs in the
 // backend and asks for an answer here (RPC_APP_AI_ENGINE), then reads it
@@ -365,8 +365,6 @@ async function opensThinking (ctx: LlamaContext, chat: object) {
 // chat before it as the template writes it, then the answer so far, and
 // the run reads raw tokens. null runs the chat as it is, as for one under a
 // grammar, which a raw prompt would not keep to.
-const RAW_PARAMS = ['n_predict', 'temperature', 'top_p', 'top_k', 'min_p', 'penalty_present', 'penalty_freq', 'penalty_repeat', 'seed']
-
 async function continueFrom (ctx: LlamaContext, run: Run, chat: object) {
   const params = chat as Record<string, unknown>
   const carry = continuation(run.kind, run.body)

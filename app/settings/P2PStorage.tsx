@@ -26,6 +26,7 @@ import { BROWSER_P2P_URL, getHyperDriveListingUrl } from '../browser-shell.mjs'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import CopyIcon from '../../assets/icons/bootstrap/copy.svg'
 import RemoveIcon from '../../assets/icons/bootstrap/x-lg.svg'
+import { hyperErrorText, isDriveNotFoundYet } from '../hyperdrive/drive-errors.mjs'
 import { clearHyperdriveRecents } from '../hyperdrive/recents-store'
 import { viewerUrlFor } from '../hyperdrive/viewer-route.mjs'
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
@@ -107,6 +108,7 @@ type StoragePartId = 'hyper' | 'hyperPrivate' | 'deviceOnly' | 'other'
 type HyperOfflineResponse = {
   ok: boolean
   error?: string
+  code?: string
   warning?: string
   item?: HyperOfflineItem
   items?: HyperOfflineItem[]
@@ -332,7 +334,7 @@ export function P2PStorage ({ downloadOnlyOnWifi, offlineNetworkAllowed, onCallR
         ? { driveKey: item.driveKey, path: item.path, wait: false }
         : { driveKey: item.driveKey, path: item.path }
       const response = await onCallRpc(command, payload) as HyperOfflineResponse
-      if (!response.ok) throw new Error(response.error || t('Unable to update the offline folder.'))
+      if (!response.ok) throw new Error(hyperErrorText(response, t('Unable to update the offline folder.')))
       if (command === RPC_HYPER_OFFLINE_REMOVE) onOfflineFoldersChanged()
       if (mountedRef.current) {
         if (command === RPC_HYPER_OFFLINE_REMOVE) void loadSummary()
@@ -729,7 +731,9 @@ export function P2PStorage ({ downloadOnlyOnWifi, offlineNetworkAllowed, onCallR
                         onPress={() => void runOfflineAction(item, RPC_HYPER_OFFLINE_RESUME)}
                         style={({ pressed }) => [styles.offlineAction, pressed ? styles.buttonPressed : null, activeAction !== null ? styles.disabled : null]}
                       >
-                        <Text style={[styles.clearText, isDark ? darkStyles.actionText : null]}>{isActive ? t('Starting...') : t('Resume')}</Text>
+                        <Text style={[styles.clearText, isDark ? darkStyles.actionText : null]}>
+                          {isActive ? t('Starting...') : isDriveNotFoundYet(item) ? t('Try again') : t('Resume')}
+                        </Text>
                       </Pressable>
                     )}
                     <Pressable
@@ -996,8 +1000,7 @@ function formatOfflineStatus (item: HyperOfflineItem) {
   if (item.status === 'downloading') return t('Downloading for offline use')
   if (item.status === 'waiting-for-wifi') return t('Waiting for Wi-Fi')
   // In the person's language, as Hyperdrive words it, not the backend's English.
-  if (item.status === 'error' && item.code === 'no-peers') return t('Nobody who has this drive is online. Try again when one of them is.')
-  if (item.status === 'error') return item.error || t('Download failed')
+  if (item.status === 'error') return hyperErrorText(item, t('Download failed'))
   return t('Paused')
 }
 

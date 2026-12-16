@@ -11,8 +11,11 @@ export function useSettingsDarkMode () {
 }
 
 // Scrolls the settings page so the view handed in sits at the top, for
-// something that opens under a field, which the keyboard would cover.
-const SettingsRevealContext = createContext<(target: View | null) => void>(() => {})
+// something that opens under a field, which the keyboard would cover. With
+// ifHidden, a view already all on screen stays where it is.
+export type SettingsReveal = (target: View | null, options?: { ifHidden?: boolean }) => void
+
+const SettingsRevealContext = createContext<SettingsReveal>(() => {})
 
 export const SettingsRevealProvider = SettingsRevealContext.Provider
 

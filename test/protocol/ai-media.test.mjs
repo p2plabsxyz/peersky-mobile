@@ -206,8 +206,10 @@ describe('pictures from the person\'s desktops', () => {
         return { png: png(), width: 512, height: 512, model: 'sdxs-512', ms: 2100, seed: 7 }
       }
     }
-    const { jobId, models } = jobs.start({ mesh, prompt: 'a cat in the snow' })
+    const { jobId, models, prompt } = jobs.start({ mesh, prompt: '  a cat   in the snow ' })
     assert.deepEqual(models.map((model) => model.name), ['SDXS 512'])
+    // The words it draws go back, for the app to show and keep it with.
+    assert.equal(prompt, 'a cat in the snow')
     let reply = await jobs.read({ jobId, version: 0, waitMs: 1000 })
     while (!reply.done) reply = await jobs.read({ jobId, version: reply.version, waitMs: 1000 })
     assert.deepEqual(asked, { prompt: 'a cat in the snow' })
@@ -278,7 +280,7 @@ describe('questions with pictures', () => {
   test('the mesh client sends a question with pictures straight to a model that reads them', async () => {
     const mesh = await read('backend/ai/mesh.mjs')
     assert.match(mesh, /const sent = cleanChatMessages\(payload\.messages\)/)
-    assert.match(mesh, /if \(!pictures && \(payload\.search === true \|\| payload\.autoSearch === true\)\)/)
+    assert.match(mesh, /if \(!pictures && \(payload\.search === true \|\| payload\.autoSearch === true \|\| payload\.make === true\)\)/)
     assert.match(mesh, /if \(pictures\) \{\n\s+pump\(running, stream, noted\(request, note\)\)/)
     // Pictures stop with the mesh, and when PeerSky goes to the background.
     assert.match(mesh, /images\.stopAll\('ERR_CLOSED', 'PeerSky went to the background'\)/)

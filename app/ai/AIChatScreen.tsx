@@ -51,11 +51,14 @@ import {
   AI_MAX_PROMPT_CHARS,
   AI_MAX_REQUEST_MESSAGES,
   AI_MAX_REQUEST_TOKENS,
+  AI_PICTURE_WORDS,
   AI_READ_WAIT_MS,
+  AI_REPEAT_CHECK_CHARS,
   AI_VOICE_MAX_TOKENS,
   aiAboutMeAnswer,
   aiAnswerModelIsSmall,
   aiAnswerNote,
+  aiAnswerWords,
   aiChatStaysOwn,
   aiIconHosts,
   aiLinkLabel,
@@ -87,14 +90,16 @@ import {
   sameAIAnswerRow,
   setAIAnswerModel,
   shapeAIMap,
-  stopAIAnswer
+  stopAIAnswer,
+  stopAIRepeat
 } from './ai-chat.mjs'
-import { createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
+import { aiChatTitle, createAIChatId, isIncognitoChat, restoreAIMessages } from './ai-chats.mjs'
 import { aiAsksAboutMe, aiAsksMemory, aiMemoryAbout } from './ai-memory.mjs'
 import { askDevicesMemory } from './ai-memory-devices'
 import { getAIChatHistory, getAIMemory, isAIMemoryOn } from './ai-memory-store'
 import { readAISettings, readAIStatus, saveAISettings } from './ai-setting'
 import { AIMarkdown } from './AIMarkdown'
+import { AI_CHAT_DARK, AI_CHAT_LIGHT, type AIChatColors } from './ai-colors'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import { agentStockWords, newAgentDraft } from './agent-words.mjs'
 import { type Agent, agentCall, type AgentSummary } from './agents-client'
@@ -111,11 +116,11 @@ import { SITE_MAX_TOKENS, asksForSite, publishSiteToHyper, siteOf, siteRecord } 
 import type { AIAvailability, AICallRpc, AIMessage, AIModel, AIPhoneModel, AIRpcReply, AIStatus } from './ai-types'
 import { budgetFor, cleanAttached, KEPT_SIDE, MAX_ATTACHMENTS, messageContent, pictureRefusal, pictureRoom, picturesAgain, planSmaller, scaledSize, textTokens, THUMB_SIDE, unseenNote } from './attachments.mjs'
 import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from './attachments-read'
-import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, shownAttachment } from './AIFiles'
+import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, type ShownFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
 import { reportAIAnswer } from './report-send'
-import { type MadePicture, makePicture, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
+import { type MadePicture, makePicture, newPictureId, pictureCopy, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { ToLatest, useListFollow } from './ListFollow'
 import { isSlowAnswer } from './slow-note.mjs'
 import { VoiceMode, type VoiceTap } from './voice/VoiceMode'
@@ -152,6 +157,11 @@ type AIChatScreenProps = {
   // Counts taps on the Local AI widget: each new one puts the cursor in the
   // message box (index.tsx, the local-ai shortcut).
   focusRequest?: number
+  // Counts reloads of an AI Chat tab (index.tsx reloadBrowserPage): each new
+  // one ends a ghost chat, as a reload does on the desktop.
+  reloadRequest?: number
+  // What the tab is called: the chat's name, or '' for the app's own.
+  onTitleChange?: (title: string) => void
   // Notes an agent made, for P2PMD's Recent notes: the keys it took.
   onAgentNotes?: (notes: Array<{ key: string, name: string }>) => Promise<string[]>
 }
@@ -217,6 +227,32 @@ const chatStore = createAIChatStore()
 // (null for a new one), and what the list said of the agent when it opened.
 type AgentView = { agentId: string, chatId: string | null, nonce: number, summary: AgentSummary }
 const agentViews = new Map<string, AgentView>()
+// A tab's chat while the app runs, past the screen. index.tsx draws the
+// screen for the tab on show only, so going to another tab took the screen
+// down and the answer on its way with it. The answer carries on now, shown or
+// not, and is there when the tab is back: it stops on Stop, a new chat in the
+// tab, the tab closing (forgetAIChatTab), or PeerSky quitting. Shared by the
+// screens drawn for the tab and the answer that fills it (ask), and let go
+// once neither needs it: the chat stays in chatStore.
+type LiveScreen = { messages: (next: AIMessage[]) => void, answering: (on: boolean) => void, web: (on: boolean) => void }
+type LiveChat = {
+  messages: { current: AIMessage[] }
+  modelId: { current: string }
+  chatId: { current: string }
+  run: { current: AnswerRun | null }
+  // When each answer was asked for, for the note that local models take
+  // longer, and the files each question went with, for Try again.
+  askedAt: { current: Map<string, number> }
+  files: { current: Map<string, Attachment[]> }
+  savedAt: { current: number }
+  // How the screen asks the backend, for the tab closing with no screen.
+  call: AICallRpc | null
+  // The screen on show for the tab, if one is: what it draws from.
+  shown: LiveScreen | null
+  // The tab closed: nothing of it is kept in memory any more.
+  gone: boolean
+}
+const liveChats = new Map<string, LiveChat>()
 // The sites' icons the backend fetched, while the app runs: null for a site
 // without one.
 const iconCache = new Map<string, string | null>()
@@ -234,8 +270,85 @@ const SENT_ECHO_MS = 400
 // The widget tap last answered, kept past the screen: it is drawn again for
 // each tab, and must not take the keyboard again for an old tap.
 let focusHandled = 0
+// The reload last answered, kept past the screen in the same way.
+let reloadHandled = 0
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function liveChatOf (key: string): LiveChat {
+  const kept = liveChats.get(key)
+  if (kept) return kept
+  const stored = chatStore.read(key)
+  const live: LiveChat = {
+    messages: { current: (stored ? stored.messages : []) as AIMessage[] },
+    // A new chat starts with the model picked in Settings > Local AI.
+    modelId: { current: stored ? stored.modelId : readAISettings().model },
+    chatId: { current: stored?.chatId || createAIChatId({ incognito: stored?.incognito === true }) },
+    run: { current: null },
+    askedAt: { current: new Map() },
+    files: { current: new Map() },
+    savedAt: { current: 0 },
+    call: null,
+    shown: null,
+    gone: false
+  }
+  liveChats.set(key, live)
+  return live
+}
+
+// No screen shows it and nothing is on its way to it.
+function letGoLiveChat (key: string, live: LiveChat) {
+  if (!live.shown && !live.run.current && liveChats.get(key) === live) liveChats.delete(key)
+}
+
+// Saved among the past chats as it is now, while memory is on, and never
+// an incognito chat.
+function saveLiveChat (live: LiveChat) {
+  const id = live.chatId.current
+  if (!isAIMemoryOn() || isIncognitoChat(id) || live.messages.current.length === 0) return
+  void getAIChatHistory().save({ id, messages: live.messages.current, model: live.modelId.current })
+}
+
+// A picture AI Chat made, kept with its chat as a copy (pictures.ts
+// pictureCopy) while memory is on: the chat opened again shows it.
+async function keepPicture (chatId: string, picture: MadePicture) {
+  const url = await pictureCopy(picture)
+  if (url) await getAIChatHistory().keepMadePicture(chatId, { id: picture.id, url, ...scaledSize(picture.width, picture.height, KEPT_SIDE) })
+}
+
+// An answer stopped on its way: the backend's stream, or the picture one of
+// the person's desktops makes.
+function cancelRun (run: AnswerRun, call: AICallRpc) {
+  run.stopped = true
+  if (run.streamId) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
+  if (run.pictureJob) stopPicture(call, run.pictureJob)
+}
+
+// What came of a stopped answer stays, marked stopped.
+function stoppedAnswer (messages: AIMessage[], answerId: string) {
+  return stopAIAnswer(messages, answerId).map((message: AIMessage) => message.id === answerId ? { ...message, pictureStep: null } : message) as AIMessage[]
+}
+
+/**
+ * A browser tab closed (index.tsx forgetBrowserTabResources): its chat goes
+ * from memory, and an answer still on its way to it stops, as on Stop, and
+ * is saved among the past chats while memory is on.
+ */
+export function forgetAIChatTab (tabId: string) {
+  const live = liveChats.get(tabId)
+  liveChats.delete(tabId)
+  agentViews.delete(tabId)
+  chatStore.forget(tabId)
+  if (!live) return
+  live.gone = true
+  const run = live.run.current
+  if (!run || !live.call) return
+  live.run.current = null
+  cancelRun(run, live.call)
+  live.messages.current = stoppedAnswer(live.messages.current, run.answerId)
+  live.shown?.answering(false)
+  saveLiveChat(live)
+}
 
 /**
  * AI Chat: chat with the models on this phone and the devices in your mesh.
@@ -255,30 +368,27 @@ export function AIChatScreen ({
   pendingQuestion = null,
   onPendingQuestionHandled,
   focusRequest = 0,
+  reloadRequest = 0,
+  onTitleChange,
   onAgentNotes
 }: AIChatScreenProps) {
-  const colors = isDark ? darkColors : lightColors
+  const colors = isDark ? AI_CHAT_DARK : AI_CHAT_LIGHT
   // The screen is drawn again for each tab (index.tsx keys it by tab).
   const conversationKey = tabId || 'ai'
-  const [initial] = useState(() => chatStore.read(conversationKey) || {
-    messages: [],
-    // A new chat starts with the model picked in Settings > Local AI.
-    modelId: readAISettings().model,
-    chatId: createAIChatId(),
-    incognito: false
-  })
-  const [messages, setMessages] = useState<AIMessage[]>(initial.messages as AIMessage[])
-  const messagesRef = useRef<AIMessage[]>(initial.messages as AIMessage[])
-  const [modelId, setModelId] = useState<string>(initial.modelId)
-  const modelIdRef = useRef(initial.modelId)
-  const chatIdRef = useRef<string>(initial.chatId || createAIChatId({ incognito: initial.incognito }))
-  const [incognito, setIncognito] = useState<boolean>(initial.incognito)
+  // The tab's chat, and the answer on its way to it, if one is (liveChats).
+  const [live] = useState(() => liveChatOf(conversationKey))
+  const [messages, setMessages] = useState<AIMessage[]>(live.messages.current)
+  const messagesRef = live.messages
+  const [modelId, setModelId] = useState<string>(live.modelId.current)
+  const modelIdRef = live.modelId
+  const chatIdRef = live.chatId
+  const [incognito, setIncognito] = useState<boolean>(() => isIncognitoChat(live.chatId.current))
   const [status, setStatus] = useState<AIStatus | null>(null)
   // The message box keeps each chat's draft, past a restart too
   // (chat-drafts.mjs): none in an incognito chat, or with memory off, which
   // keep nothing of a chat.
   const draftKeyOf = (id: string, started: boolean) => isAIMemoryOn() && !isIncognitoChat(id) ? aiChatDraftKey(id, { started }) : ''
-  const [composer, setComposer] = useState(() => chatDrafts.get(draftKeyOf(chatIdRef.current, initial.messages.length > 0)))
+  const [composer, setComposer] = useState(() => chatDrafts.get(draftKeyOf(chatIdRef.current, live.messages.current.length > 0)))
   // The message box full screen, and whether its words fill the small one.
   const [fullScreen, setFullScreen] = useState(false)
   const tallWords = useTallWords()
@@ -306,16 +416,16 @@ export function AIChatScreen ({
   // The search box of the list of chats has the focus: the list is the
   // past chats alone, so the box and what it finds sit above the keyboard.
   const [searchFocused, setSearchFocused] = useState(false)
-  const [answering, setAnswering] = useState(false)
+  const [answering, setAnswering] = useState(() => live.run.current !== null)
   // Search the web: on to start with, and as the person last left it.
   const [webSearch, setWebSearch] = useState(() => readAISettings().web)
   const [icons, setIcons] = useState<ReadonlyMap<string, string | null>>(() => new Map(iconCache))
   const [suggestions] = useState(() => pickAISuggestions(4))
-  const runRef = useRef<AnswerRun | null>(null)
+  const runRef = live.run
   const mountedRef = useRef(true)
   // A model picked in this chat's menu. Until then an empty chat follows
   // the one picked in Settings > Local AI, changed there or not.
-  const pickedRef = useRef(initial.messages.length > 0)
+  const pickedRef = useRef(live.messages.current.length > 0)
   // Files waiting in the message box, and a line about any that could not go.
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const attachmentsRef = useRef<Attachment[]>([])
@@ -330,14 +440,14 @@ export function AIChatScreen ({
   const [openedFile, setOpenedFile] = useState<OpenedFile | null>(null)
   const [voiceVisible, setVoiceVisible] = useState(false)
   // The files each question went with, while the app runs, for Try again.
-  const filesRef = useRef(new Map<string, Attachment[]>())
+  const filesRef = live.files
   // Voice mode hears the answer to what it asked as it comes. The last
   // question it asked, and its answer, which a question added to replaces.
   const voiceTapRef = useRef<{ answerId: string, tap: VoiceTap } | null>(null)
   const voiceAskedRef = useRef<{ questionId: string, answerId: string } | null>(null)
   // When each answer was asked for, and a clock while one comes, for the
   // note that local models take longer.
-  const askedAtRef = useRef(new Map<string, number>())
+  const askedAtRef = live.askedAt
   // What an answer's buttons do, as the screen is when one is pressed. An
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
@@ -366,7 +476,7 @@ export function AIChatScreen ({
   // Scrolled up to read, it stays where it is, and a button leads back
   // (ListFollow.tsx).
   const { listRef, away, list } = useListFollow<AIMessage>(answering)
-  const savedAtRef = useRef(0)
+  const savedAtRef = live.savedAt
 
   // The parent builds a new onCallRpc on every render, so effects read it
   // through a ref rather than run again each time.
@@ -375,15 +485,17 @@ export function AIChatScreen ({
   const call = useCallback<AICallRpc>((command, data = {}) => onCallRpcRef.current(command, data), [])
 
   const remember = useCallback((next: AIMessage[]) => {
-    chatStore.write(conversationKey, { messages: next, modelId: modelIdRef.current, chatId: chatIdRef.current, incognito: isIncognitoChat(chatIdRef.current) })
-  }, [conversationKey])
+    if (!live.gone) chatStore.write(conversationKey, { messages: next, modelId: modelIdRef.current, chatId: chatIdRef.current, incognito: isIncognitoChat(chatIdRef.current) })
+  }, [conversationKey, live])
 
+  // Drawn by the screen on show for the tab, which may be a later one than
+  // the screen an answer was asked on.
   const updateMessages = useCallback((update: (current: AIMessage[]) => AIMessage[]) => {
     const next = update(messagesRef.current)
     messagesRef.current = next
     remember(next)
-    if (mountedRef.current) setMessages(next)
-  }, [remember])
+    live.shown?.messages(next)
+  }, [live, remember])
 
   const onAgentNotesRef = useRef(onAgentNotes)
   onAgentNotesRef.current = onAgentNotes
@@ -426,13 +538,12 @@ export function AIChatScreen ({
         const found = reply.ok && Array.isArray(reply.agents) ? (reply.agents as AgentSummary[]).find((agent) => agent.id === agentId) : null
         if (!found || !mountedRef.current) return
         setAgents(reply.agents as AgentSummary[])
-        stop()
         setAgentView({ agentId, chatId, nonce: Date.now(), summary: found })
       })
       return
     }
-    // The plain chat's answer stops, as when its screen is left.
-    stop()
+    // The plain chat's answer carries on, as when the tab is left, and is
+    // there when the chat is opened again from the list.
     setAgentView({ agentId, chatId, nonce: Date.now(), summary })
   }
 
@@ -527,13 +638,7 @@ export function AIChatScreen ({
     )
   }
 
-  // Saved among the past chats as it is now, while memory is on, and never
-  // an incognito chat.
-  const saveChat = useCallback(() => {
-    const id = chatIdRef.current
-    if (!isAIMemoryOn() || isIncognitoChat(id) || messagesRef.current.length === 0) return
-    void getAIChatHistory().save({ id, messages: messagesRef.current, model: modelIdRef.current })
-  }, [])
+  const saveChat = useCallback(() => saveLiveChat(live), [live])
 
   const refreshingRef = useRef(false)
   const refreshAgainRef = useRef(false)
@@ -608,8 +713,6 @@ export function AIChatScreen ({
     }
   }, [refreshStatus])
 
-  // Leaving the app's screen stops an answer still coming: nothing would be
-  // reading it, and the device answering is freed for the next one.
   // The chat's draft as the box changes; an edit is no draft. Drafts kept
   // before a restart come once their file is read.
   const draftKey = draftKeyOf(chatIdRef.current, messages.length > 0)
@@ -624,40 +727,22 @@ export function AIChatScreen ({
     })
   }, [])
 
+  // The screen draws the tab's chat while it is on show. Left for another
+  // tab, an answer on its way carries on, and shows here when the tab is
+  // back, with what came meanwhile.
   useEffect(() => {
     mountedRef.current = true
+    const screen: LiveScreen = { messages: setMessages, answering: setAnswering, web: setWebSearch }
+    live.shown = screen
+    live.call = call
+    setMessages(live.messages.current)
+    setAnswering(live.run.current !== null)
     return () => {
       mountedRef.current = false
-      const run = runRef.current
-      runRef.current = null
-      if (!run) return
-      run.stopped = true
-      if (run.streamId) void onCallRpcRef.current(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
-      if (run.pictureJob) stopPicture(onCallRpcRef.current, run.pictureJob)
-      const next = stopAIAnswer(messagesRef.current, run.answerId) as AIMessage[]
-      messagesRef.current = next
-      remember(next)
-      saveChat()
+      if (live.shown === screen) live.shown = null
+      letGoLiveChat(conversationKey, live)
     }
-  }, [remember, saveChat])
-
-  // Kept on while an answer comes. Locked, iOS stops PeerSky and the answer
-  // with it.
-  useEffect(() => {
-    if (!answering) return
-    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {})
-    return () => { void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {}) }
-  }, [answering])
-
-  // Leaving PeerSky in the middle of an answer: what is written so far is
-  // saved now, since iOS may stop the app before it is back.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && runRef.current) runRef.current.left = true
-      if (state !== 'active' && runRef.current) saveChat()
-    })
-    return () => subscription.remove()
-  }, [saveChat])
+  }, [call, conversationKey, live])
 
   // A tap on the Local AI widget: the message box takes the keyboard, once
   // the screen has it to show.
@@ -668,6 +753,28 @@ export function AIChatScreen ({
     // each time PeerSky comes to the front: the tap would then do nothing.
     setTimeout(() => { if (mountedRef.current) composerRef.current?.focus() }, 350)
   }, [focusRequest, status])
+
+  // A reload of the tab ends a ghost chat, as on the desktop: it was kept
+  // nowhere, and the ghost goes off with it. Any other chat stays.
+  useEffect(() => {
+    if (reloadRequest <= reloadHandled) return
+    reloadHandled = reloadRequest
+    if (isIncognitoChat(chatIdRef.current)) resetChat()
+  }, [reloadRequest])
+
+  // The tab is named after the chat on screen, as the past chats list it,
+  // and after an agent's chat as the agents list it. A new chat, a ghost
+  // chat and an agent's new chat leave it AI Chat, as on the desktop. Said
+  // again after a reload, which names the tab after the app (index.tsx).
+  const shownAgent = agentView ? (agents || []).find((agent) => agent.id === agentView.agentId) || agentView.summary : null
+  const tabTitle = agentView
+    ? shownAgent?.chats.find((chat) => chat.id === agentView.chatId)?.title || ''
+    : incognito ? '' : aiChatTitle(messages)
+  const onTitleChangeRef = useRef(onTitleChange)
+  onTitleChangeRef.current = onTitleChange
+  useEffect(() => {
+    onTitleChangeRef.current?.(tabTitle)
+  }, [tabTitle, reloadRequest])
 
   // A clock while an answer comes, so a slow first word gets its note.
   useEffect(() => {
@@ -725,8 +832,8 @@ export function AIChatScreen ({
   }
 
   function setWeb (on: boolean) {
-    setWebSearch(on)
     saveAISettings({ ...readAISettings(), web: on })
+    live.shown?.web(on)
   }
 
   async function readAnswer (run: AnswerRun) {
@@ -734,6 +841,8 @@ export function AIChatScreen ({
     let failures = 0
     // The web search's last step seen: a read returns as soon as it moves.
     let searchVersion = 0
+    // How much of the answer, words and thinking, was last looked at for a loop.
+    let checkedAt = 0
     while (!run.stopped) {
       let reply: AIRpcReply
       try {
@@ -754,6 +863,19 @@ export function AIChatScreen ({
       // Cleared by a new chat while it was on its way.
       if (!answer) return
       const result = applyAIChatRead(answer, reply, from, { left: run.left }) as { message: AIMessage, next: number, done: boolean, progressed: boolean }
+      // A small model can write the same thing over and over until its
+      // length runs out: it is stopped after the first copy, and the run on
+      // the device with it (stopAIRepeat).
+      const looked = result.message.content.length + result.message.reasoning.length
+      if ((!result.done || result.message.finish === 'length') && looked - checkedAt >= AI_REPEAT_CHECK_CHARS) {
+        checkedAt = looked
+        const repeated = stopAIRepeat(result.message) as AIMessage | null
+        if (repeated) {
+          updateMessages((current) => current.map((message) => message.id === run.answerId ? repeated : message))
+          if (!result.done) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
+          return
+        }
+      }
       updateMessages((current) => current.map((message) => message.id === run.answerId ? result.message : message))
       if (Date.now() - savedAtRef.current > SAVE_WHILE_ANSWERING_MS) {
         savedAtRef.current = Date.now()
@@ -862,7 +984,22 @@ export function AIChatScreen ({
     const step = (next: AIStep) => {
       if (!run.stopped) updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, step: next } as AIMessage : message))
     }
+    // Kept on while it comes, on show or not: locked, iOS stops PeerSky and
+    // the answer with it. Leaving PeerSky in the middle of it, what is
+    // written so far is saved now, since iOS may stop the app before it is
+    // back.
+    const awake = `${KEEP_AWAKE_TAG}-${answerId}`
+    void activateKeepAwakeAsync(awake).catch(() => {})
+    const leaving = AppState.addEventListener('change', (state) => {
+      if (run.stopped) return
+      if (state === 'background') run.left = true
+      if (state !== 'active') saveChat()
+    })
     try {
+      // "Show me the lighthouse picture again": a picture made in an earlier
+      // chat shows here again, from the copy kept with it, and no model is
+      // asked (ai-memory.mjs aiPicturesToShow), as on the desktop.
+      if (fromMemory && await showPictureAgain(run, question, chatId)) return
       // Links in the question: the page at each one is read on this phone,
       // and the answer is from them, with the pages as its sources, in place
       // of a web search for its words (links-read.ts). A link needs the web
@@ -993,6 +1130,9 @@ export function AIChatScreen ({
         ...(linked
           ? { pages: linked.pages, unread: linked.unread }
           : withFiles || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        // One about the past is never searched, and still makes a picture
+        // when it asks for one ("draw the lighthouse picture again").
+        ...(fromMemory && !linked ? { make: true } : {}),
         ...(about ? { about } : {}),
         // Which services to name, after the question, for this answer
         // alone: the web search never sees it (aiAnswerNote). PeerSky's own
@@ -1022,7 +1162,7 @@ export function AIChatScreen ({
       }
       // A picture: one of the person's own desktops makes it, when one can.
       if (reply?.ok && reply.generate === 'image') {
-        await askForPicture(run, question)
+        await askForPicture(run, question, keep ? chatId : '')
         return
       }
       // Audio asked of a model that writes text: PeerSky answers, and
@@ -1053,29 +1193,42 @@ export function AIChatScreen ({
     } catch {
       if (!run.stopped) updateMessages((current) => failAIAnswer(current, answerId, '') as AIMessage[])
     } finally {
+      leaving.remove()
+      void deactivateKeepAwake(awake).catch(() => {})
       if (runRef.current === run) {
         runRef.current = null
-        if (mountedRef.current) setAnswering(false)
+        live.shown?.answering(false)
       }
       askedAtRef.current.delete(answerId)
       const voice = voiceTapRef.current
       if (voice?.answerId === answerId) {
         voiceTapRef.current = null
         const answer = messagesRef.current.find((message) => message.id === answerId)
-        voice.tap.end({ answer: answer?.status === 'done' ? answer.content : '', aborted: run.stopped })
+        // A picture shows small on the voice screen too, which says it is here.
+        const picture = answer?.status === 'done' ? (answer as ChatMessage).picture : null
+        voice.tap.end({
+          answer: answer?.status === 'done' ? answer.content : '',
+          aborted: run.stopped,
+          picture: picture ? { uri: picture.uri, width: picture.width, height: picture.height, prompt: picture.prompt } : null
+        })
       }
       if (chatIdRef.current === chatId) saveChat()
+      letGoLiveChat(conversationKey, live)
     }
   }
 
   // A picture of what the question asks for, made by one of the person's
   // desktops, with how far it is while it comes. It is checked on this
   // phone before it shows (pictures.ts). With no desktop that makes
-  // pictures, the answer says what would.
-  async function askForPicture (run: AnswerRun, question: string) {
+  // pictures, the answer says what would. keepIn: the chat it is kept
+  // with, '' with memory off or in incognito.
+  async function askForPicture (run: AnswerRun, question: string, keepIn: string) {
     const answerId = run.answerId
     const patch = (fields: Partial<ChatMessage>) => updateMessages((current) => current.map((message) => message.id === answerId ? { ...message, ...fields } as AIMessage : message))
     patch({ pictureStep: { phase: 'start', device: '' } })
+    // Asked in voice mode: it says the picture is being made.
+    const voice = voiceTapRef.current
+    if (voice?.answerId === answerId) voice.tap.making?.()
     const outcome = await makePicture({
       call,
       question,
@@ -1088,6 +1241,13 @@ export function AIChatScreen ({
       case 'shown':
         // Labeled as every answer is: "SDXS 512 · On Studio Mac".
         patch({ status: 'done', pictureStep: null, picture: outcome.picture, model: describeAIAnswerLine(outcome.picture.model, { executorName: outcome.picture.device }) })
+        // Kept with its chat, and in memory as its words: opened again,
+        // the chat shows it, and another chat can ask about it or to see
+        // it again, after a restart too.
+        if (keepIn && question.trim()) {
+          void keepPicture(keepIn, outcome.picture)
+          void getAIMemory().add({ appId: 'ai-chat', sessionId: keepIn, prompt: question, answer: AI_PICTURE_WORDS + outcome.picture.prompt, model: outcome.picture.model })
+        }
         return
       case 'refused':
         patch({
@@ -1114,6 +1274,28 @@ export function AIChatScreen ({
       default:
         failAnswer(run, outcome.code)
     }
+  }
+
+  // A picture made before, shown again in this answer from the copy kept
+  // with its chat. This chat keeps a copy of its own, as on the desktop: a
+  // chat deleted takes its pictures with it. False when it is no such ask,
+  // or none of the pictures it may be is kept any more: a model answers
+  // from what memory keeps of them then.
+  async function showPictureAgain (run: AnswerRun, question: string, chatId: string) {
+    for (const made of await getAIMemory().picturesToShow(question) || []) {
+      const kept = await getAIChatHistory().madePicture(made.sessionId, made.words)
+      if (run.stopped) return true
+      if (!kept) continue
+      const picture: MadePicture = { ...kept, id: newPictureId() }
+      const content = t('Here it is again: {prompt}', { prompt: picture.prompt || made.words })
+      updateMessages((current) => current.map((message) => message.id === run.answerId
+        ? { ...message, status: 'done', step: null, content, picture, model: describeAIAnswerLine(picture.model, { executorName: picture.device }) } as AIMessage
+        : message))
+      void getAIChatHistory().keepMadePicture(chatId, { id: picture.id, url: picture.uri, ...scaledSize(picture.width, picture.height, KEPT_SIDE) })
+      void getAIMemory().add({ appId: 'ai-chat', sessionId: chatId, prompt: question, answer: content, model: picture.model })
+      return true
+    }
+    return false
   }
 
   // An answer that could not go on, with the backend's code. Cut off because
@@ -1344,10 +1526,12 @@ export function AIChatScreen ({
   // an edit replaces them.
   function forgetFrom (from: number) {
     const replaced = messagesRef.current.slice(Math.max(0, from))
+    // A picture made is in memory as its words (aiAnswerWords).
     const words = replaced.flatMap((message, at) => {
       const next = replaced[at + 1]
-      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && next.content.trim()
-        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: next.content }]
+      const answer = next ? aiAnswerWords(next) : ''
+      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && answer.trim()
+        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: answer }]
         : []
     })
     if (words.length > 0) void getAIMemory().removeWords(chatIdRef.current, words)
@@ -1430,10 +1614,8 @@ export function AIChatScreen ({
     const run = runRef.current
     if (!run) return
     runRef.current = null
-    run.stopped = true
-    if (run.streamId) void call(RPC_AI_CHAT_CANCEL, { streamId: run.streamId }).catch(() => {})
-    if (run.pictureJob) stopPicture(call, run.pictureJob)
-    updateMessages((current) => stopAIAnswer(current, run.answerId).map((message: AIMessage) => message.id === run.answerId ? { ...message, pictureStep: null } : message) as AIMessage[])
+    cancelRun(run, call)
+    updateMessages((current) => stoppedAnswer(current, run.answerId))
     setAnswering(false)
     saveChat()
   }
@@ -1489,8 +1671,13 @@ export function AIChatScreen ({
   }
 
   // The ghost: a new chat that is not saved and reads no memory, and back.
+  // It stays lit all through a ghost chat; tapped there, it leaves for a new
+  // chat, asking first as New chat does, since the chat is kept nowhere.
   function toggleIncognito () {
-    if (messagesRef.current.length > 0) return
+    if (messagesRef.current.length > 0) {
+      if (incognito) startNewChat()
+      return
+    }
     // Into incognito, what is typed is no draft kept any more.
     if (!incognito) chatDrafts.delete(draftKeyRef.current)
     resetChat({ incognito: !incognito, keepBox: true })
@@ -1530,8 +1717,10 @@ export function AIChatScreen ({
 
   async function showChat (id: string) {
     const chat = await getAIChatHistory().get(id)
-    if (!chat || !mountedRef.current) return
-    resetChat({ id: chat.id, messages: restoreAIMessages(chat.messages) as AIMessage[], model: chat.model })
+    // With the pictures AI Chat made in it, from their copies kept.
+    const made = chat ? await getAIChatHistory().madePictures(chat.id) : null
+    if (!chat || !made || !mountedRef.current) return
+    resetChat({ id: chat.id, messages: restoreAIMessages(chat.messages, made) as AIMessage[], model: chat.model })
   }
 
   function confirmDelete (chat: ChatSummary) {
@@ -1590,7 +1779,6 @@ export function AIChatScreen ({
   const notReady = availability !== 'ready'
   // An agent's chat shows while AI is on, whatever the mesh has just now:
   // it says itself when no model can run it.
-  const shownAgent = agentView ? (agents || []).find((agent) => agent.id === agentView.agentId) || agentView.summary : null
   const agentShown = agentView !== null && shownAgent !== null && availability !== 'off'
   // What this phone could download, while AI is on and has nothing to ask.
   const firstModels = notReady && availability !== 'off' && availability !== 'error' && status?.local?.engine === true
@@ -1819,7 +2007,7 @@ export function AIChatScreen ({
             {pastChats}
           </View>
         )}
-        <ScrollView contentContainerStyle={styles.emptyContent}>
+        <ScrollView contentContainerStyle={styles.emptyContent} keyboardShouldPersistTaps='handled'>
           <AIChatLogo width={64} height={64} />
           <Text style={[styles.emptyTitle, { color: colors.text }]}>{empty.title}</Text>
           <Text style={[styles.emptyBody, { color: colors.muted }]}>{empty.body}</Text>
@@ -1871,8 +2059,9 @@ export function AIChatScreen ({
   // longer, by the same rule as here.
   const voiceAnswer = voiceVisible && voiceTapRef.current ? messages.find((message) => message.id === voiceTapRef.current?.answerId) : undefined
   const voiceSlow = voiceAnswer ? isSlowAnswer(voiceAnswer as ChatMessage, askedAtRef.current.get(voiceAnswer.id), clock) : false
-  // And what it does meanwhile, in the same words as here.
-  const voiceTask = voiceAnswer ? describeAIVoiceStatus(voiceAnswer) : ''
+  // And what it does meanwhile, in the same words as here: a picture says how far it is.
+  const voicePictureStep = voiceAnswer?.status === 'waiting' ? (voiceAnswer as ChatMessage).pictureStep : null
+  const voiceTask = voicePictureStep ? describePictureStep(voicePictureStep) : voiceAnswer ? describeAIVoiceStatus(voiceAnswer) : ''
   // The sources of the answer it shows, until the next question: its [n]
   // open them there too.
   const voiceShown = voiceVisible && voiceAskedRef.current ? messages.find((message) => message.id === voiceAskedRef.current?.answerId) : undefined
@@ -1908,8 +2097,9 @@ export function AIChatScreen ({
             <ChevronRightIcon width={14} height={14} color={colors.muted} style={styles.chevronDown} />
           )}
         </Pressable>
-        {/* Only in a new, empty chat, as on the desktop. */}
-        {empty && (
+        {/* In a new, empty chat, and all through a ghost chat, so it is
+            clear the chat is not kept, as on the desktop. */}
+        {(empty || incognito) && (
           <Pressable
             accessibilityLabel={incognito ? t('Leave incognito') : t('Incognito chat')}
             accessibilityRole='switch'
@@ -2024,6 +2214,7 @@ export function AIChatScreen ({
                   split={describeAISplit((item as ChatMessage).split)}
                   thinkingOpen={openThinking.has(item.id)}
                   where={describeAIAnswerLine(item.model, item.route, devices, { tablet })}
+                  onOpenPicture={setOpenedFile}
                   onOpenSettings={() => rowActionsRef.current.onOpenSettings()}
                   onOpenUrl={openUrlFromRow}
                   onPublishSite={(title) => rowActionsRef.current.publishSite(item.id, title)}
@@ -2281,7 +2472,7 @@ export function AIChatScreen ({
                 <Text style={[styles.sheetClose, { color: colors.muted }]}>{t('Close')}</Text>
               </Pressable>
             </View>
-            <ScrollView style={styles.sheetList}>
+            <ScrollView style={styles.sheetList} keyboardShouldPersistTaps='handled'>
               <Pressable
                 accessibilityRole='radio'
                 accessibilityState={{ selected: selectedModelId === AI_AUTOMATIC }}
@@ -2344,7 +2535,7 @@ function formatChatTime (ms: number) {
   }
 }
 
-type ChatColors = typeof lightColors
+type ChatColors = AIChatColors
 
 // An answer with no web search has no sources: the same empty list every
 // time, so its Markdown is not drawn again for a new one.
@@ -2371,6 +2562,7 @@ const AnswerBubble = memo(function AnswerBubble ({
   split,
   thinkingOpen,
   where,
+  onOpenPicture,
   onOpenSettings,
   onOpenUrl,
   onPublishSite,
@@ -2397,6 +2589,8 @@ const AnswerBubble = memo(function AnswerBubble ({
   thinkingOpen: boolean
   // The model that answered and where it ran, once the mesh says.
   where: string
+  // The picture it made, bigger over the chat (AIFiles.tsx).
+  onOpenPicture: (opened: OpenedFile) => void
   onOpenSettings: () => void
   onOpenUrl: (url: string) => void
   onPublishSite: (title: string) => Promise<string>
@@ -2413,15 +2607,18 @@ const AnswerBubble = memo(function AnswerBubble ({
   const searchNote = describeAISearchNote(search)
   const sources = answerSources(search)
   // Still coming, or cut off before its end (stopped, the device went
-  // away, or it hit the length limit): what the model opened and never
-  // closed is closed for it, so a cut answer shows no "**" either.
-  const streaming = message.status !== 'done' || message.finish === 'length'
+  // away, it hit the length limit or kept repeating itself): what the model
+  // opened and never closed is closed for it, so a cut answer shows no "**"
+  // either.
+  const cut = message.finish === 'length' || message.finish === 'repeat'
+  const streaming = message.status !== 'done' || cut
   const pictureStep = message.pictureStep && message.status === 'waiting' ? message.pictureStep : null
   const picture = message.picture || null
+  const pictureRef = useRef<View>(null)
   const [saveNote, setSaveNote] = useState('')
   const markdownColors = useMemo(() => ({ text: colors.text, muted: colors.muted, accent: colors.accent, accentSoft: colors.accentSoft, border: colors.border, code: colors.code }), [colors])
   // A site in a finished answer shows under it (site.mjs).
-  const site = useMemo(() => message.status === 'done' && message.finish !== 'length' ? siteOf(message.content) : null, [message.status, message.finish, message.content])
+  const site = useMemo(() => message.status === 'done' && !cut ? siteOf(message.content) : null, [message.status, cut, message.content])
 
   return (
     <View style={styles.messageRow}>
@@ -2431,15 +2628,32 @@ const AnswerBubble = memo(function AnswerBubble ({
           out of the bubble. A short wait stays small, and a longer one
           grows to fit its status line. */}
       <View style={[styles.bubble, styles.answerBubble, message.content !== '' || search || message.map || picture || pictureStep ? styles.answerBubbleWide : message.status === 'waiting' ? styles.answerBubbleWaiting : null, { backgroundColor: colors.peerBubble }]}>
-        {picture && (
+        {/* A chat opened again whose picture's copy is no longer kept (the
+            oldest go when they no longer fit): what it showed. */}
+        {picture && !picture.uri && (
           <View style={styles.picture}>
-            <Image
-              accessibilityLabel={picture.prompt}
-              accessibilityIgnoresInvertColors
-              resizeMode='contain'
-              source={{ uri: picture.uri }}
-              style={[styles.pictureImage, { aspectRatio: picture.width > 0 && picture.height > 0 ? picture.width / picture.height : 1 }]}
-            />
+            {picture.prompt !== '' && <Text style={[styles.note, { color: colors.text }]}>{picture.prompt}</Text>}
+            <Text style={[styles.note, { color: colors.muted }]}>{t('Only its name is kept with the chat.')}</Text>
+          </View>
+        )}
+        {picture && picture.uri !== '' && (
+          <View style={styles.picture}>
+            {/* Tapped, it opens over the chat to pinch to zoom, with Save,
+                as on the desktop. */}
+            <Pressable
+              ref={pictureRef}
+              accessibilityLabel={t('Open {name}', { name: picture.prompt || t('Picture') })}
+              accessibilityRole='button'
+              onPress={() => onOpenPicture({ file: madePictureFile(picture), from: pictureRef, save: async () => (await savePicture(picture))?.message || '' })}
+              style={({ pressed }) => (pressed ? styles.pressed : null)}
+            >
+              <Image
+                accessibilityIgnoresInvertColors
+                resizeMode='contain'
+                source={{ uri: picture.uri }}
+                style={[styles.pictureImage, { aspectRatio: picture.width > 0 && picture.height > 0 ? picture.width / picture.height : 1 }]}
+              />
+            </Pressable>
             <View style={styles.pictureBar}>
               <Text numberOfLines={1} style={[styles.note, styles.pictureCaption, { color: colors.muted }]}>
                 {picture.ms > 0 ? `${Math.max(1, Math.round(picture.ms / 1000))} s` : ''}
@@ -2564,6 +2778,18 @@ const AnswerBubble = memo(function AnswerBubble ({
           // The most one answer may be, counting the thinking too.
           <Text style={[styles.note, { color: colors.muted }]}>{t('This answer hit the length limit.')}</Text>
         )}
+        {message.status === 'done' && message.finish === 'repeat' && (
+          // Stopped for writing the same thing over and over: what came
+          // before stays, and with no words to ask again under, the way to.
+          <View style={styles.stoppedRow}>
+            <Text style={[styles.note, { color: colors.muted }]}>{t('Stopped: the model kept repeating itself.')}</Text>
+            {message.content === '' && isLast && canAsk && (
+              <Pressable accessibilityRole='button' hitSlop={8} onPress={onRetry}>
+                <Text style={[styles.retry, styles.stoppedRetry, { color: colors.accent }]}>{t('Try again')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
         {message.status === 'error' && (
           <View style={styles.errorBlock}>
             <Text style={[styles.note, { color: colors.danger }]}>{describeAIError(message.error, message.reason, message)}</Text>
@@ -2582,6 +2808,18 @@ const AnswerBubble = memo(function AnswerBubble ({
     </View>
   )
 }, sameAIAnswerRow)
+
+// A picture AI Chat made, as the picture view shows it: named for what it
+// was asked for, with the model and how long it took under it, as on the
+// desktop (media.js pictureCaption).
+function madePictureFile (picture: MadePicture): ShownFile {
+  return {
+    name: picture.prompt || t('Picture'),
+    kind: 'image',
+    meta: [picture.model, picture.ms > 0 ? `${Math.max(1, Math.round(picture.ms / 1000))} s` : ''].filter(Boolean).join(' · '),
+    read: { id: '', name: picture.prompt, kind: 'image', dataUrl: picture.uri, width: picture.width, height: picture.height }
+  }
+}
 
 // How far a picture is: "Generating… step 3 of 8 · Studio".
 function describePictureStep (step: PictureStep) {
@@ -2665,38 +2903,6 @@ function describeNotice (availability: AIAvailability, status: AIStatus | null) 
     default:
       return describeAIError(status?.code)
   }
-}
-
-// Matched to PeerChat and the browser shell (browser-appearance.mjs), so the
-// app's page and the bars around it read as one.
-const darkColors = {
-  background: '#18181b',
-  surface: '#23252c',
-  input: '#2d3039',
-  border: '#3d414d',
-  text: '#f2f3f7',
-  muted: '#9ca2b2',
-  accent: '#62a5ff',
-  accentSoft: '#243b5c',
-  danger: '#ff8278',
-  selfBubble: '#234b78',
-  peerBubble: '#2c2f38',
-  code: '#1f2128'
-}
-
-const lightColors = {
-  background: '#f5f8ff',
-  surface: '#ffffff',
-  input: '#f0f2f5',
-  border: '#d8dce5',
-  text: '#171a21',
-  muted: '#687083',
-  accent: '#1f6fd1',
-  accentSoft: '#e5f0ff',
-  danger: '#c43d35',
-  selfBubble: '#dcecff',
-  peerBubble: '#eceef2',
-  code: '#e2e5eb'
 }
 
 const styles = StyleSheet.create({

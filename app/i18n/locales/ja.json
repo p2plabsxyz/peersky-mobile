@@ -520,7 +520,7 @@
   "Image attachment": "画像の添付ファイル",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "PeerSky Desktopの「Receive here」で、このリンクを貼り付けるかスキャンしてください。",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "相手のスマートフォンの「別のデバイスと同期」で「コードをスキャン」をタップし、ここに向けてください。",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "グループでは、ヌード、暴力、流血を含む画像は送信前に拒否され、アダルトサイトへのリンクはブロックされ、テキストは嫌がらせや差別的な言葉についてフィルタされます。グループを作った人が、これらのチェックのどれを残すかを選びます。誰もが最初に参加するルームである P2P Republic では、すべてのチェックが常にオンです。プロフィール画像とグループの画像は常にチェックされます。届いた時点で露骨、暴力的、または残虐な内容のように見える画像は、どのチャットでも警告で隠されます。詐欺のように見えるリンクには警告が表示されます。これはすべてあなたのスマートフォン上で行われ、その内容が私たちに送られることはありません。",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "グループでは、ヌード、暴力、流血を含む画像は送信前に拒否され、アダルトサイトへのリンクはブロックされ、テキストは嫌がらせや差別的な言葉についてフィルタされます。グループを作った人が、これらのチェックのどれを残すかを選びます。誰もが最初に参加するルームである P2P Republic では、すべてのチェックが常にオンです。プロフィール画像とグループの画像は常にチェックされます。届いた時点で露骨、暴力的、または残虐な内容のように見える画像は、どのチャットでも警告で隠されます。詐欺のように見えるリンクには警告が表示されます。これはすべてあなたのスマートフォン上で行われ、その内容が私たちに送られることはありません。児童の性的搾取はすべてのグループでブロックされ、誰もオフにできません。",
   "Inactive tab closed": "非アクティブなタブを閉じました",
   "Inactive tabs ({count})": "非アクティブなタブ（{count}）",
   "Incognito needs a newer WebView": "シークレットタブには新しいWebViewが必要です",
@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "そのデバイスでこのコードをスキャンするか、貼り付けてください。",
   "Scan this on the other phone": "相手のスマートフォンでこのコードをスキャンしてください",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "PeerChatのコードをスキャンします。人のコードならその人にメッセージリクエストが届き、ルームのコードならルームに参加します",
-  "Scrolls to the newest message": "最新のメッセージまでスクロールします",
   "Search": "検索",
   "Search P2P sites by title": "P2Pサイトをタイトルで検索",
   "Name or search URL": "名前または検索URL",
@@ -1241,6 +1240,7 @@
   "Stop loading page": "ページの読み込みを中止",
   "Stop sending": "送信を停止",
   "Stopped": "停止しました",
+  "Stopped: the model kept repeating itself.": "停止しました：モデルが同じ内容を繰り返していました。",
   "Stored note data": "保存されたノートのデータ",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "このデバイスにのみ保存されています。同期されることはありません。「設定」>「デバイスをリンク」でバックアップを作っておけば、このスマートフォンを紛失してもコピーが残ります。",
   "Suggest another name": "別の名前を提案",
@@ -1904,11 +1904,9 @@
   "Movies": "映画",
   "No date": "日付なし",
   "No dates found, so these are in name order.": "日付が見つからなかったため、名前順に並んでいます。",
-  "No one is sharing this drive right now": "現在このドライブを共有している人はいません",
   "No photos or videos here": "ここには写真も動画もありません",
   "No videos here": "ここには動画がありません",
   "Nobody who has it answered. Try again in a moment.": "持っている人からの応答がありませんでした。しばらくしてからもう一度お試しください。",
-  "Nobody who has this drive is online. Try again when one of them is.": "このドライブを持っている人は誰もオンラインではありません。誰かがオンラインになったらもう一度お試しください。",
   "Nothing here": "何もありません",
   "Nothing matches \"{query}\"": "「{query}」に一致するものはありません",
   "Only the devices it belongs to can open it.": "所有しているデバイスだけが開けます。",
@@ -1958,6 +1956,7 @@
   "Specials": "スペシャル",
   "Start over": "最初から",
   "Still looking for someone who has this drive.": "このドライブを持っている人を探しています。",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは表示されるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。",
   "Stop slideshow": "スライドショーを停止",
   "Storage used": "使用済みストレージ",
   "Subtitles": "字幕",
@@ -2392,6 +2391,8 @@
   "That was not understood. Try again.": "聞き取れませんでした。もう一度お試しください。",
   "The microphone did not start.": "マイクを開始できませんでした。",
   "The picture could not be checked on this phone, so it was not shown.": "この電話で画像を確認できなかったため、表示しませんでした。",
+  "The picture could not be made.": "画像を生成できませんでした。",
+  "The picture is ready in the chat.": "画像ができました。チャットにあります。",
   "The picture could not be checked on this device, so it was not shown.": "このデバイスで画像を確認できなかったため、表示しませんでした。",
   "The voice did not load. Answers are shown here instead.": "音声を読み込めませんでした。代わりに回答をここに表示します。",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "このモデルはテキストしか読めないため、画像は見えません。画像を読めるモデルを選ぶか、画像を外してください。",
@@ -2493,6 +2494,7 @@
   "{device} is not answering. Still trying.": "{device} が応答しません。引き続き試しています。",
   "A device is not answering. Still trying.": "デバイスが応答しません。引き続き試しています。",
   "Here is what you told me about yourself in earlier chats:": "以前のチャットでご自身について教えてくださったことです:",
+  "Here it is again: {prompt}": "もう一度お見せします：{prompt}",
   "A table": "表",
   "Add a file": "ファイルを追加",
   "Add a link": "リンクを追加",
@@ -2629,6 +2631,7 @@
   "It stopped before it finished.": "完了する前に停止しました。",
   "Made from your chat. Check it, then save.": "チャットから作成しました。確認してから保存してください。",
   "Making the note {name}": "ノート「{name}」を作成しています",
+  "Making the picture.": "画像を生成しています。",
   "No model could write a draft now. Fill it in, then save.": "今は下書きを書けるモデルがありません。入力してから保存してください。",
   "Opening {host}": "{host} を開いています",
   "Or type an emoji": "または絵文字を入力",
@@ -2682,5 +2685,16 @@
   "Show more": "さらに表示",
   "Showing {shown} of {count}": "{count} 件中 {shown} 件を表示",
   "It shows again if it connects.": "接続すると、また表示されます。",
-  "Run": "実行"
+  "Run": "実行",
+  "{count} hours ago": {
+    "other": "{count}時間前"
+  },
+  "{count} months ago": {
+    "other": "{count}か月前"
+  },
+  "{count} years ago": {
+    "other": "{count}年前"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。"
 }

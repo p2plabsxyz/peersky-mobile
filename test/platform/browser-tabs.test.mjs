@@ -15,6 +15,7 @@ import {
   INACTIVE_BROWSER_TAB_AFTER_MS,
   isCurrentBrowserTabEntry,
   isInactiveBrowserTab,
+  isUntouchedHomeTab,
   MAX_BROWSER_TITLE_LENGTH,
   MAX_BROWSER_TABS,
   MAX_RECENTLY_CLOSED_TABS,
@@ -222,6 +223,41 @@ describe('browser tab state helpers', () => {
     }))
     assert.deepEqual(restored.tabs[0].history.map((entry) => entry.url), ['peersky://p2p/ai-chat/', 'peersky://p2p/ai-chat/', 'peersky://p2p/ai-chat/'])
     assert.deepEqual(restored.tabs[0].history[0].source, { kind: 'app', app: 'ai' })
+  })
+
+  // An AI Chat tab is named after its chat while the app runs. Saved, it is
+  // AI Chat again: it opens on a new chat after a restart, and the chat's
+  // words stay out of the plain session file, as the chats are locked.
+  test('an AI Chat tab named after its chat is saved as AI Chat, and a PeerChat tab keeps its room', () => {
+    let state = createBrowserTabsState()
+    state = updateBrowserTabState(state, state.activeTabId, {
+      title: 'Why is the sky blue?',
+      history: [{ url: 'peersky://p2p/ai-chat/', source: { kind: 'app', app: 'ai' } }],
+      historyIndex: 0
+    })
+    state = addBrowserTabState(state)
+    state = updateBrowserTabState(state, state.activeTabId, {
+      title: 'Hiking club',
+      history: [{ url: 'peersky://p2p/chat/', source: { kind: 'app', app: 'peerchat' } }],
+      historyIndex: 0
+    })
+    const saved = serializeBrowserTabsState(state)
+    assert.equal(saved.includes('Why is the sky blue?'), false)
+    const restored = restoreBrowserTabsState(saved)
+    assert.deepEqual(restored.tabs.map((tab) => tab.title), ['AI Chat', 'Hiking club'])
+    // Recently closed keeps it the same way.
+    const closed = snapshotClosedBrowserTab({ ...state.tabs[0], title: 'Why is the sky blue?' }, 1)
+    assert.equal(closed.title, 'AI Chat')
+    // Away from AI Chat, the tab keeps the page's own title.
+    const away = updateBrowserTabState(state, state.tabs[0].id, {
+      title: 'Example Domain',
+      history: [
+        { url: 'peersky://p2p/ai-chat/', source: { kind: 'app', app: 'ai' } },
+        { url: 'https://example.com/', source: { kind: 'web', uri: 'https://example.com/' } }
+      ],
+      historyIndex: 1
+    })
+    assert.equal(restoreBrowserTabsState(serializeBrowserTabsState(away)).tabs[0].title, 'Example Domain')
   })
 
   // A tab left on the Holesail check in a debug build must not reopen the
@@ -583,9 +619,23 @@ describe('tab order', () => {
   test('the tab screen opens scrolled to the active tab', async () => {
     const { readFile } = await import('node:fs/promises')
     const screen = await readFile(new URL('../../app/tabs/BrowserTabsScreen.tsx', import.meta.url), 'utf8')
-    assert.match(screen, /const activeRow = activeIndex < 0 \? 0 : isList \? activeIndex : Math\.floor\(activeIndex \/ 2\)/)
     assert.match(screen, /onLayout=\{scrollToActiveTab\}/)
-    assert.match(screen, /scrollToIndex\(\{ index: activeRow, viewPosition: 0\.5, animated: false \}\)/)
+    assert.match(screen, /list\.scrollToIndex\(\{ index: row, viewPosition: 0\.5, animated: false \}\)/)
+  })
+
+  // A retry ran a moment later with the row it first asked for. The list
+  // could be shorter by then, and on Android that closed the app.
+  test('a retry finds the row in the list as it is then', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const screen = await readFile(new URL('../../app/tabs/BrowserTabsScreen.tsx', import.meta.url), 'utf8')
+    assert.match(screen, /getActiveTabScrollRow\(\{\s*items: Array\.from\(list\.props\.data \?\? \[\]\),\s*columns: list\.props\.numColumns \?\? 1\s*\}\)/)
+    const failed = screen.slice(screen.indexOf('onScrollToIndexFailed'), screen.indexOf('keyExtractor'))
+    assert.match(failed, /scrollRetryRef\.current = setTimeout\(\(\) => \{\s*scrollRetryRef\.current = null\s*scrollToActiveRow\(\)\s*\}, 60\)/)
+    assert.doesNotMatch(failed, /scrollToIndex\(\{ index[,: ]/)
+    assert.equal((screen.match(/\.scrollToIndex\(/g) || []).length, 1)
+    // A retry still waiting when the screen closes is dropped.
+    assert.match(screen, /if \(visible\) return\s*scrolledToActiveRef\.current = false\s*cancelScrollRetry\(\)/)
+    assert.match(screen, /useEffect\(\(\) => cancelScrollRetry, \[\]\)/)
   })
 })
 
@@ -634,6 +684,55 @@ describe('recently closed tabs', () => {
     assert.equal(undone.activeTabId, 'tab-3')
     // Neither is saved: they are for straight after closing.
     assert.equal(parseRecentlyClosedBrowserTabs(serializeRecentlyClosedBrowserTabs([snapshot]))[0].index, undefined)
+  })
+
+  // Closing the last tab in the tab list showed a list with one empty new
+  // tab. It goes to the home page now, and Undo there brings the tabs back
+  // in place of that empty tab instead of beside it.
+  test('undo after closing every tab takes the place of the empty tab left', () => {
+    let state = withPages(createBrowserTabsState(), 'tab-1', ['https://a.example/'], 'A')
+    state = withPages(addBrowserTabState(state), 'tab-2', ['https://b.example/'], 'B')
+    const snapshots = [
+      snapshotClosedBrowserTab(state.tabs[0], 7, { index: 0, wasActive: false }),
+      snapshotClosedBrowserTab(state.tabs[1], 8, { index: 1, wasActive: true })
+    ]
+    state = closeBrowserTabsState(state, ['tab-1', 'tab-2'])
+    assert.equal(state.tabs.length, 1)
+    const emptyTabId = state.activeTabId
+    assert.equal(isUntouchedHomeTab(getActiveBrowserTab(state)), true)
+
+    for (const snapshot of snapshots) {
+      state = reopenClosedBrowserTabState(state, snapshot, 9, { restorePlace: true, replacing: emptyTabId })
+    }
+    assert.deepEqual(state.tabs.map((tab) => tab.title), ['A', 'B'])
+    assert.equal(getActiveBrowserTab(state).title, 'B')
+
+    // One the person has used since stays, and so does any other tab.
+    let used = closeBrowserTabState(withPages(createBrowserTabsState(), 'tab-1', ['https://a.example/'], 'A'), 'tab-1')
+    used = withPages(used, used.activeTabId, ['https://c.example/'], 'C')
+    const kept = reopenClosedBrowserTabState(used, snapshots[0], 9, { restorePlace: true, replacing: used.activeTabId })
+    assert.deepEqual(kept.tabs.map((tab) => tab.title), ['A', 'C'])
+    const other = addBrowserTabState(createBrowserTabsState())
+    const beside = reopenClosedBrowserTabState(other, snapshots[0], 9, { restorePlace: true, replacing: 'tab-1' })
+    assert.equal(beside.tabs.length, 3)
+  })
+
+  test('only a tab that never left home is untouched', () => {
+    const state = addBrowserTabState(createBrowserTabsState(), { incognito: true })
+    assert.equal(isUntouchedHomeTab(state.tabs[0]), true)
+    assert.equal(isUntouchedHomeTab(state.tabs[1]), false)
+    assert.equal(isUntouchedHomeTab(withPages(state, 'tab-1', ['https://a.example/']).tabs[0]), false)
+    assert.equal(isUntouchedHomeTab(undefined), false)
+  })
+
+  test('the tab list hands closing every tab to the app, which shows the home page with Undo', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+    assert.match(app, /onCloseTab=\{onBrowserTabsScreenCloseTab\}/)
+    assert.match(app, /onCloseTabs=\{onBrowserTabsScreenCloseTabs\}/)
+    const show = app.slice(app.indexOf('function showHomeAfterClosingEveryTab ('), app.indexOf('function onBrowserReopenClosedTabs ('))
+    assert.match(show, /setBrowserTabsVisible\(false\)/)
+    assert.match(show, /onAction: \(\) => onBrowserReopenClosedTabs\(keys, emptyTabId\)/)
   })
 
   test('a private tab and a tab that never left home are not kept, and the list is bounded', () => {

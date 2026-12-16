@@ -65,6 +65,8 @@ test('it credits the lists, models and media the app carries', async () => {
     'emojilib',
     'StevenBlack/hosts',
     'List of offensive words',
+    'LDNOOBW',
+    'Toxicity-200',
     'PeerChat sounds',
     'Start page wallpaper',
     'GeoNames'

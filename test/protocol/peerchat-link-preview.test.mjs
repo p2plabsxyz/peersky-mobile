@@ -43,6 +43,22 @@ function htmlResponse (body, { status = 200, contentType = 'text/html' } = {}) {
   }
 }
 
+// A page that comes in pieces, each one made when it is asked for.
+function streamedResponse (pull, { contentType = 'text/html', headers = {} } = {}) {
+  return {
+    ok: true,
+    status: 200,
+    url: 'https://example.com/',
+    headers: {
+      get (name) {
+        const key = name.toLowerCase()
+        return key === 'content-type' ? contentType : (headers[key] ?? null)
+      }
+    },
+    body: new ReadableStream({ pull }, { highWaterMark: 0 })
+  }
+}
+
 describe('extractFirstHttpUrl', () => {
   it('returns the first http(s) URL in a message', () => {
     assert.equal(
@@ -231,17 +247,121 @@ describe('resolveLinkPreview', () => {
     assert.equal(preview, null)
   })
 
-  it('rejects a response whose declared size exceeds the cap', async () => {
-    const response = htmlResponse(HTML)
-    response.headers.get = (name) => {
-      if (name === 'content-type') return 'text/html'
-      if (name === 'content-length') return String(300 * 1024)
-      return null
-    }
+  it('reads a page bigger than the cap only to the end of its head', async () => {
+    let pieces = 0
     const preview = await resolveLinkPreview('https://example.com/', {
-      fetchFn: stubFetch(() => response)
+      fetchFn: stubFetch(() => streamedResponse((controller) => {
+        pieces++
+        controller.enqueue(new TextEncoder().encode(pieces === 1
+          ? '<html><head><title>Short</title></head><body>'
+          : 'x'.repeat(64 * 1024)))
+      }, { headers: { 'content-length': String(3 * 1024 * 1024) } }))
     })
-    assert.equal(preview, null)
+    assert.equal(preview.title, 'Short')
+    assert.equal(pieces, 1, 'read on past the head')
+  })
+
+  it('finds the title after a big inline script in the head', async () => {
+    // A big video site's page has about 900 KB of script before its title.
+    const page = `<!doctype html><html><head><script>var data = "${'x'.repeat(900 * 1024)}";</script>` +
+      '<title>Video - Site</title><meta property="og:title" content="Video">' +
+      `<meta name="description" content="What it shows"></head><body>${'y'.repeat(300 * 1024)}</body></html>`
+    const bytes = new TextEncoder().encode(page)
+    let served = 0
+    const preview = await resolveLinkPreview('https://example.com/watch', {
+      // In pieces, as a network gives it.
+      fetchFn: stubFetch(() => streamedResponse((controller) => {
+        if (served >= bytes.byteLength) return controller.close()
+        controller.enqueue(bytes.subarray(served, served + 16 * 1024))
+        served += 16 * 1024
+      }))
+    })
+    assert.equal(preview.title, 'Video')
+    assert.equal(preview.description, 'What it shows')
+  })
+
+  it('reads no more than maxBytes of a head that never ends', async () => {
+    let served = 0
+    const preview = await resolveLinkPreview('https://example.com/', {
+      maxBytes: 100 * 1024,
+      fetchFn: stubFetch(() => streamedResponse((controller) => {
+        const piece = new TextEncoder().encode(served === 0
+          ? '<html><head><title>Endless</title><script>'
+          : 'x'.repeat(16 * 1024))
+        served += piece.byteLength
+        controller.enqueue(piece)
+      }))
+    })
+    assert.equal(preview.title, 'Endless')
+    assert.ok(served <= 116 * 1024, `read ${served} bytes`)
+  })
+
+  it('leaves out tags inside scripts, styles and comments', async () => {
+    const page = '<html><head><script>var a = \'<meta property="og:title" content="Wrong">\', ' +
+      'b = "</head><title>Wrong</title>";</script><style>/* <title>Wrong</title> */</style>' +
+      '<!-- <meta name="description" content="Wrong"> --><title>Right</title>' +
+      '<meta name="description" content="Also right"></head><body></body></html>'
+    const preview = await resolveLinkPreview('https://example.com/', {
+      fetchFn: stubFetch(() => htmlResponse(page))
+    })
+    assert.equal(preview.title, 'Right')
+    assert.equal(preview.description, 'Also right')
+  })
+
+  it('reads attributes however they are quoted', async () => {
+    const page = '<html><head><meta property=og:title content="Don\'t stop">' +
+      '<meta name=\'description\' content=\'Say "hi" > now\'></head></html>'
+    const preview = await resolveLinkPreview('https://example.com/', {
+      fetchFn: stubFetch(() => htmlResponse(page))
+    })
+    assert.equal(preview.title, "Don't stop")
+    assert.equal(preview.description, 'Say "hi" > now')
+  })
+
+  it('reads the page in the charset its Content-Type names', async () => {
+    const latin1 = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0))
+    const preview = await resolveLinkPreview('https://example.com/', {
+      fetchFn: stubFetch(() => streamedResponse((controller) => {
+        controller.enqueue(latin1('<html><head><title>Caf\u00e9 cr\u00e8me</title></head></html>'))
+        controller.close()
+      }, { contentType: 'text/html; charset=windows-1252' }))
+    })
+    assert.equal(preview.title, 'Caf\u00e9 cr\u00e8me')
+  })
+
+  it('reads a head of any shape in one pass', async () => {
+    // A page can send 2 MB of tags that never end, quotes never closed,
+    // titles never closed or a title full of "<". Matched again from each
+    // "<meta" or "<title", 256 KB of one took seconds; read a tag at a time,
+    // each costs what its size does.
+    const shapes = [
+      (size) => '<meta a'.repeat(size / 8),
+      (size) => '<meta "'.repeat(size / 8),
+      (size) => '<title>'.repeat(size / 8),
+      (size) => `<title>${'<'.repeat(size)}</title>`
+    ]
+    const timed = async (page) => {
+      const started = performance.now()
+      await resolveLinkPreview('https://example.com/', { fetchFn: stubFetch(() => htmlResponse(page)) })
+      return performance.now() - started
+    }
+    for (const shape of shapes) {
+      const quarter = await timed(shape(64 * 1024))
+      const whole = await timed(shape(256 * 1024))
+      // Quick is fine on any machine. A slow one still grows with the page:
+      // about 4 times for 4 times the page, never 16.
+      if (whole > 400) assert.ok(whole < quarter * 8, `${Math.round(whole)} ms, a quarter of it ${Math.round(quarter)} ms`)
+    }
+  })
+
+  it('ends a tag whose value has an apostrophe and no quotes, as a browser does', async () => {
+    // A quote opens a value only after "=": this one is a letter of it.
+    const page = "<html><head><meta name=keywords content=rock'n'roll's>" +
+      '<meta name=description content="After it"></head></html>'
+    const preview = await resolveLinkPreview('https://example.com/', {
+      fetchFn: stubFetch(() => htmlResponse(page))
+    })
+    assert.equal(preview.description, 'After it')
   })
 
   it('returns null on non-2xx responses', async () => {
@@ -391,6 +511,18 @@ describe('resolveLinkPreview on the phone\'s own fetcher', () => {
         res.statusCode = route.redirect ? 302 : 200
         res.headers = route.redirect ? { location: route.redirect } : { 'content-type': 'text/html; charset=utf-8' }
         onresponse(res)
+        if (route.pieces) {
+          // One piece at a time, until the reader stops the request.
+          let destroyed = false
+          req.destroy = () => { destroyed = true }
+          const next = () => {
+            if (destroyed || route.sent === route.pieces.length) return destroyed || res.emit('end')
+            res.emit('data', Buffer.from(route.pieces[route.sent++]))
+            setImmediate(next)
+          }
+          route.sent = 0
+          return next()
+        }
         if (route.body) res.emit('data', Buffer.from(route.body))
         res.emit('end')
       })
@@ -403,6 +535,16 @@ describe('resolveLinkPreview on the phone\'s own fetcher', () => {
     const { network } = fakeNetwork({ 'https://example.com/': { body: HTML } })
     const preview = await resolveLinkPreview('https://example.com/', { network, lookup: lookupFrom() })
     assert.equal(preview.title, 'Og Title')
+  })
+
+  it('reads a page only to the end of its head', async () => {
+    const route = {
+      pieces: ['<html><head><script>var big = 1;</script>', '<title>Video</title></head><body>', ...Array(20).fill('x'.repeat(64 * 1024))]
+    }
+    const { network } = fakeNetwork({ 'https://example.com/': route })
+    const preview = await resolveLinkPreview('https://example.com/', { network, lookup: lookupFrom() })
+    assert.equal(preview.title, 'Video')
+    assert.equal(route.sent, 2, 'read on past the head')
   })
 
   it('never follows a redirect to the local network', async () => {

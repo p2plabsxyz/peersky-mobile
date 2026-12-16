@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 
-import { AI_CHAT_PICTURES_FILE, AI_CHATS_FILE } from '../../app/ai/ai-chats.mjs'
+import { AI_CHAT_PICTURES_FILE, AI_CHATS_FILE, AI_MADE_PICTURES_FILE } from '../../app/ai/ai-chats.mjs'
 import { AI_MEMORY_FILE } from '../../app/ai/ai-memory.mjs'
 import { AI_DRAFTS_FILE } from '../../app/ai/chat-drafts.mjs'
 import { P2PMD_AI_NOTES_FILE } from '../../app/ai/p2pmd-memory.mjs'
@@ -45,6 +45,7 @@ const VOICE_SETTINGS_FILE = 'ai-voice-settings.json'
 const AI_KEPT = [
   AI_CHATS_FILE,
   AI_CHAT_PICTURES_FILE,
+  AI_MADE_PICTURES_FILE,
   AI_DRAFTS_FILE,
   AI_MEMORY_FILE,
   ...AGENT_FILES,
@@ -81,7 +82,7 @@ function fillPhone ({ identityPath, stores }) {
   write(join(identityPath, P2PMD_AI_NOTES_FILE))
   write(join(identityPath, 'browser-tabs.json'), '[]')
   for (const name of AI_MESH_FILES) write(join(identityPath, AI_MESH_FOLDER, `${name}.json`), '{"peersky-sealed":1}')
-  for (const name of [AI_CHATS_FILE, AI_CHAT_PICTURES_FILE, AI_DRAFTS_FILE, AI_MEMORY_FILE, ...AGENT_FILES]) write(join(identityPath, name))
+  for (const name of [AI_CHATS_FILE, AI_CHAT_PICTURES_FILE, AI_MADE_PICTURES_FILE, AI_DRAFTS_FILE, AI_MEMORY_FILE, ...AGENT_FILES]) write(join(identityPath, name))
   const models = join(identityPath, AI_MODELS_FOLDER)
   write(join(models, MODEL.id, MODEL.file), CONTENT)
   write(join(models, 'f'.repeat(64), 'Other-Q4_K_M.gguf.part'), 'GGUF half')

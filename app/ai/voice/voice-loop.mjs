@@ -1,5 +1,6 @@
+import { getLanguage, msg, tIn } from '../../i18n/i18n.mjs'
 import { callEnd } from './call-end.mjs'
-import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-text.mjs'
+import { SUPERTONIC_LANGUAGES, SentenceFeed, heardWords, speechLang, speechSlip, spokenSentence, withoutSlips } from './speech-text.mjs'
 
 // Voice mode's back and forth, apart from the screen: it listens, writes
 // down what was said, asks the model the way a typed question goes, and
@@ -33,14 +34,38 @@ import { SentenceFeed, heardWords, speechLang, spokenSentence } from './speech-t
 // again: in place of the last one, which was stopped to add to it;
 // tap.update(content) hears the answer so far, tap.restart() that the
 // words so far were not the answer (an agent's words before it used a
-// tool): what is not said yet is not said, and tap.end({ answer, aborted })
-// its end. stopAnswer() stops it. whenIdle() resolves once no
-// answer is on its way. onChange(view) gets { state, heard, said, muted,
-// error }. onEnd() is told when the person asked to end the call, after
-// the loop closed. setTimer and clearTimer are the clock; tests give theirs.
+// tool): what is not said yet is not said, tap.making() that a picture is
+// being made for it, and tap.end({ answer, aborted, picture }) its end,
+// picture being the one made ({ uri, width, height, prompt }).
+// stopAnswer() stops it. whenIdle() resolves once no answer is on its way.
+// onChange(view) gets { state, heard, said, picture, muted, error }.
+// onEnd() is told when the person asked to end the call, after the loop
+// closed. setTimer and clearTimer are the clock; tests give theirs.
 
 // Speech shorter than this is a click or a breath.
 export const MIN_SEGMENT_MS = 250
+
+/** What a pass over what is said so far shows: its words, none for one of Whisper's slips (speech-text.mjs speechSlip). */
+export function liveWords (text, ms = 0) {
+  const words = heardWords(text)
+  return words && !speechSlip(words, Number(ms) / 1000) ? words : ''
+}
+
+/** What a stretch written down in full adds to the turn: its words, without Whisper's slips. */
+export function segmentWords (text) {
+  return heardWords(withoutSlips(text))
+}
+
+// Under a second and a half of talk, Whisper can take it for another
+// language: English said softly in a noisy room showed as "電視到K越發" or
+// "ميكا نميكا" for a moment. Before the language is known, words in English
+// or the app's language show at once, in another once two passes in a row
+// heard it (before: the language the pass before heard).
+export const SURE_LANGUAGE_MS = 1500
+export function liveLanguageSure (lang, before = '', ms = 0, appLanguage = getLanguage()) {
+  if (!(Number(ms) < SURE_LANGUAGE_MS) || typeof lang !== 'string' || !lang) return true
+  return lang === 'en' || lang === String(appLanguage || '').split('-')[0].toLowerCase() || lang === before
+}
 // How often what is said so far is written down while someone talks: the
 // newest of it goes as soon as the last pass is done. A pass reads only as
 // much as was said (speech-queue.mjs audioCtxFor), so it is quick.
@@ -55,21 +80,29 @@ export const LIVE_MS = 300
 // lost (VoiceEngine.swift, VoiceEngine.kt).
 //
 // What voice detection hears goes through the phone's VoiceGate first:
-// only sound 20 dB over the room's own, 22 dB over it while the answer
-// plays, never under -50 dBFS, within 14 dB of how loud the person was
+// only sound 18 dB over the room's own, 28 dB over it while the answer
+// plays, never under -50 dBFS, within 24 dB of how loud the person was
 // before and, while they talk, within 24 dB of their loudest. Quieter
 // sound goes to it as silence, 200 ms after the last that counted. Set
 // from clips made with macOS say over room noise at -58 dBFS, run through
-// the phone's Silero as the phone feeds it (sherpa-onnx 2.0.1), 16 of each:
-// a whisper across the room (-46 dBFS) started listening 8 times before,
-// never after; talk across the room (-40) once the person had spoken, 12
-// times before, 4 after, and cut off an answer 10 times before, twice
-// after; a voice across the room right after the person stopped kept it
-// listening 1.2 s on average (4.2 s at most) before, 0.5 s (1.4 s) after.
-// Speech near the phone, said softly (12 dB lower), in a loud room or
-// after a shout, was heard every time and as soon, its end at most 0.1 s
-// later; talk over the answer, normal or soft, stopped it every time.
-export const GATE = Object.freeze({ gateDb: 20, playGateDb: 22, minDb: -50, personDb: 14, dropDb: 24, hangMs: 200 })
+// the phone's Silero as the phone feeds it (sherpa-onnx 2.0.1), 16 of each.
+// A whisper is about 20 dB under the same person's voice: at 20 dB over
+// the room and within 14 dB of the person, one near the phone (-42 dBFS)
+// was heard 8 times, about a quarter of it, and a quiet question (-44) 3
+// times; after a question said normally, none of the whisper was written
+// down. Now the whisper is heard every time, the quiet question 8 times,
+// and after a question the whisper is written down in full. A whisper
+// across the room (-46) still never starts listening, at -42 twice where
+// it never did, and talk across the room (-40) no longer cuts off the
+// answer (12 times before). Talk across the room at -46 starts listening
+// 5 times where it never did, and a voice across the room right after the
+// person stopped keeps it listening 0.6 s on average (3.3 s at most), 0.2 s
+// (1.2 s) before. Speech near the phone, normal or soft (12 dB lower),
+// alone, in a loud room or after a question, is heard every time; talk
+// over the answer, normal or soft, stops it every time. The phones' own
+// values for a caller that gives none (VoiceEngine.swift, VoiceEngine.kt)
+// are the first ones; voice mode always gives these.
+export const GATE = Object.freeze({ gateDb: 18, playGateDb: 28, minDb: -50, personDb: 24, dropDb: 24, hangMs: 200 })
 export const LISTEN = Object.freeze({ threshold: 0.55, minSilence: 0.5, minSpeech: 0.2, maxSpeech: 30, partialMs: LIVE_MS, ...GATE })
 // The turn ends once it stays quiet this long after a stretch ended: 1.3 s
 // after the last word in all. Talk is noticed 0.2 s after it starts, so a
@@ -97,11 +130,15 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   let muted = false
   let heard = ''
   let said = ''
+  // The picture the answer made, shown small under its words until the next question.
+  let picture = null
   let error = ''
   let heardLang = ''
   // The language what is said so far was heard in, before any of it was
   // written down in full: later passes need not tell it again.
   let liveLang = ''
+  // The language the last pass over what is said so far heard, while none is known.
+  let liveGuess = ''
   let talking = false
   // When talk last ended: the end of the turn being asked.
   let talkEnd = 0
@@ -141,7 +178,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   let live = null
 
   function tell () {
-    if (open) onChange({ state, heard, said, muted, error })
+    if (open) onChange({ state, heard, said, picture, muted, error })
   }
 
   function setState (next) {
@@ -168,9 +205,11 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     muted = false
     heard = ''
     said = ''
+    picture = null
     error = ''
     stretch = 0
     liveLang = ''
+    liveGuess = ''
     held = null
     resetTurn()
     setState('starting')
@@ -297,6 +336,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       cut = !wasHeld
       if (wasHeld) {
         said = ''
+        picture = null
         tell()
       }
     }
@@ -337,7 +377,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       failed = true
     }
     if (!open || !parts.includes(part)) return
-    part.words = heardWords(result?.text)
+    part.words = segmentWords(result?.text)
     if (part.words && typeof result?.language === 'string' && result.language) heardLang = result.language
     // Written down in full: these words show in place of the ones so far.
     if (live && live.index <= part.index) live = null
@@ -375,10 +415,14 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         try {
           result = await transcribeLive(newest, heardLang || liveLang)
         } catch {}
-        const words = heardWords(result?.text)
+        const words = liveWords(result?.text, next.ms)
+        const lang = typeof result?.language === 'string' ? result.language : ''
+        const guessed = !heardLang && !liveLang
+        const sure = !guessed || liveLanguageSure(lang, liveGuess, next.ms)
+        if (guessed && words) liveGuess = lang
         // A second and a half of words is enough to tell the language by.
-        if (words && !heardLang && !liveLang && next.ms >= 1500 && typeof result?.language === 'string' && /^[a-z]{2,3}$/.test(result.language)) liveLang = result.language
-        if (!open || !words || state === 'speaking' || muted) continue
+        if (words && guessed && next.ms >= SURE_LANGUAGE_MS && /^[a-z]{2,3}$/.test(lang)) liveLang = lang
+        if (!open || !words || !sure || state === 'speaking' || muted) continue
         // Only for the stretch being said, or one that ended and is still
         // being written down in full; never after its full words came.
         const index = next.index
@@ -407,14 +451,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       if (before) {
         heard = before.heard
         said = before.said
+        picture = before.picture
         before = null
       }
       tell()
       return
     }
-    if (!before) before = { heard, said }
+    if (!before) before = { heard, said, picture }
     heard = [carry?.words, words].filter(Boolean).join(' ')
     said = ''
+    picture = null
     error = ''
     tell()
   }
@@ -456,6 +502,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       cut = false
       heard = words
       said = ''
+      picture = null
       interrupt({ listen: true })
       return
     }
@@ -463,6 +510,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       if (shown) {
         heard = shown.heard
         said = shown.said
+        picture = shown.picture
       }
       // No words, a cough over an answer still on its way: asked again as
       // it was. One that had come in full stays as it is.
@@ -478,6 +526,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     const all = [joins?.words, words].filter(Boolean).join(' ')
     heard = all
     said = ''
+    picture = null
     error = ''
     askFor(all, { again: joins?.again === true, hold: !sure }).catch(() => {})
   }
@@ -489,7 +538,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   async function askFor (words, { again = false, hold = false } = {}) {
     cut = false
     interrupt({ listen: false })
-    const answer = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words, held: hold, wake: null, talkEnd }
+    const answer = { queue: [], busy: false, ended: false, playing: false, feed: new SentenceFeed(), text: '', words, held: hold, wake: null, talkEnd, making: false }
     if (hold) held = answer
     // A phone with little memory lets speech to text go while the answer is
     // made, once the turn is over; talk loads it again.
@@ -507,6 +556,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         const fresh = content.slice(answer.text.length)
         answer.text = content
         said = shownAnswer(content)
+        picture = null
         tell()
         for (const sentence of answer.feed.push(fresh)) line(answer, sentence)
       },
@@ -516,9 +566,17 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
         answer.feed = new SentenceFeed()
         answer.text = ''
         said = ''
+        picture = null
         tell()
       },
-      end ({ answer: text = '', aborted = false } = {}) {
+      // A picture is being made for the question: voice mode says so, once,
+      // and thinks meanwhile, the screen saying how far it is.
+      making () {
+        if (speech !== answer || answer.making) return
+        answer.making = true
+        own(answer, 'making')
+      },
+      end ({ answer: text = '', aborted = false, picture: made = null } = {}) {
         if (speech !== answer) return
         if (aborted) {
           speech = null
@@ -526,10 +584,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
           listen()
           return
         }
-        if (typeof text === 'string' && text.length > answer.text.length) tap.update(text)
+        if (typeof made?.uri === 'string' && made.uri) {
+          // The picture is in the chat: said, and shown small here.
+          own(answer, 'ready', { uri: made.uri, width: Number(made.width) || 0, height: Number(made.height) || 0, prompt: typeof made.prompt === 'string' ? made.prompt.slice(0, 300) : '' })
+        } else if (answer.making && !answer.text && !(typeof text === 'string' && text.trim())) {
+          // Being made, and none came: said too, never left to wait.
+          own(answer, 'failed')
+        } else if (typeof text === 'string' && text.length > answer.text.length) tap.update(text)
         for (const sentence of answer.feed.flush()) line(answer, sentence)
         answer.ended = true
-        if (!answer.queue.length && !answer.busy && !answer.playing) finishSpeaking(answer)
+        idle(answer)
       }
     }
     try {
@@ -546,6 +610,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
   function line (mine, sentence) {
     mine.queue.push(sentence)
     pump(mine)
+  }
+
+  // Voice mode's own words for the answer (VOICE_LINES): shown in place of
+  // its words, with the picture when one came, and said in their language.
+  function own (mine, key, shownPicture = null) {
+    const spoken = voiceLine(key, heardLang)
+    said = spoken.text
+    picture = shownPicture
+    tell()
+    line(mine, spoken)
   }
 
   // The sentences in line, made into speech one after another: each plays
@@ -567,8 +641,10 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
           await new Promise((resolve) => { mine.wake = resolve })
           continue
         }
-        const sentence = mine.queue.shift()
-        const lang = speechLang(sentence, heardLang)
+        const next = mine.queue.shift()
+        // Voice mode's own words come with their language.
+        const sentence = typeof next === 'string' ? next : next.text
+        const lang = typeof next === 'string' ? speechLang(sentence, heardLang) : next.lang
         const text = spokenSentence(sentence, lang)
         if (!text) continue
         let done = null
@@ -584,8 +660,16 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
       }
     } finally {
       mine.busy = false
-      if (speech === mine && mine.ended && !mine.queue.length && !mine.playing) finishSpeaking(mine)
+      idle(mine)
     }
+  }
+
+  // Nothing left to say for now: the answer is over, or a picture is still
+  // being made and it thinks again, how far it is showing.
+  function idle (mine) {
+    if (speech !== mine || mine.queue.length || mine.busy || mine.playing) return
+    if (mine.ended) finishSpeaking(mine)
+    else if (mine.making && state === 'speaking') setState('thinking')
   }
 
   function onPlayback ({ playing } = {}) {
@@ -593,7 +677,7 @@ export function createVoiceLoop ({ native, voiceDir, sid = 0, transcribe, transc
     if (!mine || mine.held) return
     mine.playing = playing === true
     if (mine.playing && state !== 'speaking') setState('speaking')
-    if (!mine.playing && mine.ended && !mine.queue.length && !mine.busy) finishSpeaking(mine)
+    if (!mine.playing) idle(mine)
   }
 
   function finishSpeaking (mine) {
@@ -712,6 +796,32 @@ export function soundsUnfinished (words) {
   if (!/[.!?。！？؟।]["'”’)\]]*$/.test(text)) return true
   const last = text.replace(/[.!?。！？؟।"'”’)\]]+$/, '').split(/\s+/).pop().toLowerCase()
   return UNFINISHED_LAST.has(last)
+}
+
+// What voice mode says itself while a picture is made for a spoken
+// question, and once it shows in the chat or could not be made.
+export const VOICE_LINES = Object.freeze({
+  making: msg('Making the picture.'),
+  ready: msg('The picture is ready in the chat.'),
+  failed: msg('The picture could not be made.')
+})
+
+// The app's own words for a language Whisper names: Portuguese is Brazil's.
+const CATALOG_FOR = Object.freeze({ pt: 'pt-BR' })
+
+/**
+ * One of VOICE_LINES in the language the person spoke, when the voice
+ * speaks it and PeerSky has its words in it, else in English, with the
+ * language to say it in.
+ * @param {keyof typeof VOICE_LINES} key
+ * @param {string} heard The language Whisper heard last ('' before any).
+ * @returns {{ text: string, lang: string }}
+ */
+export function voiceLine (key, heard = '') {
+  const english = VOICE_LINES[key] || ''
+  if (typeof heard !== 'string' || heard === 'en' || !SUPERTONIC_LANGUAGES.has(heard)) return { text: english, lang: 'en' }
+  const text = tIn(CATALOG_FOR[heard] || heard, english)
+  return text !== english ? { text, lang: heard } : { text: english, lang: 'en' }
 }
 
 // The answer as voice mode shows it: all of it, up to a few thousand

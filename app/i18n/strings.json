@@ -643,6 +643,7 @@
     "Help me pick a gift.",
     "Help me write a short, friendly email asking to move a meeting to next week.",
     "Here is what you told me about yourself in earlier chats:",
+    "Here it is again: {prompt}",
     "Hidden everywhere, and cannot message you",
     "Hidden: this looks explicit",
     "Hidden: this looks violent or graphic",
@@ -679,7 +680,7 @@
     "Import",
     "In PeerSky Desktop, under Receive here, paste this link or scan it.",
     "In Sync with another device on the other phone, tap Scan code and point it here.",
-    "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.",
+    "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.",
     "Inactive tab closed",
     "Inactive tabs ({count})",
     "Incognito chat",
@@ -850,6 +851,7 @@
     "Make me a workout plan.",
     "Make the note {name}?",
     "Making the note {name}",
+    "Making the picture.",
     "Male {number}",
     "Manage",
     "Manage stored note data",
@@ -988,7 +990,6 @@
     "No notes by that name.",
     "No notes on this device yet. Make one in P2PMD first.",
     "No notes on this phone yet. Make one in P2PMD first.",
-    "No one is sharing this drive right now",
     "No other device yet",
     "No page in your history matches \"{query}\".",
     "No peers",
@@ -1018,7 +1019,6 @@
     "Nobody is sharing this yet",
     "Nobody is waiting.",
     "Nobody who has it answered. Try again in a moment.",
-    "Nobody who has this drive is online. Try again when one of them is.",
     "None",
     "None of the models on your devices reads pictures. Remove the picture, or add a model that reads pictures in PeerSky Desktop.",
     "None of the recommended models fits this device. Search for a smaller one.",
@@ -1552,7 +1552,6 @@
     "Score {score}/100",
     "Scroll back",
     "Scroll forward",
-    "Scrolls to the newest message",
     "Search",
     "Search Hugging Face",
     "Search P2P sites by title",
@@ -1742,11 +1741,13 @@
     "Starting…",
     "Staying connected so messages reach you",
     "Still looking for someone who has this drive.",
+    "Still looking for this drive. New drives can take a minute to show up, so try again shortly.",
     "Stop",
     "Stop loading page",
     "Stop sending",
     "Stop slideshow",
     "Stopped",
+    "Stopped: the model kept repeating itself.",
     "Storage used",
     "Stored note data",
     "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.",
@@ -1858,6 +1859,8 @@
     "The other phone has {percent}% of it so far.",
     "The picture could not be checked on this device, so it was not shown.",
     "The picture could not be checked on this phone, so it was not shown.",
+    "The picture could not be made.",
+    "The picture is ready in the chat.",
     "The picture must be one emoji or an icon.",
     "The prompts, answers and past chats kept on this device are deleted, with every agent's chats and what it remembers. The agents stay.",
     "The prompts, answers and past chats kept on this phone are deleted, with every agent's chats and what it remembers. The agents stay.",
@@ -2364,6 +2367,7 @@
     "your maps app",
     "your messaging app",
     "your phone app",
+    "{chat} · {when}",
     "{code}\n\nEverything from the other phone will replace what is on this one. PeerSky restarts to finish.",
     "{code}\n\nYour data from the desktop will be added to this phone. PeerSky restarts to finish.",
     "{code}\n\n{what} from the desktop will be added to this phone. PeerSky restarts to finish.",
@@ -2494,6 +2498,10 @@
       "other": "{count} h ago"
     },
     {
+      "one": "{count} hour ago",
+      "other": "{count} hours ago"
+    },
+    {
       "one": "{count} inactive tab closed",
       "other": "{count} inactive tabs closed"
     },
@@ -2528,6 +2536,10 @@
     {
       "one": "{count} min left",
       "other": "{count} min left"
+    },
+    {
+      "one": "{count} month ago",
+      "other": "{count} months ago"
     },
     {
       "one": "{count} movie",
@@ -2600,6 +2612,10 @@
     {
       "one": "{count} video",
       "other": "{count} videos"
+    },
+    {
+      "one": "{count} year ago",
+      "other": "{count} years ago"
     },
     {
       "one": "{count}+ file",

@@ -4,6 +4,24 @@ Settings > Link Device moves everything PeerSky keeps on a phone to another devi
 
 It is the only way PeerSky data moves. The app keeps it out of iCloud, computer and Google backups and out of Android's phone-to-phone copy (`plugins/with-no-device-backup.js`), which would restore this phone's keys onto another one that then writes to the same feeds.
 
+## Contents
+
+- [The screen](#the-screen)
+- [What moves](#what-moves)
+- [One phone per identity](#one-phone-per-identity)
+- [P2PMD notes on your phone and desktops](#p2pmd-notes-on-your-phone-and-desktops)
+- [PeerChat on your phone and desktops](#peerchat-on-your-phone-and-desktops)
+- [Backup files](#backup-files)
+- [Phone to phone](#phone-to-phone)
+- [Phone to desktop](#phone-to-desktop)
+- [Desktop to phone](#desktop-to-phone)
+- [Private files](#private-files)
+- [Putting a restore in place](#putting-a-restore-in-place)
+- [Keeping it safe while it runs](#keeping-it-safe-while-it-runs)
+- [Key files](#key-files)
+- [RPC API](#rpc-api)
+- [Tests](#tests)
+
 ## The screen
 
 - **This device**, named as what it is: iPhone, iPad, Android phone, or Android tablet on an Android device whose short side is 600 dp or more (`isTablet` in `app/tablet.ts`). Then the person's other devices, then **Sync with another device**. The other devices are the ones met under the private files key, listed as Desktop or Phone with when each was last online (see Private files on your other devices in [hyper.md](hyper.md)). **Sync with another device** is one sheet for both directions. *Receive here* shows this phone's pairing code; *Send from here* is for scanning the other device's. The scan decides what happens either way: a pairing code (`peersky-identity:`) means "send this phone there", and a `hyper://` code is a transfer another device has ready for this one. A desktop's pairing code sends the tabs and bookmarks to that desktop. Copy code instead marks the first step done, as going to scan does, and it stays done while that code works (15 minutes), after the sheet is closed or PeerSky restarted: the backend keeps the mark beside the code (`markPairingNonceTaken` in `backend/backup/pairing-nonce.mjs`), and a new code starts undone. Tapping the done step shows the code again, to copy or scan. A code meant for the other tab asks first ("Looks like you want to send from this device") and switches only on Switch. For a desktop's code it also says what each way does: sending from the phone gives the desktop its pages and bookmarks, and the desktop's PeerChat, private files and identity reach a phone only when the desktop sends. PeerChat's name form says the same, so a name made there is not mistaken for the desktop's. One that is neither, `hyper://abcd` say, says "This code is not valid." right above Scan code and Paste code: a link must be `hyper://` and a drive key of 52 z-base-32 or 64 hex characters (`parseTransferLink` in `backend/backup/pairing-code.mjs`), which the backend checks again.
@@ -58,7 +76,7 @@ A device takes PeerChat only when its pairing code says `chat=1`, which this pho
 
 A name, bio or picture changed on one device reaches the others the next time they connect. Every profile a device sends carries a proof: an HMAC-SHA256 with the link key over the name without its label, the bio, the picture's SHA-256, when they were set, the labels it knows and the sending device's network key. A device takes a newer profile only with a proof it can check on that same connection, so nobody else can rename a person's devices or pass a proof on as theirs, and a name one of them holds does not count as taken.
 
-Devices that have proved this to each other also send each other the rooms they are in, with their keys (`link-rooms`): a room joined on one device appears on the others that are online, or the next time they connect. A room left on a device stays left there, and is not taken back from the others until it is joined again. A direct conversation goes along once the other person has accepted it.
+Devices that have proved this to each other also send each other the rooms they are in, with their keys (`link-rooms`): a room joined on one device appears on the others that are online, or the next time they connect. A room left on a device stays left there, and is not taken back from the others until it is joined again. A direct conversation goes along once the other person has accepted it. A chat with one person shows as one on every device, whichever of their devices or yours it began on (see One chat per person in [peerchat.md](peerchat.md)).
 
 A person's devices find each other even when they share no room, as when both left P2P Republic. Each joins a topic made from the link, `SHA-256("peersky-chat:devices:" + key)`, which nobody without the link can work out, and its `topics` frame carries a proof of the link, `devices`, an HMAC-SHA256 under `SHA-256("peersky-chat:devices-proof:" + key)` over `"peersky-chat/2 devices\n" + handshake hash + "\n" + sender key`, good on that connection alone. A device that proves it gets the profile, room or no room, and the proof in the profile makes it one of this person's devices. Before this, devices met only inside a room they shared, so a room made on one never reached another that shared none. The desktop pins the same vector (`test/devices-meet.test.js` in PeerChat, `test/protocol/peerchat-devices-meet.test.mjs` here).
 

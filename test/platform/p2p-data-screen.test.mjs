@@ -52,10 +52,17 @@ test('each archive entry can be taken off the list on its own, after asking', ()
 })
 
 // Keep offline for a drive nobody shares ends with the backend's English
-// message, which P2P Data showed as it was.
-test('P2P Data says a drive nobody shares in the person\'s language', () => {
+// message, which P2P Data showed as it was. A drive made a moment ago on
+// another device is not found for a minute, so the row says to try again,
+// and its button does.
+test('P2P Data says a drive not found yet in the person\'s language, with Try again', () => {
   const status = between('function formatOfflineStatus', 'function joinNotices')
-  assert.match(status, /if \(item\.status === 'error' && item\.code === 'no-peers'\) return t\('Nobody who has this drive is online\. Try again when one of them is\.'\)/)
-  assert.ok(status.indexOf("item.code === 'no-peers'") < status.indexOf('return item.error'))
+  assert.match(status, /if \(item\.status === 'error'\) return hyperErrorText\(item, t\('Download failed'\)\)/)
   assert.match(between('type HyperOfflineItem', 'type P2pStorageSummary'), /code\?: string/)
+  assert.match(between('type HyperOfflineResponse', 'type P2PStorageProps'), /code\?: string/)
+  assert.match(between('async function runOfflineAction', 'function confirmDeleteApp'), /if \(!response\.ok\) throw new Error\(hyperErrorText\(response, t\('Unable to update the offline folder\.'\)\)\)/)
+  // The button beside it resumes the download, and says Try again.
+  const row = screen.slice(screen.indexOf('{canResume && ('), screen.indexOf("t('Remove {name} offline copy'"))
+  assert.match(row, /onPress=\{\(\) => void runOfflineAction\(item, RPC_HYPER_OFFLINE_RESUME\)\}/)
+  assert.match(row, /\{isActive \? t\('Starting\.\.\.'\) : isDriveNotFoundYet\(item\) \? t\('Try again'\) : t\('Resume'\)\}/)
 })

@@ -117,6 +117,41 @@ test('a file\'s name goes through a group\'s filters as words do, and a direct m
   assert.ok(after.messages.some((message) => message.fileName === 'holiday.jpg'))
 })
 
+// Child safety holds in every group, even one whose creator turned the other
+// filters off, and in what arrives from a build that checks nothing before it
+// sends: the words are not kept, and a notice says the message was filtered.
+// A direct message is not checked.
+test('child safety holds in a group with its filters off, on what arrives too, and not in a direct message', async (t) => {
+  const storagePath = await mkdtemp(path.join(tmpdir(), 'peersky-peerchat-dm-filters-'))
+  t.after(() => rm(storagePath, { recursive: true, force: true }))
+  const service = await new PeerChatService({ sdk: createFakeSdk(), storagePath }).start()
+  t.after(() => service.close())
+  service.setProfile({ username: 'Sam', bio: '' })
+  const CHILD_TEXT = '14 yo nude'
+
+  const open = await service.createRoom({
+    name: 'Open',
+    username: 'Sam',
+    moderation: { abuseFilter: false, nsfwFilter: false, adultDomainFilter: false }
+  })
+  await assert.rejects(service.sendMessage({ roomKey: open.roomKey, message: CHILD_TEXT }), /Message blocked: child safety/)
+
+  const peer = createFakePeer('ab12cd34', 'Alice', [open.roomKey, DM_KEY])
+  service.peers.set(peer.connection, peer)
+  service.rooms.set(DM_KEY, service.createDirectRoom({ roomKey: DM_KEY, peerId: peer.id, username: 'Alice', pendingAcceptance: false }))
+
+  await service.handlePeerMessage(peer, { id: 'child-in', roomKey: open.roomKey, sn: 'Alice', ...encryptPeerChatMessage(CHILD_TEXT, open.roomKey), ts: Date.now() })
+  const room = await service.getSnapshot({ roomKey: open.roomKey, version: -1 })
+  assert.equal(room.messages.some((message) => message.message.includes(CHILD_TEXT)), false)
+  assert.deepEqual(room.messages.filter((message) => message.system).map((message) => message.message), ['Alice: message filtered (child safety)'])
+  assert.equal(service.rooms.get(open.roomKey).lastMessage?.message?.includes(CHILD_TEXT) || false, false)
+  assert.equal(JSON.stringify(service.feeds.get(open.roomKey).entries).includes(CHILD_TEXT), false)
+
+  await service.sendMessage({ roomKey: DM_KEY, message: CHILD_TEXT })
+  const dm = await service.getSnapshot({ roomKey: DM_KEY, version: -1 })
+  assert.deepEqual(dm.messages.filter((message) => !message.system).map((message) => message.message), [CHILD_TEXT])
+})
+
 function createFakeSdk () {
   const swarm = new EventEmitter()
   swarm.flush = async () => {}

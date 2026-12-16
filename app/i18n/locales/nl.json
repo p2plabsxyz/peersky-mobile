@@ -521,7 +521,7 @@
   "Image attachment": "Afbeeldingsbijlage",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "Plak deze link in PeerSky Desktop onder ‘Receive here’ of scan hem.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "Tik op de andere telefoon in ‘Synchroniseren met een ander apparaat’ op ‘Code scannen’ en richt de camera op dit scherm.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "In groepen worden afbeeldingen met naakt, geweld of bloed geweigerd voordat ze worden verstuurd, worden links naar volwassenensites geblokkeerd en wordt tekst gefilterd op misbruik en scheldwoorden. Wie een groep heeft gemaakt, kiest welke van die controles blijven. P2P Republic, de chatroom waar iedereen eerst in komt, laat ze allemaal aan. Profiel- en groepsfoto’s worden altijd gecontroleerd. Een afbeelding die bij aankomst expliciet, gewelddadig of schokkend lijkt, wordt in elke chat verborgen achter een waarschuwing. Een link die op oplichting lijkt, krijgt een waarschuwing. Dit gebeurt allemaal op je telefoon, en er wordt niets over naar ons gestuurd.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "In groepen worden afbeeldingen met naakt, geweld of bloed geweigerd voordat ze worden verstuurd, worden links naar volwassenensites geblokkeerd en wordt tekst gefilterd op misbruik en scheldwoorden. Wie een groep heeft gemaakt, kiest welke van die controles blijven. P2P Republic, de chatroom waar iedereen eerst in komt, laat ze allemaal aan. Profiel- en groepsfoto’s worden altijd gecontroleerd. Een afbeelding die bij aankomst expliciet, gewelddadig of schokkend lijkt, wordt in elke chat verborgen achter een waarschuwing. Een link die op oplichting lijkt, krijgt een waarschuwing. Dit gebeurt allemaal op je telefoon, en er wordt niets over naar ons gestuurd. Seksuele uitbuiting van kinderen wordt in elke groep geblokkeerd, en niemand kan dat uitzetten.",
   "Inactive tab closed": "Inactief tabblad gesloten",
   "Inactive tabs ({count})": "Inactieve tabbladen ({count})",
   "Incognito needs a newer WebView": "Incognito heeft een nieuwere WebView nodig",
@@ -1118,7 +1118,6 @@
   "Scan this code with it, or paste it there.": "Scan deze code ermee, of plak hem daar.",
   "Scan this on the other phone": "Scan dit op de andere telefoon",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "Scant een PeerChat-code: een persoon krijgt een berichtverzoek, een chatroom wordt betreden",
-  "Scrolls to the newest message": "Scrolt naar het nieuwste bericht",
   "Search": "Zoeken",
   "Search P2P sites by title": "P2P-websites zoeken op titel",
   "Name or search URL": "Naam of zoek-URL",
@@ -1248,6 +1247,7 @@
   "Stop loading page": "Laden van pagina stoppen",
   "Stop sending": "Stoppen met versturen",
   "Stopped": "Gestopt",
+  "Stopped: the model kept repeating itself.": "Gestopt: het model bleef zichzelf herhalen.",
   "Stored note data": "Opgeslagen notitiegegevens",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Alleen op dit apparaat opgeslagen. Het wordt nooit gesynchroniseerd. Een back-up via Instellingen > Apparaat koppelen bewaart een kopie als deze telefoon kwijtraakt.",
   "Suggest another name": "Andere naam voorstellen",
@@ -1955,11 +1955,9 @@
   "Movies": "Films",
   "No date": "Geen datum",
   "No dates found, so these are in name order.": "Geen datums gevonden, dus ze staan op naam gesorteerd.",
-  "No one is sharing this drive right now": "Niemand deelt deze drive op dit moment",
   "No photos or videos here": "Hier zijn geen foto's of video's",
   "No videos here": "Hier zijn geen video's",
   "Nobody who has it answered. Try again in a moment.": "Niemand die het heeft, heeft geantwoord. Probeer het zo opnieuw.",
-  "Nobody who has this drive is online. Try again when one of them is.": "Niemand die deze drive heeft, is online. Probeer het opnieuw als iemand online is.",
   "Nothing here": "Hier is niets",
   "Nothing matches \"{query}\"": "Niets komt overeen met ‘{query}’",
   "Only the devices it belongs to can open it.": "Alleen de apparaten waar hij bij hoort, kunnen hem openen.",
@@ -2009,6 +2007,7 @@
   "Specials": "Specials",
   "Start over": "Opnieuw beginnen",
   "Still looking for someone who has this drive.": "Er wordt nog gezocht naar iemand die deze drive heeft.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "We zoeken nog naar deze drive. Een nieuwe drive kan een minuut nodig hebben om te verschijnen, dus probeer het zo opnieuw.",
   "Stop slideshow": "Diavoorstelling stoppen",
   "Storage used": "Gebruikte opslag",
   "Subtitles": "Ondertitels",
@@ -2470,6 +2469,8 @@
   "That was not understood. Try again.": "Dat werd niet verstaan. Probeer het opnieuw.",
   "The microphone did not start.": "De microfoon is niet gestart.",
   "The picture could not be checked on this phone, so it was not shown.": "De afbeelding kon op deze telefoon niet worden gecontroleerd, dus die wordt niet getoond.",
+  "The picture could not be made.": "De afbeelding kon niet worden gemaakt.",
+  "The picture is ready in the chat.": "De afbeelding staat klaar in de chat.",
   "The picture could not be checked on this device, so it was not shown.": "De afbeelding kon op dit apparaat niet worden gecontroleerd, dus die wordt niet getoond.",
   "The voice did not load. Answers are shown here instead.": "De stem is niet geladen. Antwoorden staan in plaats daarvan hier.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "Dit model leest alleen tekst, dus het kan geen afbeeldingen zien. Kies een model dat afbeeldingen leest, of verwijder de afbeelding.",
@@ -2571,6 +2572,7 @@
   "{device} is not answering. Still trying.": "{device} antwoordt niet. Er wordt verder geprobeerd.",
   "A device is not answering. Still trying.": "Een apparaat antwoordt niet. Er wordt verder geprobeerd.",
   "Here is what you told me about yourself in earlier chats:": "Dit heb je me in eerdere chats over jezelf verteld:",
+  "Here it is again: {prompt}": "Hier is de afbeelding nog een keer: {prompt}",
   "A table": "Een tabel",
   "Add a file": "Bestand toevoegen",
   "Add a link": "Link toevoegen",
@@ -2712,6 +2714,7 @@
   "It stopped before it finished.": "Hij is gestopt voordat hij klaar was.",
   "Made from your chat. Check it, then save.": "Gemaakt van je chat. Controleer het en sla dan op.",
   "Making the note {name}": "Maakt de notitie {name}",
+  "Making the picture.": "De afbeelding wordt gemaakt.",
   "No model could write a draft now. Fill it in, then save.": "Geen model kon nu een concept schrijven. Vul het in en sla dan op.",
   "Opening {host}": "Opent {host}",
   "Or type an emoji": "Of typ een emoji",
@@ -2765,5 +2768,19 @@
   "Show more": "Meer tonen",
   "Showing {shown} of {count}": "{shown} van {count} getoond",
   "It shows again if it connects.": "Het verschijnt weer als het verbinding maakt.",
-  "Run": "Uitvoeren"
+  "Run": "Uitvoeren",
+  "{count} hours ago": {
+    "one": "{count} uur geleden",
+    "other": "{count} uur geleden"
+  },
+  "{count} months ago": {
+    "one": "{count} maand geleden",
+    "other": "{count} maanden geleden"
+  },
+  "{count} years ago": {
+    "one": "{count} jaar geleden",
+    "other": "{count} jaar geleden"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Er wordt nog naar deze drive gezocht. Het kan een minuut duren voordat een nieuwe drive verschijnt, dus probeer het zo opnieuw."
 }

@@ -428,6 +428,19 @@ export function routedHyperFetch (url, options) {
   })
 }
 
+/**
+ * Looks for someone who has the drive behind url, as a page's read of it
+ * does: true once there is something to read, false when nobody who has it
+ * answered in time, or did not a moment ago. PeerTunes waits on it before a
+ * folder listing.
+ */
+export function waitForHyperPeer (url) {
+  return withHyperRuntimeForAddress(url, async (runtime) => {
+    const drive = await prepareHyperRead(runtime, url)
+    return waitForFirstPeer(drive, runtime, { refreshNetwork: refreshHyperRuntimeNetwork })
+  })
+}
+
 export function routedHyperRangeFetch (url, rangeHeader) {
   const target = parseHyperUrl(url)
   if (target.error) throw new Error(target.error)

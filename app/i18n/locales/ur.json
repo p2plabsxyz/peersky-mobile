@@ -521,7 +521,7 @@
   "Image attachment": "تصویری منسلکہ",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "PeerSky Desktop میں ‘Receive here’ کے نیچے یہ لنک پیسٹ کریں یا اسکین کریں۔",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "دوسرے فون پر ‘دوسرے آلے کے ساتھ سنک کریں’ میں ‘کوڈ اسکین کریں’ پر ٹیپ کریں اور کیمرا اس اسکرین کی طرف کریں۔",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "گروپس میں عریانی، تشدد یا خون خرابے والی تصاویر بھیجے جانے سے پہلے ہی روک دی جاتی ہیں، بالغ سائٹس کے لنکس بلاک کیے جاتے ہیں، اور متن میں بدسلوکی اور توہین آمیز الفاظ فلٹر کیے جاتے ہیں۔ جس نے گروپ بنایا ہو وہی چنتا ہے کہ ان میں سے کون سی جانچ آن رہے۔ P2P Republic، وہ روم جس میں سب پہلے شامل ہوتے ہیں، ہر جانچ آن رکھتا ہے۔ پروفائل اور گروپ کی تصاویر ہمیشہ جانچی جاتی ہیں۔ پہنچنے پر جو تصویر فحش، پرتشدد یا دل دہلا دینے والی لگے وہ ہر چیٹ میں ایک تنبیہ کے پیچھے چھپا دی جاتی ہے۔ جو لنک فراڈ جیسا لگے اس پر تنبیہ دکھائی جاتی ہے۔ یہ سب آپ کے فون پر ہوتا ہے، اور اس کے بارے میں ہمیں کچھ نہیں بھیجا جاتا۔",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "گروپس میں عریانی، تشدد یا خون خرابے والی تصاویر بھیجے جانے سے پہلے ہی روک دی جاتی ہیں، بالغ سائٹس کے لنکس بلاک کیے جاتے ہیں، اور متن میں بدسلوکی اور توہین آمیز الفاظ فلٹر کیے جاتے ہیں۔ جس نے گروپ بنایا ہو وہی چنتا ہے کہ ان میں سے کون سی جانچ آن رہے۔ P2P Republic، وہ روم جس میں سب پہلے شامل ہوتے ہیں، ہر جانچ آن رکھتا ہے۔ پروفائل اور گروپ کی تصاویر ہمیشہ جانچی جاتی ہیں۔ پہنچنے پر جو تصویر فحش، پرتشدد یا دل دہلا دینے والی لگے وہ ہر چیٹ میں ایک تنبیہ کے پیچھے چھپا دی جاتی ہے۔ جو لنک فراڈ جیسا لگے اس پر تنبیہ دکھائی جاتی ہے۔ یہ سب آپ کے فون پر ہوتا ہے، اور اس کے بارے میں ہمیں کچھ نہیں بھیجا جاتا۔ بچوں کا جنسی استحصال ہر گروپ میں بلاک کیا جاتا ہے، اور اسے کوئی بند نہیں کر سکتا۔",
   "Inactive tab closed": "غیر فعال ٹیب بند ہو گیا",
   "Inactive tabs ({count})": "غیر فعال ٹیبز ({count})",
   "Incognito needs a newer WebView": "پوشیدہ کے لیے نیا WebView درکار ہے",
@@ -1118,7 +1118,6 @@
   "Scan this code with it, or paste it there.": "اس کوڈ کو اس سے اسکین کریں، یا وہاں پیسٹ کریں۔",
   "Scan this on the other phone": "اسے دوسرے فون پر اسکین کریں",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "PeerChat کوڈ اسکین کرتا ہے: شخص ہو تو اسے پیغام کی درخواست جاتی ہے، روم ہو تو اس میں شامل ہوا جاتا ہے",
-  "Scrolls to the newest message": "سب سے نئے پیغام تک اسکرول کرتا ہے",
   "Search": "تلاش کریں",
   "Search P2P sites by title": "P2P سائٹس کو عنوان سے تلاش کریں",
   "Name or search URL": "نام یا سرچ URL",
@@ -1248,6 +1247,7 @@
   "Stop loading page": "صفحے کی لوڈنگ روکیں",
   "Stop sending": "بھیجنا بند کریں",
   "Stopped": "روک دیا گیا",
+  "Stopped: the model kept repeating itself.": "روک دیا گیا: ماڈل بار بار وہی بات دہرا رہا تھا۔",
   "Stored note data": "محفوظ کردہ نوٹ ڈیٹا",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "صرف اسی آلے پر محفوظ ہے۔ یہ کبھی سنک نہیں ہوتی۔ اگر یہ فون کھو جائے تو ترتیبات > آلہ لنک کریں سے لیا گیا بیک اپ اس کی ایک کاپی رکھتا ہے۔",
   "Suggest another name": "دوسرا نام تجویز کریں",
@@ -1955,11 +1955,9 @@
   "Movies": "فلمیں",
   "No date": "کوئی تاریخ نہیں",
   "No dates found, so these are in name order.": "کوئی تاریخ نہیں ملی، اس لیے یہ نام کی ترتیب میں ہیں۔",
-  "No one is sharing this drive right now": "اس وقت کوئی اس ڈرائیو کو شیئر نہیں کر رہا",
   "No photos or videos here": "یہاں کوئی تصویر یا ویڈیو نہیں",
   "No videos here": "یہاں کوئی ویڈیو نہیں",
   "Nobody who has it answered. Try again in a moment.": "جن کے پاس یہ ہے ان میں سے کسی نے جواب نہیں دیا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
-  "Nobody who has this drive is online. Try again when one of them is.": "جن کے پاس یہ ڈرائیو ہے ان میں سے کوئی آن لائن نہیں۔ کوئی آن لائن ہو تو دوبارہ کوشش کریں۔",
   "Nothing here": "یہاں کچھ نہیں",
   "Nothing matches \"{query}\"": "“{query}” سے کچھ بھی میل نہیں کھاتا",
   "Only the devices it belongs to can open it.": "اسے صرف وہ آلات کھول سکتے ہیں جن کی یہ ہے۔",
@@ -2009,6 +2007,7 @@
   "Specials": "خصوصی",
   "Start over": "ابتدا سے شروع کریں",
   "Still looking for someone who has this drive.": "ابھی تک کسی ایسے شخص کی تلاش جاری ہے جس کے پاس یہ ڈرائیو ہو۔",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔",
   "Stop slideshow": "سلائیڈ شو روکیں",
   "Storage used": "استعمال شدہ جگہ",
   "Subtitles": "سب ٹائٹلز",
@@ -2470,6 +2469,8 @@
   "That was not understood. Try again.": "یہ سمجھ نہیں آیا۔ دوبارہ کوشش کریں۔",
   "The microphone did not start.": "مائیکروفون شروع نہیں ہوا۔",
   "The picture could not be checked on this phone, so it was not shown.": "اس فون پر تصویر کی جانچ نہیں ہو سکی، اس لیے اسے نہیں دکھایا گیا۔",
+  "The picture could not be made.": "تصویر نہیں بن سکی۔",
+  "The picture is ready in the chat.": "تصویر چیٹ میں تیار ہے۔",
   "The picture could not be checked on this device, so it was not shown.": "اس آلے پر تصویر کی جانچ نہیں ہو سکی، اس لیے اسے نہیں دکھایا گیا۔",
   "The voice did not load. Answers are shown here instead.": "آواز لوڈ نہیں ہوئی۔ اس کے بجائے جوابات یہاں دکھائے جا رہے ہیں۔",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "یہ ماڈل صرف متن پڑھتا ہے، اس لیے تصاویر نہیں دیکھ سکتا۔ تصاویر پڑھنے والا ماڈل چنیں، یا تصویر ہٹا دیں۔",
@@ -2571,6 +2572,7 @@
   "{device} is not answering. Still trying.": "{device} جواب نہیں دے رہا۔ کوشش جاری ہے۔",
   "A device is not answering. Still trying.": "ایک آلہ جواب نہیں دے رہا۔ کوشش جاری ہے۔",
   "Here is what you told me about yourself in earlier chats:": "پچھلی گفتگوؤں میں آپ نے مجھے اپنے بارے میں یہ بتایا تھا:",
+  "Here it is again: {prompt}": "یہ تصویر دوبارہ حاضر ہے: {prompt}",
   "A table": "ٹیبل",
   "Add a file": "فائل شامل کریں",
   "Add a link": "لنک شامل کریں",
@@ -2712,6 +2714,7 @@
   "It stopped before it finished.": "یہ مکمل ہونے سے پہلے رک گیا۔",
   "Made from your chat. Check it, then save.": "آپ کی چیٹ سے بنایا گیا۔ اسے دیکھ لیں، پھر محفوظ کریں۔",
   "Making the note {name}": "نوٹ {name} بنایا جا رہا ہے",
+  "Making the picture.": "تصویر بن رہی ہے۔",
   "No model could write a draft now. Fill it in, then save.": "اس وقت کوئی ماڈل مسودہ نہیں لکھ سکا۔ اسے خود بھریں، پھر محفوظ کریں۔",
   "Opening {host}": "{host} کھولا جا رہا ہے",
   "Or type an emoji": "یا ایموجی لکھیں",
@@ -2765,5 +2768,19 @@
   "Show more": "مزید دکھائیں",
   "Showing {shown} of {count}": "{count} میں سے {shown} دکھائے جا رہے ہیں",
   "It shows again if it connects.": "اگر یہ جڑ گیا تو دوبارہ نظر آئے گا۔",
-  "Run": "چلائیں"
+  "Run": "چلائیں",
+  "{count} hours ago": {
+    "one": "{count} گھنٹہ پہلے",
+    "other": "{count} گھنٹے پہلے"
+  },
+  "{count} months ago": {
+    "one": "{count} مہینہ پہلے",
+    "other": "{count} مہینے پہلے"
+  },
+  "{count} years ago": {
+    "one": "{count} سال پہلے",
+    "other": "{count} سال پہلے"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔"
 }

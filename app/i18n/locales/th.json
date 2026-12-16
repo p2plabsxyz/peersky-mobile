@@ -520,7 +520,7 @@
   "Image attachment": "รูปภาพที่แนบ",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "ใน PeerSky Desktop ในส่วน Receive here ให้วางหรือสแกนลิงก์นี้",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "ในโทรศัพท์อีกเครื่อง ไปที่ “ซิงค์กับอุปกรณ์อื่น” แตะ “สแกนรหัส” แล้วหันกล้องมาที่นี่",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "ในกลุ่ม ภาพที่มีการเปลือย ความรุนแรง หรือเลือดจะถูกปฏิเสธก่อนส่ง ลิงก์ไปยังเว็บไซต์สำหรับผู้ใหญ่จะถูกบล็อก และข้อความจะถูกกรองการละเมิดและคำเหยียด ผู้ที่สร้างกลุ่มเป็นผู้เลือกว่าจะเปิดการตรวจสอบใดไว้ ส่วน P2P Republic ซึ่งเป็นห้องที่ทุกคนเข้าร่วมเป็นห้องแรก เปิดการตรวจสอบทุกอย่างไว้เสมอ รูปโปรไฟล์และรูปกลุ่มจะถูกตรวจสอบเสมอ ภาพที่ดูเหมือนมีเนื้อหาโจ่งแจ้ง ความรุนแรง หรือภาพสยดสยองเมื่อมาถึงจะถูกซ่อนไว้หลังคำเตือนในทุกแชท ส่วนลิงก์ที่ดูเหมือนการหลอกลวงจะมีคำเตือน ทั้งหมดนี้เกิดขึ้นบนโทรศัพท์ของคุณ และไม่มีอะไรเกี่ยวกับเรื่องนี้ถูกส่งมาหาเรา",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "ในกลุ่ม ภาพที่มีการเปลือย ความรุนแรง หรือเลือดจะถูกปฏิเสธก่อนส่ง ลิงก์ไปยังเว็บไซต์สำหรับผู้ใหญ่จะถูกบล็อก และข้อความจะถูกกรองการละเมิดและคำเหยียด ผู้ที่สร้างกลุ่มเป็นผู้เลือกว่าจะเปิดการตรวจสอบใดไว้ ส่วน P2P Republic ซึ่งเป็นห้องที่ทุกคนเข้าร่วมเป็นห้องแรก เปิดการตรวจสอบทุกอย่างไว้เสมอ รูปโปรไฟล์และรูปกลุ่มจะถูกตรวจสอบเสมอ ภาพที่ดูเหมือนมีเนื้อหาโจ่งแจ้ง ความรุนแรง หรือภาพสยดสยองเมื่อมาถึงจะถูกซ่อนไว้หลังคำเตือนในทุกแชท ส่วนลิงก์ที่ดูเหมือนการหลอกลวงจะมีคำเตือน ทั้งหมดนี้เกิดขึ้นบนโทรศัพท์ของคุณ และไม่มีอะไรเกี่ยวกับเรื่องนี้ถูกส่งมาหาเรา การแสวงหาประโยชน์ทางเพศจากเด็กจะถูกบล็อกในทุกกลุ่ม และไม่มีใครปิดได้",
   "Inactive tab closed": "ปิดแท็บที่ไม่ได้ใช้งานแล้ว",
   "Inactive tabs ({count})": "แท็บที่ไม่ได้ใช้งาน ({count})",
   "Incognito needs a newer WebView": "โหมดไม่ระบุตัวตนต้องใช้ WebView ที่ใหม่กว่า",
@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "ใช้อุปกรณ์นั้นสแกนรหัสนี้ หรือวางรหัสที่นั่น",
   "Scan this on the other phone": "สแกนสิ่งนี้ด้วยโทรศัพท์อีกเครื่อง",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "สแกนรหัส PeerChat: ถ้าเป็นคนจะส่งคำขอส่งข้อความ ถ้าเป็นห้องจะเข้าร่วมห้อง",
-  "Scrolls to the newest message": "เลื่อนไปที่ข้อความล่าสุด",
   "Search": "ค้นหา",
   "Search P2P sites by title": "ค้นหาเว็บไซต์ P2P ตามชื่อ",
   "Name or search URL": "ชื่อหรือ URL การค้นหา",
@@ -1241,6 +1240,7 @@
   "Stop loading page": "หยุดโหลดหน้าเว็บ",
   "Stop sending": "หยุดส่ง",
   "Stopped": "หยุดแล้ว",
+  "Stopped: the model kept repeating itself.": "หยุดแล้ว: โมเดลพูดซ้ำเดิมไปเรื่อยๆ",
   "Stored note data": "ข้อมูลโน้ตที่เก็บไว้",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "เก็บไว้ในอุปกรณ์นี้เท่านั้น ไม่มีการซิงค์ ข้อมูลสำรองจาก “การตั้งค่า > เชื่อมโยงอุปกรณ์” จะเก็บสำเนาไว้หากโทรศัพท์เครื่องนี้หาย",
   "Suggest another name": "แนะนำชื่ออื่น",
@@ -1904,11 +1904,9 @@
   "Movies": "ภาพยนตร์",
   "No date": "ไม่มีวันที่",
   "No dates found, so these are in name order.": "ไม่พบวันที่ จึงเรียงตามชื่อ",
-  "No one is sharing this drive right now": "ตอนนี้ไม่มีใครแชร์ไดรฟ์นี้",
   "No photos or videos here": "ไม่มีรูปภาพหรือวิดีโอที่นี่",
   "No videos here": "ไม่มีวิดีโอที่นี่",
   "Nobody who has it answered. Try again in a moment.": "ไม่มีใครที่มีไฟล์นี้ตอบกลับ ลองอีกครั้งในอีกสักครู่",
-  "Nobody who has this drive is online. Try again when one of them is.": "ไม่มีใครที่มีไดรฟ์นี้ออนไลน์อยู่ ลองอีกครั้งเมื่อมีคนออนไลน์",
   "Nothing here": "ไม่มีอะไรที่นี่",
   "Nothing matches \"{query}\"": "ไม่มีรายการที่ตรงกับ “{query}”",
   "Only the devices it belongs to can open it.": "เฉพาะอุปกรณ์ที่เป็นเจ้าของเท่านั้นที่เปิดได้",
@@ -1958,6 +1956,7 @@
   "Specials": "สเปเชียล",
   "Start over": "เริ่มใหม่",
   "Still looking for someone who has this drive.": "ยังคงหาคนที่มีไดรฟ์นี้อยู่",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาประมาณหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่",
   "Stop slideshow": "หยุดสไลด์โชว์",
   "Storage used": "พื้นที่ที่ใช้",
   "Subtitles": "คำบรรยาย",
@@ -2392,6 +2391,8 @@
   "That was not understood. Try again.": "ฟังไม่เข้าใจ ลองอีกครั้ง",
   "The microphone did not start.": "ไมโครโฟนไม่เริ่มทำงาน",
   "The picture could not be checked on this phone, so it was not shown.": "ตรวจสอบรูปภาพบนโทรศัพท์เครื่องนี้ไม่ได้ จึงไม่ได้แสดง",
+  "The picture could not be made.": "สร้างรูปภาพไม่ได้",
+  "The picture is ready in the chat.": "รูปภาพพร้อมแล้วในแชท",
   "The picture could not be checked on this device, so it was not shown.": "ตรวจสอบรูปภาพบนอุปกรณ์นี้ไม่ได้ จึงไม่ได้แสดง",
   "The voice did not load. Answers are shown here instead.": "โหลดเสียงไม่ได้ จะแสดงคำตอบที่นี่แทน",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "โมเดลนี้อ่านได้แค่ข้อความ จึงมองไม่เห็นรูปภาพ เลือกโมเดลที่อ่านรูปภาพได้ หรือนำรูปภาพออก",
@@ -2493,6 +2494,7 @@
   "{device} is not answering. Still trying.": "{device} ไม่ตอบ กำลังลองต่อ",
   "A device is not answering. Still trying.": "อุปกรณ์เครื่องหนึ่งไม่ตอบ กำลังลองต่อ",
   "Here is what you told me about yourself in earlier chats:": "นี่คือสิ่งที่คุณเล่าเกี่ยวกับตัวเองในแชตก่อนหน้านี้:",
+  "Here it is again: {prompt}": "นี่คือภาพนั้นอีกครั้ง: {prompt}",
   "A table": "ตาราง",
   "Add a file": "เพิ่มไฟล์",
   "Add a link": "เพิ่มลิงก์",
@@ -2629,6 +2631,7 @@
   "It stopped before it finished.": "หยุดไปก่อนจะเสร็จ",
   "Made from your chat. Check it, then save.": "สร้างจากแชทของคุณ ตรวจดูก่อน แล้วค่อยบันทึก",
   "Making the note {name}": "กำลังสร้างโน้ต {name}",
+  "Making the picture.": "กำลังสร้างรูปภาพ",
   "No model could write a draft now. Fill it in, then save.": "ตอนนี้ไม่มีโมเดลไหนเขียนร่างได้ กรอกเอง แล้วค่อยบันทึก",
   "Opening {host}": "กำลังเปิด {host}",
   "Or type an emoji": "หรือพิมพ์อีโมจิ",
@@ -2682,5 +2685,16 @@
   "Show more": "แสดงเพิ่ม",
   "Showing {shown} of {count}": "แสดง {shown} จาก {count}",
   "It shows again if it connects.": "จะแสดงอีกครั้งเมื่อเชื่อมต่อ",
-  "Run": "รัน"
+  "Run": "รัน",
+  "{count} hours ago": {
+    "other": "{count} ชั่วโมงที่แล้ว"
+  },
+  "{count} months ago": {
+    "other": "{count} เดือนที่แล้ว"
+  },
+  "{count} years ago": {
+    "other": "{count} ปีที่แล้ว"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาราวหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่"
 }

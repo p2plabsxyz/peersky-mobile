@@ -521,7 +521,7 @@
   "Image attachment": "Resim eki",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "PeerSky Desktop'ta “Receive here” altında bu bağlantıyı yapıştırın veya tarayın.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "Diğer telefonda “Başka bir cihazla eşitle” bölümünde “Kodu tara” düğmesine dokunun ve kamerayı bu ekrana doğrultun.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "Gruplarda çıplaklık, şiddet veya kan içeren resimler gönderilmeden önce reddedilir, yetişkin sitelerine giden bağlantılar engellenir ve metin taciz ve aşağılayıcı ifadeler açısından filtrelenir. Grubu oluşturan kişi bu denetimlerden hangilerinin açık kalacağını seçer. Herkesin ilk katıldığı oda olan P2P Republic ise hepsini açık tutar. Profil ve grup resimleri her zaman denetlenir. Ulaştığında müstehcen, şiddet içeren veya rahatsız edici görünen bir resim her sohbette bir uyarının arkasına gizlenir. Dolandırıcılık gibi görünen bir bağlantı uyarı alır. Bunların hepsi telefonunuzda olur ve bununla ilgili hiçbir şey bize gönderilmez.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "Gruplarda çıplaklık, şiddet veya kan içeren resimler gönderilmeden önce reddedilir, yetişkin sitelerine giden bağlantılar engellenir ve metin taciz ve aşağılayıcı ifadeler açısından filtrelenir. Grubu oluşturan kişi bu denetimlerden hangilerinin açık kalacağını seçer. Herkesin ilk katıldığı oda olan P2P Republic ise hepsini açık tutar. Profil ve grup resimleri her zaman denetlenir. Ulaştığında müstehcen, şiddet içeren veya rahatsız edici görünen bir resim her sohbette bir uyarının arkasına gizlenir. Dolandırıcılık gibi görünen bir bağlantı uyarı alır. Bunların hepsi telefonunuzda olur ve bununla ilgili hiçbir şey bize gönderilmez. Çocukların cinsel istismarı her grupta engellenir ve kimse bunu kapatamaz.",
   "Inactive tab closed": "Etkin olmayan sekme kapatıldı",
   "Inactive tabs ({count})": "Etkin olmayan sekmeler ({count})",
   "Incognito needs a newer WebView": "Gizli mod için daha yeni bir WebView gerekiyor",
@@ -1118,7 +1118,6 @@
   "Scan this code with it, or paste it there.": "Bu kodu onunla tarayın veya oraya yapıştırın.",
   "Scan this on the other phone": "Bunu diğer telefonda tarayın",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "Bir PeerChat kodu tarar: Bir kişiye mesaj isteği gider, bir odaya katılınır",
-  "Scrolls to the newest message": "En yeni mesaja kaydırır",
   "Search": "Ara",
   "Search P2P sites by title": "P2P sitelerinde başlığa göre ara",
   "Name or search URL": "Ad veya arama URL'si",
@@ -1248,6 +1247,7 @@
   "Stop loading page": "Sayfa yüklemeyi durdur",
   "Stop sending": "Göndermeyi durdur",
   "Stopped": "Durduruldu",
+  "Stopped: the model kept repeating itself.": "Durduruldu: model sürekli aynı şeyi tekrarlıyordu.",
   "Stored note data": "Kayıtlı not verileri",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Yalnızca bu cihazda saklanır. Asla eşitlenmez. Ayarlar > Cihaz bağla bölümünden alınan bir yedek, bu telefon kaybolursa bir kopyasını saklar.",
   "Suggest another name": "Başka bir ad öner",
@@ -1955,11 +1955,9 @@
   "Movies": "Filmler",
   "No date": "Tarih yok",
   "No dates found, so these are in name order.": "Tarih bulunamadı, bu yüzden ada göre sıralandı.",
-  "No one is sharing this drive right now": "Şu anda bu sürücüyü kimse paylaşmıyor",
   "No photos or videos here": "Burada fotoğraf veya video yok",
   "No videos here": "Burada video yok",
   "Nobody who has it answered. Try again in a moment.": "Dosyaya sahip olan kimse yanıt vermedi. Biraz sonra yeniden deneyin.",
-  "Nobody who has this drive is online. Try again when one of them is.": "Bu sürücüye sahip olan kimse çevrimiçi değil. Biri çevrimiçi olunca yeniden deneyin.",
   "Nothing here": "Burada bir şey yok",
   "Nothing matches \"{query}\"": "“{query}” ile eşleşen bir şey yok",
   "Only the devices it belongs to can open it.": "Yalnızca ait olduğu cihazlar açabilir.",
@@ -2009,6 +2007,7 @@
   "Specials": "Özel bölümler",
   "Start over": "Baştan başla",
   "Still looking for someone who has this drive.": "Bu sürücüye sahip biri hâlâ aranıyor.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Bu sürücü hâlâ aranıyor. Yeni sürücülerin görünmesi bir dakika sürebilir, bu yüzden birazdan yeniden deneyin.",
   "Stop slideshow": "Slayt gösterisini durdur",
   "Storage used": "Kullanılan alan",
   "Subtitles": "Altyazılar",
@@ -2470,6 +2469,8 @@
   "That was not understood. Try again.": "Anlaşılamadı. Yeniden deneyin.",
   "The microphone did not start.": "Mikrofon başlamadı.",
   "The picture could not be checked on this phone, so it was not shown.": "Resim bu telefonda denetlenemedi, bu yüzden gösterilmedi.",
+  "The picture could not be made.": "Resim oluşturulamadı.",
+  "The picture is ready in the chat.": "Resim sohbette hazır.",
   "The picture could not be checked on this device, so it was not shown.": "Resim bu cihazda denetlenemedi, bu yüzden gösterilmedi.",
   "The voice did not load. Answers are shown here instead.": "Ses yüklenmedi. Yanıtlar bunun yerine burada gösteriliyor.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "Bu model yalnızca metin okur, bu yüzden resimleri göremez. Resim okuyan bir model seçin ya da resmi kaldırın.",
@@ -2571,6 +2572,7 @@
   "{device} is not answering. Still trying.": "{device} yanıt vermiyor. Denemeye devam ediliyor.",
   "A device is not answering. Still trying.": "Bir cihaz yanıt vermiyor. Denemeye devam ediliyor.",
   "Here is what you told me about yourself in earlier chats:": "Önceki sohbetlerde bana kendin hakkında anlattıkların:",
+  "Here it is again: {prompt}": "İşte resim yeniden: {prompt}",
   "A table": "Tablo",
   "Add a file": "Dosya ekle",
   "Add a link": "Bağlantı ekle",
@@ -2712,6 +2714,7 @@
   "It stopped before it finished.": "Bitirmeden durdu.",
   "Made from your chat. Check it, then save.": "Sohbetinizden oluşturuldu. Kontrol edin, sonra kaydedin.",
   "Making the note {name}": "{name} notu oluşturuluyor",
+  "Making the picture.": "Resim oluşturuluyor.",
   "No model could write a draft now. Fill it in, then save.": "Şu anda hiçbir model taslak yazamadı. Alanları doldurun, sonra kaydedin.",
   "Opening {host}": "{host} açılıyor",
   "Or type an emoji": "Veya bir emoji yazın",
@@ -2765,5 +2768,19 @@
   "Show more": "Daha fazla göster",
   "Showing {shown} of {count}": "{count} cihazdan {shown} tanesi gösteriliyor",
   "It shows again if it connects.": "Bağlanırsa yeniden görünür.",
-  "Run": "Çalıştır"
+  "Run": "Çalıştır",
+  "{count} hours ago": {
+    "one": "{count} saat önce",
+    "other": "{count} saat önce"
+  },
+  "{count} months ago": {
+    "one": "{count} ay önce",
+    "other": "{count} ay önce"
+  },
+  "{count} years ago": {
+    "one": "{count} yıl önce",
+    "other": "{count} yıl önce"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Bu sürücü hâlâ aranıyor. Yeni sürücülerin görünmesi bir dakika sürebilir, bu yüzden birazdan yeniden deneyin."
 }

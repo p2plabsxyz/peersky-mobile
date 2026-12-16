@@ -520,7 +520,7 @@
   "Image attachment": "Ảnh đính kèm",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "Trong PeerSky Desktop, ở mục Receive here, dán hoặc quét liên kết này.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "Trên điện thoại kia, trong Đồng bộ với thiết bị khác, nhấn Quét mã rồi hướng máy ảnh vào đây.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "Trong nhóm, ảnh có cảnh khỏa thân, bạo lực hoặc máu me bị từ chối trước khi gửi, liên kết tới trang người lớn bị chặn, và văn bản được lọc lạm dụng và lời miệt thị. Người tạo nhóm chọn giữ lại những bước kiểm tra nào trong số này. P2P Republic, phòng mà ai cũng vào đầu tiên, luôn bật tất cả. Ảnh đại diện và ảnh nhóm luôn được kiểm tra. Ảnh có vẻ nhạy cảm, bạo lực hoặc ghê rợn khi đến nơi sẽ bị ẩn sau một cảnh báo, trong mọi cuộc trò chuyện. Liên kết trông giống lừa đảo sẽ có cảnh báo. Tất cả việc này diễn ra trên điện thoại của bạn, và không có gì về nó được gửi cho chúng tôi.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "Trong nhóm, ảnh có cảnh khỏa thân, bạo lực hoặc máu me bị từ chối trước khi gửi, liên kết tới trang người lớn bị chặn, và văn bản được lọc lạm dụng và lời miệt thị. Người tạo nhóm chọn giữ lại những bước kiểm tra nào trong số này. P2P Republic, phòng mà ai cũng vào đầu tiên, luôn bật tất cả. Ảnh đại diện và ảnh nhóm luôn được kiểm tra. Ảnh có vẻ nhạy cảm, bạo lực hoặc ghê rợn khi đến nơi sẽ bị ẩn sau một cảnh báo, trong mọi cuộc trò chuyện. Liên kết trông giống lừa đảo sẽ có cảnh báo. Tất cả việc này diễn ra trên điện thoại của bạn, và không có gì về nó được gửi cho chúng tôi. Hành vi bóc lột tình dục trẻ em bị chặn trong mọi nhóm, và không ai có thể tắt tính năng này.",
   "Inactive tab closed": "Đã đóng tab không hoạt động",
   "Inactive tabs ({count})": "Tab không hoạt động ({count})",
   "Incognito needs a newer WebView": "Ẩn danh cần WebView mới hơn",
@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "Dùng thiết bị đó quét mã này, hoặc dán mã vào đó.",
   "Scan this on the other phone": "Quét mã này trên điện thoại kia",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "Quét mã PeerChat: với một người thì gửi yêu cầu nhắn tin, với một phòng thì tham gia phòng",
-  "Scrolls to the newest message": "Cuộn tới tin nhắn mới nhất",
   "Search": "Tìm kiếm",
   "Search P2P sites by title": "Tìm trang P2P theo tiêu đề",
   "Name or search URL": "Tên hoặc URL tìm kiếm",
@@ -1241,6 +1240,7 @@
   "Stop loading page": "Dừng tải trang",
   "Stop sending": "Dừng gửi",
   "Stopped": "Đã dừng",
+  "Stopped: the model kept repeating itself.": "Đã dừng: mô hình cứ lặp đi lặp lại một nội dung.",
   "Stored note data": "Dữ liệu ghi chú đã lưu",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Chỉ lưu trên thiết bị này. Tệp không bao giờ được đồng bộ. Bản sao lưu từ Cài đặt > Liên kết thiết bị sẽ giữ một bản nếu điện thoại này bị mất.",
   "Suggest another name": "Gợi ý tên khác",
@@ -1904,11 +1904,9 @@
   "Movies": "Phim",
   "No date": "Không có ngày",
   "No dates found, so these are in name order.": "Không tìm thấy ngày nào nên các mục được xếp theo tên.",
-  "No one is sharing this drive right now": "Hiện không ai chia sẻ drive này",
   "No photos or videos here": "Ở đây không có ảnh hoặc video",
   "No videos here": "Ở đây không có video",
   "Nobody who has it answered. Try again in a moment.": "Không ai có tệp này trả lời. Hãy thử lại sau ít phút.",
-  "Nobody who has this drive is online. Try again when one of them is.": "Không ai có drive này đang trực tuyến. Hãy thử lại khi có người trực tuyến.",
   "Nothing here": "Ở đây không có gì",
   "Nothing matches \"{query}\"": "Không có gì khớp với “{query}”",
   "Only the devices it belongs to can open it.": "Chỉ các thiết bị mà nó thuộc về mới mở được.",
@@ -1958,6 +1956,7 @@
   "Specials": "Đặc biệt",
   "Start over": "Bắt đầu lại",
   "Still looking for someone who has this drive.": "Vẫn đang tìm người có drive này.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất khoảng một phút mới hiện ra, vì vậy hãy thử lại sau giây lát.",
   "Stop slideshow": "Dừng trình chiếu",
   "Storage used": "Dung lượng đã dùng",
   "Subtitles": "Phụ đề",
@@ -2392,6 +2391,8 @@
   "That was not understood. Try again.": "Không nghe rõ. Hãy thử lại.",
   "The microphone did not start.": "Micrô không khởi động được.",
   "The picture could not be checked on this phone, so it was not shown.": "Không kiểm tra được hình ảnh trên điện thoại này, nên hình ảnh không được hiển thị.",
+  "The picture could not be made.": "Không thể tạo ảnh.",
+  "The picture is ready in the chat.": "Ảnh đã sẵn sàng trong cuộc trò chuyện.",
   "The picture could not be checked on this device, so it was not shown.": "Không kiểm tra được hình ảnh trên thiết bị này, nên hình ảnh không được hiển thị.",
   "The voice did not load. Answers are shown here instead.": "Không tải được giọng nói. Câu trả lời được hiển thị ở đây.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "Mô hình này chỉ đọc văn bản, nên không thấy được hình ảnh. Hãy chọn một mô hình đọc được hình ảnh, hoặc gỡ hình ảnh.",
@@ -2493,6 +2494,7 @@
   "{device} is not answering. Still trying.": "{device} không trả lời. Vẫn đang thử.",
   "A device is not answering. Still trying.": "Một thiết bị không trả lời. Vẫn đang thử.",
   "Here is what you told me about yourself in earlier chats:": "Đây là những điều bạn đã kể về mình trong các cuộc trò chuyện trước:",
+  "Here it is again: {prompt}": "Đây là hình đó một lần nữa: {prompt}",
   "A table": "Bảng",
   "Add a file": "Thêm tệp",
   "Add a link": "Thêm liên kết",
@@ -2629,6 +2631,7 @@
   "It stopped before it finished.": "Nó đã dừng trước khi xong.",
   "Made from your chat. Check it, then save.": "Được tạo từ cuộc trò chuyện của bạn. Hãy kiểm tra rồi lưu.",
   "Making the note {name}": "Đang tạo ghi chú {name}",
+  "Making the picture.": "Đang tạo ảnh.",
   "No model could write a draft now. Fill it in, then save.": "Hiện không mô hình nào viết được bản nháp. Hãy tự điền rồi lưu.",
   "Opening {host}": "Đang mở {host}",
   "Or type an emoji": "Hoặc nhập một biểu tượng cảm xúc",
@@ -2682,5 +2685,16 @@
   "Show more": "Hiện thêm",
   "Showing {shown} of {count}": "Đang hiện {shown} trên {count}",
   "It shows again if it connects.": "Thiết bị sẽ hiện lại nếu kết nối.",
-  "Run": "Chạy"
+  "Run": "Chạy",
+  "{count} hours ago": {
+    "other": "{count} giờ trước"
+  },
+  "{count} months ago": {
+    "other": "{count} tháng trước"
+  },
+  "{count} years ago": {
+    "other": "{count} năm trước"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất một phút mới hiện ra, vì vậy hãy thử lại sau giây lát."
 }

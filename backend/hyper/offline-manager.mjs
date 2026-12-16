@@ -4,6 +4,7 @@ import {
 } from './offline-core.mjs'
 import {
   addWantedHyperOfflineItem,
+  listRemovedHyperOfflineItems,
   listWantedHyperOfflineItems,
   removeWantedHyperOfflineItem
 } from './offline-manifest.mjs'
@@ -30,6 +31,8 @@ export function createHyperOfflineManager ({
   addWantedItem,
   listWantedItems,
   removeWantedItem,
+  // Folders taken off the device on purpose, which list() hands PeerTunes.
+  listRemovedItems = async () => [],
   // A download stops with NO_PEERS_ERROR when nobody who has the drive is
   // reached in peerWaitMs, or when the drive has had no peer for stallMs.
   peerWaitMs = PEER_WAIT_MS,
@@ -229,7 +232,11 @@ export function createHyperOfflineManager ({
       }
     }
 
-    return { ok: true, items: results.map(resultItem) }
+    let removed = []
+    try {
+      removed = await listRemovedItems()
+    } catch {}
+    return { ok: true, items: results.map(resultItem), removed }
   }
 
   async function close () {
@@ -533,6 +540,7 @@ const manager = createHyperOfflineManager({
   addWantedItem: addWantedHyperOfflineItem,
   listWantedItems: listWantedHyperOfflineItems,
   removeWantedItem: removeWantedHyperOfflineItem,
+  listRemovedItems: listRemovedHyperOfflineItems,
   refreshNetwork: refreshHyperRuntimeNetwork
 })
 

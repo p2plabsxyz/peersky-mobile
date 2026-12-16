@@ -6,6 +6,26 @@ and explicitly retain folders for offline use. The first time the app opens it
 says what it does in four lines, once per phone (`AppWelcome`, marker
 `hyperdrive-welcome-seen`).
 
+## Contents
+
+- [Supported URLs](#supported-urls)
+- [Folders: Files, Photos and Videos](#folders-files-photos-and-videos)
+- [window.llm](#windowllm)
+- [What a page can do with hyper://](#what-a-page-can-do-with-hyper)
+- [Cached reads](#cached-reads)
+- [Keep a folder offline](#keep-a-folder-offline)
+- [Restart and background behavior](#restart-and-background-behavior)
+- [Wi-Fi-only downloads](#wi-fi-only-downloads)
+- [Manage offline data](#manage-offline-data)
+- [Private drives](#private-drives)
+  - [Private keys and names on the phone](#private-keys-and-names-on-the-phone)
+  - [Chats and notes on the phone](#chats-and-notes-on-the-phone)
+- [Private files on your other devices](#private-files-on-your-other-devices)
+- [Local network](#local-network)
+- [Developer notes](#developer-notes)
+- [Implementation](#implementation)
+- [Development and tests](#development-and-tests)
+
 ## Supported URLs
 
 - `hyper://<drive-key>/` opens a Hyperdrive root.
@@ -236,6 +256,14 @@ that its sibling files or the complete containing directory are available.
 When no peer is reachable, an uncached URL fails within a bounded time instead
 of waiting indefinitely. Use **Keep offline** when the entire directory must be
 available without a network connection.
+
+A drive nobody who has it answered for (`no-peers`) is often a new one, which
+can take a minute to show up. Fetch in Hyperdrive, Keep offline, P2P Data, the
+drive viewer and a `hyper://` link opened in the browser all say "Still
+looking for this drive. New drives can take a minute to show up, so try again
+shortly." with **Try again** beside it: the same Fetch again, the offline
+download resumed, the listing again, or the same address loaded again in its
+own step.
 
 ## Keep a folder offline
 

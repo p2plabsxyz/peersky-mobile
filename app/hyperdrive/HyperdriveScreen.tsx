@@ -56,6 +56,7 @@ import { hasLinkedIdentity } from './linked-identity'
 import { describeDeviceFile, numberLinkedDevices } from '../linked-devices.mjs'
 import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { itemMatches, showsSearch } from './list-filter.mjs'
+import { hyperErrorText, isDriveNotFoundYet } from './drive-errors.mjs'
 
 const hyperdriveIcon = require('../../assets/images/hyperdrive.png')
 
@@ -115,6 +116,9 @@ type HyperOfflineItem = {
   code?: string
 }
 
+// What Try again does: the same Fetch, or the offline download again.
+type HyperRetry = { kind: 'fetch', url: string, recordRecent: boolean } | { kind: 'offline' }
+
 type Props = {
   // Bumped when a linked device comes or goes, or one of its drives changes.
   deviceSyncRevision?: number
@@ -171,7 +175,13 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
   }, [location?.url])
   const [fetchUrl, setFetchUrl] = useState('')
   const [busyAction, setBusyAction] = useState<'upload' | 'fetch' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // An error, and what Try again does beside it: only for a drive nobody who
+  // has it answered for yet, which is how a new one looks for a minute.
+  const [errorState, setErrorState] = useState<{ message: string, retry: HyperRetry | null } | null>(null)
+  const error = errorState?.message ?? null
+  const setError = (message: string | null, retry: HyperRetry | null = null) => {
+    setErrorState(message === null ? null : { message, retry })
+  }
   const [notice, setNotice] = useState<string | null>(null)
   const [isScanning, setIsScanning] = useState(false)
   // The last upload that can be shared, with where it went, so the sheet can
@@ -329,7 +339,9 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
       ))
       setOfflineItem(match || null)
       // A download that stopped while this page watched it says why.
-      if (!showLoading && match?.status === 'error') setError(hyperErrorText(match, t('Unable to update offline availability.')))
+      if (!showLoading && match?.status === 'error') {
+        setError(hyperErrorText(match, t('Unable to update offline availability.')), isDriveNotFoundYet(match) ? { kind: 'offline' } : null)
+      }
     } catch (offlineError) {
       if (request === offlineRequestRef.current) {
         setError(offlineError instanceof Error ? offlineError.message : String(offlineError))
@@ -377,8 +389,11 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
             ...(command === RPC_HYPER_OFFLINE_RESUME || command === RPC_HYPER_OFFLINE_KEEP ? { wait: false } : {})
           }
       const response = await onCallRpc(command, payload)
-      if (!response.ok) throw new Error(hyperErrorText(response, t('Unable to update offline availability.')))
       if (request !== offlineRequestRef.current) return
+      if (!response.ok) {
+        setError(hyperErrorText(response, t('Unable to update offline availability.')), isDriveNotFoundYet(response) ? { kind: 'offline' } : null)
+        return
+      }
       setOfflineItem(response.item?.status === 'removed' ? null : response.item || null)
       if (response.warning) setNotice(response.warning)
       onStatus(response.item?.status === 'waiting-for-wifi'
@@ -391,6 +406,15 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
     } finally {
       if (request === offlineRequestRef.current) setOfflineBusy(false)
     }
+  }
+
+  // Try again, for a drive not found yet: the same Fetch, or the offline
+  // download picked up where it stopped.
+  function retryAfterError () {
+    const retry = errorState?.retry
+    if (!retry) return
+    if (retry.kind === 'fetch') void fetchLocation(retry.url, retry.recordRecent)
+    else void runOfflineAction(offlineItem ? RPC_HYPER_OFFLINE_RESUME : RPC_HYPER_OFFLINE_KEEP)
   }
 
   function chooseUploadSource () {
@@ -530,7 +554,13 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
     setNotice(null)
     try {
       const response = await onCallRpc(RPC_HYPER_LIBRARY_LIST, { url: normalizedUrl })
-      if (!response.ok || !response.location) throw new Error(hyperErrorText(response, t('Unable to fetch Hyper data.')))
+      if (!response.ok || !response.location) {
+        setError(
+          hyperErrorText(response, t('Unable to fetch Hyper data.')),
+          isDriveNotFoundYet(response) ? { kind: 'fetch', url: normalizedUrl, recordRecent } : null
+        )
+        return
+      }
       if (response.warning) setNotice(response.warning)
       const fetchedItems = Array.isArray(response.items) ? response.items : []
       if (recordRecent) {
@@ -752,7 +782,21 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
         </View>
       </View>
 
-      {error && <Text selectable style={styles.error}>{error}</Text>}
+      {errorState && (
+        <View style={styles.error}>
+          <Text selectable style={styles.errorText}>{errorState.message}</Text>
+          {errorState.retry && (
+            <Pressable
+              accessibilityRole='button'
+              disabled={Boolean(busyAction) || offlineBusy}
+              style={({ pressed }) => [styles.errorRetry, pressed ? styles.pressed : null, busyAction || offlineBusy ? styles.disabled : null]}
+              onPress={retryAfterError}
+            >
+              <Text style={styles.errorRetryText}>{t('Try again')}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {notice && <Text style={[styles.notice, { color: palette.noticeText, backgroundColor: palette.notice }]}>{notice}</Text>}
 
       {!items && deviceFiles.length > 0 && (
@@ -1094,13 +1138,6 @@ function OfflineProgressBar ({ color, percentage, trackColor }: { color: string,
   )
 }
 
-// A drive nobody who has it is sharing reads as it does in the viewer, in the
-// person's language, for Fetch and for Keep offline alike.
-function hyperErrorText (response: { code?: string, error?: string } | null | undefined, fallback: string) {
-  if (response?.code === 'no-peers') return t('Nobody who has this drive is online. Try again when one of them is.')
-  return response?.error || fallback
-}
-
 function getOfflineActionLabel (item: HyperOfflineItem | null) {
   if (!item) return t('Keep offline')
   if (item.status === 'available') return t('Remove offline')
@@ -1214,7 +1251,10 @@ const styles = StyleSheet.create({
   secondaryActionText: { fontSize: 13, fontWeight: '800' },
   fetchButton: { alignItems: 'center', borderRadius: 10, flex: 1, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, paddingHorizontal: 14 },
   fetchButtonText: { fontSize: 14, fontWeight: '800' },
-  error: { backgroundColor: '#4b2430', borderColor: '#8f4c60', borderRadius: 10, borderWidth: 1, color: '#ffd6df', fontSize: 13, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 10 },
+  error: { backgroundColor: '#4b2430', borderColor: '#8f4c60', borderRadius: 10, borderWidth: 1, gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  errorText: { color: '#ffd6df', fontSize: 13, lineHeight: 18 },
+  errorRetry: { alignSelf: 'flex-start', borderColor: '#ffd6df', borderRadius: 8, borderWidth: 1, minHeight: 34, justifyContent: 'center', paddingHorizontal: 12 },
+  errorRetryText: { color: '#ffd6df', fontSize: 13, fontWeight: '700' },
   notice: { borderRadius: 10, fontSize: 13, fontWeight: '600', paddingHorizontal: 12, paddingVertical: 10 },
   libraryHeader: { alignItems: 'center', flexDirection: 'row', minHeight: 46, zIndex: 20 },
   heading: { flex: 1, fontSize: 20, fontWeight: '700' },

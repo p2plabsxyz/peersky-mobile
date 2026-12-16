@@ -20,9 +20,9 @@ test('the three weights map onto the platform styles', () => {
 // Holding something is a decision the phone should answer to.
 test('every long press in the app answers back', async () => {
   const files = [
-    // The newest: holding Read more under a long message, which offers the
-    // message's actions, as holding a reply's quote does.
-    ['../../app/peerchat/PeerChatScreen.tsx', 12],
+    // The newest: holding a link's card, which offers the message's
+    // actions, as holding a file does.
+    ['../../app/peerchat/PeerChatScreen.tsx', 13],
     ['../../app/hyperdrive/HyperdriveScreen.tsx', 1],
     ['../../app/index.tsx', 1]
   ]

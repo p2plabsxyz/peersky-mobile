@@ -34,6 +34,11 @@ export function createP2pmdAiText () {
     '\\b(?:into|as) (?:the|this|my) (?:note|document|doc|draft)\\b',
     '\\binstead of (?:the|this|my) (?:note|text|document|doc|draft)\\b'
   ].join('|'), 'i')
+  // Rule 2 too: an ask that gives the note a title or a name changes its
+  // heading, though "name" reads a note and "set" is no word for writing:
+  // "Call this note Trip", "Title it Trip", "Set the title to Trip", "The
+  // title should be Trip".
+  const NAMES_NOTE = /^(?:(?:set|call|name|title|retitle)\s+(?:(?:the|this|my|our)\s+)?(?:note|doc|document|page|draft|file|it|title|headline)\b(?!['’]s)|(?:the|its|this|my)\s+(?:(?:note|doc|document|page)['’]?s?\s+)?(?:title|headline)\s+(?:should|must|will|shall)\s+(?:now\s+)?be\b)/i
   // Rule 3: asks that read the note and leave it alone.
   const READ_VERBS = Object.freeze(['summarize', 'summarise', 'summary', 'sum up', 'recap', 'tl;dr', 'tldr', 'explain', 'describe', 'list', 'count', 'find', 'show', 'tell', 'give', 'name', 'identify', 'check', 'compare', 'analyze', 'analyse', 'review', 'critique', 'rate', 'outline', 'extract', 'quote', 'read', 'look', 'search', 'say', 'answer', 'define', 'guess', 'suggest', 'recommend'])
   const READS = new RegExp('^(?:' + READ_VERBS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}])', 'iu')
@@ -149,7 +154,7 @@ export function createP2pmdAiText () {
   // Whether a prompt asks for a change to the note (rules 2 to 4).
   function isEditRequest (prompt) {
     const text = ask(prompt).replace(POLITE, '')
-    if (INTO_NOTE.test(text)) return true
+    if (INTO_NOTE.test(text) || NAMES_NOTE.test(text)) return true
     if (READS.test(text)) return false
     return CHANGES.test(text) || SLIDES_NAMED.test(text) || PAPER_NAMED.test(text)
   }

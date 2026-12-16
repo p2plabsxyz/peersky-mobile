@@ -5,16 +5,21 @@ import { MEDIA_ALLOWED, MEDIA_BLOCKED, MEDIA_GRAPHIC } from '../media/media-mode
 import { scanMedia } from '../media/NsfwScanner'
 import { savePeerChatMedia } from '../peerchat/media-save'
 import { t } from '../i18n/i18n.mjs'
+import { MAX_PICTURE_WORDS } from './ai-chats.mjs'
 import type { AICallRpc } from './ai-types'
+import { KEPT_SIDE, MAX_KEPT_CHARS } from './attachments.mjs'
+import { copyOf } from './attachments-read'
 
 // Pictures AI Chat asks one of the person's own desktops to make (the AI
 // mesh's picture jobs, backend/ai/media.mjs). Each one goes through the
 // phone's picture check before it is shown (the one PeerChat uses,
 // app/media/NsfwScanner.tsx): an explicit or violent one, or one the check
 // could not read, is never shown. A shown one stays in memory with its chat
-// while the app runs, and is never written to the phone's storage, where it
-// would be a plain file: only Save writes it, for the share sheet or the
-// folder picked, and the copy goes once it is saved.
+// while the app runs. While memory is on, a copy of it is kept with its chat
+// (pictureCopy), locked with the other AI files (ai-chats.mjs), so the chat
+// opened again shows it. It is never a plain file in the phone's storage:
+// only for a moment while that copy is made, and while Save hands it to the
+// share sheet or the folder picked, and the copy goes once it is saved.
 
 export type PictureStep = {
   phase: string
@@ -25,6 +30,10 @@ export type PictureStep = {
 }
 
 export type MadePicture = {
+  // Its copy kept with the chat goes by it (ai-chats.mjs keepMadePicture).
+  id: string
+  // The picture itself, as a data URL: the PNG made, or the JPEG copy kept,
+  // or '' once that copy is gone.
   uri: string
   width: number
   height: number
@@ -48,6 +57,14 @@ export const OLD_PICTURES_FOLDER = 'ai-chat-pictures'
 export const SAVE_FOLDER = 'ai-picture-save'
 // The share sheet's copy of a saved file (peerchat/media-save.ts).
 const SHARE_FOLDER = 'peerchat-save'
+
+let lastId = 0
+
+/** A new picture's id, for its copy kept with the chat (attachments.mjs PICTURE_ID). */
+export function newPictureId () {
+  lastId += 1
+  return `pic-${Date.now().toString(36)}-${lastId.toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
 
 /** Removes the pictures builds before kept in the app's cache. */
 export function forgetPictureFiles () {
@@ -87,6 +104,9 @@ export async function makePicture ({ call, question, onStep, onJob, stopped }: {
     return { kind: 'failed', code: typeof start?.code === 'string' ? start.code : 'ERR_FAILED' }
   }
   const jobId = String(start.jobId || '')
+  // The words it draws ("a cat in the snow"), which it is shown and kept
+  // with, as on the desktop.
+  const words = typeof start.prompt === 'string' && start.prompt.trim() ? start.prompt.trim().slice(0, MAX_PICTURE_WORDS) : question
   onJob(jobId)
   let version = 0
   let failures = 0
@@ -117,7 +137,7 @@ export async function makePicture ({ call, question, onStep, onJob, stopped }: {
     const picture = reply.picture
     if (!picture || typeof picture.png !== 'string') return { kind: 'failed', code: 'ERR_BAD_OUTPUT' }
     onStep({ phase: 'check', device: typeof reply.device === 'string' ? reply.device : '' })
-    return await checkAndKeep(picture, question)
+    return await checkAndKeep(picture, words)
   }
 }
 
@@ -130,6 +150,7 @@ async function checkAndKeep (picture: { png: string, width: number, height: numb
   return {
     kind: 'shown',
     picture: {
+      id: newPictureId(),
       uri: `data:image/png;base64,${picture.png}`,
       width: picture.width,
       height: picture.height,
@@ -145,26 +166,37 @@ export function stopPicture (call: AICallRpc, jobId: string) {
   if (jobId) void call(RPC_AI_MEDIA, { op: 'image-cancel', jobId }).catch(() => {})
 }
 
+/**
+ * The copy of a picture kept with its chat: a JPEG data URL at most
+ * KEPT_SIDE a side, as a picture sent is kept, or '' when none could be made.
+ */
+export async function pictureCopy (picture: MadePicture) {
+  return picture.uri ? await copyOf(picture.uri, picture.width, picture.height, KEPT_SIDE, MAX_KEPT_CHARS, [0.8, 0.6, 0.4]) : ''
+}
+
 /** A file name for saving: the words it was made from, made safe. */
-export function pictureFileName (prompt: string) {
+export function pictureFileName (prompt: string, extension = 'png') {
   const words = String(prompt || 'picture').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'picture'
-  return `${words}.png`
+  return `${words}.${extension}`
 }
 
 /**
  * Saves a picture to Photos (iOS, through the share sheet) or the gallery
- * (Android). The copies written for it go once it is saved, or not.
+ * (Android): the PNG made, or the JPEG copy kept with its chat. The copies
+ * written for it go once it is saved, or not.
  */
 export async function savePicture (picture: MadePicture) {
-  const png = picture.uri.startsWith('data:image/png;base64,') ? picture.uri.slice('data:image/png;base64,'.length) : ''
-  if (!png) throw new Error(t('That picture or video is empty.'))
-  const fileName = pictureFileName(picture.prompt)
+  const type = /^data:image\/(png|jpeg);base64,/.exec(picture.uri)
+  const data = type ? picture.uri.slice(type[0].length) : ''
+  if (!data) throw new Error(t('That picture or video is empty.'))
+  const extension = type?.[1] === 'jpeg' ? 'jpg' : 'png'
+  const fileName = pictureFileName(picture.prompt, extension)
   const dir = new Directory(Paths.cache, SAVE_FOLDER)
   try {
     if (!dir.exists) dir.create({ intermediates: true })
-    const file = new File(dir, `picture-${Date.now().toString(36)}.png`)
+    const file = new File(dir, `picture-${Date.now().toString(36)}.${extension}`)
     file.create()
-    file.write(png, { encoding: 'base64' })
+    file.write(data, { encoding: 'base64' })
     return await savePeerChatMedia({ uri: file.uri, fileName })
   } finally {
     try { if (dir.exists) dir.delete() } catch {}

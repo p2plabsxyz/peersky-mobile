@@ -27,15 +27,50 @@ export function normalizeBrowserAddress (
 
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value
 
-  if (/^(localhost|127[.]0[.]0[.]1|10[.]0[.]2[.]2)(:\d+)?(\/.*)?$/i.test(value)) {
-    return `http://${value}`
-  }
+  const host = getTypedAddressHost(value)
+  if (host === null) return getSearchUrl(searchEngine, value, customSearchUrl)
+  // A device at home or at work seldom has https://, and plain http:// is
+  // only ever opened there.
+  return `${isLocalNetworkHost(host) ? 'http' : 'https'}://${value}`
+}
 
-  if (value.includes(' ') || !value.includes('.')) {
-    return getSearchUrl(searchEngine, value, customSearchUrl)
-  }
+const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
+const HOST_LABELS_RE = /^[\p{L}\p{N}\p{M}_-]+(?:\.[\p{L}\p{N}\p{M}_-]+)*$/u
+// Names only a home or office network has, never the web: nas.local,
+// router.home, printer.lan, app.internal, box.home.arpa.
+const LOCAL_NAME_RE = /\.(?:local|localhost|test|internal|lan|home|corp|intranet|home\.arpa)$/
 
-  return `https://${value}`
+/**
+ * The host of text typed without a scheme when it reads as an address, the
+ * way the desktop's address bar reads it, or null when it is a search. A
+ * dotted name (example.com, printer.local.), an IP address (192.168.1.20,
+ * [fe80::1]) and a name with a port or a slash at the end (router:8080,
+ * nas/) are addresses. A lone word, a number like 3.14, user@host and a
+ * phrase with a space are searched.
+ */
+function getTypedAddressHost (value) {
+  if (/\s/.test(value)) return null
+  const [, authority, rest] = /^([^/?#]*)(.*)$/.exec(value)
+  if (!authority || authority.includes('@')) return null
+  const parts = /^(\[[^\]]*\]|[^:]*)(?::(\d*))?$/.exec(authority)
+  if (!parts) return null
+  // printer.local. is printer.local: a name may end in the root's dot.
+  const host = parts[1].replace(/\.$/, '').toLowerCase()
+  const port = parts[2]
+  if (port !== undefined && (port === '' || Number(port) > 65535)) return null
+  if (host.startsWith('[')) {
+    try {
+      return new URL(`http://${host}/`).hostname ? host : null
+    } catch {
+      return null
+    }
+  }
+  if (!HOST_LABELS_RE.test(host)) return null
+  // An address starting 0. is never one to visit, but 0.0.0.0 is this phone.
+  if (IPV4_RE.test(host)) return !host.startsWith('0.') || host === '0.0.0.0' ? host : null
+  if (/^[\d.]+$/.test(host)) return null
+  if (host.includes('.') || host === 'localhost') return host
+  return port !== undefined || /\/$/.test(rest.split(/[?#]/)[0]) ? host : null
 }
 
 /**
@@ -121,7 +156,8 @@ export function getHttpsUpgradeUrl (url) {
 }
 
 function isLocalNetworkHost (hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '')
+  // printer.local. is the same name as printer.local, and went to https://.
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
   if (!host) return true
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
   if (ipv4) {
@@ -135,7 +171,7 @@ function isLocalNetworkHost (hostname) {
   }
   // A single name, as a router or a printer has, and names that are only
   // ever on the local network.
-  return !host.includes('.') || /\.(localhost|local|lan|home\.arpa|internal)$/.test(host)
+  return !host.includes('.') || LOCAL_NAME_RE.test(host)
 }
 
 export function isWebUrl (targetUrl) {

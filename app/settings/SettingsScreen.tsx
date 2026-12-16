@@ -26,7 +26,7 @@ import { msg, t, tKey, tp } from '../i18n/i18n.mjs'
 import { LinkDeviceSettings } from './LinkDevice'
 import { AISettings } from './AI'
 import { Appearance } from './Appearance'
-import { SettingsRevealProvider } from './SettingsUI'
+import { SettingsRevealProvider, type SettingsReveal } from './SettingsUI'
 import { ToolbarButtonSettings } from './ToolbarButton'
 import { Accessibility } from './Accessibility'
 import { DataClearing } from './DataClearing'
@@ -603,12 +603,22 @@ function SettingsSubpage({
   const isDark = useSettingsDarkMode()
   const scrollRef = useRef<ScrollView>(null)
   const contentRef = useRef<View>(null)
-  const reveal = useCallback((target: View | null) => {
+  const reveal = useCallback<SettingsReveal>((target, { ifHidden = false } = {}) => {
     const content = contentRef.current
     if (!target || !content) return
-    target.measureLayout(content, (_x, y) => {
+    const scroll = () => target.measureLayout(content, (_x, y) => {
       scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true })
     }, () => {})
+    const page = scrollRef.current?.getNativeScrollRef()
+    if (!ifHidden || !page) {
+      scroll()
+      return
+    }
+    page.measureInWindow((_pageX, pageY, _pageWidth, pageHeight) => {
+      target.measureInWindow((_x, y, _width, height) => {
+        if (y < pageY || y + height > pageY + pageHeight) scroll()
+      })
+    })
   }, [])
 
   return (

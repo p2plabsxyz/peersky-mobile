@@ -59,6 +59,15 @@ export function pageChatOptions (args) {
   return out
 }
 
+/**
+ * The presence penalty P2PMD's editor asked for, a number from -2 to 2,
+ * else undefined: an edit asks for 0 (backend/p2pmd/ai-edit.mjs). Other
+ * pages name none (pageChatOptions).
+ */
+export function presencePenaltyOf (value) {
+  return Number.isFinite(value) && value >= -2 && value <= 2 ? value : undefined
+}
+
 /** Why AI cannot answer now, as the AI app says it (aiChatAvailability). */
 export function describeAIUnavailable (availability, status) {
   switch (availability) {

@@ -6,6 +6,30 @@ rooms keep working on a local network without internet. The mobile
 implementation uses the same room-key, topic, room-proof, message-encryption,
 and transport formats as PeerSky Desktop.
 
+## Contents
+
+- [Capabilities](#capabilities)
+- [Architecture](#architecture)
+  - [A busy room stays light](#a-busy-room-stays-light)
+- [Moderation](#moderation)
+- [Room-key security](#room-key-security)
+  - [One chat per person](#one-chat-per-person)
+  - [Keys that rotate](#keys-that-rotate)
+  - [Signed messages and passing on](#signed-messages-and-passing-on)
+  - [Removing somebody moves the room](#removing-somebody-moves-the-room)
+  - [Room details, signed by whoever made the room](#room-details-signed-by-whoever-made-the-room)
+- [Attachments and link previews](#attachments-and-link-previews)
+- [Search](#search)
+- [Invite links, blocking and reports](#invite-links-blocking-and-reports)
+- [Notifications](#notifications)
+- [Storage and deletion](#storage-and-deletion)
+- [Identity transfer](#identity-transfer)
+- [Resource limits](#resource-limits)
+- [Tested with hundreds of devices](#tested-with-hundreds-of-devices)
+  - [A thousand phones, in CI](#a-thousand-phones-in-ci)
+- [Desktop interoperability smoke test](#desktop-interoperability-smoke-test)
+- [Developer checks](#developer-checks)
+
 ## Capabilities
 
 - Create a group or join one with its 64-character room key or an invite link,
@@ -63,6 +87,8 @@ and transport formats as PeerSky Desktop.
   again from Recents does not show it again, and a new share still arrives
   after Android closed PeerSky in the background.
 - Start direct-message conversations through an explicit accept or decline flow.
+- Keep one direct chat per person, whichever of their devices or yours it
+  began on (see One chat per person).
 - Take pages from the browser's Send to Your Devices into your chat with
   yourself. With no such chat yet, one is started with another of your devices
   and the page waits, in memory, until that device accepts it, which it does by
@@ -142,7 +168,11 @@ result, no report.
 
 In a group, a message with threats, slurs or an adult-domain link is held back
 and a notice takes its place. So is a file whose name has them, since the name
-shows in the chat list, a search and a notification. A picture that looks
+shows in the chat list, a search and a notification. The word lists cover
+English and 30 more languages, the same as on the desktop, and a word is found
+however it is typed: upper case, full-width or look-alike letters, hidden
+characters. Chinese, Japanese, Korean and Thai terms are found inside the text
+(see [moderation data](../backend/peerchat/MODERATION_DATA.md)). A picture that looks
 explicit, violent or graphic is refused before it is sent, by two models that
 run on the device: one for nudity, one for gore and graphic violence. Five
 checks are on in every new group, and whoever made the group can turn any of
@@ -152,6 +182,12 @@ key, like the rest of the room's details, so every device knows it came from
 them, and a device takes a message the group allows even where its own groups
 would hold it back. P2P Republic, the room everyone joins first, keeps every
 check on, and its link and picture checks stay on whatever its details say.
+
+Child sexual exploitation is blocked in every group, P2P Republic included,
+and no one can turn that off (`backend/peerchat/child-safety.mjs`, the same as
+on the desktop, in the same languages as the word lists). Like every check, it
+runs on each phone as a message arrives too, so a build that sends without
+checking gets the same notice in place of its words.
 
 Whatever a group's checks are, the profile picture and a room's picture go
 through both picture checks, since they show outside the group. Pictures are
@@ -248,6 +284,46 @@ id, which is short enough to grind. A personal link or QR code carries the full
 key, so a request from one goes to that key alone. A request started from a
 member list, or from an older link with only the 8-character id, goes to the one
 connected key with that id, and while two share it, the invite waits.
+
+### One chat per person
+
+A direct chat is with a person, not with one of their devices. Each of their
+devices proves on its own connection whose it is (the person proof in
+`backend/peerchat/person-proof.mjs`), and a chat keeps the key it is bound to
+and the person that key proved. So:
+
+- Messaging any of their devices, `bob@mobile` say, opens the chat you have
+  with Bob and asks that device into it. No second request.
+- A request from another device of someone you already talk to opens into
+  that chat by itself, up to 8 chats with one person; past that they wait as
+  requests. A request you sent goes to their other devices too once they prove
+  who they are, so any of them can take it.
+- Chats with one person that an earlier build kept apart, or that two of your
+  devices began, show as one: the lowest key among the open ones, with the
+  history, unread count and search of all of them, under the person's name
+  without a device label. Leaving it leaves them all. It is worked out again on
+  every start and every change (`mergedDirectChats` in
+  `backend/peerchat/person-chat.mjs`), so running it twice changes nothing.
+- A device of yours that was away when a chat began gets it from the other
+  person's devices. Each side sends the other its ticket for the chat,
+  `HMAC-SHA256(SHA-256("peersky-chat:dm-ticket:" + link key), "peersky-chat/2 dm ticket\n" + room key)`
+  (`dmTicket` in `backend/peerchat/device-link.mjs`), which only your own
+  devices can make or check, and the other person's device hands your ticket
+  to your device that lacks the chat. That device opens it with its history and
+  no request, only with a ticket your devices made for that chat, and never one
+  it left. With nobody of theirs online, it comes when your own devices meet,
+  as before.
+- Their devices on an older PeerChat keep those chats apart. A message goes
+  into the chat shown unless none of their devices online is in it, and then
+  into another of the chats shown in it that one of them is in. A file sealed
+  with the chat's own key stays in it, as that key goes in no other chat. A
+  reaction goes into the chat its message is in. A decline from any of their
+  devices closes only a request still waiting: a chat they took stays open,
+  and a device of theirs that turned it down is not offered it again
+  (`test/protocol/peerchat-dm-older-devices.test.mjs`).
+
+PeerChat on the desktop does the same, and both pin one ticket vector
+(`test/protocol/peerchat-dm-devices.test.mjs`).
 
 ### Keys that rotate
 
@@ -507,8 +583,12 @@ Link previews are optional and run only when the local user sends a public HTTP
 or HTTPS URL. Preview fetching rejects credentials, loopback, link-local, and
 private-network targets, including names that resolve to one; validates every
 redirect; limits redirects and response bytes; and stops after a fixed time
-budget. Remote peers cannot use a received message to make this device fetch an
-arbitrary preview URL.
+budget. A page is read only until its head ends, where the title and
+description are, and never past 2 MB, so a page with a lot of script before its
+title, as a big video site has, still gets one; what is inside scripts, styles
+and comments is skipped. The card is text only, never a picture. Remote peers
+cannot use a received message to make this device fetch an arbitrary preview
+URL.
 
 ## Search
 
@@ -573,6 +653,16 @@ update, waits for the unlock: the notice says "Connects when you unlock your
 phone", and the service starts PeerChat again when it hears the phone unlocked
 (`ACTION_USER_PRESENT`). A phone that was unlocked when PeerChat started keeps
 it running, and showing messages, while it is locked again.
+
+A notification is for a chat's newest message, once. A message that comes
+late and older, as history from a device that was away does, adds to the
+unread count without showing the newest message again (`isNewerMessage` in
+`app/peerchat/notification-state.mjs`). The system dates a notification when it
+is made, so one for a message that waited, as messages do while PeerSky is
+closed, showed "now". A message more than a minute old says when it was sent,
+in its title: "Family · 2 hours ago", "Yesterday", "3 days ago", "2 months
+ago", in the language picked. expo-notifications cannot give Android another
+time either, so Android shows the same title.
 
 Android and supported iOS launchers receive the
 current unread badge total, and the PeerChat home shortcut shows the same total.

@@ -6,6 +6,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import { DEFAULT_LAYERS, MemoryStorage, memoryNeed, Mesh } from '@p2plabs/peer-llm'
 import { cleanDeviceState, createAppEngineHost, lendingState, modelBudget, PHONE_RUN, PhoneEngine, phoneNeed, phonePlan as planForPhone, SHORT_MEMORY_MS } from '../../backend/ai/engine.mjs'
 import { createAIMeshClient } from '../../backend/ai/mesh.mjs'
+import { llamaParams } from '../../app/ai/llama-params.mjs'
 
 // The phone's engine (backend/ai/engine.mjs): llama.cpp runs in the app,
 // and the backend asks it to over the app's IPC. Here the app is a fake that
@@ -302,6 +303,33 @@ describe('the phone engine', () => {
     assert.ok(deltas.every(Boolean))
   })
 
+  // Qwen3.5 0.8B, asked to explain in Marathi, wrote the same line until it
+  // was stopped (backend/ai/sampling.mjs).
+  it('runs Qwen3.5 as its model card says, where the request names nothing', async () => {
+    const SAMPLING = ['temperature', 'top_p', 'top_k', 'min_p', 'presence_penalty']
+    const sampling = (body) => Object.fromEntries(SAMPLING.filter((key) => key in body).map((key) => [key, body[key]]))
+    async function sent (store, body) {
+      const app = fakeApp()
+      const engine = new PhoneEngine({ store, host: app.host, platform: () => 'ios-arm64', memory: () => ({ total: 6 * GiB, free: 2 * GiB }), logger: { warn () {} } })
+      await engine.open()
+      await collect(engine.run(MODEL_ID, { kind: 'chat', body: { messages: [{ role: 'user', content: 'Explain in Marathi' }], ...body } }))
+      await engine.release()
+      return app.calls.find((call) => call.op === 'run').body
+    }
+    const qwen = () => new FakeStore()
+    assert.deepEqual(sampling(await sent(qwen(), { chat_template_kwargs: { enable_thinking: false } })), { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.5 })
+    assert.deepEqual(sampling(await sent(qwen(), { chat_template_kwargs: { enable_thinking: true } })), { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 1.5 })
+    // What a request names stays: P2PMD at 0.6. One at 0, as the web
+    // search's queries are, wants the likeliest words: nothing is put in.
+    assert.deepEqual(sampling(await sent(qwen(), { temperature: 0.6, top_k: 40, presence_penalty: 0 })), { temperature: 0.6, top_p: 0.8, top_k: 40, min_p: 0, presence_penalty: 0 })
+    assert.deepEqual(sampling(await sent(qwen(), { temperature: 0, max_tokens: 64 })), { temperature: 0 })
+    // Known by its name when the header was not read; other models run as
+    // llama.cpp runs them.
+    const { arch, ...named } = phoneModel()
+    assert.equal((await sent(new FakeStore([named]), {})).presence_penalty, 1.5)
+    assert.deepEqual(sampling(await sent(new FakeStore([{ ...phoneModel(), name: 'Gemma 3 1B', arch: 'gemma3' }]), {})), {})
+  })
+
   it('stops the run in the app when the mesh stops it', async () => {
     const { engine, app } = await engineWith({ words: ['a', 'b', 'c', 'd', 'e', 'f'] })
     const controller = new AbortController()
@@ -593,7 +621,18 @@ describe('a computer using the phone\'s model', () => {
     assert.equal(text, 'Hello from the phone')
     assert.equal(route.mode, 'delegate')
     assert.equal(route.executor, peer.id)
-    assert.ok(app.calls.some((call) => call.op === 'run'))
+    // As Qwen3.5's model card says, the computer having named nothing.
+    const run = app.calls.find((call) => call.op === 'run')
+    assert.deepEqual([run.body.temperature, run.body.top_k, run.body.presence_penalty], [0.7, 20, 1.5])
+    assert.equal(llamaParams(run.kind, run.body).penalty_present, 1.5)
+
+    // P2PMD's edits name no presence penalty, and llama.rn runs them so.
+    const edit = computer.chat({ model: { id: MODEL_ID }, body: { messages: [{ role: 'user', content: 'Hi' }], temperature: 0.6, presence_penalty: 0 } })
+    for (let step = await edit.next(); !step.done; step = await edit.next());
+    const edited = app.calls.filter((call) => call.op === 'run').at(-1)
+    assert.notEqual(edited, run)
+    assert.deepEqual([edited.body.temperature, edited.body.top_k, edited.body.presence_penalty], [0.6, 20, 0])
+    assert.equal(llamaParams(edited.kind, edited.body).penalty_present, 0)
   })
 
   it('answers on a 4 GB iPhone with Qwen3.5 0.8B, which a computer\'s plan would not fit', async () => {

@@ -520,7 +520,7 @@
   "Image attachment": "Lampiran gambar",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "Di PeerSky Desktop, di bagian Receive here, tempel atau pindai tautan ini.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "Di ponsel lain, buka Sinkronkan dengan perangkat lain, ketuk Pindai kode, lalu arahkan ke sini.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "Di grup, gambar berisi ketelanjangan, kekerasan, atau darah ditolak sebelum dikirim, tautan ke situs dewasa diblokir, dan teks disaring dari pelecehan dan hinaan. Orang yang membuat grup memilih pemeriksaan mana yang tetap aktif. P2P Republic, ruang yang pertama kali diikuti semua orang, mengaktifkan semuanya. Foto profil dan foto grup selalu diperiksa. Gambar yang tampak eksplisit, berisi kekerasan, atau sadis saat diterima disembunyikan di balik peringatan, di setiap obrolan. Tautan yang tampak seperti penipuan diberi peringatan. Semua ini terjadi di ponsel Anda, dan tidak ada yang dikirim ke kami tentang hal itu.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "Di grup, gambar berisi ketelanjangan, kekerasan, atau darah ditolak sebelum dikirim, tautan ke situs dewasa diblokir, dan teks disaring dari pelecehan dan hinaan. Orang yang membuat grup memilih pemeriksaan mana yang tetap aktif. P2P Republic, ruang yang pertama kali diikuti semua orang, mengaktifkan semuanya. Foto profil dan foto grup selalu diperiksa. Gambar yang tampak eksplisit, berisi kekerasan, atau sadis saat diterima disembunyikan di balik peringatan, di setiap obrolan. Tautan yang tampak seperti penipuan diberi peringatan. Semua ini terjadi di ponsel Anda, dan tidak ada yang dikirim ke kami tentang hal itu. Eksploitasi seksual anak diblokir di setiap grup, dan tidak ada yang bisa mematikannya.",
   "Inactive tab closed": "Tab tidak aktif ditutup",
   "Inactive tabs ({count})": "Tab tidak aktif ({count})",
   "Incognito needs a newer WebView": "Mode samaran memerlukan WebView yang lebih baru",
@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "Pindai kode ini dengan perangkat itu, atau tempel di sana.",
   "Scan this on the other phone": "Pindai ini di ponsel lain",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "Memindai kode PeerChat: untuk orang, permintaan pesan dikirim; untuk ruang, Anda bergabung",
-  "Scrolls to the newest message": "Menggulir ke pesan terbaru",
   "Search": "Cari",
   "Search P2P sites by title": "Cari situs P2P berdasarkan judul",
   "Name or search URL": "Nama atau URL pencarian",
@@ -1241,6 +1240,7 @@
   "Stop loading page": "Hentikan pemuatan halaman",
   "Stop sending": "Berhenti mengirim",
   "Stopped": "Dihentikan",
+  "Stopped: the model kept repeating itself.": "Dihentikan: model terus mengulang hal yang sama.",
   "Stored note data": "Data catatan yang tersimpan",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Hanya disimpan di perangkat ini. Tidak pernah disinkronkan. Cadangan dari Pengaturan > Tautkan Perangkat menyimpan salinannya jika ponsel ini hilang.",
   "Suggest another name": "Sarankan nama lain",
@@ -1904,11 +1904,9 @@
   "Movies": "Film",
   "No date": "Tanpa tanggal",
   "No dates found, so these are in name order.": "Tidak ada tanggal yang ditemukan, jadi urutannya berdasarkan nama.",
-  "No one is sharing this drive right now": "Saat ini tidak ada yang membagikan drive ini",
   "No photos or videos here": "Tidak ada foto atau video di sini",
   "No videos here": "Tidak ada video di sini",
   "Nobody who has it answered. Try again in a moment.": "Tidak ada yang memilikinya yang menjawab. Coba lagi sebentar lagi.",
-  "Nobody who has this drive is online. Try again when one of them is.": "Tidak ada yang memiliki drive ini yang online. Coba lagi saat ada yang online.",
   "Nothing here": "Tidak ada apa-apa di sini",
   "Nothing matches \"{query}\"": "Tidak ada yang cocok dengan “{query}”",
   "Only the devices it belongs to can open it.": "Hanya perangkat miliknya yang bisa membukanya.",
@@ -1958,6 +1956,7 @@
   "Specials": "Spesial",
   "Start over": "Mulai dari awal",
   "Still looking for someone who has this drive.": "Masih mencari orang yang memiliki drive ini.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Masih mencari drive ini. Drive baru bisa butuh satu menit untuk muncul, jadi coba lagi sebentar lagi.",
   "Stop slideshow": "Hentikan tayangan slide",
   "Storage used": "Penyimpanan terpakai",
   "Subtitles": "Subjudul",
@@ -2392,6 +2391,8 @@
   "That was not understood. Try again.": "Ucapan tidak dipahami. Coba lagi.",
   "The microphone did not start.": "Mikrofon tidak bisa dimulai.",
   "The picture could not be checked on this phone, so it was not shown.": "Gambar tidak bisa diperiksa di ponsel ini, jadi tidak ditampilkan.",
+  "The picture could not be made.": "Gambar tidak bisa dibuat.",
+  "The picture is ready in the chat.": "Gambar sudah siap di obrolan.",
   "The picture could not be checked on this device, so it was not shown.": "Gambar tidak bisa diperiksa di perangkat ini, jadi tidak ditampilkan.",
   "The voice did not load. Answers are shown here instead.": "Suara tidak termuat. Jawaban ditampilkan di sini sebagai gantinya.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "Model ini hanya membaca teks, jadi tidak bisa melihat gambar. Pilih model yang bisa membaca gambar, atau hapus gambarnya.",
@@ -2493,6 +2494,7 @@
   "{device} is not answering. Still trying.": "{device} tidak menjawab. Masih mencoba.",
   "A device is not answering. Still trying.": "Sebuah perangkat tidak menjawab. Masih mencoba.",
   "Here is what you told me about yourself in earlier chats:": "Ini yang kamu ceritakan tentang dirimu di obrolan sebelumnya:",
+  "Here it is again: {prompt}": "Ini gambarnya lagi: {prompt}",
   "A table": "Tabel",
   "Add a file": "Tambahkan file",
   "Add a link": "Tambahkan tautan",
@@ -2629,6 +2631,7 @@
   "It stopped before it finished.": "Berhenti sebelum selesai.",
   "Made from your chat. Check it, then save.": "Dibuat dari obrolan Anda. Periksa, lalu simpan.",
   "Making the note {name}": "Membuat catatan {name}",
+  "Making the picture.": "Membuat gambar.",
   "No model could write a draft now. Fill it in, then save.": "Tidak ada model yang bisa menulis draf sekarang. Isi sendiri, lalu simpan.",
   "Opening {host}": "Membuka {host}",
   "Or type an emoji": "Atau ketik emoji",
@@ -2682,5 +2685,16 @@
   "Show more": "Tampilkan lebih banyak",
   "Showing {shown} of {count}": "Menampilkan {shown} dari {count}",
   "It shows again if it connects.": "Perangkat ini muncul lagi jika terhubung.",
-  "Run": "Jalankan"
+  "Run": "Jalankan",
+  "{count} hours ago": {
+    "other": "{count} jam lalu"
+  },
+  "{count} months ago": {
+    "other": "{count} bulan lalu"
+  },
+  "{count} years ago": {
+    "other": "{count} tahun lalu"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Masih mencari drive ini. Drive baru bisa butuh satu menit untuk muncul, jadi coba lagi sebentar lagi."
 }

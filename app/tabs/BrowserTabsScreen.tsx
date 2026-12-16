@@ -33,7 +33,7 @@ import MoreIcon from '../../assets/icons/bootstrap/three-dots-vertical.svg'
 import PlusIcon from '../../assets/icons/bootstrap/plus-lg.svg'
 import ShareIcon from '../../assets/icons/bootstrap/arrow-bar-up.svg'
 import CloseIcon from '../../assets/icons/bootstrap/x-lg.svg'
-import { getTabDropIndex, isHorizontalSwipe, shouldCloseOnRelease } from './tab-swipe.mjs'
+import { getActiveTabScrollRow, getTabDropIndex, isHorizontalSwipe, shouldCloseOnRelease } from './tab-swipe.mjs'
 import { formatClosedTabTime } from './recently-closed-time.mjs'
 import { t, tp } from '../i18n/i18n.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
@@ -250,24 +250,44 @@ export function BrowserTabsScreen ({
   const listRef = useRef<FlatList<BrowserTabManagerItem>>(null)
   const scrolledToActiveRef = useRef(false)
   const scrollRetriesRef = useRef(0)
-  const activeIndex = gridItems.findIndex((item) => item.isActive)
-  const activeRow = activeIndex < 0 ? 0 : isList ? activeIndex : Math.floor(activeIndex / 2)
+  const scrollRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function cancelScrollRetry () {
+    if (scrollRetryRef.current) clearTimeout(scrollRetryRef.current)
+    scrollRetryRef.current = null
+  }
 
   useEffect(() => {
-    if (!visible) scrolledToActiveRef.current = false
+    if (visible) return
+    scrolledToActiveRef.current = false
+    cancelScrollRetry()
   }, [visible])
+
+  useEffect(() => cancelScrollRetry, [])
 
   useEffect(() => {
     scrolledToActiveRef.current = false
   }, [viewMode])
 
+  // The row is found in the list as it is now, not kept from when the scroll
+  // was first asked for. A retry used the old row after the list had fewer,
+  // and asking for a row the list does not have closed the app.
+  function scrollToActiveRow () {
+    const list = listRef.current
+    if (!list) return
+    const row = getActiveTabScrollRow({
+      items: Array.from(list.props.data ?? []),
+      columns: list.props.numColumns ?? 1
+    })
+    if (row > 0) list.scrollToIndex({ index: row, viewPosition: 0.5, animated: false })
+  }
+
   function scrollToActiveTab () {
     if (scrolledToActiveRef.current) return
     scrolledToActiveRef.current = true
     scrollRetriesRef.current = 0
-    if (activeRow > 0) {
-      listRef.current?.scrollToIndex({ index: activeRow, viewPosition: 0.5, animated: false })
-    }
+    cancelScrollRetry()
+    scrollToActiveRow()
   }
 
   return (
@@ -407,7 +427,11 @@ export function BrowserTabsScreen ({
             // then once it is drawn, centre it.
             listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })
             if (scrollRetriesRef.current++ < 2) {
-              setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false }), 60)
+              cancelScrollRetry()
+              scrollRetryRef.current = setTimeout(() => {
+                scrollRetryRef.current = null
+                scrollToActiveRow()
+              }, 60)
             }
           }}
           keyExtractor={(item) => item.id}

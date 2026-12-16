@@ -31,7 +31,7 @@ export function SourceCards ({
       <Text style={[styles.sourcesHead, { color: colors.muted }]}>
         {tp({ one: '{count} source', other: '{count} sources' }, sources.length)}
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sourcesRow}>
+      <ScrollView horizontal keyboardShouldPersistTaps='handled' showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sourcesRow}>
         {sources.map((source) => {
           const icon = icons.get(source.host)
           return (

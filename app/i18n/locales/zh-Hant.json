@@ -520,7 +520,7 @@
   "Image attachment": "圖片附件",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "在 PeerSky Desktop 的「Receive here」下貼上或掃描此連結。",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "在另一支手機的「與其他裝置同步」中點一下「掃描代碼」，然後對準這裡。",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "在群組中，含有裸露、暴力或血腥內容的圖片在傳送前會被拒絕，成人網站連結會被封鎖，文字會針對騷擾和侮辱性字詞進行過濾。建立群組的人決定保留其中哪些檢查。P2P Republic 是每個人最先加入的聊天室，所有檢查一律開啟。個人資料圖片和群組圖片一律會被檢查。送達時看起來含有露骨、暴力或血腥內容的圖片，在任何聊天中都會被隱藏在警告後面。看起來像詐騙的連結會顯示警告。這一切都在你的手機上完成，相關內容不會傳送給我們。",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "在群組中，含有裸露、暴力或血腥內容的圖片在傳送前會被拒絕，成人網站連結會被封鎖，文字會針對騷擾和侮辱性字詞進行過濾。建立群組的人決定保留其中哪些檢查。P2P Republic 是每個人最先加入的聊天室，所有檢查一律開啟。個人資料圖片和群組圖片一律會被檢查。送達時看起來含有露骨、暴力或血腥內容的圖片，在任何聊天中都會被隱藏在警告後面。看起來像詐騙的連結會顯示警告。這一切都在你的手機上完成，相關內容不會傳送給我們。所有群組都會封鎖兒童性剝削內容，任何人都無法關閉。",
   "Inactive tab closed": "已關閉閒置分頁",
   "Inactive tabs ({count})": "閒置分頁（{count}）",
   "Incognito needs a newer WebView": "無痕模式需要較新版本的 WebView",
@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "用那台裝置掃描此代碼，或將它貼到那裡。",
   "Scan this on the other phone": "用另一支手機掃描此代碼",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "掃描 PeerChat 代碼：若是個人的代碼，會向對方傳送訊息請求；若是聊天室的代碼，則會加入聊天室",
-  "Scrolls to the newest message": "捲動到最新訊息",
   "Search": "搜尋",
   "Search P2P sites by title": "依標題搜尋 P2P 網站",
   "Name or search URL": "名稱或搜尋 URL",
@@ -1241,6 +1240,7 @@
   "Stop loading page": "停止載入網頁",
   "Stop sending": "停止傳送",
   "Stopped": "已停止",
+  "Stopped: the model kept repeating itself.": "已停止：模型一直在重複同樣的內容。",
   "Stored note data": "已儲存的筆記資料",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "僅儲存在此裝置上，絕不會同步。在「設定」>「連結裝置」中建立的備份會保留一份副本，以防這支手機遺失。",
   "Suggest another name": "換一個名字",
@@ -1904,11 +1904,9 @@
   "Movies": "電影",
   "No date": "無日期",
   "No dates found, so these are in name order.": "找不到任何日期，因此依名稱排序。",
-  "No one is sharing this drive right now": "目前沒有人分享此網路硬碟",
   "No photos or videos here": "這裡沒有照片或影片",
   "No videos here": "這裡沒有影片",
   "Nobody who has it answered. Try again in a moment.": "擁有它的人都沒有回應。請稍後再試。",
-  "Nobody who has this drive is online. Try again when one of them is.": "擁有此網路硬碟的人都不在線上。等有人上線後再試。",
   "Nothing here": "這裡什麼都沒有",
   "Nothing matches \"{query}\"": "沒有符合「{query}」的內容",
   "Only the devices it belongs to can open it.": "只有它所屬的裝置才能開啟。",
@@ -1958,6 +1956,7 @@
   "Specials": "特輯",
   "Start over": "從頭開始",
   "Still looking for someone who has this drive.": "仍在尋找擁有此網路硬碟的人。",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能要一分鐘左右才會出現，請稍後再試。",
   "Stop slideshow": "停止放映",
   "Storage used": "已用空間",
   "Subtitles": "字幕",
@@ -2392,6 +2391,8 @@
   "That was not understood. Try again.": "沒聽清楚。請再試一次。",
   "The microphone did not start.": "麥克風沒有啟動。",
   "The picture could not be checked on this phone, so it was not shown.": "無法在這支手機上檢查這張圖片，因此沒有顯示。",
+  "The picture could not be made.": "無法產生圖片。",
+  "The picture is ready in the chat.": "圖片已產生，請在聊天中查看。",
   "The picture could not be checked on this device, so it was not shown.": "無法在此裝置上檢查這張圖片，因此沒有顯示。",
   "The voice did not load. Answers are shown here instead.": "語音沒有載入。回答會改為顯示在這裡。",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "這個模型只能讀取文字，看不到圖片。請選擇能讀取圖片的模型，或移除圖片。",
@@ -2493,6 +2494,7 @@
   "{device} is not answering. Still trying.": "{device} 沒有回應。仍在重試。",
   "A device is not answering. Still trying.": "有一台裝置沒有回應。仍在重試。",
   "Here is what you told me about yourself in earlier chats:": "這是你在之前的聊天中告訴我的關於你自己的事：",
+  "Here it is again: {prompt}": "再給你看一次：{prompt}",
   "A table": "表格",
   "Add a file": "加入檔案",
   "Add a link": "加入連結",
@@ -2629,6 +2631,7 @@
   "It stopped before it finished.": "它還沒做完就停止了。",
   "Made from your chat. Check it, then save.": "根據你的聊天建立。檢查一下，然後儲存。",
   "Making the note {name}": "正在建立筆記「{name}」",
+  "Making the picture.": "正在產生圖片。",
   "No model could write a draft now. Fill it in, then save.": "現在沒有模型能寫出草稿。自己填寫，然後儲存。",
   "Opening {host}": "正在開啟 {host}",
   "Or type an emoji": "或輸入一個表情符號",
@@ -2682,5 +2685,16 @@
   "Show more": "顯示更多",
   "Showing {shown} of {count}": "顯示 {shown}/{count}",
   "It shows again if it connects.": "它連線後會再次顯示。",
-  "Run": "執行"
+  "Run": "執行",
+  "{count} hours ago": {
+    "other": "{count} 小時前"
+  },
+  "{count} months ago": {
+    "other": "{count} 個月前"
+  },
+  "{count} years ago": {
+    "other": "{count} 年前"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能需要一分鐘才會出現，請稍後再試一次。"
 }

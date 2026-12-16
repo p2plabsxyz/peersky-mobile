@@ -9,8 +9,11 @@ import {
 } from 'node:fs'
 import b4a from 'b4a'
 import {
+  forgetRemovedHyperOfflineItem,
   normalizeWantedHyperOfflineItem,
   parseHyperOfflineManifest,
+  parseRemovedHyperOfflineItems,
+  recordRemovedHyperOfflineItem,
   recordWantedHyperOfflineItem,
   removeWantedHyperOfflineItem as removeWantedHyperOfflineItemFromList,
   serializeHyperOfflineManifest
@@ -26,6 +29,11 @@ export function listWantedHyperOfflineItems (storagePath = getHyperStoragePath()
   return withManifestTransition(() => readManifest(storagePath))
 }
 
+/** Folders the person took off the device, newest first. */
+export function listRemovedHyperOfflineItems (storagePath = getHyperStoragePath()) {
+  return withManifestTransition(() => readManifestState(storagePath).removed)
+}
+
 export function addWantedHyperOfflineItem (
   candidate,
   storagePath = getHyperStoragePath()
@@ -33,22 +41,28 @@ export function addWantedHyperOfflineItem (
   return withManifestTransition(() => {
     if (!storagePath) return false
     if (!normalizeWantedHyperOfflineItem(candidate)) return false
+    const { items, removed } = readManifestState(storagePath)
     return writeManifest(
       storagePath,
-      recordWantedHyperOfflineItem(readManifest(storagePath), candidate)
+      recordWantedHyperOfflineItem(items, candidate),
+      forgetRemovedHyperOfflineItem(removed, candidate)
     )
   })
 }
 
+// Remembered as removed, so PeerTunes can tell a folder the person took off
+// the device from one it only does not see listed.
 export function removeWantedHyperOfflineItem (
   candidate,
   storagePath = getHyperStoragePath()
 ) {
   return withManifestTransition(() => {
     if (!storagePath) return false
+    const { items, removed } = readManifestState(storagePath)
     return writeManifest(
       storagePath,
-      removeWantedHyperOfflineItemFromList(readManifest(storagePath), candidate)
+      removeWantedHyperOfflineItemFromList(items, candidate),
+      recordRemovedHyperOfflineItem(removed, candidate)
     )
   })
 }
@@ -63,20 +77,33 @@ export function clearWantedHyperOfflineItems (storagePath = getHyperStoragePath(
 }
 
 function readManifest (storagePath) {
-  if (!storagePath) return []
+  return readManifestState(storagePath).items
+}
+
+function readManifestState (storagePath) {
+  const empty = { items: [], removed: [] }
+  if (!storagePath) return empty
   const file = getManifestFile(storagePath)
-  if (!existsSync(file)) return []
+  if (!existsSync(file)) return empty
 
   try {
-    if (statSync(file).size > MAX_OFFLINE_FILE_BYTES) return []
-    return parseHyperOfflineManifest(String(readFileSync(file, 'utf8')))
+    if (statSync(file).size > MAX_OFFLINE_FILE_BYTES) return empty
+    const text = String(readFileSync(file, 'utf8'))
+    return { items: parseHyperOfflineManifest(text), removed: parseRemovedHyperOfflineItems(text) }
   } catch {
-    return []
+    return empty
   }
 }
 
-function writeManifest (storagePath, items) {
-  const serialized = serializeHyperOfflineManifest(items)
+// The folders kept always fit. What was removed is a courtesy to PeerTunes,
+// and the oldest of it goes first when the file would be too big.
+function writeManifest (storagePath, items, removed = []) {
+  let kept = removed
+  let serialized = serializeHyperOfflineManifest(items, kept)
+  while (b4a.byteLength(serialized) > MAX_OFFLINE_FILE_BYTES && kept.length) {
+    kept = kept.slice(0, Math.floor(kept.length / 2))
+    serialized = serializeHyperOfflineManifest(items, kept)
+  }
   if (b4a.byteLength(serialized) > MAX_OFFLINE_FILE_BYTES) return false
 
   const file = getManifestFile(storagePath)

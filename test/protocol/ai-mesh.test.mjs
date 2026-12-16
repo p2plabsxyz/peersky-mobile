@@ -482,6 +482,20 @@ describe('the phone in an AI mesh', () => {
     assert.deepEqual(await sentWith({ messages: brief }), brief)
   })
 
+  // P2PMD's edits run with no presence penalty (backend/p2pmd/ai-edit.mjs).
+  it('asks for the presence penalty the app names, from -2 to 2, and for none otherwise', async () => {
+    const { client } = await joined()
+    const penalty = async (payload) => {
+      const started = await client.chatStart({ messages: HI, ...payload })
+      assert.equal(started.ok, true, started.error)
+      await readAll(client, started.streamId)
+      return engine.runs.at(-1).body.presence_penalty
+    }
+    for (const value of [0, -2, 2, 1.5]) assert.equal(await penalty({ presencePenalty: value }), value)
+    // AI Chat names none: the device that runs it puts in its model's own.
+    for (const value of [undefined, '0', NaN, Infinity, -2.5, 3, { value: 0 }]) assert.equal(await penalty({ presencePenalty: value }), undefined, String(value))
+  })
+
   it('streams a reply by offset: reasoning, text, where it ran and how it ended', async () => {
     const { client } = await joined()
     const started = await client.chatStart({ messages: [{ role: 'system', content: 'Be brief.' }, ...HI] })
@@ -980,6 +994,14 @@ describe('the phone in an AI mesh', () => {
       const about = await client.chatStart({ messages: [{ role: 'user', content: 'How do I draw a cat?' }], autoSearch: true })
       assert.equal(typeof about.streamId, 'string')
       await readAll(client, about.streamId)
+      // AI Chat's question about the past is never searched (make, no
+      // search): one that asks for a picture still gets one, and one about
+      // the pictures made goes to the model with no search.
+      assert.deepEqual(await client.chatStart({ messages: [{ role: 'user', content: 'Draw a picture of the lighthouse again' }], make: true }), { ok: true, generate: 'image' })
+      const past = await client.chatStart({ messages: [{ role: 'user', content: 'What pictures did you make for me?' }], make: true })
+      assert.equal(typeof past.streamId, 'string')
+      assert.equal('search' in await readAll(client, past.streamId), false)
+      assert.equal(web.asked.length, 0)
     })
   })
 

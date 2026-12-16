@@ -4,6 +4,24 @@ PeerSky Mobile combines a React Native browser interface, platform WebViews,
 and a Bare runtime. The browser shell owns navigation and browser state while
 the Bare runtime provides protocol-specific services such as `hyper://`.
 
+## Contents
+
+- [URL routing](#url-routing)
+- [Browser state](#browser-state)
+- [HTTP and HTTPS](#http-and-https)
+- [Hyper](#hyper)
+- [The browser's theme for pages](#the-browsers-theme-for-pages)
+- [Internal apps](#internal-apps)
+- [Burn](#burn)
+- [Home wallpaper](#home-wallpaper)
+- [First-run arrows](#first-run-arrows)
+- [Settings and privacy](#settings-and-privacy)
+- [Incognito tabs](#incognito-tabs)
+- [Camera, microphone and location](#camera-microphone-and-location)
+- [Video and the screen](#video-and-the-screen)
+- [Native generation](#native-generation)
+- [Tests](#tests)
+
 ## URL routing
 
 The address bar accepts URLs and search terms. `app/browser-shell.mjs`
@@ -18,6 +36,17 @@ normalizes the input and routes it through one of three paths:
 Inputs without a URL scheme are treated as either a web address or a search.
 The default search engine is DuckDuckGo; a custom HTTPS search template can be
 configured in Settings.
+
+A dotted name (`example.com`, `printer.local.`), an IP address
+(`192.168.1.20`, `[fe80::1]`) and a name with a port or a slash at the end
+(`router:8080`, `nas/`) are addresses, as on the desktop. A lone word, a
+number such as `3.14`, `user@host` and anything with a space are searched. A
+device on the local network opens over `http://`, since few of them have
+`https://`: a private or link-local IP address, a single name, and names
+ending in `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` and the like,
+with or without the dot at the end. Everything else opens over `https://`. An
+`http://` page on the web is tried over `https://` first, and one on the local
+network opens as it is (`getHttpsUpgradeUrl`).
 
 Only supported schemes reach the browser renderer. External app schemes are
 handled separately by the permission flow, and unsupported schemes are
@@ -57,6 +86,15 @@ Tab history stores restorable URLs instead of retaining generated Hyper or
 error HTML. On restoration, those URLs are fetched again. At most five browser
 WebViews remain live at once; background tabs outside that set retain their
 serializable state rather than an active renderer.
+
+Closing the last tab, or every tab, in the tab list shows the home page, with
+**Undo** there. Undo brings the tabs back in place of the empty one left.
+
+A link from another app, with PeerSky as the default browser, opens in a tab
+of its own, and the tab on screen stays as it was, whether PeerSky was open
+or not. A tab with only the home page in it is used instead, and a link to an
+app already open in a tab shows that tab. The same link again within 3
+seconds is the same tap and opens once (`app/incoming-url-queue.mjs`).
 
 ## HTTP and HTTPS
 

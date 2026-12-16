@@ -580,6 +580,10 @@ describe('conversations in memory', () => {
     assert.equal(store.read('tab-3'), null)
     store.write('tab-3', { messages: [], chatId: 'incognito-x', incognito: true })
     assert.equal(store.read('tab-3').incognito, true)
+    // A tab that closed takes its chat with it, and only its own.
+    store.forget('tab-3')
+    assert.equal(store.read('tab-3'), null)
+    assert.equal(store.read('tab-1').messages.length, 1)
     store.clear()
     assert.equal(store.read('tab-1'), null)
   })

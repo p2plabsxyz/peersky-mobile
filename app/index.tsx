@@ -90,6 +90,7 @@ import {
   isAppInBrowserTabs,
   isCurrentBrowserTabEntry,
   isInactiveBrowserTab,
+  isUntouchedHomeTab,
   MAX_BROWSER_TABS,
   moveBrowserTabState,
   normalizeBrowserPageZoom,
@@ -306,7 +307,7 @@ import { getFolderViewerRedirect, normalizeViewerUrl, parseViewerUrl, viewerTitl
 import { canUseNetworkForOfflineHyper } from './hyperdrive/offline-network.mjs'
 import { isMeteredNetwork } from './linked-devices.mjs'
 import { PeerChatScreen, type PeerChatResponse } from './peerchat/PeerChatScreen'
-import { AIChatScreen, type AIPendingQuestion } from './ai/AIChatScreen'
+import { AIChatScreen, forgetAIChatTab, type AIPendingQuestion } from './ai/AIChatScreen'
 import { AIHomeSearch } from './ai/AIHomeSearch'
 import { installAgentHost, isAgentTabUrl, setAgentTabOpener } from './ai/agent-host'
 import { installAIEngineHost } from './ai/ai-engine-host'
@@ -344,7 +345,7 @@ import {
   syncChatSealKey
 } from './backend'
 import { PeerTunesScreen } from './peertunes/PeerTunesScreen'
-import { keptFolderUrls } from './peertunes/peertunes-screen.mjs'
+import { keptFolderState } from './peertunes/peertunes-screen.mjs'
 import { peerSkyWebViewNativeConfig } from './downloads/PeerSkyWebView'
 import { WEBVIEW_DECELERATION_RATE } from './webview-scroll.mjs'
 import {
@@ -489,8 +490,9 @@ type RpcResponse = {
   room?: P2pmdRoom | null
   noHost?: boolean
   notes?: P2pmdRoomHistoryEntry[]
-  // Offline folders, from RPC_HYPER_OFFLINE_LIST.
+  // Offline folders, from RPC_HYPER_OFFLINE_LIST, and the ones removed.
   items?: unknown[]
+  removed?: unknown[]
   name?: string
 }
 
@@ -920,6 +922,8 @@ export default function App () {
   // The Local AI widget was tapped: AI Chat puts the cursor in its message
   // box, once for each count.
   const [aiFocusRequest, setAiFocusRequest] = useState(0)
+  // An AI Chat tab was reloaded: a ghost chat in it ends, once for each count.
+  const [aiReloadRequest, setAiReloadRequest] = useState(0)
   const [pendingIncomingUrl, setPendingIncomingUrl] = useState<string | null>(null)
   const [browserCanGoBack, setBrowserCanGoBack] = useState(false)
   const [browserCanGoForward, setBrowserCanGoForward] = useState(false)
@@ -1583,10 +1587,7 @@ export default function App () {
     setBrowserSettingsVisible(false)
     setBrowserSettingsInitialPage(undefined)
     setBrowserTabsVisible(false)
-    // In front of whatever this tab was about to bring back, which stays
-    // behind it in the tab's history.
-    setPendingRestoredUrl(null)
-    void loadBrowserUrl(incomingUrl)
+    openIncomingUrl(incomingUrl)
   }, [browserSessionReady, isBooting, pendingIncomingUrl])
 
   useEffect(() => {
@@ -1911,13 +1912,19 @@ export default function App () {
     })
   }
 
-  // A PeerChat tab is named after the chat it is on, so two of them can be
-  // told apart in the tab list. On the chat list it is PeerChat again.
-  function showPeerChatRoomTitle (roomName: string | null) {
-    const title = normalizeBrowserTabTitle(roomName || getRuntimeAppTitle('peerchat'))
+  // A PeerChat tab is named after the chat it is on, and an AI Chat tab after
+  // the chat it shows, so two of them can be told apart in the tab list. On
+  // PeerChat's list of chats, and for a new or ghost AI chat, it is the app's
+  // own name again.
+  function showAppTabTitle (app: RuntimeTab, name: string | null) {
+    const title = normalizeBrowserTabTitle(name || getRuntimeAppTitle(app))
     setBrowserTitle(title)
     const { activeTabId, tabs } = browserTabsStateRef.current
     if (tabs.find((tab) => tab.id === activeTabId)?.title !== title) updateBrowserTabTitle(activeTabId, title)
+  }
+
+  function showPeerChatRoomTitle (roomName: string | null) {
+    showAppTabTitle('peerchat', roomName)
   }
 
   function updateBrowserTabTitle (tabId: string, title: string) {
@@ -2175,7 +2182,11 @@ export default function App () {
       if (isStaleBrowserLoad(loadSeq, browserLoadSeqRef.current)) return
 
       if (!response.ok) {
-        throw new Error(response.error || response.statusText || t('Unable to load Hyper page'))
+        // With the backend's code, so a drive not found yet says so.
+        throw Object.assign(
+          new Error(response.error || response.statusText || t('Unable to load Hyper page')),
+          { code: typeof response.code === 'string' ? response.code : undefined }
+        )
       }
 
       const responseUrl = response.url &&
@@ -2257,9 +2268,10 @@ export default function App () {
       if (isStaleBrowserLoad(loadSeq, browserLoadSeqRef.current)) return
 
       const message = error instanceof Error ? error.message : String(error)
+      const code = (error as { code?: unknown } | null)?.code
       const source: BrowserSource = {
         kind: 'error',
-        html: createBrowserErrorHtml(nextUrl, message, browserIsDark)
+        html: createBrowserErrorHtml(nextUrl, message, browserIsDark, typeof code === 'string' ? code : undefined)
       }
 
       if (shouldCommit) {
@@ -2340,13 +2352,15 @@ export default function App () {
     }
   }
 
-  // Which of the PeerTunes page's folders are still kept on the device.
+  // Which of the PeerTunes page's folders are still kept on the device, and
+  // which were removed in Settings, P2P Data: only those lose their songs.
   async function peerTunesKeptFolders (urls: string[]) {
     try {
       const response = await callRpc(RPC_HYPER_OFFLINE_LIST, {})
       if (!response.ok) return { ok: false, error: response.error || 'Unable to read offline folders.' }
       const items = Array.isArray(response.items) ? response.items as { driveKey?: string, path?: string }[] : []
-      return { ok: true, kept: keptFolderUrls(urls, items) }
+      const removed = Array.isArray(response.removed) ? response.removed as { driveKey?: string, path?: string }[] : []
+      return { ok: true, ...keptFolderState(urls, items, removed) }
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
@@ -2897,7 +2911,7 @@ export default function App () {
 
   function onBrowserReload () {
     browserUserInteractedRef.current = true
-    if (browserIsLoading && browserSource.kind === 'web') {
+    if (browserIsLoading && (browserSource.kind === 'web' || browserSource.kind === 'error')) {
       cancelPendingBrowserLoad()
       browserWebViewRefs.current.get(browserTabsState.activeTabId)?.stopLoading()
       return
@@ -2928,6 +2942,7 @@ export default function App () {
 
     if (browserSource.kind === 'app') {
       openInternalApp(browserSource.app, false)
+      if (browserSource.app === 'ai') setAiReloadRequest((count) => count + 1)
     }
   }
 
@@ -3065,10 +3080,17 @@ export default function App () {
     void loadBrowserUrl(getRuntimeAppUrl('ai'))
   }
 
+  // A shortcut or a favourite tapped while the AI bar has the keyboard up.
+  // The home page stays mounted underneath, and so would its keyboard.
+  function openFromHome (targetUrl: string) {
+    Keyboard.dismiss()
+    void loadBrowserUrl(targetUrl)
+  }
+
   // A link tapped inside one of the built-in apps is leaving that app. Opening
   // it over the top loses the chat you were reading or stops the music, so it
   // gets its own tab and the app stays where it was.
-  function openBrowserUrlInNewTab (targetUrl: string) {
+  function openBrowserUrlInNewTab (targetUrl: string, { fromTab = true }: { fromTab?: boolean } = {}) {
     // Not a tab left blank behind the App Store.
     const appStoreLink = getBrowserAppStoreLink(targetUrl)
     if (appStoreLink) {
@@ -3079,10 +3101,36 @@ export default function App () {
     if (createBrowserTab(targetUrl)) {
       // Back from it, with nowhere further back in it, returns to this tab:
       // a link tapped in a chat went back to the home screen instead.
-      if (openerTabId) browserTabOpenersRef.current.set(browserTabsStateRef.current.activeTabId, openerTabId)
+      if (fromTab && openerTabId) browserTabOpenersRef.current.set(browserTabsStateRef.current.activeTabId, openerTabId)
       return
     }
     void loadBrowserUrl(targetUrl)
+  }
+
+  // A link from another app, with PeerSky as the default browser, or a
+  // notification: in a tab of its own, as other browsers do, and the tab on
+  // screen stays as it was. It took that tab's place. An app open in a tab
+  // already is shown there, and a tab with only the home page in it will do.
+  // Android's Back from it goes back to the app the link came from.
+  function openIncomingUrl (url: string) {
+    const tabsState = browserTabsStateRef.current
+    const app = getRuntimeAppFromUrl(url)
+    const appTab = app ? findBrowserTabShowingApp(tabsState, app) as BrowserTab | null : null
+    const activeTab = tabsState.tabs.find((tab) => tab.id === tabsState.activeTabId)
+    if (appTab && appTab.id !== tabsState.activeTabId) {
+      onBrowserSwitchTab(appTab.id)
+      // Once the tab is on screen, so an invite in the link still opens.
+      setPendingRestoredUrl(url)
+      return
+    }
+    if (appTab || isUntouchedHomeTab(activeTab)) {
+      // In front of whatever this tab was about to bring back, which stays
+      // behind it in the tab's history.
+      setPendingRestoredUrl(null)
+      void loadBrowserUrl(url)
+      return
+    }
+    openBrowserUrlInNewTab(url, { fromTab: false })
   }
 
   // A tab opened from another, by a link or a page's new window, closes back
@@ -3605,6 +3653,8 @@ export default function App () {
     browserTabOpenersRef.current.delete(tabId)
     hyperBridgePendingRef.current.delete(tabId)
     llmPageHostRef.current?.forgetTab(tabId)
+    // An AI Chat answer on its way to the tab stops with it, and is saved.
+    forgetAIChatTab(tabId)
     browserWebViewGenerationsRef.current.delete(tabId)
     setBrowserWebViewGenerations((current) => {
       if (!(tabId in current)) return current
@@ -3650,8 +3700,41 @@ export default function App () {
     return closed.map((item) => item.key)
   }
 
+  // Closing every tab in the tab list lands on the home page, as closing the
+  // last one does anywhere else: the list stayed open on one empty new tab.
+  // Undo is on the home page then, since the list is gone.
+  function onBrowserTabsScreenCloseTab (tabId: string): string | null {
+    if (browserTabsStateRef.current.tabs.length > 1) return onBrowserCloseTab(tabId)
+    const key = onBrowserCloseTab(tabId)
+    showHomeAfterClosingEveryTab(key ? [key] : [])
+    return null
+  }
+
+  function onBrowserTabsScreenCloseTabs (tabIds: string[]): string[] {
+    const closingEvery = browserTabsStateRef.current.tabs.every((tab) => tabIds.includes(tab.id))
+    const keys = onBrowserCloseTabs(tabIds)
+    if (!closingEvery) return keys
+    showHomeAfterClosingEveryTab(keys)
+    return []
+  }
+
+  function showHomeAfterClosingEveryTab (keys: string[]) {
+    setBrowserTabsVisible(false)
+    if (keys.length === 0) return
+    const emptyTabId = browserTabsStateRef.current.activeTabId
+    setBrowserToast({
+      id: Date.now(),
+      message: keys.length === 1
+        ? t('Tab closed')
+        : tp({ one: '{count} tab closed', other: '{count} tabs closed' }, keys.length),
+      actionLabel: t('Undo'),
+      onAction: () => onBrowserReopenClosedTabs(keys, emptyTabId)
+    })
+  }
+
   // Undo for several at once: each back in its place, in the order they were.
-  function onBrowserReopenClosedTabs (keys: string[]) {
+  // After closing every tab, they take the place of the empty one left.
+  function onBrowserReopenClosedTabs (keys: string[], replacing?: string) {
     const wanted = keys
       .map((key) => recentlyClosedTabsRef.current.find((item) => item.key === key))
       .filter(Boolean) as ClosedBrowserTab[]
@@ -3660,7 +3743,7 @@ export default function App () {
     let nextState = currentTabsState
     const reopened: string[] = []
     for (const closed of wanted) {
-      const state = reopenClosedBrowserTabState(nextState, closed, Date.now(), { restorePlace: true }) as BrowserTabsState
+      const state = reopenClosedBrowserTabState(nextState, closed, Date.now(), { restorePlace: true, replacing }) as BrowserTabsState
       if (state === nextState) continue
       nextState = state
       reopened.push(closed.key)
@@ -3671,6 +3754,7 @@ export default function App () {
     const activeChanged = nextState.activeTabId !== currentTabsState.activeTabId
     if (activeChanged) cancelPendingBrowserLoad()
     updateBrowserTabsState(nextState)
+    if (replacing && !nextState.tabs.some((item) => item.id === replacing)) forgetBrowserTabResources(replacing)
     const tab = nextState.tabs.find((item) => item.id === nextState.activeTabId)
     if (activeChanged && tab) applyBrowserTab(tab)
   }
@@ -3728,6 +3812,9 @@ export default function App () {
   function onBrowserResetTabs (clearPreviews = true) {
     browserUserInteractedRef.current = true
     cancelPendingBrowserLoad()
+    // The new tab may take an old one's id: no AI Chat of the old tabs
+    // carries on into it.
+    for (const { id } of browserTabsStateRef.current.tabs) forgetAIChatTab(id)
     const reset = createBrowserResetSession(
       browserWebViewRefs.current,
       browserTabsStateRef.current.viewMode
@@ -4020,7 +4107,13 @@ export default function App () {
 
     if (action.action === 'load-hyper' && action.url) {
       if (isActive) {
-        void loadBrowserUrl(action.url)
+        // Try again on a page that would not load is that page again, in its
+        // own step: not one more step of it to go back past.
+        if (expectedEntry.source.kind === 'error' && expectedEntry.url === action.url) {
+          void loadHyperBrowserUrl(action.url, false)
+        } else {
+          void loadBrowserUrl(action.url)
+        }
       } else {
         updateBackgroundBrowserEntry(tabId, expectedEntry, action.url, {
           kind: 'restore',
@@ -5239,6 +5332,9 @@ export default function App () {
   ) || browserSource.kind === 'viewer' || (
     // A tab opened for a link spins where reload goes until its page is there.
     browserSource.kind === 'restore' && browserSource.opening === true && browserIsLoading
+  ) || (
+    // So does a page that would not load, while Try again loads it again.
+    browserSource.kind === 'error' && browserIsLoading
   )
   // A web page gets its edge swipe from WKWebView. peersky:// pages are React
   // Native screens with no web history behind them, so the same gesture is
@@ -6429,8 +6525,8 @@ export default function App () {
           onClearRecentlyClosed={() => updateRecentlyClosedTabs([])}
           onCloseAllTabs={onBrowserCloseAllTabs}
           onClose={() => setBrowserTabsVisible(false)}
-          onCloseTab={onBrowserCloseTab}
-          onCloseTabs={onBrowserCloseTabs}
+          onCloseTab={onBrowserTabsScreenCloseTab}
+          onCloseTabs={onBrowserTabsScreenCloseTabs}
           onCopyTabLinks={onBrowserCopyTabLinks}
           onNewTab={onBrowserNewTab}
           onPreviewError={clearBrowserTabPreview}
@@ -6481,13 +6577,18 @@ export default function App () {
                   }
                 ]}
                 keyboardDismissMode='on-drag'
+                // The AI bar's send button, a shortcut or a favourite works
+                // on the first tap with the keyboard up. That tap only put the
+                // keyboard away, so asking took two. A tap on nothing still
+                // puts it away.
+                keyboardShouldPersistTaps='handled'
               >
                 <View ref={onboardingTargets.ref('apps')} collapsable={false} style={styles.browserShortcutGrid}>
                   {homeShortcuts.map((app, index) => (
                     <Pressable
                       key={app.id}
                       style={styles.browserShortcut}
-                      onPress={() => void loadBrowserUrl(app.url)}
+                      onPress={() => openFromHome(app.url)}
                     >
                       <View
                         ref={onboardingTargets.ref(`apps.${index}`, 'icon')}
@@ -6547,7 +6648,7 @@ export default function App () {
                   favourites={browserFavourites}
                   palette={browserChrome}
                   titleStyle={browserIsDark ? styles.browserShortcutTitleOnDark : styles.browserShortcutTitleOnLight}
-                  onOpen={(targetUrl) => void loadBrowserUrl(targetUrl)}
+                  onOpen={openFromHome}
                   onRemove={onBrowserRemoveFavourite}
                 />
               </ScrollView>
@@ -6684,6 +6785,8 @@ export default function App () {
                   onPendingQuestionHandled={(id) => setAiPendingQuestion((current) => current?.id === id ? null : current)}
                   onAgentNotes={takeAgentNotes}
                   tabId={browserTabsState.activeTabId}
+                  reloadRequest={aiReloadRequest}
+                  onTitleChange={(title) => showAppTabTitle('ai', title)}
                 />
                 )
               : activeTab === 'peertunes'
@@ -6717,6 +6820,9 @@ export default function App () {
                   activeTab === 'p2pmd' ? [styles.p2pmdAppContent, p2pmdTheme?.p2pmdAppContent] : null
                 ]}
                 keyboardDismissMode='on-drag'
+                // A button under a field, as Join under a note key, works on
+                // the first tap with the keyboard up.
+                keyboardShouldPersistTaps='handled'
               >
                 {activeTab !== 'p2pmd' && (
                   <View style={styles.runtimeHeader}>

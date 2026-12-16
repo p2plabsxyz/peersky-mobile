@@ -520,7 +520,7 @@
   "Image attachment": "이미지 첨부 파일",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "PeerSky Desktop의 'Receive here'에서 이 링크를 붙여넣거나 스캔하세요.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "다른 휴대폰의 '다른 기기와 동기화'에서 '코드 스캔'을 탭하고 이 화면을 비추세요.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "그룹에서는 노출, 폭력, 유혈이 담긴 사진은 보내기 전에 거부되고, 성인 사이트 링크는 차단되며, 텍스트는 괴롭힘과 비하 표현을 걸러 내요. 그룹을 만든 사람이 이 검사 중 어떤 것을 켜 둘지 정해요. 모두가 처음 들어가는 방인 P2P Republic은 모든 검사를 켜 둬요. 프로필 사진과 그룹 사진은 항상 검사해요. 도착했을 때 선정적이거나 폭력적이거나 잔인해 보이는 사진은 어느 채팅에서든 경고 뒤에 가려져요. 사기처럼 보이는 링크에는 경고가 표시돼요. 이 모든 것은 내 휴대전화에서 이루어지고, 그에 관한 어떤 것도 저희에게 전송되지 않아요.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "그룹에서는 노출, 폭력, 유혈이 담긴 사진은 보내기 전에 거부되고, 성인 사이트 링크는 차단되며, 텍스트는 괴롭힘과 비하 표현을 걸러 내요. 그룹을 만든 사람이 이 검사 중 어떤 것을 켜 둘지 정해요. 모두가 처음 들어가는 방인 P2P Republic은 모든 검사를 켜 둬요. 프로필 사진과 그룹 사진은 항상 검사해요. 도착했을 때 선정적이거나 폭력적이거나 잔인해 보이는 사진은 어느 채팅에서든 경고 뒤에 가려져요. 사기처럼 보이는 링크에는 경고가 표시돼요. 이 모든 것은 내 휴대전화에서 이루어지고, 그에 관한 어떤 것도 저희에게 전송되지 않아요. 아동 성착취는 모든 그룹에서 차단되며, 누구도 이 기능을 끌 수 없어요.",
   "Inactive tab closed": "비활성 탭을 닫았어요",
   "Inactive tabs ({count})": "비활성 탭 ({count})",
   "Incognito needs a newer WebView": "시크릿 탭을 쓰려면 최신 WebView가 필요해요",
@@ -1112,7 +1112,6 @@
   "Scan this code with it, or paste it there.": "그 기기로 이 코드를 스캔하거나 그곳에 붙여넣으세요.",
   "Scan this on the other phone": "다른 휴대폰으로 이 코드를 스캔하세요",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "PeerChat 코드를 스캔해요. 사람의 코드면 그 사람에게 메시지 요청이 가고, 방의 코드면 방에 참여해요",
-  "Scrolls to the newest message": "최신 메시지로 스크롤해요",
   "Search": "검색",
   "Search P2P sites by title": "제목으로 P2P 사이트 검색",
   "Name or search URL": "이름 또는 검색 URL",
@@ -1241,6 +1240,7 @@
   "Stop loading page": "페이지 로드 중지",
   "Stop sending": "보내기 중지",
   "Stopped": "중지됨",
+  "Stopped: the model kept repeating itself.": "중지됨: 모델이 같은 내용을 계속 반복했어요.",
   "Stored note data": "저장된 노트 데이터",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "이 기기에만 저장되며 동기화되지 않아요. 설정 > 기기 연결에서 백업해 두면 이 휴대폰을 잃어버려도 사본이 남아요.",
   "Suggest another name": "다른 이름 추천",
@@ -1904,11 +1904,9 @@
   "Movies": "영화",
   "No date": "날짜 없음",
   "No dates found, so these are in name order.": "날짜를 찾지 못해 이름순으로 정렬했어요.",
-  "No one is sharing this drive right now": "지금 이 드라이브를 공유하는 사람이 없어요",
   "No photos or videos here": "여기에 사진이나 동영상이 없어요",
   "No videos here": "여기에 동영상이 없어요",
   "Nobody who has it answered. Try again in a moment.": "이 파일을 가진 사람 중 아무도 응답하지 않았어요. 잠시 후 다시 시도해 주세요.",
-  "Nobody who has this drive is online. Try again when one of them is.": "이 드라이브를 가진 사람 중 온라인인 사람이 없어요. 누군가 온라인이 되면 다시 시도해 주세요.",
   "Nothing here": "여기엔 아무것도 없어요",
   "Nothing matches \"{query}\"": "'{query}'에 해당하는 항목이 없어요",
   "Only the devices it belongs to can open it.": "소유한 기기만 열 수 있어요.",
@@ -1958,6 +1956,7 @@
   "Specials": "스페셜",
   "Start over": "처음부터 다시",
   "Still looking for someone who has this drive.": "이 드라이브를 가진 사람을 아직 찾고 있어요.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "이 드라이브를 아직 찾고 있어요. 새 드라이브는 나타나기까지 1분쯤 걸릴 수 있으니 잠시 후 다시 시도해 주세요.",
   "Stop slideshow": "슬라이드쇼 중지",
   "Storage used": "사용 중인 저장 공간",
   "Subtitles": "자막",
@@ -2392,6 +2391,8 @@
   "That was not understood. Try again.": "알아듣지 못했어요. 다시 시도해 주세요.",
   "The microphone did not start.": "마이크가 시작되지 않았어요.",
   "The picture could not be checked on this phone, so it was not shown.": "이 휴대폰에서 그림을 검사할 수 없어 표시하지 않았어요.",
+  "The picture could not be made.": "그림을 만들지 못했어요.",
+  "The picture is ready in the chat.": "그림이 채팅에 준비됐어요.",
   "The picture could not be checked on this device, so it was not shown.": "이 기기에서 그림을 검사할 수 없어 표시하지 않았어요.",
   "The voice did not load. Answers are shown here instead.": "음성을 불러오지 못했어요. 대신 답변을 여기에 표시해요.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "이 모델은 텍스트만 읽어서 그림을 볼 수 없어요. 그림을 읽는 모델을 고르거나 그림을 빼세요.",
@@ -2493,6 +2494,7 @@
   "{device} is not answering. Still trying.": "{device}이(가) 응답하지 않습니다. 계속 시도하는 중입니다.",
   "A device is not answering. Still trying.": "기기 하나가 응답하지 않습니다. 계속 시도하는 중입니다.",
   "Here is what you told me about yourself in earlier chats:": "이전 채팅에서 자신에 대해 알려 주신 내용입니다:",
+  "Here it is again: {prompt}": "다시 보여 드릴게요: {prompt}",
   "A table": "표",
   "Add a file": "파일 추가",
   "Add a link": "링크 추가",
@@ -2629,6 +2631,7 @@
   "It stopped before it finished.": "끝내기 전에 멈췄어요.",
   "Made from your chat. Check it, then save.": "내 채팅으로 만들었어요. 확인한 다음 저장하세요.",
   "Making the note {name}": "{name} 노트 만드는 중",
+  "Making the picture.": "그림을 만들고 있어요.",
   "No model could write a draft now. Fill it in, then save.": "지금은 초안을 쓸 수 있는 모델이 없어요. 직접 채운 다음 저장하세요.",
   "Opening {host}": "{host} 여는 중",
   "Or type an emoji": "또는 이모지 입력",
@@ -2682,5 +2685,16 @@
   "Show more": "더 보기",
   "Showing {shown} of {count}": "{count}개 중 {shown}개 표시",
   "It shows again if it connects.": "다시 연결되면 다시 보여요.",
-  "Run": "실행"
+  "Run": "실행",
+  "{count} hours ago": {
+    "other": "{count}시간 전"
+  },
+  "{count} months ago": {
+    "other": "{count}개월 전"
+  },
+  "{count} years ago": {
+    "other": "{count}년 전"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "이 드라이브를 아직 찾고 있어요. 새 드라이브는 나타나기까지 1분 정도 걸릴 수 있으니 잠시 후 다시 시도해 주세요."
 }

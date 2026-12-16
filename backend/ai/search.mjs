@@ -168,7 +168,9 @@ export function decodeText (bytes, type) {
  * The SDK may also pass types (a pattern for the Content-Types read in
  * place of text pages), bytes (a pattern for the types read whole, as
  * bytes: a PDF a link points to, at most wholeBytes, then { status, url,
- * type, bytes }), maxBytes and accept.
+ * type, bytes }), maxBytes and accept. until, given each piece of a text
+ * page as it comes, stops the reading where it returns true (a link
+ * preview reads a page only to the end of its head).
  */
 export function makeSearchFetch ({
   network = null,
@@ -189,7 +191,7 @@ export function makeSearchFetch ({
     return loaded
   }
 
-  return async function fetchText (url, { method = 'GET', headers = {}, body, signal, types = null, bytes = null, maxBytes: pageBytes = maxBytes, wholeBytes = MAX_WHOLE_BYTES, accept: acceptHeader = ACCEPT } = {}) {
+  return async function fetchText (url, { method = 'GET', headers = {}, body, signal, types = null, bytes = null, maxBytes: pageBytes = maxBytes, wholeBytes = MAX_WHOLE_BYTES, accept: acceptHeader = ACCEPT, until = null } = {}) {
     const readable = (type) => (types instanceof RegExp ? types.test(type) : isTextType(type)) || (bytes instanceof RegExp && bytes.test(type))
     const whole = (type) => bytes instanceof RegExp && bytes.test(type)
     let current = String(url)
@@ -226,7 +228,8 @@ export function makeSearchFetch ({
         accept: readable,
         decode: true,
         wholeFor: whole,
-        wholeBytes: Math.min(Number(wholeBytes) > 0 ? wholeBytes : MAX_WHOLE_BYTES, MAX_WHOLE_BYTES)
+        wholeBytes: Math.min(Number(wholeBytes) > 0 ? wholeBytes : MAX_WHOLE_BYTES, MAX_WHOLE_BYTES),
+        until: typeof until === 'function' ? until : null
       })
       if (!reply.redirect) return reply.bytes ? { status: reply.status, url: current, type: reply.type, bytes: reply.bytes } : { status: reply.status, url: current, type: reply.type, text: reply.text }
       if (hops + 1 > MAX_REDIRECTS) throw new SearchFetchError('Too many redirects', 'ERR_TOO_MANY_REDIRECTS')
@@ -323,7 +326,7 @@ function isTextType (type) {
 // With whole, a body past maxBytes fails with ERR_TOO_LARGE rather than
 // being cut there. wholeFor(type) says a body of that type is read whole
 // and as bytes, up to wholeBytes, though the others are text.
-function request (net, target, { method, headers, body, addresses, signal, maxBytes, accept, decode = false, whole = false, wholeFor = null, wholeBytes = 0 }) {
+function request (net, target, { method, headers, body, addresses, signal, maxBytes, accept, decode = false, whole = false, wholeFor = null, wholeBytes = 0, until = null }) {
   const transport = target.protocol === 'https:' ? net.https : net.http
   return new Promise((resolve, reject) => {
     let settled = false
@@ -404,7 +407,7 @@ function request (net, target, { method, headers, body, addresses, signal, maxBy
           const piece = chunk.byteLength > room ? chunk.subarray(0, room) : chunk
           chunks.push(piece)
           size += piece.byteLength
-          if (size >= limit) done()
+          if (size >= limit || (!whole && until?.(piece))) done()
         })
         res.on('end', () => { if (!settled) done() })
         // A page that stops partway still gives what came of it.

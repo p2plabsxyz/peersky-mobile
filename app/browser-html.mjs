@@ -44,21 +44,24 @@ function createHyperDirectoryHtml (body, targetUrl, isDark) {
  * @param {string} targetUrl
  * @param {string} message
  * @param {boolean} [isDark]
- * @param {number} [code] the WebView's error code, which names a certificate error on iOS
+ * @param {number | string} [code] the WebView's error code, which names a certificate error on iOS, or the backend's for a hyper:// page
  */
 export function createBrowserErrorHtml (targetUrl, message, isDark = false, code) {
-  const { title, body } = describeBrowserError(targetUrl, message, code)
+  const { title, body, retry } = describeBrowserError(targetUrl, message, code)
   const detail = String(message || '').trim()
 
   // The raw message goes in a details element rather than a box on the page.
   // It is the first thing somebody debugging wants and the last thing anybody
-  // else needs to read.
+  // else needs to read. A page with no title says it all in the one line,
+  // which is not greyed out then. Try again is a link to the same address,
+  // which the app loads again in this step.
   return createBrowserDocumentHtml(
-    title,
+    title || body,
     `<div class="error">
   <img class="art" src="${SAD_BIRD_DATA_URI}" alt="" width="180" height="180" />
-  <h1>${escapeHtml(title)}</h1>
-  <p class="lead">${escapeHtml(body)}</p>
+  ${title ? `<h1>${escapeHtml(title)}</h1>` : ''}
+  <p class="lead${title ? '' : ' alone'}">${escapeHtml(body)}</p>
+  ${retry ? `<a class="retry" href="${escapeHtmlAttribute(targetUrl)}">${escapeHtml(t('Try again'))}</a>` : ''}
   <p class="address">${escapeHtml(targetUrl)}</p>
   ${detail ? `<details><summary>${escapeHtml(t('What went wrong'))}</summary><pre>${escapeHtml(detail)}</pre></details>` : ''}
 </div>`,
@@ -180,6 +183,17 @@ function createBrowserDocumentHtml (title, body, isDark = false) {
     font-size: 1rem;
     margin: 0 0 18px;
     overflow-wrap: anywhere;
+  }
+  .lead.alone { color: ${theme.ink}; }
+  .retry {
+    border: 1px solid ${theme.blockEdge};
+    border-radius: 10px;
+    color: ${theme.link};
+    display: inline-block;
+    font-weight: 600;
+    margin: 0 0 18px;
+    padding: 10px 18px;
+    text-decoration: none;
   }
   .address {
     color: ${theme.muted};

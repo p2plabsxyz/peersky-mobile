@@ -521,7 +521,7 @@
   "Image attachment": "Imagen adjunta",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "En PeerSky Desktop, en \"Receive here\", pega este enlace o escanéalo.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "En el otro teléfono, en Sincronizar con otro dispositivo, toca Escanear código y apunta hacia aquí.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "En los grupos, las imágenes con desnudos, violencia o sangre se rechazan antes de enviarse, los enlaces a sitios para adultos se bloquean y el texto pasa por un filtro de abusos e insultos. Quien creó un grupo elige cuáles de esas comprobaciones mantiene. P2P Republic, la sala a la que todos entran primero, las mantiene todas activas. Las imágenes de perfil y de grupo siempre se comprueban. Una imagen que parece explícita, violenta o impactante al llegar se oculta tras una advertencia, en cualquier chat. Un enlace que parece una estafa recibe una advertencia. Todo esto ocurre en tu teléfono, y no se nos envía nada al respecto.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "En los grupos, las imágenes con desnudos, violencia o sangre se rechazan antes de enviarse, los enlaces a sitios para adultos se bloquean y el texto pasa por un filtro de abusos e insultos. Quien creó un grupo elige cuáles de esas comprobaciones mantiene. P2P Republic, la sala a la que todos entran primero, las mantiene todas activas. Las imágenes de perfil y de grupo siempre se comprueban. Una imagen que parece explícita, violenta o impactante al llegar se oculta tras una advertencia, en cualquier chat. Un enlace que parece una estafa recibe una advertencia. Todo esto ocurre en tu teléfono, y no se nos envía nada al respecto. La explotación sexual infantil se bloquea en todos los grupos, y nadie puede desactivarlo.",
   "Inactive tab closed": "Se cerró la pestaña inactiva",
   "Inactive tabs ({count})": "Pestañas inactivas ({count})",
   "Incognito needs a newer WebView": "Las pestañas de incógnito necesitan un WebView más reciente",
@@ -1118,7 +1118,6 @@
   "Scan this code with it, or paste it there.": "Escanea este código con ese dispositivo o pégalo allí.",
   "Scan this on the other phone": "Escanea esto en el otro teléfono",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "Escanea un código de PeerChat: si es de una persona, le llega una solicitud de mensaje; si es de una sala, te unes a ella",
-  "Scrolls to the newest message": "Desplaza hasta el mensaje más reciente",
   "Search": "Buscar",
   "Search P2P sites by title": "Buscar sitios P2P por título",
   "Name or search URL": "Nombre o URL de búsqueda",
@@ -1248,6 +1247,7 @@
   "Stop loading page": "Detener la carga de la página",
   "Stop sending": "Dejar de enviar",
   "Stopped": "Detenida",
+  "Stopped: the model kept repeating itself.": "Detenida: el modelo se repetía una y otra vez.",
   "Stored note data": "Datos de notas guardados",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "Guardado solo en este dispositivo. Nunca se sincroniza. Una copia de seguridad desde Configuración > Vincular dispositivo conserva una copia si pierdes este teléfono.",
   "Suggest another name": "Sugerir otro nombre",
@@ -1955,11 +1955,9 @@
   "Movies": "Películas",
   "No date": "Sin fecha",
   "No dates found, so these are in name order.": "No se encontraron fechas, así que están en orden por nombre.",
-  "No one is sharing this drive right now": "Nadie comparte esta unidad ahora mismo",
   "No photos or videos here": "No hay fotos ni videos aquí",
   "No videos here": "No hay videos aquí",
   "Nobody who has it answered. Try again in a moment.": "Nadie que lo tenga respondió. Vuelve a intentarlo en un momento.",
-  "Nobody who has this drive is online. Try again when one of them is.": "Nadie que tenga esta unidad está en línea. Vuelve a intentarlo cuando alguien lo esté.",
   "Nothing here": "Aquí no hay nada",
   "Nothing matches \"{query}\"": "Nada coincide con \"{query}\"",
   "Only the devices it belongs to can open it.": "Solo pueden abrirla los dispositivos a los que pertenece.",
@@ -2009,6 +2007,7 @@
   "Specials": "Especiales",
   "Start over": "Empezar de nuevo",
   "Still looking for someone who has this drive.": "Aún se busca a alguien que tenga esta unidad.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Seguimos buscando esta unidad. Las unidades nuevas pueden tardar un minuto en aparecer, así que vuelve a intentarlo en un momento.",
   "Stop slideshow": "Detener presentación",
   "Storage used": "Espacio usado",
   "Subtitles": "Subtítulos",
@@ -2470,6 +2469,8 @@
   "That was not understood. Try again.": "No se entendió. Vuelve a intentarlo.",
   "The microphone did not start.": "El micrófono no se inició.",
   "The picture could not be checked on this phone, so it was not shown.": "No se pudo revisar la imagen en este teléfono, así que no se mostró.",
+  "The picture could not be made.": "No se pudo crear la imagen.",
+  "The picture is ready in the chat.": "La imagen está lista en el chat.",
   "The picture could not be checked on this device, so it was not shown.": "No se pudo revisar la imagen en este dispositivo, así que no se mostró.",
   "The voice did not load. Answers are shown here instead.": "La voz no se cargó. Las respuestas se muestran aquí en su lugar.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "Este modelo solo lee texto, así que no puede ver imágenes. Elige un modelo que lea imágenes o quita la imagen.",
@@ -2571,6 +2572,7 @@
   "{device} is not answering. Still trying.": "{device} no responde. Se sigue intentando.",
   "A device is not answering. Still trying.": "Un dispositivo no responde. Se sigue intentando.",
   "Here is what you told me about yourself in earlier chats:": "Esto es lo que me contaste sobre ti en chats anteriores:",
+  "Here it is again: {prompt}": "Aquí está otra vez: {prompt}",
   "A table": "Una tabla",
   "Add a file": "Agregar un archivo",
   "Add a link": "Agregar un enlace",
@@ -2712,6 +2714,7 @@
   "It stopped before it finished.": "Se detuvo antes de terminar.",
   "Made from your chat. Check it, then save.": "Creado a partir de tu chat. Revísalo y luego guarda.",
   "Making the note {name}": "Creando la nota {name}",
+  "Making the picture.": "Creando la imagen.",
   "No model could write a draft now. Fill it in, then save.": "Ningún modelo pudo escribir un borrador ahora. Complétalo y luego guarda.",
   "Opening {host}": "Abriendo {host}",
   "Or type an emoji": "O escribe un emoji",
@@ -2765,5 +2768,19 @@
   "Show more": "Mostrar más",
   "Showing {shown} of {count}": "Se muestran {shown} de {count}",
   "It shows again if it connects.": "Vuelve a aparecer si se conecta.",
-  "Run": "Ejecutar"
+  "Run": "Ejecutar",
+  "{count} hours ago": {
+    "one": "Hace {count} hora",
+    "other": "Hace {count} horas"
+  },
+  "{count} months ago": {
+    "one": "Hace {count} mes",
+    "other": "Hace {count} meses"
+  },
+  "{count} years ago": {
+    "one": "Hace {count} año",
+    "other": "Hace {count} años"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Aún se busca esta unidad. Las unidades nuevas pueden tardar un minuto en aparecer, así que vuelve a intentarlo en un momento."
 }

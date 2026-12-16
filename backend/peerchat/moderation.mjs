@@ -1,7 +1,11 @@
 import {
   PEERCHAT_ADULT_DOMAINS,
-  PEERCHAT_BAD_WORDS
+  PEERCHAT_BAD_WORDS,
+  PEERCHAT_LDNOOBW_WORDS,
+  PEERCHAT_TOXICITY_200_WORDS
 } from './moderation-data.mjs'
+import { createWordMatcher } from './word-match.mjs'
+import { isChildSexualContent } from './child-safety.mjs'
 import { PINNED_PEERCHAT_CREATOR_KEYS } from './room-moderation.mjs'
 
 export const DEFAULT_PEERCHAT_MODERATION = Object.freeze({
@@ -20,8 +24,13 @@ export const PEERCHAT_MODERATION_WINDOW_MS = 10_000
 export const PEERCHAT_MODERATION_KICK_MS = 5 * 60_000
 const TRACKER_IDLE_MS = 30 * 60_000
 const MAX_TRACKED_PEER_ROOMS = 2000
-const BAD_WORDS = new Set(PEERCHAT_BAD_WORDS)
-const WORD_RE = /[a-z0-9']+/gi
+// English, then the lists for more languages, found as PeerChat on the
+// desktop finds them (word-match.mjs).
+const WORD_MATCHER = createWordMatcher([
+  ...PEERCHAT_BAD_WORDS,
+  ...PEERCHAT_LDNOOBW_WORDS,
+  ...PEERCHAT_TOXICITY_200_WORDS
+])
 const URL_RE = /(?:https?:\/\/|hyper:\/\/)?(?:www[.])?([a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,})(?:[/?#][^\s]*)?/gi
 const THREAT_PATTERNS = [
   /\bkys\b/i,
@@ -53,22 +62,22 @@ export function normalizePeerChatModeration (value, roomKey) {
 
 export function checkPeerChatContent (text, settings) {
   // A direct message is two people, either of whom can block the other, so
-  // the group filters stay out of it: threats, the word list and adult domain
+  // the group filters stay out of it: threats, the word lists and adult domain
   // links all pass. The spam limit still holds, and a picture that looks
   // explicit still arrives behind a warning.
   if (settings?.directMessage === true) return { flagged: false, reason: '' }
   const value = typeof text === 'string' ? text : ''
   const moderation = normalizePeerChatModeration(settings)
 
+  // On in every group, whatever its filters say (child-safety.mjs).
+  if (isChildSexualContent(value)) return { flagged: true, reason: 'child safety' }
+
   if (moderation.abuseFilter && THREAT_PATTERNS.some((pattern) => pattern.test(value))) {
     return { flagged: true, reason: 'abusive language' }
   }
 
-  if (moderation.nsfwFilter) {
-    const words = value.match(WORD_RE) || []
-    if (words.some((word) => BAD_WORDS.has(word.toLowerCase()))) {
-      return { flagged: true, reason: 'profanity or slurs' }
-    }
+  if (moderation.nsfwFilter && WORD_MATCHER.test(value)) {
+    return { flagged: true, reason: 'profanity or slurs' }
   }
 
   if (!moderation.adultDomainFilter) return { flagged: false, reason: '' }

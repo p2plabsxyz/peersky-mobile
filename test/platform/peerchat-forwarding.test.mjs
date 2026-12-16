@@ -151,6 +151,7 @@ test('holding a message makes it pop, unless Reduce Motion is on', async () => {
   // The bubble itself scales, so its layout stays what it was.
   assert.match(pop, /style=\{\[style, \{ transform: \[\{ scale \}\] \}\]\}/)
   const screen = await read('app/peerchat/PeerChatScreen.tsx')
-  assert.match(screen, /<PressPop\n\s+accessibilityHint=\{selectedMessageIds/)
+  assert.match(screen, /const pickHint = selectedMessageIds\n\s+\? selectedMessageIds\.has\(item\.id\) \? t\('Picked to forward\. Tap to leave it out'\) : t\('Tap to pick it to forward'\)/)
+  assert.match(screen, /<PressPop\n\s+accessibilityHint=\{pickHint \|\| t\('Long press for message actions'\)\}/)
   assert.match(screen, /<\/PressPop>\n\s+\{item\.reactions && item\.reactions\.length > 0 && \(/)
 })

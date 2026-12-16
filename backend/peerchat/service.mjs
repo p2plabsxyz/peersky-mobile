@@ -89,8 +89,18 @@ import {
 } from './message-signature.mjs'
 import { collapsePeerChatMembers } from './members.mjs'
 import { nameNotice } from './notice-names.mjs'
-import { mentionsPerson } from './mentions.mjs'
-import { chatWithPerson } from './person-chat.mjs'
+import { mentionsPerson, personName } from './mentions.mjs'
+import {
+  LINK_READ_TYPE,
+  MAX_READ_FRAMES_PER_WINDOW,
+  READ_SEND_DELAY_MS,
+  laterRead,
+  newestIn,
+  readFrames,
+  readTime,
+  takeReadFrame
+} from './read-sync.mjs'
+import { chatWithPerson, mergedDirectChats } from './person-chat.mjs'
 import {
   acceptsPeerChatCreatorKey,
   addPeerChatRoomBan,
@@ -121,7 +131,9 @@ import {
   normalizeTransfer,
   devicesTopic,
   devicesProof,
-  checkDevicesProof
+  checkDevicesProof,
+  checkDmTicket,
+  dmTicket
 } from './device-link.mjs'
 import { checkPersonProof, makePersonProof, personKey } from './person-proof.mjs'
 import { checkRoomProof, roomProof } from './room-proof.mjs'
@@ -230,6 +242,11 @@ const MAX_LISTED_PICTURES = 100
 // at most MAX_SHARED_MEMBERS, so that is all one list may add.
 const MAX_STORED_MEMBERS = 10000
 const MAX_PENDING_DIRECT_MESSAGES = 50
+// Direct chats one person opens here without a request, on all their devices
+// together. Each pair of devices makes at most one, so a person has a few;
+// past this somebody is filling the list of rooms, and the rest wait as
+// requests. PeerChat on the desktop keeps the same.
+const MAX_CHATS_PER_PERSON = 8
 const PERSIST_DELAY_MS = 500
 // A write waits at least this many times as long as the last one took, so
 // writing takes no more than a twentieth of the time, and never longer than
@@ -303,6 +320,13 @@ function fromWire (frame, discoveryKeys) {
       .filter(Boolean)
   }
   return frame
+}
+
+// When a chat offered to this device began, by the other side's word: a time
+// in the past, or nothing. It only sets how far back the chat's own history
+// comes, which anyone in it can send anyway.
+function offeredSince (value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= Date.now() ? value : 0
 }
 
 // The one full key behind a short id among connected peers, or '' when there
@@ -402,6 +426,11 @@ export class PeerChatService {
     // count, as peer.wanting.
     this.wantedPerRoom = new Map()
     this.wantTimer = null
+    // Chats read here or on another of this person's devices since their
+    // devices were last told, each with the connection it came from, which
+    // is not told again. See readChanged.
+    this.readsDue = new Map()
+    this.readsTimer = null
     // The whole key behind each short id, as connections proved them, so a
     // key ground to match somebody's id cannot sign as them.
     this.provenKeys = new Map()
@@ -459,6 +488,9 @@ export class PeerChatService {
     this.started = true
     this.loadState()
     this.takeIncomingTransfer()
+    // Chats with one person, split by an earlier PeerChat, show as one.
+    this.learnStoredChatPersons()
+    this.mergeDirectChats()
     // A file from before the chat key, or one a restore left plain, is locked
     // now rather than at the next change.
     if (!this.logKeySaved && existsSync(this.stateFilePath)) this.persistNow()
@@ -484,6 +516,7 @@ export class PeerChatService {
       })
     )))
     this.joinFarewells()
+    this.acceptRequestsFromChattedPersons()
     this.sdk.swarm.flush().catch(() => {})
     this.movedRoomTimer = setInterval(() => {
       this.leaveOldMovedRooms()
@@ -714,7 +747,8 @@ export class PeerChatService {
   // for, as finding someone in P2P Republic does.
   listRooms ({ withMembers = '' } = {}) {
     return [...this.rooms.values()]
-      .filter((room) => !room.movedTo)
+      // A chat shown in another is listed there. See mergeDirectChats.
+      .filter((room) => !room.movedTo && !room.mergedInto)
       .map((room) => this.publicRoom(room, { members: room.roomKey === withMembers }))
       .sort((left, right) => {
         if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1
@@ -730,7 +764,7 @@ export class PeerChatService {
   getUnreadTotal () {
     let total = 0
     for (const room of this.rooms.values()) {
-      if (room.movedTo) continue
+      if (room.movedTo || room.mergedInto) continue
       total += normalizeUnreadCount(room.isMuted === true ? room.unreadMentions : room.unreadCount)
       if (total >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER
     }
@@ -752,22 +786,32 @@ export class PeerChatService {
     if (!normalizedPeerId || normalizedPeerId === this.localId) throw new Error('Choose another peer.')
     if (this.isPeerBlocked(normalizedPeerId)) throw new Error('Unblock this person before messaging them.')
 
-    // A link names one device. Picked from a list, it may be one of yours, or
-    // another device of someone you already talk to, and the chat you have is
-    // where they are.
-    if (!normalizedPeerKey && !this.findDirectRoomKey(normalizedPeerId)) {
-      const existing = this.isOwnDevice(normalizedPeerId)
-        ? this.chatWithYourself(normalizedPeerId)
-        : this.chatWithPersonOf(normalizedPeerId, normalizeMemberName(username) || this.nameForPeer(normalizedPeerId))
-      if (existing) return { room: this.publicRoom(existing), rooms: this.listRooms(), version: this.version }
-    }
-
     // An offline peer is allowed. activatePeer re-sends the invite the moment
     // they connect, so the room opens now and waits rather than failing. The
     // invite carries the key, so it goes to one key: the one a link names, or
     // else the only one behind the short id; with two keys sharing it, it
     // waits until only one is there.
     const peer = this.peerWithKey(normalizedPeerKey || soleKeyFor(this.peers.values(), normalizedPeerId))
+
+    // A link names one device. Picked from a list, it may be one of yours, or
+    // another device of someone you already talk to, and the chat you have is
+    // where they are: found by the person their own connection proved, so
+    // messaging their phone opens the chat you have with their desktop, and
+    // that device is asked into it rather than sent a second request.
+    if (!this.findDirectRoomKey(normalizedPeerId)) {
+      const person = peer ? peer.person : this.personOfDevice(normalizedPeerId, normalizedPeerKey)
+      const chat = this.chatWithPersonKey(person)
+      if (chat) {
+        if (peer) this.inviteToChat(peer, chat)
+        return { room: this.publicRoom(chat), rooms: this.listRooms(), version: this.version }
+      }
+      const existing = normalizedPeerKey
+        ? null
+        : this.isOwnDevice(normalizedPeerId)
+          ? this.chatWithYourself(normalizedPeerId)
+          : this.chatWithPersonOf(normalizedPeerId, normalizeMemberName(username) || this.nameForPeer(normalizedPeerId))
+      if (existing) return { room: this.publicRoom(existing), rooms: this.listRooms(), version: this.version }
+    }
     const known = peer || this.findKnownMember(normalizedPeerId)
 
     // One conversation per person, found by who it is with. The key used to be
@@ -784,6 +828,9 @@ export class PeerChatService {
         roomKey,
         peerId: normalizedPeerId,
         peerKey: normalizedPeerKey,
+        // Who they are, when the device is here to prove it: the request
+        // goes to their other devices too, and any of them can answer it.
+        person: peer?.person || '',
         username: normalizeMemberName(username) || known?.username || normalizedPeerId,
         bio: normalizePeerChatBio(bio ?? known?.bio),
         avatar: normalizePeerChatAvatar(avatar ?? known?.avatar),
@@ -822,9 +869,13 @@ export class PeerChatService {
     }
     const target = this.peerWithKey(room.dmWithKey) || peer
     if (room.pendingAcceptance && target) this.sendDirectMessageInvite(target, room)
+    // Shown with any other chat with the same person, which is the one the
+    // screen opens. See mergeDirectChats.
+    this.mergeDirectChats()
+    this.reachPersonDevices()
     this.schedulePersist()
     this.bumpVersion()
-    return { room: this.publicRoom(room), rooms: this.listRooms(), version: this.version }
+    return { room: this.publicRoom(this.rooms.get(this.finalRoomKey(roomKey)) || room), rooms: this.listRooms(), version: this.version }
   }
 
   /**
@@ -879,10 +930,15 @@ export class PeerChatService {
       roomKey: normalized,
       peerId: pending.fromId,
       peerKey: fromKey,
+      person: pending.fromPerson || this.peerWithKey(fromKey)?.person || '',
+      ticket: pending.ticket || '',
       username: pending.fromUsername,
       bio: pending.fromBio,
       avatar: pending.fromAvatar,
       createdAt: pending.receivedAt,
+      // A chat they already had going with this person, offered to this
+      // device: joined as of when it began, so its history comes too.
+      joinedAt: pending.since || pending.receivedAt,
       pendingAcceptance: false
     })
     this.rooms.set(normalized, room)
@@ -903,9 +959,10 @@ export class PeerChatService {
     this.leftRooms.delete(normalized)
     this.farewells.delete(normalized)
     this.offerRoomToSiblings(normalized)
+    this.directChatsChanged()
     this.persistNow()
     this.bumpVersion()
-    return { room: this.publicRoom(room), rooms: this.listRooms(), version: this.version }
+    return { room: this.publicRoom(this.rooms.get(this.finalRoomKey(normalized)) || room), rooms: this.listRooms(), version: this.version }
   }
 
   rejectDirectMessage ({ roomKey } = {}) {
@@ -1088,6 +1145,8 @@ export class PeerChatService {
       room.unreadCount = 0
       room.unreadMentions = 0
       room.lastReadTs = Date.now()
+      // Read up to its newest message, here and on the person's other devices.
+      this.readTo(normalized, newestIn(room))
       this.schedulePersist()
     }
     this.bumpVersion()
@@ -1223,10 +1282,14 @@ export class PeerChatService {
       fileSize,
       fileEnc
     })
+    // A direct chat's message goes where the other person's devices online
+    // are (see liveDirectRoom). A file sealed with the chat's own key stays
+    // in it: that key never goes in another chat.
+    const sendRoom = attachment?.fileEnc && !ownFileKey ? normalizedRoomKey : this.liveDirectRoom(normalizedRoomKey)
     // A room whose keys rotate keeps the reply and the file's name and size
     // inside the sealed body. Any other room keeps them next to it, where an
     // older build looks for them.
-    const sealsDetails = roomRotates(normalizedRoomKey)
+    const sealsDetails = roomRotates(sendRoom)
     const details = { ...(normalizedReply && { replyTo: normalizedReply }), ...(attachment || {}) }
     const outside = sealsDetails ? {} : details
     // Too long with its preview, it goes without one, but keeps what it needs
@@ -1236,15 +1299,15 @@ export class PeerChatService {
       plaintext = encodeMessagePayload(normalizedMessage, null, ownFileKey, sealsDetails && details)
     }
     if (getPeerChatMessageByteLength(plaintext) > MAX_PEERCHAT_MESSAGE_BYTES) plaintext = normalizedMessage
-    const { e, hourKey } = this.sealingKey(normalizedRoomKey)
-    const encrypted = encryptPeerChatMessage(plaintext, normalizedRoomKey, hourKey)
+    const { e, hourKey } = this.sealingKey(sendRoom)
+    const encrypted = encryptPeerChatMessage(plaintext, sendRoom, hourKey)
     const id = createPeerChatMessageId()
     const ts = Date.now()
     const sn = this.myName()
     // Signed, so it can go on through anyone and still prove who wrote it.
     // See message-signature.mjs.
     const signed = signMessage(
-      { topic: wireTopic(normalizedRoomKey), id, ts, e, sn, ...outside, fwd: forwarded === true },
+      { topic: wireTopic(sendRoom), id, ts, e, sn, ...outside, fwd: forwarded === true },
       encrypted,
       this.signingKeys
     )
@@ -1262,11 +1325,11 @@ export class PeerChatService {
       ...(signed || {})
     }
 
-    this.trackMessageId(normalizedRoomKey, entry.id)
-    await this.appendEntry(normalizedRoomKey, entry)
-    this.relayToRoom(normalizedRoomKey, entry)
+    this.trackMessageId(sendRoom, entry.id)
+    await this.appendEntry(sendRoom, entry)
+    this.relayToRoom(sendRoom, entry)
 
-    return this.entryToMessage(entry, normalizedRoomKey)
+    return this.entryToMessage(entry, sendRoom)
   }
 
   async reactToMessage ({ roomKey, msgId, emoji }) {
@@ -1285,9 +1348,11 @@ export class PeerChatService {
       ts: Date.now()
     })
     if (!entry) throw new Error('Invalid PeerChat reaction.')
+    // In the room its message is in. See roomOfMessage.
+    const reactRoom = await this.roomOfMessage(normalizedRoomKey, entry.msgId)
     // Signed like a message, so it can go on through anyone.
     Object.assign(entry, signReaction({
-      topic: wireTopic(normalizedRoomKey),
+      topic: wireTopic(reactRoom),
       id: entry.id,
       ts: entry.ts,
       msgId: entry.msgId,
@@ -1295,15 +1360,25 @@ export class PeerChatService {
       sn: entry.sn
     }, this.signingKeys) || {})
 
-    this.trackMessageId(normalizedRoomKey, entry.id)
-    await this.appendEntry(normalizedRoomKey, entry)
-    this.relayToRoom(normalizedRoomKey, entry)
+    this.trackMessageId(reactRoom, entry.id)
+    await this.appendEntry(reactRoom, entry)
+    this.relayToRoom(reactRoom, entry)
     return entry
   }
 
   async leaveRoom ({ roomKey }) {
     const normalized = this.roomKeyFor(roomKey)
     if (!this.rooms.has(normalized)) throw new Error('PeerChat room not found.')
+    // Leaving a chat leaves the others with the same person that show inside
+    // it. Each one sends its own leave, as a chat on its own would.
+    const merged = this.mergedRooms(normalized)
+    await this.leaveOneRoom(normalized)
+    for (const key of merged) if (this.rooms.has(key)) await this.leaveOneRoom(key)
+    if (merged.length) this.mergeDirectChats()
+    return { ok: true }
+  }
+
+  async leaveOneRoom (normalized) {
     // The rooms it moved from go with it: they were only kept for its history
     // and for anyone who missed the move.
     const before = this.roomsBefore(normalized)
@@ -1327,7 +1402,6 @@ export class PeerChatService {
     await this.dropRoomLocally(normalized, { keepTopic: farewell })
     if (farewell) this.keepFarewell(normalized, leave)
     for (const key of before) await this.dropRoomLocally(key)
-    return { ok: true }
   }
 
   // The left chat's topic stays joined, its proof still going out, so each of
@@ -1444,6 +1518,8 @@ export class PeerChatService {
     this.persistTimer = null
     if (this.notifyTimer) clearTimeout(this.notifyTimer)
     this.notifyTimer = null
+    if (this.readsTimer) clearTimeout(this.readsTimer)
+    this.readsTimer = null
     if (this.presenceTimer) clearTimeout(this.presenceTimer)
     this.presenceTimer = null
     if (this.wantTimer) clearInterval(this.wantTimer)
@@ -1753,8 +1829,9 @@ export class PeerChatService {
     // this far. A room opens when the peer proves it holds the key, and our
     // profile and everything about the room go then (the topics handler).
     this.shareTopics(peer)
+    // Not one shown in a chat already open with them: that chat is theirs.
     for (const room of this.rooms.values()) {
-      if (room.isDM && room.pendingAcceptance) this.sendDirectMessageInvite(peer, room)
+      if (room.isDM && room.pendingAcceptance && !room.mergedInto) this.sendDirectMessageInvite(peer, room)
     }
 
     peer.pingTimer = setInterval(() => {
@@ -1919,8 +1996,11 @@ export class PeerChatService {
       if (!added.length) return
       peer.rooms.push(...added)
       // Proved on this connection: the one way into the list of who is handed
-      // a move. See noteKnown.
-      for (const roomKey of added) this.noteKnown(roomKey, peer.key)
+      // a move. See noteKnown. A direct chat is bound to the key that proved it.
+      for (const roomKey of added) {
+        this.noteKnown(roomKey, peer.key)
+        this.bindDirectChat(roomKey, peer)
+      }
       // Our proofs before anything of ours about these rooms, or the other side
       // drops our join as coming from outside the room. Every time, not once:
       // one of these may be a room we joined after our last proofs went out.
@@ -1966,8 +2046,10 @@ export class PeerChatService {
         this.rememberDeviceLabel(message.device)
         this.takeSiblingProfile(message.link, message.avatar || null)
         if (first) {
-          // Every room this phone is in, once per connection.
+          // Every room this phone is in, once per connection, and how far
+          // each is read.
           this.sendRoomsToSibling(peer, this.sharedRoomEntries())
+          this.sendReads(peer, [...this.rooms.keys()])
           // And a chat it asked for before it had proved itself here.
           for (const pending of this.listPendingDirectMessages()) {
             if (pending.fromKey && pending.fromKey === peer.key) this.acceptSiblingDirectMessage(pending.roomKey)
@@ -2014,7 +2096,13 @@ export class PeerChatService {
         this.schedulePersist()
         this.bumpVersion()
       }
-      if (person) await this.removeLateDevices(peer, person)
+      if (person) {
+        await this.removeLateDevices(peer, person)
+        // The direct chats bound to this device are with this person, and
+        // whatever this person's chats with them owe this device goes to it.
+        this.learnChatPerson(peer)
+        this.reachPersonDevice(peer)
+      }
       return
     }
 
@@ -2033,15 +2121,27 @@ export class PeerChatService {
       return
     }
 
+    // What another of this person's devices has read. Only from one that
+    // proved it is theirs on this connection, on a budget of its own.
+    if (message.type === LINK_READ_TYPE) {
+      if (!peer.sibling || !this.link || !this.consumeReadRate(peer)) return
+      await this.takeSiblingReads(peer, takeReadFrame(message))
+      return
+    }
+
     if (message.type === 'dm-blocked') {
       if (!this.consumeControlRate(peer)) return
       const blockedRoomKey = normalizePeerChatRoomKey(message.roomKey)
       const blockedRoom = this.rooms.get(blockedRoomKey)
-      if (!this.directMessageFrom(blockedRoom, peer)) return
+      // Another of their devices answers for them while a request waits. A
+      // chat they took is closed only by the device it is bound to, not by a
+      // device of theirs that was handed it later and turned it down.
+      if (!this.directMessageFrom(blockedRoom, peer) && !(blockedRoom?.pendingAcceptance && this.fromPartner(blockedRoom, peer))) return
       // Its own flag rather than reusing rejected: a decline can be retried, a
       // block cannot, and the two read differently to the person seeing it.
       blockedRoom.pendingAcceptance = false
       blockedRoom.blockedByPeer = true
+      this.mergeDirectChats()
       this.schedulePersist()
       this.bumpVersion()
       return
@@ -2051,11 +2151,22 @@ export class PeerChatService {
       if (!this.consumeControlRate(peer)) return
       const directRoomKey = normalizePeerChatRoomKey(message.roomKey)
       const directRoom = this.rooms.get(directRoomKey)
-      // The room has to be a conversation with the peer this arrived from.
-      // Their identity comes from the handshake, which cannot be claimed.
-      if (!directRoomKey || !this.directMessageFrom(directRoom, peer)) return
+      // The room has to be a conversation with the peer this arrived from, or
+      // with the person it proved it is on its own connection. Their identity
+      // comes from the handshake, which cannot be claimed.
+      if (!directRoomKey || !this.fromPartner(directRoom, peer)) return
+      // The name and picture the chat shows are the device's it is bound to,
+      // not whichever of theirs answered.
+      const bound = this.directMessageFrom(directRoom, peer)
+      // A decline from any of their devices counts only while a request
+      // waits. A chat they took stays open, even turned down by the device it
+      // is bound to: that was a request an older PeerChat kept beside it.
+      if (message.type === 'dm-reject' && !directRoom.pendingAcceptance) {
+        this.declineOffer(directRoom, peer.key)
+        return
+      }
       if (message.type === 'dm-accept') {
-        if (!directRoom.dmWithKey && peer.key) directRoom.dmWithKey = peer.key
+        if (bound && !directRoom.dmWithKey && peer.key) directRoom.dmWithKey = peer.key
         directRoom.pendingAcceptance = false
         directRoom.rejected = false
         directRoom.blockedByPeer = false
@@ -2063,15 +2174,20 @@ export class PeerChatService {
         delete directRoom.leftAt
         delete directRoom.leftByName
         directRoom.backAt = Date.now()
-        directRoom.name = normalizeMemberName(message.fromUsername) || directRoom.name
-        directRoom.bio = normalizePeerChatBio(message.fromBio)
-        directRoom.avatar = normalizePeerChatAvatar(message.fromAvatar)
+        if (bound) {
+          directRoom.name = normalizeMemberName(message.fromUsername) || directRoom.name
+          directRoom.bio = normalizePeerChatBio(message.fromBio)
+          directRoom.avatar = normalizePeerChatAvatar(message.fromAvatar)
+        }
+        this.takePartnerTicket(directRoom, message.ticket)
         this.offerRoomToSiblings(directRoomKey)
         this.flushOwnDeviceOutbox(directRoomKey)
+        if (bound) this.learnChatPerson(peer)
       } else {
         directRoom.pendingAcceptance = false
         directRoom.rejected = true
       }
+      this.directChatsChanged()
       this.schedulePersist()
       this.bumpVersion()
       return
@@ -2277,7 +2393,9 @@ export class PeerChatService {
       if (Object.hasOwn(message, 'bio')) peer.bio = normalizePeerChatBio(message.bio)
       if (Object.hasOwn(message, 'avatar')) peer.avatar = normalizePeerChatAvatar(message.avatar)
       if (this.rememberRoomMember(room, peer, message.ts)) this.schedulePersist()
-      this.directChatBack(room, peer.id, normalizePeerChatTimestamp(message.ts))
+      // The other person's ticket for a direct chat comes with their join.
+      if (this.fromPartner(room, peer)) this.takePartnerTicket(room, message.ticket)
+      if (this.directChatBack(room, peer.id, normalizePeerChatTimestamp(message.ts))) this.mergeDirectChats()
       await this.appendJoinNotice(roomKey, peer, message, wasMember)
       this.sendRoomMeta(peer, roomKey)
       // Not awaited. Sending our history waits on their side to drain, and
@@ -2866,6 +2984,10 @@ export class PeerChatService {
   sendJoin (peer, roomKey) {
     const name = this.myName()
     if (!name) return
+    const room = this.rooms.get(roomKey)
+    // In a direct chat, this person's ticket for it goes to the other
+    // person's devices, chats from before tickets included. See dmTicket.
+    const ticket = room?.isDM && this.link && !peer.sibling && !this.isOwnDevice(peer.id) ? dmTicket(this.link, roomKey) : ''
     this.sendToPeer(peer, {
       type: 'join',
       roomKey,
@@ -2875,7 +2997,8 @@ export class PeerChatService {
       avatar: this.profile.avatar || null,
       // By topic, like the room itself: an id is sent as it is.
       id: `${wireTopic(roomKey)}-${this.localId}-join-${Date.now()}`,
-      ts: roomJoinTime(this.rooms.get(roomKey))
+      ts: roomJoinTime(room),
+      ...(ticket && { ticket })
     })
   }
 
@@ -2988,6 +3111,11 @@ export class PeerChatService {
       link: room.link,
       isDM: room.isDM === true,
       dmWith: room.dmWith || '',
+      // Who a direct chat is with, so the other device shows it with the
+      // person's other chats and can hand it to their devices that lack it.
+      ...(room.isDM && room.dmWithKey && { dmWithKey: room.dmWithKey }),
+      ...(room.isDM && room.dmPerson && { dmPerson: room.dmPerson }),
+      ...(room.isDM && room.partnerTicket && { partnerTicket: room.partnerTicket }),
       createdAt: room.createdAt,
       joinedAt: room.joinedAt || 0,
       createdBy: room.createdBy || (room.isHost ? this.localId : ''),
@@ -3078,6 +3206,16 @@ export class PeerChatService {
     for (const room of rooms) {
       const existing = this.rooms.get(room.roomKey)
       if (existing) {
+        // Open on another of this person's devices: a request for it here is
+        // answered already.
+        this.pendingDirectMessages.delete(room.roomKey)
+        // What that device knows of who a direct chat is with, where this one
+        // does not know it yet.
+        if (existing.isDM && room.isDM && existing.dmWith === room.dmWith) {
+          if (room.dmWithKey && !existing.dmWithKey) existing.dmWithKey = room.dmWithKey
+          if (room.dmPerson && !existing.dmPerson && existing.dmWithKey === room.dmWithKey) existing.dmPerson = room.dmPerson
+          if (room.partnerTicket && !existing.partnerTicket) existing.partnerTicket = room.partnerTicket
+        }
         if (room.creatorKey && !existing.creatorKey) existing.creatorKey = room.creatorKey
         // With the secret behind the room key, as from anyone in the room: it
         // fills in what was missing, or replaces a creator this phone took on
@@ -3097,6 +3235,9 @@ export class PeerChatService {
         avatar: null,
         isDM: room.isDM,
         dmWith: room.isDM ? room.dmWith : null,
+        ...(room.dmWithKey && { dmWithKey: room.dmWithKey }),
+        ...(room.dmPerson && { dmPerson: room.dmPerson }),
+        ...(room.partnerTicket && { partnerTicket: room.partnerTicket }),
         pendingAcceptance: false,
         rejected: false,
         isHost: Boolean(room.creatorKey) && room.creatorKey === this.localKey,
@@ -3119,6 +3260,7 @@ export class PeerChatService {
         lastReadTs: now,
         members: []
       })
+      this.pendingDirectMessages.delete(room.roomKey)
       added.push(room.roomKey)
     }
     return added
@@ -3147,12 +3289,142 @@ export class PeerChatService {
     }
   }
 
+  // A chat read here as far as a message's time: kept, and told to the
+  // person's other devices.
+  readTo (roomKey, at) {
+    const room = this.rooms.get(roomKey)
+    if (!room) return
+    const next = laterRead(room.readUpTo, at)
+    if (next === readTime(room.readUpTo)) return
+    room.readUpTo = next
+    this.schedulePersist()
+    this.readChanged(roomKey)
+  }
+
+  // How far a chat is read goes to the person's other devices that are
+  // online, a moment later and many chats at once, but not back to the one
+  // it came from. The rest hear it when they next connect (sendReads).
+  readChanged (roomKey, from = null) {
+    const source = this.readsDue.has(roomKey) && this.readsDue.get(roomKey) !== from ? null : from
+    this.readsDue.set(roomKey, source)
+    if (this.readsTimer || this.closed) return
+    this.readsTimer = setTimeout(() => {
+      this.readsTimer = null
+      this.sendDueReads()
+    }, READ_SEND_DELAY_MS)
+    this.readsTimer.unref?.()
+  }
+
+  sendDueReads () {
+    const due = [...this.readsDue]
+    this.readsDue.clear()
+    for (const peer of this.peers.values()) {
+      if (!peer.sibling || this.isPeerGone(peer)) continue
+      this.sendReads(peer, due.filter(([, from]) => from !== peer).map(([roomKey]) => roomKey))
+    }
+  }
+
+  // How far each of these chats is read, to one of the person's devices. A
+  // chat that moved or shows in another goes as that one.
+  sendReads (peer, roomKeys) {
+    if (!peer?.sibling || !this.link) return
+    const reads = []
+    for (const roomKey of roomKeys) {
+      const room = this.rooms.get(roomKey)
+      if (!room || room.movedTo || room.mergedInto || !readTime(room.readUpTo)) continue
+      reads.push([wireTopic(roomKey), room.readUpTo])
+    }
+    for (const frame of readFrames(reads)) this.sendToPeer(peer, frame)
+  }
+
+  consumeReadRate (peer) {
+    const now = Date.now()
+    if (!peer.readRate || now >= peer.readRate.resetsAt) {
+      peer.readRate = { count: 1, resetsAt: now + LIVE_RATE_WINDOW_MS }
+      return true
+    }
+    if (peer.readRate.count >= MAX_READ_FRAMES_PER_WINDOW) return false
+    peer.readRate.count += 1
+    return true
+  }
+
+  // Chats read as far as these times on another of the person's devices are
+  // read here as far, and what came after stays unread. A chat this phone
+  // does not have is skipped, and nothing ever becomes unread from this.
+  async takeSiblingReads (peer, reads) {
+    let changed = false
+    for (const [topic, at] of reads) {
+      const roomKey = this.discoveryKeys.get(topic)
+      if (!roomKey || !this.rooms.has(roomKey)) continue
+      const shown = this.finalRoomKey(roomKey)
+      const room = this.rooms.get(shown)
+      if (!room || at <= readTime(room.readUpTo)) continue
+      room.readUpTo = at
+      // What comes in from before this is not news (updateUnreadState), but
+      // no later than now: a time still ahead of this phone's clock came from
+      // a clock running ahead, and what others send meanwhile is new.
+      room.lastReadTs = Math.max(normalizePeerChatReadTimestamp(room.lastReadTs), Math.min(at, Date.now()))
+      changed = true
+      this.readChanged(shown, peer)
+      if (this.activeRoomKey === shown || !(room.unreadCount > 0)) continue
+      const counted = room.unreadCount
+      const newest = newestIn(room)
+      const left = newest && newest <= at ? { count: 0, mentions: 0 } : await this.unreadAfter(shown, at)
+      // Whatever came in while this was counted counts as well.
+      const since = Math.max(0, (room.unreadCount || 0) - counted)
+      room.unreadCount = Math.min(room.unreadCount || 0, left.count + since)
+      room.unreadMentions = Math.min(room.unreadMentions || 0, left.mentions + since, room.unreadCount)
+    }
+    if (changed) {
+      this.schedulePersist()
+      this.bumpVersion()
+    }
+  }
+
+  // What a chat holds from after `at` that counts as unread, as
+  // updateUnreadState counts it: messages and reactions from other people,
+  // not from someone blocked, read back as far as a chat's history is read.
+  async unreadAfter (shown, at) {
+    const room = this.rooms.get(shown)
+    const username = this.profile.username
+    const names = (room?.members || []).map((member) => member?.username)
+    let count = 0
+    let mentions = 0
+    for (const roomKey of [...this.rooms.keys()]) {
+      if (this.finalRoomKey(roomKey) !== shown) continue
+      const feed = this.feeds.get(roomKey)
+      if (!feed) continue
+      const first = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
+      for (let index = feed.length - 1; index >= first; index -= 1) {
+        let entry
+        try {
+          entry = await feed.get(index, { wait: false })
+        } catch {
+          continue
+        }
+        if (!entry || entry.type === 'system' || normalizePeerChatTimestamp(entry.ts) <= at) continue
+        const sender = String(entry.sender || '').toLowerCase()
+        if (!sender || this.isOwnDevice(sender) || this.isPeerBlocked(sender)) continue
+        if (entry.type === 'reaction') {
+          if (entry.emoji) count += 1
+          continue
+        }
+        if (!entry.ct) continue
+        count += 1
+        if (username && mentionsPerson(this.entryToMessage(entry, roomKey).message, names, [username, this.myName()])) mentions += 1
+      }
+    }
+    return { count: Math.min(count, MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM), mentions }
+  }
+
   async takeSiblingRooms (list) {
     const added = this.addRooms(normalizeSharedRooms(list))
+    this.directChatsChanged()
     // A room already here may have learned something from it too, such as an
     // earlier start of its key chain, so this is saved either way.
     if (!added.length) {
       this.schedulePersist()
+      this.bumpVersion()
       return
     }
     for (const roomKey of added) {
@@ -3480,15 +3752,17 @@ export class PeerChatService {
    * and nothing more.
    */
 
-  // Where a room's people are now: the end of its moves.
+  // Where a room's people are now: the end of its moves, and for a direct
+  // chat shown in another with the same person, that one (mergeDirectChats).
   finalRoomKey (roomKey) {
     let key = roomKey
     for (let i = 0; i < MAX_MOVES; i += 1) {
       const next = this.rooms.get(key)?.movedTo?.to
-      if (!next || !this.rooms.has(next)) return key
+      if (!next || !this.rooms.has(next)) break
       key = next
     }
-    return key
+    const into = this.rooms.get(key)?.mergedInto
+    return into && this.rooms.has(into) ? into : key
   }
 
   // A room key as asked for: a room that moved answers as the room it went to,
@@ -3506,7 +3780,7 @@ export class PeerChatService {
   movedRoomsMap () {
     const moved = {}
     for (const room of this.rooms.values()) {
-      if (room.movedTo) moved[room.roomKey] = this.finalRoomKey(room.roomKey)
+      if (room.movedTo || room.mergedInto) moved[room.roomKey] = this.finalRoomKey(room.roomKey)
     }
     for (const [key, back] of this.undoneMoves) {
       if (!this.rooms.has(key) && this.rooms.has(back)) moved[key] = this.finalRoomKey(back)
@@ -3637,6 +3911,8 @@ export class PeerChatService {
         unreadCount: from.unreadCount || 0,
         unreadMentions: from.unreadMentions || 0,
         lastReadTs: from.lastReadTs || 0,
+        readUpTo: readTime(from.readUpTo),
+        newestAt: readTime(from.newestAt),
         // Members already, so the new room does not greet them again.
         members: (from.members || []).map((member) => ({ ...member, joinedAt: member.joinedAt || joinedAt })),
         // Whoever proved the old room here counts in the new one, so a later
@@ -3864,7 +4140,8 @@ export class PeerChatService {
     if (!roomKey || (toId && toId !== this.localId)) return
 
     const existing = this.rooms.get(roomKey)
-    if (this.directMessageFrom(existing, peer)) {
+    if (this.fromPartner(existing, peer)) {
+      this.takePartnerTicket(existing, message.ticket)
       this.sendDirectMessageControl(peer, 'dm-accept', existing)
       return
     }
@@ -3872,22 +4149,71 @@ export class PeerChatService {
     // person, or as one bound to another key, is not theirs to name.
     if (existing) return
 
+    // A chat this person already has with them, handed to this device, which
+    // was away when it began: this person's own ticket for it (see dmTicket)
+    // shows it is theirs, so it opens here with its history and no request.
+    // One this device left stays left. Never from this person's own devices,
+    // which pass rooms on with link-rooms.
+    if (!peer.sibling && this.link && !this.leftRooms.has(roomKey) &&
+        checkDmTicket(this.link, roomKey, message.yourTicket)) {
+      this.openOfferedChat(peer, roomKey, message)
+      return
+    }
+
+    const offer = {
+      roomKey,
+      fromId: peer.id,
+      // The key it came from, which the answer goes back to and the
+      // conversation is bound to once accepted, and the person that
+      // connection proved it is.
+      fromKey: peer.key,
+      ...(peer.person && { fromPerson: peer.person }),
+      ...(normalizeDeviceKey(message.ticket) && { ticket: normalizeDeviceKey(message.ticket) }),
+      // A chat they already have going, offered to this device: it opens
+      // with its history since it began.
+      ...(message.open === true && offeredSince(message.createdAt) && { since: offeredSince(message.createdAt) }),
+      fromUsername: normalizeMemberName(message.fromUsername) || peer.username || peer.id,
+      fromBio: normalizePeerChatBio(message.fromBio),
+      fromAvatar: normalizePeerChatAvatar(message.fromAvatar),
+      receivedAt: Date.now()
+    }
+
+    // Another device of somebody this person already has a chat with, or has
+    // asked for one: theirs opens too, without a request, and shows as the
+    // same chat. A request sent to someone's phone used to wait as a second
+    // request beside the chat with their desktop. See mergeDirectChats. One
+    // this device left comes back only as a request.
+    if (!peer.sibling && !this.leftRooms.has(roomKey) && !this.findDirectRoomKey(peer.id) &&
+        this.chatWithPersonKey(peer.person) && this.chatCountWith(peer.person) < MAX_CHATS_PER_PERSON) {
+      this.openWithoutRequest(offer)
+      return
+    }
+
     // Both of us pressed Message before either invite landed, so there are two
     // keys for one conversation. Keys are random, so the lower one is an answer
     // both sides reach alone: whoever holds the other drops it, and a room
     // nobody has accepted has nothing in it to lose.
     const ours = this.findDirectRoomKey(peer.id)
     if (ours) {
+      const oursRoom = this.rooms.get(ours)
       // Ours waits on an answer, and theirs is a chat with them this device
       // left, which they kept and offer back: theirs holds everything said so
       // far, so ours gives way. Going by the keys, each side answered with its
       // own and neither opened.
-      const theirsWasLeft = this.rooms.get(ours)?.pendingAcceptance && this.leftRooms.has(roomKey)
-      if (!theirsWasLeft && (!this.rooms.get(ours)?.pendingAcceptance || ours < roomKey)) {
-        this.sendDirectMessageInvite(peer, this.rooms.get(ours))
+      const theirsWasLeft = oursRoom?.pendingAcceptance && this.leftRooms.has(roomKey)
+      // Ours waits on an answer, and theirs is a chat they already have with
+      // this person: ours gives way and theirs opens, since this person asked.
+      // Going by the keys, the two sent each other their own without end.
+      const theirsIsOpen = oursRoom?.pendingAcceptance && message.open === true && !theirsWasLeft
+      if (!theirsWasLeft && !theirsIsOpen && (!oursRoom?.pendingAcceptance || ours < roomKey)) {
+        this.sendDirectMessageInvite(peer, oursRoom)
         return
       }
       this.dropRoomLocally(ours).catch(() => {})
+      if (theirsIsOpen) {
+        this.openWithoutRequest(offer)
+        return
+      }
     }
 
     const waiting = this.pendingDirectMessages.get(roomKey)
@@ -3898,22 +4224,56 @@ export class PeerChatService {
     }
     if (this.pendingDirectMessages.size >= MAX_PENDING_DIRECT_MESSAGES) return
 
-    this.pendingDirectMessages.set(roomKey, {
-      roomKey,
-      fromId: peer.id,
-      // The key it came from, which the answer goes back to and the
-      // conversation is bound to once accepted.
-      fromKey: peer.key,
-      fromUsername: normalizeMemberName(message.fromUsername) || peer.username || peer.id,
-      fromBio: normalizePeerChatBio(message.fromBio),
-      fromAvatar: normalizePeerChatAvatar(message.fromAvatar),
-      receivedAt: Date.now()
-    })
+    this.pendingDirectMessages.set(roomKey, offer)
     this.persistNow()
     if (peer.sibling) {
       this.acceptSiblingDirectMessage(roomKey)
       return
     }
+    this.bumpVersion()
+  }
+
+  // A request this person needs not answer: kept as one, then opened.
+  openWithoutRequest (offer) {
+    if (this.pendingDirectMessages.size >= MAX_PENDING_DIRECT_MESSAGES && !this.pendingDirectMessages.has(offer.roomKey)) return
+    this.pendingDirectMessages.set(offer.roomKey, offer)
+    this.acceptDirectMessage({ roomKey: offer.roomKey }).catch((error) => {
+      console.warn(`[peerchat] Unable to open a chat with someone you already talk to: ${error.message}`)
+    })
+  }
+
+  // The chat a ticket of this person's opened (see receiveDirectMessageInvite):
+  // joined as of when it began, so its history comes too, bound to the device
+  // that handed it over, and shown with the person's other chats with them.
+  // A request this device had for it is done with.
+  openOfferedChat (peer, roomKey, message) {
+    if (this.activeRoomCount() >= MAX_ROOMS) return
+    const since = offeredSince(message.createdAt) || Date.now()
+    const room = this.createDirectRoom({
+      roomKey,
+      peerId: peer.id,
+      peerKey: peer.key,
+      person: peer.person || '',
+      ticket: normalizeDeviceKey(message.ticket),
+      username: normalizeMemberName(message.fromUsername) || peer.username || peer.id,
+      bio: normalizePeerChatBio(message.fromBio),
+      avatar: normalizePeerChatAvatar(message.fromAvatar),
+      createdAt: since,
+      pendingAcceptance: false
+    })
+    this.rooms.set(roomKey, room)
+    this.pendingDirectMessages.delete(roomKey)
+    this.farewells.delete(roomKey)
+    this.joinRoomNetwork(roomKey).then(() => {
+      this.offerRoomToSiblings(roomKey)
+      this.directChatsChanged()
+      this.persistNow()
+      this.bumpVersion()
+    }).catch((error) => {
+      if (this.rooms.get(roomKey) === room) this.rooms.delete(roomKey)
+      console.warn(`[peerchat] Unable to open a chat from another of your devices: ${error.message}`)
+    })
+    this.persistNow()
     this.bumpVersion()
   }
 
@@ -3962,7 +4322,278 @@ export class PeerChatService {
     return ''
   }
 
-  createDirectRoom ({ roomKey, peerId, peerKey = '', username, bio, avatar, createdAt = Date.now(), pendingAcceptance }) {
+  // This person's own person key (person-proof.mjs), or '' on a device that
+  // was never linked.
+  ownPersonKey () {
+    return this.link ? personKey(this.link) : ''
+  }
+
+  // The person a device is, by what its own connection proved: for the key a
+  // link names, only a proof made for that key.
+  personOfDevice (peerId, key = '') {
+    if (!key) return this.personOf(peerId)
+    const peer = this.peerWithKey(key)
+    if (peer) return peer.person || ''
+    for (const room of this.rooms.values()) {
+      const member = (room.members || []).find((entry) => entry.key === key && entry.person)
+      if (member) return member.person
+    }
+    return ''
+  }
+
+  /**
+   * The chat this person has with someone, found by who they proved they are
+   * on any of their devices, or by the key a chat is bound to: shown as the
+   * chat it is merged into, an open one before a request still waiting on
+   * them. Never a chat with yourself, nor one they declined, blocked or left.
+   */
+  chatWithPersonKey (person, key = '') {
+    const own = this.ownPersonKey()
+    let found = null
+    for (const room of this.rooms.values()) {
+      if (!room.isDM || room.movedTo || room.rejected || room.blockedByPeer || room.leftByPeer) continue
+      const same = (person && person !== own && room.dmPerson === person) ||
+        (key && room.dmWithKey === key && !this.isOwnDevice(room.dmWith))
+      if (!same) continue
+      if (!found || (found.pendingAcceptance && !room.pendingAcceptance)) found = room
+    }
+    return found ? this.rooms.get(this.finalRoomKey(found.roomKey)) || found : null
+  }
+
+  // How many direct chats this person has with someone, by who they proved
+  // they are.
+  chatCountWith (person) {
+    let count = 0
+    for (const room of this.rooms.values()) if (room.isDM && room.dmPerson === person && !room.movedTo) count += 1
+    return count
+  }
+
+  // Whether a frame about a direct chat came from the other person in it: the
+  // device it is bound to, or another of theirs, proven on its own connection
+  // to be the same person.
+  fromPartner (room, peer) {
+    if (this.directMessageFrom(room, peer)) return true
+    return Boolean(room?.isDM && room.dmPerson && peer?.person === room.dmPerson && !peer.sibling)
+  }
+
+  // The other person's ticket for a chat, from one of their devices: kept,
+  // passed to this person's other devices with the chat, and handed back to
+  // the other person's devices that lack it.
+  takePartnerTicket (room, ticket) {
+    const value = normalizeDeviceKey(ticket)
+    if (!room?.isDM || !value || room.partnerTicket === value) return
+    room.partnerTicket = value
+    this.schedulePersist()
+    this.reachPersonDevices()
+  }
+
+  // Somebody who proved a direct chat's key on this connection, with the short
+  // id it was written for: the chat is bound to their key from now on. Only
+  // the two people in it hold the key, so nothing else could prove it.
+  bindDirectChat (roomKey, peer) {
+    const room = this.rooms.get(roomKey)
+    if (!room?.isDM || room.dmWithKey || room.dmWith !== peer.id || !peer.key) return
+    room.dmWithKey = peer.key
+    this.schedulePersist()
+    this.learnChatPerson(peer)
+  }
+
+  // The person a device proved it is, for each direct chat bound to its key:
+  // the chats with their other devices show with it, and any of them can
+  // answer a request.
+  learnChatPerson (peer) {
+    const person = peer?.person
+    if (!person || !peer.key || person === this.ownPersonKey()) return
+    let changed = false
+    for (const room of this.rooms.values()) {
+      if (!room.isDM || room.dmWithKey !== peer.key || room.dmPerson === person) continue
+      room.dmPerson = person
+      changed = true
+    }
+    if (!changed) return
+    this.schedulePersist()
+    this.directChatsChanged()
+  }
+
+  // For chats kept before people were: the key and person each one's device
+  // proved in it, as recorded then. See rememberRoomMember.
+  learnStoredChatPersons () {
+    const own = this.ownPersonKey()
+    for (const room of this.rooms.values()) {
+      if (!room.isDM || room.dmPerson) continue
+      const member = (room.members || []).find((entry) => entry.id === room.dmWith && entry.key && entry.person &&
+        (!room.dmWithKey || entry.key === room.dmWithKey))
+      if (!member || member.person === own) continue
+      room.dmWithKey = member.key
+      room.dmPerson = member.person
+    }
+  }
+
+  /**
+   * Every direct chat with one person shown as one, worked out again from who
+   * each is with, so running it again changes nothing. Two devices of a person
+   * that each messaged someone, or a request sent to another of someone's
+   * devices, made a second chat with the same person, empty on one side. Both
+   * stay joined, and the history of each shows in one. See mergedDirectChats.
+   */
+  mergeDirectChats () {
+    const own = this.ownPersonKey()
+    const chats = []
+    for (const room of this.rooms.values()) {
+      if (!room.isDM || !room.dmWith || room.movedTo) continue
+      if (this.isOwnDevice(room.dmWith) || (own && room.dmPerson === own)) continue
+      chats.push({
+        roomKey: room.roomKey,
+        // A request still waiting, declined or blocked shows in an open chat
+        // with the same person. See mergedDirectChats.
+        accepted: !room.pendingAcceptance && !room.rejected && !room.blockedByPeer,
+        asked: Boolean(room.pendingAcceptance) && !room.rejected && !room.blockedByPeer,
+        active: !room.leftByPeer,
+        ids: [room.dmWithKey && `key:${room.dmWithKey}`, room.dmPerson && `person:${room.dmPerson}`]
+      })
+    }
+    const merged = mergedDirectChats(chats)
+    let changed = false
+    for (const room of this.rooms.values()) {
+      const into = merged.get(room.roomKey) || ''
+      if ((room.mergedInto || '') === into) continue
+      changed = true
+      if (!into) {
+        delete room.mergedInto
+        continue
+      }
+      room.mergedInto = into
+      // What was unread there is unread where it shows now.
+      const shown = this.rooms.get(into)
+      shown.unreadCount = Math.min(MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM, (shown.unreadCount || 0) + (room.unreadCount || 0))
+      shown.unreadMentions = Math.min(shown.unreadCount, (shown.unreadMentions || 0) + (room.unreadMentions || 0))
+      room.unreadCount = 0
+      room.unreadMentions = 0
+      if (room.lastMessage && !(shown.lastMessage?.timestamp >= room.lastMessage.timestamp)) shown.lastMessage = room.lastMessage
+      if (this.activeRoomKey === room.roomKey) this.activeRoomKey = into
+    }
+    if (!changed) return false
+    this.schedulePersist()
+    this.bumpVersion()
+    return true
+  }
+
+  // The chats shown in this one: its history and its leaving take them in.
+  mergedRooms (roomKey) {
+    const keys = []
+    for (const room of this.rooms.values()) if (room.mergedInto === roomKey) keys.push(room.roomKey)
+    return keys
+  }
+
+  // The room a message to a direct chat goes in: the one shown, unless none of
+  // the other person's devices online is in it and one is in another of their
+  // chats shown in it. An older PeerChat keeps those chats apart, and a device
+  // with one only would not hear the rest until their own devices met.
+  liveDirectRoom (roomKey) {
+    const merged = this.mergedRooms(roomKey)
+    if (!merged.length) return roomKey
+    const chats = [roomKey, ...merged].map((key) => this.rooms.get(key))
+    const theirs = [...this.peers.values()].filter((peer) => !peer.sibling && !peer.connection?.destroyed && chats.some((room) =>
+      (room.dmPerson && peer.person === room.dmPerson) || (room.dmWithKey && peer.key === room.dmWithKey)))
+    if (!theirs.length || theirs.some((peer) => peer.rooms.includes(roomKey))) return roomKey
+    return merged.find((key) => {
+      const room = this.rooms.get(key)
+      return this.feeds.has(key) && !room.pendingAcceptance && !room.rejected && !room.blockedByPeer && !room.leftByPeer &&
+        theirs.some((peer) => peer.rooms.includes(key))
+    }) || roomKey
+  }
+
+  // The room a message shown in this chat is in, for a reaction to go where
+  // its message is: a device on an older PeerChat has the one it is in only.
+  // By the ids each room keeps, as far back as a room is ever read.
+  async roomOfMessage (roomKey, msgId) {
+    const merged = this.mergedRooms(roomKey)
+    if (!merged.length || this.seenIds.get(roomKey)?.has(msgId)) return roomKey
+    for (const key of merged) {
+      if (!this.seenIds.get(key)?.has(msgId)) await this.rememberOlderIds(key)
+      if (this.seenIds.get(key)?.has(msgId)) return key
+    }
+    return roomKey
+  }
+
+  // Who a direct chat is with changed: chats with one person show as one,
+  // requests from someone this person already talks to open, and the other
+  // person's devices without a chat are reached.
+  directChatsChanged () {
+    this.mergeDirectChats()
+    this.acceptRequestsFromChattedPersons()
+    this.reachPersonDevices()
+  }
+
+  // Requests waiting here from somebody this person already has a chat with,
+  // or has asked for one, such as those an earlier PeerChat kept beside the
+  // chat: opened, as a new one is (receiveDirectMessageInvite).
+  acceptRequestsFromChattedPersons () {
+    for (const pending of [...this.pendingDirectMessages.values()]) {
+      if (this.isOwnDevice(pending.fromId)) continue
+      const person = pending.fromPerson || this.personOfDevice(pending.fromId, pending.fromKey)
+      if (!this.chatWithPersonKey(person, pending.fromKey)) continue
+      if (person && this.chatCountWith(person) >= MAX_CHATS_PER_PERSON) continue
+      if (person && !pending.fromPerson) pending.fromPerson = person
+      this.acceptDirectMessage({ roomKey: pending.roomKey }).catch((error) => {
+        console.warn(`[peerchat] Unable to open a chat with someone you already talk to: ${error.message}`)
+      })
+    }
+  }
+
+  // Asks a device of the other person into a chat: a request still waiting
+  // on them as it is, and a chat already open with this person's ticket when
+  // there is one, which opens it there with its history and no second request
+  // (receiveDirectMessageInvite).
+  inviteToChat (peer, room) {
+    if (!peer || peer.sibling || peer.connection?.destroyed || peer.rooms.includes(room.roomKey)) return
+    if (room.pendingAcceptance) {
+      this.sendDirectMessageControl(peer, 'dm-invite', room)
+      return
+    }
+    this.sendDirectMessageControl(peer, 'dm-invite', room, {
+      open: true,
+      createdAt: Math.min(room.joinedAt || room.createdAt || Date.now(), room.createdAt || Date.now()),
+      ...(room.partnerTicket && { yourTicket: room.partnerTicket })
+    })
+  }
+
+  // Once a device proves it is somebody this person has chats with: a request
+  // still waiting goes to it too, so any of their devices can answer, and a
+  // chat it lacks goes to it with their ticket, as one that began while it
+  // was away. Without their ticket nothing goes, or every device of theirs
+  // would get a request for every chat. Once a connection for each chat, and
+  // never again to a device that turned it down.
+  reachPersonDevice (peer) {
+    const person = peer?.person
+    if (!person || peer.sibling || peer.connection?.destroyed || person === this.ownPersonKey()) return
+    for (const room of this.rooms.values()) {
+      if (!room.isDM || room.dmPerson !== person || room.movedTo || room.rejected || room.blockedByPeer) continue
+      if (room.dmWithKey === peer.key || peer.rooms.includes(room.roomKey)) continue
+      if (room.declinedBy?.includes(peer.key)) continue
+      if (room.pendingAcceptance ? room.mergedInto : (room.leftByPeer || !room.partnerTicket)) continue
+      if (peer.reachedChats?.has(room.roomKey)) continue
+      ;(peer.reachedChats ||= new Set()).add(room.roomKey)
+      this.inviteToChat(peer, room)
+    }
+  }
+
+  reachPersonDevices () {
+    for (const peer of this.peers.values()) this.reachPersonDevice(peer)
+  }
+
+  // A device of the other person's turned a chat down that they had taken:
+  // the chat offered to it, or a request an older PeerChat kept on it beside
+  // the chat. It is not offered that chat again. Kept with the chat, for as
+  // many devices as a person links.
+  declineOffer (room, key) {
+    const device = normalizeDeviceKey(key)
+    if (!device || room.declinedBy?.includes(device)) return
+    room.declinedBy = [...(room.declinedBy || []), device].slice(-MAX_SIBLINGS)
+    this.schedulePersist()
+  }
+
+  createDirectRoom ({ roomKey, peerId, peerKey = '', person = '', ticket = '', username, bio, avatar, createdAt = Date.now(), joinedAt = createdAt, pendingAcceptance }) {
     return {
       roomKey,
       name: username,
@@ -3975,10 +4606,14 @@ export class PeerChatService {
       // The whole key of the person it is with, once known. Frames about the
       // conversation go to that key and are taken from it alone.
       ...(peerKey && { dmWithKey: peerKey }),
+      // The person their devices proved they are, and their ticket for this
+      // chat. See mergeDirectChats and reachPersonDevice.
+      ...(person && { dmPerson: person }),
+      ...(ticket && { partnerTicket: ticket }),
       pendingAcceptance: pendingAcceptance === true,
       rejected: false,
       createdAt,
-      joinedAt: createdAt,
+      joinedAt: Math.min(joinedAt, createdAt),
       createdBy: this.localId,
       createdByName: this.myName(),
       lastMessage: null,
@@ -4015,7 +4650,12 @@ export class PeerChatService {
     return [...this.peers.values()].find((candidate) => candidate.key === key && !candidate.connection.destroyed) || null
   }
 
-  sendDirectMessageControl (peer, type, room) {
+  sendDirectMessageControl (peer, type, room, extra = {}) {
+    // This person's ticket for the chat, which the other person's devices hand
+    // to this person's devices that lack it. See dmTicket.
+    const ticket = (type === 'dm-invite' || type === 'dm-accept') && this.link && !peer.sibling
+      ? dmTicket(this.link, room.roomKey)
+      : ''
     return this.sendToPeer(peer, {
       type,
       roomKey: room.roomKey,
@@ -4023,7 +4663,10 @@ export class PeerChatService {
       fromUsername: this.myName() || this.localId,
       fromAvatar: this.profile.avatar || null,
       fromBio: this.profile.bio || '',
-      ...(type === 'dm-invite' && { toId: room.dmWith })
+      // The device it is for, which may be another of the person's.
+      ...(type === 'dm-invite' && { toId: peer.id }),
+      ...(ticket && { ticket }),
+      ...extra
     })
   }
 
@@ -4139,9 +4782,19 @@ export class PeerChatService {
 
   updateUnreadState (roomKey, entry, shown = roomKey) {
     const room = this.rooms.get(shown)
-    if (!room || this.activeRoomKey === shown) return
-
+    if (!room) return
     const sender = String(entry?.sender || '').toLowerCase()
+    // The newest message or reaction the chat has, by its own time: a chat
+    // read is read as far as that, a sender's clock a little ahead or not.
+    const said = Boolean(sender) && !this.isPeerBlocked(sender) && Boolean(entry?.ct || (entry?.type === 'reaction' && entry.emoji))
+    if (said) room.newestAt = laterRead(room.newestAt, normalizePeerChatTimestamp(entry.ts))
+    // A chat on screen is read as it comes in, on the person's other devices
+    // too.
+    if (this.activeRoomKey === shown) {
+      if (said) this.readTo(shown, room.newestAt)
+      return
+    }
+
     // What you wrote on another of your devices is not news to you.
     if (!sender || this.isOwnDevice(sender) || this.isPeerBlocked(sender)) return
     const timestamp = normalizePeerChatTimestamp(entry?.ts)
@@ -4261,6 +4914,18 @@ export class PeerChatService {
       sources.unshift({ key, feed: source, from: source.length - take })
       budget -= take
     }
+    // And the chats with the same person shown in this one, written at the
+    // same time as it rather than before it: each read as far back as one
+    // chat is, and the newest of all of them kept.
+    const merged = this.mergedRooms(roomKey)
+    for (const key of merged) {
+      const source = this.feeds.get(key)
+      if (!source) continue
+      const stored = source.length - this.feedStart(source)
+      const take = Math.min(stored, wanted * ENTRIES_PER_RETURNED_MESSAGE)
+      if (take < stored) hasOlder = true
+      sources.push({ key, feed: source, from: source.length - take })
+    }
 
     const messages = []
     const reactions = new Map()
@@ -4309,6 +4974,7 @@ export class PeerChatService {
     this.readEntries = kept
     this.rememberFeedAuthors(roomKey, authors)
     if (messages.length > wanted) hasOlder = true
+    if (merged.length) messages.sort((left, right) => left.timestamp - right.timestamp)
     return {
       messages: messages
         .slice(-wanted)
@@ -4347,14 +5013,16 @@ export class PeerChatService {
 
     const results = []
     for (const room of [...this.rooms.values()]) {
-      // A room that moved is searched as part of the room it went to.
-      if (room.movedTo || !this.rooms.has(room.roomKey)) continue
+      // A room that moved is searched as part of the room it went to, and a
+      // chat shown in another as part of that one.
+      if (room.movedTo || room.mergedInto || !this.rooms.has(room.roomKey)) continue
       const shown = this.roomName(room)
       let found = 0
       // A message stored in a room and in the one it moved from shows once.
       const ids = new Set()
-      // Newest first: this room, then the ones it moved from.
-      for (const key of [room.roomKey, ...this.roomsBefore(room.roomKey).reverse()]) {
+      // Newest first: this room, then the ones it moved from, then the chats
+      // shown in it.
+      for (const key of [room.roomKey, ...this.roomsBefore(room.roomKey).reverse(), ...this.mergedRooms(room.roomKey)]) {
         const texts = await this.searchTextsFor(key)
         for (let index = texts.length - 1; index >= 0 && found < wanted; index -= 1) {
           const text = texts[index]
@@ -4577,9 +5245,12 @@ export class PeerChatService {
     }
   }
 
-  // A direct chat with another of your devices is a chat with yourself.
+  // A direct chat with another of your devices is a chat with yourself. One
+  // with somebody who proved who they are is with them on all their devices,
+  // so it goes by their name without the device's label.
   roomName (room) {
-    return room.isDM && room.dmWith && this.isOwnDevice(room.dmWith) ? 'You' : room.name
+    if (room.isDM && room.dmWith && this.isOwnDevice(room.dmWith)) return 'You'
+    return room.isDM && room.dmPerson && room.name ? personName(room.name) : room.name
   }
 
   publicRoom (room, { members = true } = {}) {
@@ -4594,7 +5265,7 @@ export class PeerChatService {
       dmWith: room.dmWith || null,
       dmWithKey: room.dmWithKey || null,
       // The same answer the person's dot gives everywhere else.
-      ...(room.isDM === true && { dmOnline: this.isPeerOnline(room.dmWith), dmIdle: this.isPeerIdle(room.dmWith) }),
+      ...(room.isDM === true && { dmOnline: this.isPeerOnline(room.dmWith) || this.isPersonOnline(room.dmPerson), dmIdle: this.isPeerIdle(room.dmWith) }),
       pendingAcceptance: room.pendingAcceptance === true,
       rejected: room.rejected === true,
       isHost: room.isHost === true,
@@ -4738,8 +5409,12 @@ export class PeerChatService {
     if (!room?.isDM || !room.dmWith) return
     const at = Math.min(normalizePeerChatTimestamp(message.ts), Date.now())
     if (this.isOwnDevice(peer.id)) {
+      // That chat alone: a device that leaves a chat shown with others leaves
+      // each of them, and one of an earlier PeerChat, which showed them apart,
+      // may have left only the empty one.
       if (!this.isOwnDevice(room.dmWith) && at > roomJoinTime(room)) {
-        await this.leaveRoom({ roomKey }).catch(() => {})
+        await this.leaveOneRoom(roomKey).catch(() => {})
+        this.mergeDirectChats()
       }
       return
     }
@@ -4752,6 +5427,7 @@ export class PeerChatService {
     room.leftByPeer = true
     room.leftAt = at
     room.leftByName = name && name !== peer.id ? name : (normalizeMemberName(peer.username) || room.name || '')
+    this.mergeDirectChats()
     this.schedulePersist()
     if (!room.leftByName || !this.feeds.has(roomKey)) return
     const id = typeof message.id === 'string' && message.id.length <= 128
@@ -5186,6 +5862,15 @@ export class PeerChatService {
     return this.presence.isPresentAnywhere(id)
   }
 
+  // Whether any device of a person is connected, by what each one proved.
+  isPersonOnline (person) {
+    if (!person) return false
+    for (const peer of this.peers.values()) {
+      if (peer.person === person && !peer.connection?.destroyed) return true
+    }
+    return false
+  }
+
   // isPeerOnline for everyone at once. A big room's list asked it for each of
   // thousands of members, going through every connection each time.
   onlinePeerIds () {
@@ -5509,6 +6194,11 @@ export class PeerChatService {
         const dmWith = normalizePeerChatPeerId(value?.dmWith)
         const isDM = value?.isDM === true && Boolean(dmWith)
         const dmWithKey = isDM ? normalizeDeviceKey(value?.dmWithKey) : ''
+        const dmPerson = isDM ? normalizeDeviceKey(value?.dmPerson) : ''
+        const partnerTicket = isDM ? normalizeDeviceKey(value?.partnerTicket) : ''
+        const declinedBy = isDM && Array.isArray(value?.declinedBy)
+          ? [...new Set(value.declinedBy.slice(-MAX_SIBLINGS).map(normalizeDeviceKey).filter(Boolean))]
+          : []
         this.rooms.set(roomKey, {
           roomKey,
           name: normalizePeerChatRoomName(value?.name, `${roomKey.slice(0, 8)}...`),
@@ -5518,6 +6208,9 @@ export class PeerChatService {
           isDM,
           dmWith: isDM ? dmWith : null,
           ...(dmWithKey && { dmWithKey }),
+          ...(dmPerson && { dmPerson }),
+          ...(partnerTicket && { partnerTicket }),
+          ...(declinedBy.length && { declinedBy }),
           pendingAcceptance: isDM && value?.pendingAcceptance === true,
           rejected: isDM && value?.rejected === true,
           ...(isDM && value?.leftByPeer === true && {
@@ -5570,6 +6263,8 @@ export class PeerChatService {
             normalizeUnreadCount(value?.unreadMentions)
           ),
           lastReadTs: normalizePeerChatReadTimestamp(value?.lastReadTs),
+          readUpTo: readTime(value?.readUpTo),
+          newestAt: readTime(value?.newestAt),
           members: normalizePersistedRoomMembers(value?.members, this.localId)
         })
       }
@@ -5585,6 +6280,9 @@ export class PeerChatService {
           roomKey,
           fromId,
           fromKey: normalizeDeviceKey(value?.fromKey),
+          ...(normalizeDeviceKey(value?.fromPerson) && { fromPerson: normalizeDeviceKey(value.fromPerson) }),
+          ...(normalizeDeviceKey(value?.ticket) && { ticket: normalizeDeviceKey(value.ticket) }),
+          ...(offeredSince(value?.since) && { since: offeredSince(value.since) }),
           fromUsername: normalizeMemberName(value?.fromUsername) || fromId,
           fromBio: normalizePeerChatBio(value?.fromBio),
           fromAvatar: normalizePeerChatAvatar(value?.fromAvatar),

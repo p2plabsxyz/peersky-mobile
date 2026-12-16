@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getTabDropIndex, isHorizontalSwipe, shouldCloseOnRelease, TAB_CARD_GAP } from '../../app/tabs/tab-swipe.mjs'
+import { getActiveTabScrollRow, getTabDropIndex, isHorizontalSwipe, shouldCloseOnRelease, TAB_CARD_GAP } from '../../app/tabs/tab-swipe.mjs'
 
 // Closing a tab by swiping took two or three attempts on a 13 mini: the card
 // wanted 10pt of travel and strictly more across than down before it would
@@ -54,4 +54,49 @@ test('a dragged tab card lands where it was let go, in the grid and in the list'
   assert.equal(getTabDropIndex({ ...card, from: 5, dx: 0, dy: down * 5, columns: 2 }), 6)
   // List: only rows count.
   assert.equal(getTabDropIndex({ width: 360, height: 112, count: 4, from: 3, dx: 300, dy: -2 * (112 + TAB_CARD_GAP), columns: 1 }), 1)
+})
+
+// The tab screen opens on the tab you are on. A tab far down is not drawn yet,
+// so the list tried again a moment later with the row it first asked for. By
+// then the list could be shorter, and on Android asking for a row it does not
+// have closed the app: "requested index 2 is out of 0 to 1".
+const tabs = (count, active) => Array.from({ length: count }, (_, i) => ({ id: `tab-${i}`, isActive: i === active }))
+
+test('the row of the tab you are on, two tabs a row in the grid and one in the list', () => {
+  assert.equal(getActiveTabScrollRow({ items: tabs(6, 4), columns: 2 }), 2)
+  assert.equal(getActiveTabScrollRow({ items: tabs(6, 5), columns: 2 }), 2)
+  assert.equal(getActiveTabScrollRow({ items: tabs(6, 4), columns: 1 }), 4)
+})
+
+test('no scroll when the tab is in the first row or not in the list', () => {
+  assert.equal(getActiveTabScrollRow({ items: tabs(4, 1), columns: 2 }), -1)
+  assert.equal(getActiveTabScrollRow({ items: tabs(4, 0), columns: 1 }), -1)
+  assert.equal(getActiveTabScrollRow({ items: tabs(4, -1), columns: 2 }), -1)
+  assert.equal(getActiveTabScrollRow({ items: [], columns: 2 }), -1)
+  assert.equal(getActiveTabScrollRow({ items: null, columns: 2 }), -1)
+})
+
+test('a retry after the list got shorter asks only for a row the list has', () => {
+  // Five tabs in the grid, the fifth open: row 2 of 0 to 2.
+  assert.equal(getActiveTabScrollRow({ items: tabs(5, 4), columns: 2 }), 2)
+  // A moment later the list has four, rows 0 to 1. Every answer has to fit.
+  for (let active = -1; active < 4; active++) {
+    const row = getActiveTabScrollRow({ items: tabs(4, active), columns: 2 })
+    assert.ok(row < 2, `tab ${active} asked for row ${row}`)
+  }
+  // The list view had the third tab on row 2; the grid has it on row 1.
+  assert.equal(getActiveTabScrollRow({ items: tabs(4, 2), columns: 1 }), 2)
+  assert.equal(getActiveTabScrollRow({ items: tabs(4, 2), columns: 2 }), 1)
+})
+
+test('every row it asks for is one the list has', () => {
+  for (const columns of [1, 2, 3]) {
+    for (let count = 0; count <= 12; count++) {
+      const rows = Math.ceil(count / columns)
+      for (let active = -1; active <= count; active++) {
+        const row = getActiveTabScrollRow({ items: tabs(count, active), columns })
+        assert.ok(row === -1 || (row > 0 && row < rows), `${count} tabs, ${columns} a row, tab ${active}: row ${row}`)
+      }
+    }
+  }
 })

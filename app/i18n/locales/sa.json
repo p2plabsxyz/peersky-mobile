@@ -522,7 +522,7 @@
   "Image attachment": "चित्रसंलग्नकम्",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "PeerSky Desktop इत्यस्मिन् ‘Receive here’ इत्यस्य अधः इमं सम्पर्कं निवेशयतु पठतु वा।",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "अन्यस्यां दूरवाण्याम् ‘अन्येन उपकरणेन सह समन्वयः’ इत्यत्र ‘सङ्केतं पठतु’ इति स्पृष्ट्वा छायाग्राहकम् अत्र अभिमुखीकरोतु।",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "समूहेषु नग्नतायुक्तानि हिंसायुक्तानि रक्तयुक्तानि वा चित्राणि प्रेषणात् पूर्वम् एव निराक्रियन्ते, प्रौढजालस्थानानां सम्पर्काः अवरुध्यन्ते, पाठात् दुर्व्यवहारः निन्दावचनानि च शोध्यन्ते। समूहस्य निर्माता एव चिनोति एतासु काः परीक्षाः सक्रियाः तिष्ठेयुः। P2P Republic, यस्मिन् सर्वे प्रथमं सम्मिलन्ति, सर्वाः परीक्षाः सक्रियाः रक्षति। परिचयचित्राणि समूहचित्राणि च सर्वदा परीक्ष्यन्ते। प्राप्तौ यत् चित्रम् अश्लीलं हिंस्रं बीभत्सं वा प्रतिभाति तत् प्रत्येकस्मिन् संवादे सावधानसूचनायाः पृष्ठे गोप्यते। यः सम्पर्कः वञ्चना इव प्रतिभाति तस्मै सावधानसूचना दीयते। एतत् सर्वं भवतः दूरवाण्याम् एव भवति, एतद्विषये किमपि अस्मभ्यं न प्रेष्यते।",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "समूहेषु नग्नतायुक्तानि हिंसायुक्तानि रक्तयुक्तानि वा चित्राणि प्रेषणात् पूर्वम् एव निराक्रियन्ते, प्रौढजालस्थानानां सम्पर्काः अवरुध्यन्ते, पाठात् दुर्व्यवहारः निन्दावचनानि च शोध्यन्ते। समूहस्य निर्माता एव चिनोति एतासु काः परीक्षाः सक्रियाः तिष्ठेयुः। P2P Republic, यस्मिन् सर्वे प्रथमं सम्मिलन्ति, सर्वाः परीक्षाः सक्रियाः रक्षति। परिचयचित्राणि समूहचित्राणि च सर्वदा परीक्ष्यन्ते। प्राप्तौ यत् चित्रम् अश्लीलं हिंस्रं बीभत्सं वा प्रतिभाति तत् प्रत्येकस्मिन् संवादे सावधानसूचनायाः पृष्ठे गोप्यते। यः सम्पर्कः वञ्चना इव प्रतिभाति तस्मै सावधानसूचना दीयते। एतत् सर्वं भवतः दूरवाण्याम् एव भवति, एतद्विषये किमपि अस्मभ्यं न प्रेष्यते। बालानां यौनशोषणं सर्वेषु समूहेषु निरुध्यते, एतत् कोऽपि निष्क्रियं कर्तुं न शक्नोति।",
   "Inactive tab closed": "निष्क्रियं पत्रकं पिहितम्",
   "Inactive tabs ({count})": "निष्क्रियपत्रकाणि ({count})",
   "Incognito needs a newer WebView": "गुप्तपत्रकाय नवीनतरं WebView आवश्यकम्",
@@ -1124,7 +1124,6 @@
   "Scan this code with it, or paste it there.": "अमुं सङ्केतं तेन पठतु, अथवा तत्र निवेशयतु।",
   "Scan this on the other phone": "इदम् अन्यस्यां दूरवाण्यां पठतु",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "PeerChat-सङ्केतं पठति: जनः चेत् तस्मै सन्देशानुरोधः गच्छति, प्रकोष्ठः चेत् तस्मिन् सम्मिल्यते",
-  "Scrolls to the newest message": "नवीनतमं सन्देशं प्रति सारयति",
   "Search": "अन्वेषणम्",
   "Search P2P sites by title": "शीर्षकेण P2P-जालस्थानानि अन्विष्यतु",
   "Name or search URL": "नाम वा अन्वेषण-URL",
@@ -1255,6 +1254,7 @@
   "Stop loading page": "जालपुटस्य आनयनं स्थगयतु",
   "Stop sending": "प्रेषणं स्थगयतु",
   "Stopped": "स्थगितम्",
+  "Stopped: the model kept repeating itself.": "स्थगितम्: प्रतिरूपं पुनः पुनः तदेव अलिखत्।",
   "Stored note data": "रक्षितः टिप्पणीदत्तांशः",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "केवलम् अस्मिन् उपकरणे रक्षिता। एषा कदापि समन्वयं न गच्छति। इयं दूरवाणी नष्टा चेत्, ‘विन्यासाः > उपकरणयोजनम्’ इत्यतः कृता रक्षाप्रतिः अस्याः प्रतिं रक्षति।",
   "Suggest another name": "अन्यत् नाम सूचयतु",
@@ -2006,11 +2006,9 @@
   "Movies": "चित्रपटाः",
   "No date": "दिनाङ्कः नास्ति",
   "No dates found, so these are in name order.": "दिनाङ्काः न लब्धाः, अतः एते नामक्रमेण सन्ति।",
-  "No one is sharing this drive right now": "इदानीं कोऽपि इदं भाण्डारं न वितरति",
   "No photos or videos here": "अत्र छायाचित्राणि चलचित्राणि वा न सन्ति",
   "No videos here": "अत्र चलचित्राणि न सन्ति",
   "Nobody who has it answered. Try again in a moment.": "यस्य समीपे इदम् अस्ति, तेषु कोऽपि न प्रत्युत्तरितवान्। क्षणानन्तरं पुनः प्रयतताम्।",
-  "Nobody who has this drive is online. Try again when one of them is.": "यस्य समीपे इदं भाण्डारम् अस्ति, तेषु कोऽपि संयुक्तः नास्ति। कश्चित् संयुक्तः चेत् पुनः प्रयतताम्।",
   "Nothing here": "अत्र किमपि नास्ति",
   "Nothing matches \"{query}\"": "“{query}” इत्यनेन समानं किमपि नास्ति",
   "Only the devices it belongs to can open it.": "यानि उपकरणानि अस्य सन्ति, तान्येव इदम् उद्घाटयितुं शक्नुवन्ति।",
@@ -2060,6 +2058,7 @@
   "Specials": "विशेषभागाः",
   "Start over": "आदितः आरभताम्",
   "Still looking for someone who has this drive.": "यस्य समीपे इदं भाण्डारम् अस्ति, तम् अद्यापि अन्विष्यते।",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनं भाण्डारं प्रकटं भवितुम् एकं निमेषं यावत् कालं गृह्णाति, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
   "Stop slideshow": "प्रदर्शपत्रप्रदर्शनं स्थगयतु",
   "Storage used": "उपयुक्तं स्थानम्",
   "Subtitles": "उपशीर्षकाणि",
@@ -2548,6 +2547,8 @@
   "That was not understood. Try again.": "तत् न अवगतम्। पुनः प्रयतताम्।",
   "The microphone did not start.": "ध्वनिग्राहकं न आरब्धम्।",
   "The picture could not be checked on this phone, so it was not shown.": "अस्मिन् दूरभाषे चित्रं परीक्षितुं न शक्तम्, अतः न दर्शितम्।",
+  "The picture could not be made.": "चित्रं रचयितुं न अशक्यत।",
+  "The picture is ready in the chat.": "चित्रं वार्तालापे सज्जम् अस्ति।",
   "The picture could not be checked on this device, so it was not shown.": "अस्मिन् उपकरणे चित्रं परीक्षितुं न शक्तम्, अतः न दर्शितम्।",
   "The voice did not load. Answers are shown here instead.": "स्वरः न आनीतः। अतः उत्तराणि अत्र एव दर्श्यन्ते।",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "इदं प्रतिरूपं केवलं पाठं पठति, अतः चित्राणि द्रष्टुं न शक्नोति। चित्राणि पठत् प्रतिरूपं चिनोतु, अथवा चित्रम् अपनयतु।",
@@ -2649,6 +2650,7 @@
   "{device} is not answering. Still trying.": "{device} उत्तरं न ददाति। प्रयत्नः प्रचलति।",
   "A device is not answering. Still trying.": "एकम् उपकरणम् उत्तरं न ददाति। प्रयत्नः प्रचलति।",
   "Here is what you told me about yourself in earlier chats:": "पूर्वसंभाषणेषु भवान् स्वविषये मां इदम् अकथयत्:",
+  "Here it is again: {prompt}": "इदं चित्रं पुनः: {prompt}",
   "A table": "सारणी",
   "Add a file": "सञ्चिकां योजयतु",
   "Add a link": "सम्पर्कं योजयतु",
@@ -2795,6 +2797,7 @@
   "It stopped before it finished.": "समाप्तेः पूर्वम् एव स्थगितः।",
   "Made from your chat. Check it, then save.": "भवतः वार्तालापात् रचितः। परीक्ष्य ततः रक्षतु।",
   "Making the note {name}": "टिप्पणी {name} रच्यते",
+  "Making the picture.": "चित्रं रच्यते।",
   "No model could write a draft now. Fill it in, then save.": "अधुना किमपि प्रतिरूपं प्रारूपं लेखितुं नाशक्नोत्। स्वयं पूरयित्वा ततः रक्षतु।",
   "Opening {host}": "{host} उद्घाट्यते",
   "Or type an emoji": "अथवा भावचिह्नं लिखतु",
@@ -2848,5 +2851,22 @@
   "Show more": "अधिकं दर्शयतु",
   "Showing {shown} of {count}": "{count} मध्ये {shown} दर्शितानि",
   "It shows again if it connects.": "यदि तत् पुनः सम्बध्यते तर्हि पुनः दृश्यते।",
-  "Run": "चालयतु"
+  "Run": "चालयतु",
+  "{count} hours ago": {
+    "one": "{count} होरायाः पूर्वम्",
+    "two": "{count} होराभ्यां पूर्वम्",
+    "other": "{count} होराभ्यः पूर्वम्"
+  },
+  "{count} months ago": {
+    "one": "{count} मासात् पूर्वम्",
+    "two": "{count} मासाभ्यां पूर्वम्",
+    "other": "{count} मासेभ्यः पूर्वम्"
+  },
+  "{count} years ago": {
+    "one": "{count} वर्षात् पूर्वम्",
+    "two": "{count} वर्षाभ्यां पूर्वम्",
+    "other": "{count} वर्षेभ्यः पूर्वम्"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।"
 }

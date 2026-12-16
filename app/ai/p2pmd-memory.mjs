@@ -47,10 +47,12 @@ export function serializeP2pmdAINotes (notes) {
 /**
  * A note AI just wrote with memory: `used` the newest memory it was given,
  * `since` the newest memory once its own prompt and answer were kept, so
- * only what comes after counts as new.
+ * only what comes after counts as new. A note written or edited without
+ * memory is not one: an emoji put in made the note offer an update from
+ * memory.
  */
 export function noteWrittenWithMemory (notes, note, { used, since }, now = Date.now()) {
-  if (!NOTE.test(note) || !cleanTime(since)) return notes
+  if (!NOTE.test(note) || !cleanTime(used) || !cleanTime(since)) return notes
   const next = new Map(notes)
   next.set(note, { used: cleanTime(used), since, at: now })
   return trim(next)

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import b4a from 'b4a'
 import { ThinkingStream, deltaPieces } from '@p2plabs/peer-llm/think'
 import { aiError } from './chat.mjs'
+import { withModelSampling } from './sampling.mjs'
 
 // The phone's engine, as the SDK's Mesh asks for one (README.md here).
 // llama.cpp runs in the app, through llama.rn, and this side asks it to run
@@ -338,7 +339,8 @@ export class PhoneEngine extends EventEmitter {
     if (signal?.aborted) throw stopReason(signal)
     const id = b4a.toString(randomBytes(16), 'hex')
     const kind = request?.kind === 'completion' ? 'completion' : 'chat'
-    const body = request?.body && typeof request.body === 'object' ? request.body : {}
+    // With what the model's makers say to run it with, where it names none.
+    const body = withModelSampling(request?.body && typeof request.body === 'object' ? request.body : {}, model)
     const run = { model: modelId, started: false }
     this.runs.set(id, run)
     let finished = false

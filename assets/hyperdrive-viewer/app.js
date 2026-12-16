@@ -106,7 +106,8 @@ const LISTING_TTL = 60 * 1000
 
 const ERRORS = {
   'not-found': { icon: 'folder', title: msg('Nothing here'), text: msg('This drive has no folder at this address. Check the link and try again.') },
-  'no-peers': { icon: 'drive', title: msg('No one is sharing this drive right now'), text: msg('Nobody who has this drive is online. Try again when one of them is.') },
+  // How a drive made a moment ago on another device looks for a minute.
+  'no-peers': { icon: 'drive', text: msg('Still looking for this drive. New drives can take a minute to show up, so try again shortly.') },
   private: { icon: 'lock', title: msg('This drive is private'), text: msg('Only the devices it belongs to can open it.') },
   timeout: { icon: 'clock', title: msg('This is taking too long'), text: msg('The drive did not answer in time. Try again in a moment.') },
   'too-large': { icon: 'raw', title: msg('This folder is too big to show'), text: msg('It has more files than the viewer can list. The raw listing still works.') },

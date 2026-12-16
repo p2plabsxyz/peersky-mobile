@@ -52,8 +52,8 @@ import {
 } from '../../app/ai/ai-chats.mjs'
 import { AI_SMALL_MODEL_BYTES, aiAboutMeAnswer, aiAnswerModelIsSmall, createAIAnswerMessage, createAIUserMessage } from '../../app/ai/ai-chat.mjs'
 import { createP2pmdAINotes, noteNewsDismissed, noteWrittenWithMemory, P2PMD_AI_NOTES_FILE, parseP2pmdAINotes, serializeP2pmdAINotes } from '../../app/ai/p2pmd-memory.mjs'
-import { continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
-import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, replyErrorCode } from '../../app/ai/page-ai.mjs'
+import { RAW_PARAMS, continuation, continuationPrompt, createContinuationTracker, createDeltaTracker, isModelPath, leavesThinkingOpen, llamaParams, llamaResult } from '../../app/ai/llama-params.mjs'
+import { describeAIUnavailable, MAX_PAGE_TOKENS, pageChatMessages, pageChatOptions, presencePenaltyOf, replyErrorCode } from '../../app/ai/page-ai.mjs'
 import { createLlmBridgeScript, createLlmBridgeSettleScript, LLM_BRIDGE_MESSAGE, llmAccessFor, readLlmBridgeMessage } from '../../app/llm-bridge.mjs'
 import { aiAnswerRanOn } from '../../app/ai/report.mjs'
 import { describeAIAnswerLine } from '../../app/settings/ai-state.mjs'
@@ -105,6 +105,26 @@ describe('what llama.rn is asked for', () => {
     assert.deepEqual(params.stop, ['END'])
     assert.deepEqual(params.response_format, { type: 'json_object' })
     assert.equal(llamaParams('chat', { messages: [{ role: 'user', content: 'x' }] }).n_predict, 2048)
+  })
+
+  // llama.rn keeps what a run leaves out from the run before. The web search
+  // asks for its queries at temperature 0, and the answer after it, which
+  // named none, ran at 0 too: Qwen3.5 0.8B, asked to explain in Marathi,
+  // wrote the same line until it was stopped.
+  test('every run names all its sampling, so none is left from the run before', () => {
+    const SAMPLING = ['temperature', 'top_k', 'top_p', 'min_p', 'penalty_last_n', 'penalty_repeat', 'penalty_freq', 'penalty_present']
+    const sampling = (params) => Object.fromEntries(SAMPLING.map((key) => [key, params[key]]))
+    const messages = [{ role: 'user', content: 'Explain in Marathi' }]
+    assert.equal(llamaParams('chat', { messages, temperature: 0, max_tokens: 64 }).temperature, 0)
+    // Named nowhere: as llama.cpp starts with it.
+    const plain = { temperature: 0.8, top_k: 40, top_p: 0.95, min_p: 0.05, penalty_last_n: 64, penalty_repeat: 1, penalty_freq: 0, penalty_present: 0 }
+    assert.deepEqual(sampling(llamaParams('chat', { messages })), plain)
+    assert.deepEqual(sampling(llamaParams('completion', { prompt: 'Once' })), plain)
+    // What the phone's engine put in for Qwen3.5 (backend/ai/sampling.mjs).
+    const qwen = llamaParams('chat', { messages, temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.5 })
+    assert.deepEqual(sampling(qwen), { ...plain, temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0, penalty_present: 1.5 })
+    // A run from a raw prompt (ai-engine-host.ts) keeps every one of them.
+    for (const key of [...SAMPLING, 'n_predict', 'seed']) assert.ok(RAW_PARAMS.includes(key), key)
   })
 
   test('text only, and a completion needs its prompt', () => {
@@ -781,6 +801,17 @@ describe('what a page may send the AI', () => {
     assert.equal(describeAIUnavailable('off'), 'Turn on AI in Settings first.')
     assert.equal(describeAIUnavailable('no-models'), 'No models yet')
   })
+
+  // P2PMD's edits run with no presence penalty (backend/p2pmd/ai-edit.mjs).
+  test('a presence penalty from -2 to 2 from P2PMD, and none from any other page', async () => {
+    for (const value of [0, -2, 2, 1.5]) assert.equal(presencePenaltyOf(value), value)
+    for (const value of [undefined, null, '0', true, NaN, Infinity, -2.5, 3, [0], { value: 0 }]) assert.equal(presencePenaltyOf(value), undefined, String(value))
+    const p2pmd = await readFile(new URL('../../app/ai/p2pmd-ai.ts', import.meta.url), 'utf8')
+    assert.match(p2pmd, /\n\s+const presencePenalty = presencePenaltyOf\(payload\.presencePenalty\)\n/)
+    assert.match(p2pmd, /\n\s+\.\.\.\(presencePenalty !== undefined \? \{ presencePenalty \} : \{\}\)\n/)
+    // window.llm on other pages sends what it sent before.
+    assert.deepEqual(pageChatOptions({ maxTokens: 50, presencePenalty: 0, presence_penalty: 0 }), { maxTokens: 50 })
+  })
 })
 
 describe('window.llm on hyper:// pages', () => {
@@ -1018,6 +1049,16 @@ describe('Local AI in P2PMD', () => {
       assert.equal(ai.chooseMode('Summarize this', ''), 'new')
     })
 
+    // "Change the title of doc to ABC" was answered with ABC to insert.
+    test('an ask that gives the note a title is a change, though name and title read', () => {
+      for (const prompt of ['call this note ABC', 'Title it ABC', 'set the title to ABC', 'The title should be ABC', 'Please name it Porto plan', 'change the title of doc to "ABC"']) {
+        assert.equal(ai.chooseMode(prompt, note), 'edit', prompt)
+      }
+      for (const prompt of ['name the people in this note', 'Name the note\'s main topic', 'What is the title?', 'set a reminder']) {
+        assert.equal(ai.chooseMode(prompt, note), 'question', prompt)
+      }
+    })
+
     test('the words are the desktop\'s: a noun for a part of a note changes nothing', () => {
       for (const noun of ['list', 'table', 'heading', 'title', 'section', 'paragraph', 'sentence', 'bullet', 'link', 'image', 'code', 'quote', 'style', 'tone']) {
         assert.equal(ai.CHANGE_WORDS.includes(noun), false, noun)
@@ -1149,13 +1190,14 @@ describe('Local AI in P2PMD', () => {
         selectionStart: 5,
         selectionEnd: 5,
         scrollTop: 300,
+        scrollHeight: 900,
         focus: () => events.push('focus'),
         setSelectionRange (start, end) { this.selectionStart = start; this.selectionEnd = end },
         dispatchEvent: (event) => events.push(event.type)
       }
       // eslint-disable-next-line no-new-func
-      const replaceNoteWithAi = new Function('input', 'preview', 'renderPreview', 'Event', `${code}; return replaceNoteWithAi`)(
-        input, { hidden: true }, () => {}, class { constructor (type) { this.type = type } }
+      const replaceNoteWithAi = new Function('input', 'preview', 'renderPreview', 'Event', 'getComputedStyle', 'newline', `${code}; return replaceNoteWithAi`)(
+        input, { hidden: true }, () => {}, class { constructor (type) { this.type = type } }, () => ({ lineHeight: '20px' }), '\n'
       )
       replaceNoteWithAi('# Slides\n\n---\n\n## Two')
       assert.equal(input.value, '# Slides\n\n---\n\n## Two')
@@ -1501,7 +1543,7 @@ describe('Local AI in P2PMD', () => {
       assert.match(finish, /else raw = aiSlides\(job, aiText\.withoutChatter\(raw, \{ original: job\.meta\.part \|\| '' \}\)\)/)
       assert.match(finish, /else if \(mode !== 'question'\) output = aiSlides\(job, output\)/)
       const slides = server.slice(server.indexOf('function aiSlides('), server.indexOf('async function finishAiJob('))
-      assert.match(slides, /if \(scope && scope\.kind === 'heading'\) return raw/)
+      assert.match(slides, /if \(scope && \(scope\.kind === 'heading' \|\| scope\.kind === 'title'\)\) return raw/)
       assert.match(slides, /const whole = !scope \|\| \(scope\.kind === 'note' && aiText\.wantsSlides\(job\.prompt\)\)/)
     })
   })
@@ -2125,6 +2167,15 @@ describe('AI memory has something new about a note', () => {
     }
   })
 
+  // An emoji put in with Local AI made the note offer "Your AI memory has
+  // something new" about its own words: P2PMD keeps each of its runs.
+  test('a note\'s own app is no news for it, other apps still are', () => {
+    const own = addAIMemory(entries, { appId: 'p2pmd', prompt: 'add an emoji to the Kyoto line', answer: note.replace('Kyoto temples', 'Kyoto temples ⛩️') }, minute(4))
+    assert.ok(aiMemoryNews(own, { since, text: note }))
+    assert.equal(aiMemoryNews(own, { since, text: note, appId: 'p2pmd' }), null)
+    assert.deepEqual(aiMemoryNews(addAIMemory(own, { appId: 'ai-chat', prompt: 'Best temples in Kyoto?', answer: 'Kinkaku-ji and Fushimi Inari are the best known temples in Kyoto.' }, minute(5)), { since, text: note, appId: 'p2pmd' }), { topic: 'Kyoto and temples', count: 1 })
+  })
+
   test('nothing newer, nothing shared, or only common words: no news', () => {
     assert.equal(aiMemoryNews(entries, { since, text: note }), null)
     assert.equal(aiMemoryNews(later, { since, text: '# Shopping list\n- apples\n- bread' }), null)
@@ -2138,16 +2189,18 @@ describe('AI memory has something new about a note', () => {
     const id = 'a'.repeat(64)
     let notes = noteWrittenWithMemory(new Map(), id, { used: minute(3).toISOString(), since: minute(4).toISOString() }, 1)
     assert.equal(notes.get(id).since, minute(4).toISOString())
-    assert.equal(noteWrittenWithMemory(notes, 'not-a-hash', { since: minute(4).toISOString() }), notes)
+    assert.equal(noteWrittenWithMemory(notes, 'not-a-hash', { used: minute(3).toISOString(), since: minute(4).toISOString() }), notes)
+    // Written or edited without memory: nothing newer to offer.
+    assert.equal(noteWrittenWithMemory(new Map(), id, { used: '', since: minute(4).toISOString() }).size, 0)
     notes = noteNewsDismissed(notes, id, minute(9).toISOString(), 2)
     assert.equal(notes.get(id).since, minute(9).toISOString())
     assert.deepEqual(parseP2pmdAINotes(serializeP2pmdAINotes(notes)), notes)
     let many = new Map()
-    for (let i = 0; i < 260; i++) many = noteWrittenWithMemory(many, i.toString(16).padStart(64, '0'), { since: minute(1).toISOString() }, i)
+    for (let i = 0; i < 260; i++) many = noteWrittenWithMemory(many, i.toString(16).padStart(64, '0'), { used: minute(1).toISOString(), since: minute(1).toISOString() }, i)
     assert.equal(many.size, 200)
     const { files, call } = privateFiles()
     const store = createP2pmdAINotes(call)
-    await store.written(id, { used: '', since: minute(4).toISOString() })
+    await store.written(id, { used: minute(3).toISOString(), since: minute(4).toISOString() })
     assert.deepEqual([...files.keys()], [P2PMD_AI_NOTES_FILE])
     assert.doesNotMatch(files.get(P2PMD_AI_NOTES_FILE), /room|key/i)
     await store.dismissed(id, minute(6).toISOString())
@@ -2164,6 +2217,8 @@ describe('AI memory has something new about a note', () => {
     assert.match(p2pmd, /case 'ai-memory-news': \{\n\s+if \(!memoryOn\(\) \|\| !noteKey/)
     // Kept only for a note AI wrote with memory in its context.
     assert.match(p2pmd, /if \(payload\.wrote === true && typeof payload\.memoryAt === 'string' && noteKey\)/)
+    // Not a note kept by an edit before 1.1.1, and never P2PMD's own runs.
+    assert.match(p2pmd, /if \(!entry\?\.used\) return \{ ok: true \}\n\s+const news = await getAIMemory\(\)\.news\(\{ since: entry\.since, text: payload\.text\.slice\(0, MAX_NEWS_TEXT\), appId: 'p2pmd' \}\)/)
     assert.match(p2pmd, /meta: payload\.meta,\n\s+memoryAt\n/)
   })
 })

@@ -521,7 +521,7 @@
   "Image attachment": "ছবির সংযুক্তি",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "PeerSky Desktop-এ Receive here অংশে এই লিঙ্কটি পেস্ট বা স্ক্যান করুন।",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "অন্য ফোনে ‘অন্য ডিভাইসের সাথে সিঙ্ক করুন’-এ গিয়ে ‘কোড স্ক্যান করুন’ ট্যাপ করুন, তারপর ক্যামেরা এদিকে ধরুন।",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "গ্রুপে নগ্নতা, সহিংসতা বা রক্তাক্ত দৃশ্যের ছবি পাঠানোর আগেই আটকে দেওয়া হয়, অ্যাডাল্ট সাইটের লিঙ্ক ব্লক করা হয়, আর লেখায় অপব্যবহার ও গালি ফিল্টার করা হয়। যিনি গ্রুপটি বানিয়েছেন তিনিই ঠিক করেন এর কোন যাচাইগুলো চালু থাকবে। P2P Republic, যে রুমে সবাই প্রথমে যোগ দেন, এর সব যাচাই চালু রাখে। প্রোফাইল ও গ্রুপের ছবি সবসময় যাচাই করা হয়। পৌঁছানোর সময় যে ছবি অশ্লীল, হিংস্র বা বীভৎস মনে হয় সেটি প্রতিটি চ্যাটে একটি সতর্কবার্তার আড়ালে লুকানো থাকে। যে লিঙ্ক প্রতারণার মতো দেখায় তাতে সতর্কবার্তা দেখানো হয়। এর সবকিছুই আপনার ফোনে হয়, আর এ নিয়ে কিছুই আমাদের কাছে পাঠানো হয় না।",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "গ্রুপে নগ্নতা, সহিংসতা বা রক্তাক্ত দৃশ্যের ছবি পাঠানোর আগেই আটকে দেওয়া হয়, অ্যাডাল্ট সাইটের লিঙ্ক ব্লক করা হয়, আর লেখায় অপব্যবহার ও গালি ফিল্টার করা হয়। যিনি গ্রুপটি বানিয়েছেন তিনিই ঠিক করেন এর কোন যাচাইগুলো চালু থাকবে। P2P Republic, যে রুমে সবাই প্রথমে যোগ দেন, এর সব যাচাই চালু রাখে। প্রোফাইল ও গ্রুপের ছবি সবসময় যাচাই করা হয়। পৌঁছানোর সময় যে ছবি অশ্লীল, হিংস্র বা বীভৎস মনে হয় সেটি প্রতিটি চ্যাটে একটি সতর্কবার্তার আড়ালে লুকানো থাকে। যে লিঙ্ক প্রতারণার মতো দেখায় তাতে সতর্কবার্তা দেখানো হয়। এর সবকিছুই আপনার ফোনে হয়, আর এ নিয়ে কিছুই আমাদের কাছে পাঠানো হয় না। শিশুদের যৌন শোষণ প্রতিটি গ্রুপে ব্লক করা হয়, এবং কেউ তা বন্ধ করতে পারে না।",
   "Inactive tab closed": "নিষ্ক্রিয় ট্যাব বন্ধ করা হয়েছে",
   "Inactive tabs ({count})": "নিষ্ক্রিয় ট্যাব ({count})",
   "Incognito needs a newer WebView": "ছদ্মবেশী মোডের জন্য নতুন WebView দরকার",
@@ -1118,7 +1118,6 @@
   "Scan this code with it, or paste it there.": "সেটি দিয়ে এই কোড স্ক্যান করুন, অথবা সেখানে পেস্ট করুন।",
   "Scan this on the other phone": "অন্য ফোন দিয়ে এটি স্ক্যান করুন",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "PeerChat-এর কোড স্ক্যান করে: কোনো ব্যক্তির হলে তিনি মেসেজের অনুরোধ পান, রুমের হলে সেটিতে যোগ দেওয়া হয়",
-  "Scrolls to the newest message": "সবচেয়ে নতুন মেসেজে নিয়ে যায়",
   "Search": "সার্চ করুন",
   "Search P2P sites by title": "শিরোনাম দিয়ে P2P সাইট সার্চ করুন",
   "Name or search URL": "নাম বা সার্চ URL",
@@ -1248,6 +1247,7 @@
   "Stop loading page": "পেজ লোড করা থামান",
   "Stop sending": "পাঠানো থামান",
   "Stopped": "থামানো হয়েছে",
+  "Stopped: the model kept repeating itself.": "থামানো হয়েছে: মডেলটি একই কথা বারবার লিখছিল।",
   "Stored note data": "সংরক্ষিত নোটের ডেটা",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "শুধু এই ডিভাইসে রাখা আছে। এটি কখনো সিঙ্ক হয় না। এই ফোন হারিয়ে গেলেও ‘সেটিংস > ডিভাইস লিঙ্ক করুন’ থেকে নেওয়া ব্যাকআপে এর একটি কপি থাকে।",
   "Suggest another name": "অন্য একটি নাম প্রস্তাব করুন",
@@ -1955,11 +1955,9 @@
   "Movies": "সিনেমা",
   "No date": "তারিখ নেই",
   "No dates found, so these are in name order.": "কোনো তারিখ পাওয়া যায়নি, তাই এগুলো নামের ক্রমে আছে।",
-  "No one is sharing this drive right now": "এখন কেউ এই ড্রাইভ শেয়ার করছে না",
   "No photos or videos here": "এখানে কোনো ফটো বা ভিডিও নেই",
   "No videos here": "এখানে কোনো ভিডিও নেই",
   "Nobody who has it answered. Try again in a moment.": "যাদের কাছে এটি আছে, তাদের কেউ সাড়া দেননি। একটু পরে আবার চেষ্টা করুন।",
-  "Nobody who has this drive is online. Try again when one of them is.": "যাদের কাছে এই ড্রাইভ আছে, তাদের কেউ অনলাইনে নেই। কেউ অনলাইনে এলে আবার চেষ্টা করুন।",
   "Nothing here": "এখানে কিছু নেই",
   "Nothing matches \"{query}\"": "“{query}”-এর সাথে কিছু মেলেনি",
   "Only the devices it belongs to can open it.": "যে ডিভাইসগুলোর এটি, শুধু সেগুলোই এটি খুলতে পারে।",
@@ -2009,6 +2007,7 @@
   "Specials": "স্পেশাল",
   "Start over": "নতুন করে শুরু করুন",
   "Still looking for someone who has this drive.": "যার কাছে এই ড্রাইভ আছে, এমন কাউকে এখনও খোঁজা হচ্ছে।",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "এই ড্রাইভটি এখনও খোঁজা হচ্ছে। নতুন ড্রাইভ দেখা দিতে এক মিনিট লাগতে পারে, তাই একটু পরে আবার চেষ্টা করুন।",
   "Stop slideshow": "স্লাইডশো থামান",
   "Storage used": "ব্যবহৃত জায়গা",
   "Subtitles": "সাবটাইটেল",
@@ -2470,6 +2469,8 @@
   "That was not understood. Try again.": "বোঝা যায়নি। আবার চেষ্টা করুন।",
   "The microphone did not start.": "মাইক্রোফোন চালু হয়নি।",
   "The picture could not be checked on this phone, so it was not shown.": "এই ফোনে ছবিটি যাচাই করা যায়নি, তাই এটি দেখানো হয়নি।",
+  "The picture could not be made.": "ছবিটি তৈরি করা যায়নি।",
+  "The picture is ready in the chat.": "ছবিটি চ্যাটে তৈরি আছে।",
   "The picture could not be checked on this device, so it was not shown.": "এই ডিভাইসে ছবিটি যাচাই করা যায়নি, তাই এটি দেখানো হয়নি।",
   "The voice did not load. Answers are shown here instead.": "কণ্ঠস্বর লোড হয়নি। তার বদলে উত্তর এখানে দেখানো হচ্ছে।",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "এই মডেল শুধু টেক্সট পড়ে, তাই ছবি দেখতে পায় না। ছবি পড়তে পারে এমন মডেল বেছে নিন, অথবা ছবিটি সরিয়ে দিন।",
@@ -2571,6 +2572,7 @@
   "{device} is not answering. Still trying.": "{device} সাড়া দিচ্ছে না। চেষ্টা চলছে।",
   "A device is not answering. Still trying.": "একটি ডিভাইস সাড়া দিচ্ছে না। চেষ্টা চলছে।",
   "Here is what you told me about yourself in earlier chats:": "আগের চ্যাটগুলোতে আপনি নিজের সম্পর্কে আমাকে এটা বলেছিলেন:",
+  "Here it is again: {prompt}": "এই যে ছবিটি আবার: {prompt}",
   "A table": "টেবিল",
   "Add a file": "ফাইল যোগ করুন",
   "Add a link": "লিঙ্ক যোগ করুন",
@@ -2712,6 +2714,7 @@
   "It stopped before it finished.": "শেষ হওয়ার আগেই এটি থেমে গেছে।",
   "Made from your chat. Check it, then save.": "আপনার চ্যাট থেকে বানানো হয়েছে। দেখে নিন, তারপর সেভ করুন।",
   "Making the note {name}": "{name} নোট তৈরি করা হচ্ছে",
+  "Making the picture.": "ছবিটি তৈরি হচ্ছে।",
   "No model could write a draft now. Fill it in, then save.": "এখন কোনো মডেল খসড়া লিখতে পারেনি। নিজে পূরণ করুন, তারপর সেভ করুন।",
   "Opening {host}": "{host} খোলা হচ্ছে",
   "Or type an emoji": "অথবা একটি ইমোজি টাইপ করুন",
@@ -2765,5 +2768,19 @@
   "Show more": "আরও দেখান",
   "Showing {shown} of {count}": "{count}টির মধ্যে {shown}টি দেখানো হচ্ছে",
   "It shows again if it connects.": "এটি আবার যুক্ত হলে আবার দেখা যাবে।",
-  "Run": "চালান"
+  "Run": "চালান",
+  "{count} hours ago": {
+    "one": "{count} ঘণ্টা আগে",
+    "other": "{count} ঘণ্টা আগে"
+  },
+  "{count} months ago": {
+    "one": "{count} মাস আগে",
+    "other": "{count} মাস আগে"
+  },
+  "{count} years ago": {
+    "one": "{count} বছর আগে",
+    "other": "{count} বছর আগে"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "এই ড্রাইভটি এখনও খোঁজা হচ্ছে। নতুন ড্রাইভ দেখা দিতে এক মিনিট লাগতে পারে, তাই একটু পরে আবার চেষ্টা করুন।"
 }

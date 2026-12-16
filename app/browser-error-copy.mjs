@@ -1,3 +1,4 @@
+import { driveNotFoundYetText, isDriveNotFoundYet } from './hyperdrive/drive-errors.mjs'
 import { t } from './i18n/i18n.mjs'
 
 /**
@@ -7,6 +8,15 @@ import { t } from './i18n/i18n.mjs'
  * version people can act on names the site, says what probably happened, and
  * suggests the one thing worth trying. The raw message stays, underneath and
  * out of the way, because when it does matter it matters a lot.
+ *
+ * code: the WebView's error code, a number that names a certificate error on
+ * iOS, or the backend's for a hyper:// page ('no-peers'). retry: the page
+ * offers Try again, which loads the same address again.
+ *
+ * @param {string} targetUrl
+ * @param {string} message
+ * @param {number | string} [code]
+ * @returns {{ title: string, body: string, retry?: boolean }}
  */
 export function describeBrowserError (targetUrl, message, code) {
   const { host, drive } = describeSite(targetUrl)
@@ -16,6 +26,11 @@ export function describeBrowserError (targetUrl, message, code) {
   const site = host || (drive ? t('this drive') : t('this page'))
   const Site = host || (drive ? t('This drive') : t('This page'))
   const detail = String(message || '').trim()
+
+  // A drive nobody who has it answered for, which is how one made a moment
+  // ago on another device looks for a minute or so. The backend's code says
+  // so whatever the words with it, so it goes before them.
+  if (isDriveUrl(targetUrl) && isDriveNotFoundYet({ code })) return driveNotFoundYet()
 
   // WebKit's words for a filter on the device itself: Screen Time's Content
   // and Privacy Restrictions, or one a school or workplace installed. It stops
@@ -94,6 +109,7 @@ export function describeBrowserError (targetUrl, message, code) {
   }
 
   if (/peer|swarm|no one|nobody|not found on the network|offline/i.test(detail) && isPeerUrl(targetUrl)) {
+    if (isDriveUrl(targetUrl)) return driveNotFoundYet()
     return {
       title: t('Nobody is sharing this yet'),
       body: t('This address is held by other people’s devices, and none of them are online right now. It will load as soon as one is.')
@@ -114,6 +130,16 @@ const CLIENT_CERTIFICATE_ERRORS = new Set([-1205, -1206])
 
 function isPeerUrl (targetUrl) {
   return /^(?:hyper|hs|ipfs|ipns):\/\//i.test(String(targetUrl || ''))
+}
+
+function isDriveUrl (targetUrl) {
+  return /^hyper:\/\//i.test(String(targetUrl || '').trim())
+}
+
+// What Hyperdrive and the drive viewer say, with no title over it, and
+// Try again under it.
+function driveNotFoundYet () {
+  return { title: '', body: driveNotFoundYetText(), retry: true }
 }
 
 // The host on its own, because that is the part somebody recognises. A peer

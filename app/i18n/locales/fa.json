@@ -521,7 +521,7 @@
   "Image attachment": "پیوست تصویری",
   "In PeerSky Desktop, under Receive here, paste this link or scan it.": "در PeerSky Desktop، در بخش «Receive here» این پیوند را جای‌گذاری یا اسکن کنید.",
   "In Sync with another device on the other phone, tap Scan code and point it here.": "در گوشی دیگر، در «همگام‌سازی با دستگاه دیگر» روی «اسکن کد» ضربه بزنید و دوربین را به سمت اینجا بگیرید.",
-  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us.": "در گروه‌ها، تصاویری که برهنگی، خشونت یا خون دارند پیش از ارسال رد می‌شوند، پیوندهای سایت‌های بزرگسالان مسدود می‌شوند و متن از نظر آزار و توهین فیلتر می‌شود. سازنده هر گروه انتخاب می‌کند کدام‌یک از این بررسی‌ها روشن بماند. P2P Republic، اتاقی که همه اول به آن می‌پیوندند، همه آن‌ها را روشن نگه می‌دارد. تصویر نمایه و تصویر گروه همیشه بررسی می‌شوند. تصویری که هنگام رسیدن صریح، خشن یا دلخراش به نظر برسد، در هر گفت‌وگویی پشت یک هشدار پنهان می‌شود. پیوندی که شبیه کلاهبرداری باشد هشدار می‌گیرد. همه این‌ها روی گوشی شما انجام می‌شود و چیزی درباره آن برای ما فرستاده نمی‌شود.",
+  "In groups, pictures with nudity, violence or gore are refused before they’re sent, links to adult sites are blocked, and text is filtered for abuse and slurs. Whoever made a group chooses which of those checks it keeps. P2P Republic, the room everyone joins first, keeps every one of them on. Profile and group pictures are always checked. A picture that looks explicit, violent or graphic when it arrives is hidden behind a warning, in every chat. A link that looks like a scam gets a warning. All of this happens on your phone, and nothing about it is sent to us. Child sexual exploitation is blocked in every group, and no one can turn that off.": "در گروه‌ها، تصاویری که برهنگی، خشونت یا خون دارند پیش از ارسال رد می‌شوند، پیوندهای سایت‌های بزرگسالان مسدود می‌شوند و متن از نظر آزار و توهین فیلتر می‌شود. سازنده هر گروه انتخاب می‌کند کدام‌یک از این بررسی‌ها روشن بماند. P2P Republic، اتاقی که همه اول به آن می‌پیوندند، همه آن‌ها را روشن نگه می‌دارد. تصویر نمایه و تصویر گروه همیشه بررسی می‌شوند. تصویری که هنگام رسیدن صریح، خشن یا دلخراش به نظر برسد، در هر گفت‌وگویی پشت یک هشدار پنهان می‌شود. پیوندی که شبیه کلاهبرداری باشد هشدار می‌گیرد. همه این‌ها روی گوشی شما انجام می‌شود و چیزی درباره آن برای ما فرستاده نمی‌شود. بهره‌کشی جنسی از کودکان در همهٔ گروه‌ها مسدود می‌شود و هیچ‌کس نمی‌تواند آن را خاموش کند.",
   "Inactive tab closed": "برگه غیرفعال بسته شد",
   "Inactive tabs ({count})": "برگه‌های غیرفعال ({count})",
   "Incognito needs a newer WebView": "حالت ناشناس به نسخه جدیدتری از WebView نیاز دارد",
@@ -1118,7 +1118,6 @@
   "Scan this code with it, or paste it there.": "این کد را با آن اسکن کنید، یا آن را آنجا جای‌گذاری کنید.",
   "Scan this on the other phone": "این را روی گوشی دیگر اسکن کنید",
   "Scans a PeerChat code: a person gets a message request, a room is joined": "کد PeerChat را اسکن می‌کند: برای یک شخص درخواست پیام می‌رود، و به یک اتاق می‌پیوندید",
-  "Scrolls to the newest message": "به جدیدترین پیام می‌رود",
   "Search": "جستجو",
   "Search P2P sites by title": "جستجوی سایت‌های P2P بر اساس عنوان",
   "Name or search URL": "نام یا نشانی URL جستجو",
@@ -1248,6 +1247,7 @@
   "Stop loading page": "توقف بارگیری صفحه",
   "Stop sending": "توقف ارسال",
   "Stopped": "متوقف شد",
+  "Stopped: the model kept repeating itself.": "متوقف شد: مدل مدام خودش را تکرار می‌کرد.",
   "Stored note data": "داده‌های ذخیره‌شده یادداشت‌ها",
   "Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.": "فقط روی این دستگاه ذخیره می‌شود و هرگز همگام‌سازی نمی‌شود. اگر این گوشی گم شود، نسخه پشتیبان از «تنظیمات > پیوند دستگاه» یک نسخه از آن را نگه می‌دارد.",
   "Suggest another name": "پیشنهاد نامی دیگر",
@@ -1955,11 +1955,9 @@
   "Movies": "فیلم‌ها",
   "No date": "بدون تاریخ",
   "No dates found, so these are in name order.": "تاریخی پیدا نشد، برای همین بر اساس نام مرتب شده‌اند.",
-  "No one is sharing this drive right now": "الان کسی این درایو را به اشتراک نمی‌گذارد",
   "No photos or videos here": "اینجا عکس یا ویدیویی نیست",
   "No videos here": "اینجا ویدیویی نیست",
   "Nobody who has it answered. Try again in a moment.": "هیچ‌کس از کسانی که آن را دارند پاسخ نداد. کمی بعد دوباره امتحان کنید.",
-  "Nobody who has this drive is online. Try again when one of them is.": "هیچ‌کس از کسانی که این درایو را دارند آنلاین نیست. وقتی یکی‌شان آنلاین شد دوباره امتحان کنید.",
   "Nothing here": "اینجا چیزی نیست",
   "Nothing matches \"{query}\"": "هیچ موردی با «{query}» مطابقت ندارد",
   "Only the devices it belongs to can open it.": "فقط دستگاه‌هایی که به آن تعلق دارند می‌توانند آن را باز کنند.",
@@ -2009,6 +2007,7 @@
   "Specials": "ویژه‌ها",
   "Start over": "شروع از اول",
   "Still looking for someone who has this drive.": "هنوز دنبال کسی می‌گردیم که این درایو را داشته باشد.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید.",
   "Stop slideshow": "توقف نمایش اسلاید",
   "Storage used": "فضای استفاده‌شده",
   "Subtitles": "زیرنویس‌ها",
@@ -2470,6 +2469,8 @@
   "That was not understood. Try again.": "قابل فهم نبود. دوباره امتحان کنید.",
   "The microphone did not start.": "میکروفون روشن نشد.",
   "The picture could not be checked on this phone, so it was not shown.": "امکان بررسی تصویر روی این گوشی نبود، برای همین نمایش داده نشد.",
+  "The picture could not be made.": "ساختن تصویر ممکن نشد.",
+  "The picture is ready in the chat.": "تصویر در گفتگو آماده است.",
   "The picture could not be checked on this device, so it was not shown.": "امکان بررسی تصویر روی این دستگاه نبود، برای همین نمایش داده نشد.",
   "The voice did not load. Answers are shown here instead.": "صدا بارگذاری نشد. پاسخ‌ها به‌جای آن اینجا نمایش داده می‌شوند.",
   "This model reads text only, so it can't see pictures. Pick a model that reads pictures, or remove the picture.": "این مدل فقط متن می‌خواند، برای همین نمی‌تواند تصویر ببیند. مدلی را انتخاب کنید که تصویر می‌خواند، یا تصویر را بردارید.",
@@ -2571,6 +2572,7 @@
   "{device} is not answering. Still trying.": "{device} پاسخ نمی‌دهد. تلاش ادامه دارد.",
   "A device is not answering. Still trying.": "یکی از دستگاه‌ها پاسخ نمی‌دهد. تلاش ادامه دارد.",
   "Here is what you told me about yourself in earlier chats:": "این چیزی است که در گفتگوهای قبلی درباره خودتان به من گفتید:",
+  "Here it is again: {prompt}": "این هم دوباره همان تصویر: {prompt}",
   "A table": "جدول",
   "Add a file": "افزودن فایل",
   "Add a link": "افزودن پیوند",
@@ -2712,6 +2714,7 @@
   "It stopped before it finished.": "پیش از تمام شدن متوقف شد.",
   "Made from your chat. Check it, then save.": "از گفتگوی شما ساخته شد. بررسی‌اش کنید، بعد ذخیره کنید.",
   "Making the note {name}": "در حال ساختن یادداشت {name}",
+  "Making the picture.": "در حال ساختن تصویر.",
   "No model could write a draft now. Fill it in, then save.": "اکنون هیچ مدلی نتوانست پیش‌نویس بنویسد. خودتان پر کنید، بعد ذخیره کنید.",
   "Opening {host}": "در حال باز کردن {host}",
   "Or type an emoji": "یا یک ایموجی تایپ کنید",
@@ -2765,5 +2768,19 @@
   "Show more": "نمایش بیشتر",
   "Showing {shown} of {count}": "نمایش {shown} از {count}",
   "It shows again if it connects.": "اگر دوباره وصل شود، دوباره نمایش داده می‌شود.",
-  "Run": "اجرا"
+  "Run": "اجرا",
+  "{count} hours ago": {
+    "one": "{count} ساعت پیش",
+    "other": "{count} ساعت پیش"
+  },
+  "{count} months ago": {
+    "one": "{count} ماه پیش",
+    "other": "{count} ماه پیش"
+  },
+  "{count} years ago": {
+    "one": "{count} سال پیش",
+    "other": "{count} سال پیش"
+  },
+  "{chat} · {when}": "{chat} · {when}",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید."
 }

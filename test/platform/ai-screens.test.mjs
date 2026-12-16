@@ -117,19 +117,56 @@ describe('the chat screen', () => {
     assert.match(chat, /from = result\.next/)
   })
 
-  test('stops the answer on Stop and on leaving the screen', () => {
+  test('stops the answer on Stop, and when its tab closes', () => {
+    const cancel = chat.slice(chat.indexOf('function cancelRun'), chat.indexOf('function stoppedAnswer'))
+    assert.match(cancel, /run\.stopped = true\n\s+if \(run\.streamId\) void call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)/)
+    assert.match(cancel, /if \(run\.pictureJob\) stopPicture\(call, run\.pictureJob\)/)
     const stop = chat.slice(chat.indexOf('function stop ()'), chat.indexOf('function startNewChat'))
-    assert.match(stop, /call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)/)
-    const cleanup = chat.slice(chat.indexOf('mountedRef.current = false'), chat.indexOf('}, [conversationKey])', chat.indexOf('mountedRef.current = false')))
-    assert.match(cleanup, /RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}/)
-    assert.match(cleanup, /stopAIAnswer\(messagesRef\.current, run\.answerId\)/)
+    assert.match(stop, /cancelRun\(run, call\)\n\s+updateMessages\(\(current\) => stoppedAnswer\(current, run\.answerId\)\)/)
+    // A closed tab: its answer stops and is saved, and its chat leaves memory.
+    const forget = chat.slice(chat.indexOf('export function forgetAIChatTab'), chat.indexOf('export function AIChatScreen'))
+    assert.match(forget, /liveChats\.delete\(tabId\)\n\s+agentViews\.delete\(tabId\)\n\s+chatStore\.forget\(tabId\)/)
+    assert.match(forget, /cancelRun\(run, live\.call\)\n\s+live\.messages\.current = stoppedAnswer\(live\.messages\.current, run\.answerId\)/)
+    assert.match(forget, /saveLiveChat\(live\)/)
+    const resources = index.slice(index.indexOf('function forgetBrowserTabResources'), index.indexOf('function onBrowserCloseTabs'))
+    assert.match(resources, /forgetAIChatTab\(tabId\)/)
+    // All tabs closed at once: the new tab may take an old one's id.
+    const reset = index.slice(index.indexOf('function onBrowserResetTabs'), index.indexOf('const reset = createBrowserResetSession'))
+    assert.match(reset, /for \(const \{ id \} of browserTabsStateRef\.current\.tabs\) forgetAIChatTab\(id\)/)
     // A stop that comes before the backend named its stream still stops it.
     assert.match(chat, /if \(run\.stopped\) \{[\s\S]{0,200}RPC_AI_CHAT_CANCEL, \{ streamId: reply\.streamId \}/)
   })
 
-  test('keeps the screen on while an answer comes', () => {
-    assert.match(chat, /if \(!answering\) return\n\s+void activateKeepAwakeAsync\(KEEP_AWAKE_TAG\)/)
-    assert.match(chat, /deactivateKeepAwake\(KEEP_AWAKE_TAG\)/)
+  // Going to another tab took the screen down, and the answer on its way
+  // with it: it said Stopped when the tab was back. It carries on now.
+  test('an answer carries on in a tab not on show, and shows when the tab is back', () => {
+    // The screen draws the tab's chat, and leaves the answer be as it goes.
+    const shown = chat.slice(chat.indexOf('const screen: LiveScreen'), chat.indexOf('}, [call, conversationKey, live])'))
+    assert.match(shown, /live\.shown = screen\n\s+live\.call = call\n\s+setMessages\(live\.messages\.current\)\n\s+setAnswering\(live\.run\.current !== null\)/)
+    assert.match(shown, /if \(live\.shown === screen\) live\.shown = null\n\s+letGoLiveChat\(conversationKey, live\)/)
+    assert.doesNotMatch(shown, /RPC_AI_CHAT_CANCEL|stopAIAnswer|cancelRun/)
+    // What the answer fills is the tab's, not the screen's.
+    assert.match(chat, /const \[live\] = useState\(\(\) => liveChatOf\(conversationKey\)\)/)
+    assert.match(chat, /const messagesRef = live\.messages\n/)
+    assert.match(chat, /const runRef = live\.run\n/)
+    assert.match(chat, /const \[answering, setAnswering\] = useState\(\(\) => live\.run\.current !== null\)/)
+    const update = chat.slice(chat.indexOf('const updateMessages = useCallback'), chat.indexOf('const onAgentNotesRef'))
+    assert.match(update, /live\.shown\?\.messages\(next\)/)
+    assert.match(chat, /if \(runRef\.current === run\) \{\n\s+runRef\.current = null\n\s+live\.shown\?\.answering\(false\)/)
+    // Let go once no screen shows it and nothing is on its way.
+    assert.match(chat, /if \(!live\.shown && !live\.run\.current && liveChats\.get\(key\) === live\) liveChats\.delete\(key\)/)
+    // A chat that closed with its tab is not written back.
+    assert.match(chat, /if \(!live\.gone\) chatStore\.write\(conversationKey,/)
+    // Opening an agent leaves the plain chat's answer be too.
+    const open = chat.slice(chat.indexOf('function openAgent'), chat.indexOf('function setAgentChat'))
+    assert.doesNotMatch(open, /stop\(\)/)
+  })
+
+  test('keeps the screen on while an answer comes, on show or not', () => {
+    const asking = chat.slice(chat.indexOf('async function ask ('), chat.indexOf('async function askForPicture'))
+    assert.match(asking, /const awake = `\$\{KEEP_AWAKE_TAG\}-\$\{answerId\}`\n\s+void activateKeepAwakeAsync\(awake\)/)
+    assert.match(asking, /\} finally \{\n\s+leaving\.remove\(\)\n\s+void deactivateKeepAwake\(awake\)/)
+    assert.doesNotMatch(chat, /if \(!answering\) return\n\s+void activateKeepAwakeAsync/)
   })
 
   test('reads the status on a change and every few seconds while on screen', () => {
@@ -141,9 +178,10 @@ describe('the chat screen', () => {
   test('keeps past chats only while memory is on, never an incognito one, and through the locked file only', () => {
     assert.doesNotMatch(chat, /expo-file-system|RPC_PRIVATE_APP_FILE/)
     assert.match(chat, /const chatStore = createAIChatStore\(\)/)
-    const save = chat.slice(chat.indexOf('const saveChat = useCallback'), chat.indexOf('const refreshingRef'))
-    assert.match(save, /if \(!isAIMemoryOn\(\) \|\| isIncognitoChat\(id\) \|\| messagesRef\.current\.length === 0\) return/)
-    assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: messagesRef\.current, model: modelIdRef\.current \}\)/)
+    assert.match(chat, /const saveChat = useCallback\(\(\) => saveLiveChat\(live\), \[live\]\)/)
+    const save = chat.slice(chat.indexOf('function saveLiveChat'), chat.indexOf('function cancelRun'))
+    assert.match(save, /if \(!isAIMemoryOn\(\) \|\| isIncognitoChat\(id\) \|\| live\.messages\.current\.length === 0\) return/)
+    assert.match(save, /getAIChatHistory\(\)\.save\(\{ id, messages: live\.messages\.current, model: live\.modelId\.current \}\)/)
     // An incognito chat neither reads nor writes memory.
     assert.match(chat, /const keep = isAIMemoryOn\(\) && !isIncognitoChat\(chatId\)/)
     assert.match(chat, /const asking = \[about, question\]\.filter\(Boolean\)\.join\('\\n'\)\n(?:.*\n){12}\s+const memory = keep && !help && !linked && \(!withFiles \|\| aiAsksMemory\(question\)\)\n\s+\? await getAIMemory\(\)\.contextWith\(asking, await askDevicesMemory\(call, asking, \(\) => step\(\{ kind: 'devices', topic \}\)\), chatId\)\n\s+: \{ text: '', devices: \[\] \}/)
@@ -162,7 +200,7 @@ describe('the chat screen', () => {
     assert.match(chat, /accessibilityLabel=\{t\('Past chats'\)\}/)
     assert.match(chat, /visible=\{historyVisible\}/)
     assert.match(chat, /onPress=\{\(\) => openChat\(chat\.id\)\}/)
-    assert.match(chat, /resetChat\(\{ id: chat\.id, messages: restoreAIMessages\(chat\.messages\) as AIMessage\[\], model: chat\.model \}\)/)
+    assert.match(chat, /resetChat\(\{ id: chat\.id, messages: restoreAIMessages\(chat\.messages, made\) as AIMessage\[\], model: chat\.model \}\)/)
     // Each chat in a box of its own.
     assert.match(chat, /style=\{\[styles\.historyRow, \{ borderColor: current \? colors\.accent : colors\.border \}/)
     assert.match(chat, /historyRow: \{ alignItems: 'center', borderRadius: 12, borderWidth: 1,/)
@@ -184,7 +222,7 @@ describe('the chat screen', () => {
     assert.match(chat, /<View ref=\{headerTargetRef\}[^\n]*>\n\s+\{pastChats\}\n/)
     const empty = chat.slice(chat.indexOf("if (notReady && (messages.length === 0 || availability === 'off')) {"), chat.indexOf('// An edited question may be its files alone'))
     assert.match(empty, /const aiOn = availability !== 'off'/)
-    assert.match(empty, /\{aiOn && \(\n\s+<View style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}\]\}>\n\s+\{pastChats\}\n\s+<\/View>\n\s+\)\}\n\s+<ScrollView contentContainerStyle=\{styles\.emptyContent\}>/)
+    assert.match(empty, /\{aiOn && \(\n\s+<View style=\{\[styles\.header, \{ borderBottomColor: colors\.border \}\]\}>\n\s+\{pastChats\}\n\s+<\/View>\n\s+\)\}\n\s+<ScrollView contentContainerStyle=\{styles\.emptyContent\} keyboardShouldPersistTaps='handled'>/)
     // The list, with Add from an invite, and the sheets it opens.
     assert.match(empty, /\{aiOn && chatList\}\n\s+\{aiOn && agentSheets\}\n\s+<\/View>/)
     // How to get a model stays on the screen.
@@ -238,12 +276,41 @@ describe('the chat screen', () => {
     assert.ok(pending.indexOf("availability === 'ready' && messagesRef.current.length > 0") < pending.indexOf('askToClear('))
   })
 
-  test('the ghost is only in a new, empty chat', () => {
+  // Sent a question, a ghost chat lost its ghost: nothing said the chat was
+  // not kept. It stays lit now until the chat ends.
+  test('the ghost shows in a new, empty chat and all through a ghost chat', () => {
     const header = chat.slice(chat.indexOf('<View ref={headerTargetRef}'), chat.indexOf("accessibilityLabel={t('New chat')}"))
-    assert.match(header, /\{empty && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)
+    assert.match(header, /\{\(empty \|\| incognito\) && \(\n\s+<Pressable\n\s+accessibilityLabel=\{incognito \? t\('Leave incognito'\) : t\('Incognito chat'\)\}/)
     assert.match(chat, /const empty = messages\.length === 0/)
+    // Tapped in a ghost chat with messages, it leaves for a new chat, asking
+    // first as New chat does; in a kept chat with messages it is not there.
     const toggle = chat.slice(chat.indexOf('function toggleIncognito'), chat.indexOf('async function openHistory'))
-    assert.match(toggle, /if \(messagesRef\.current\.length > 0\) return/)
+    assert.match(toggle, /if \(messagesRef\.current\.length > 0\) \{\n\s+if \(incognito\) startNewChat\(\)\n\s+return\n\s+\}/)
+  })
+
+  // Every AI Chat tab was called AI Chat in the tab list, whatever chat it
+  // was on. It is named after the chat now, as PeerChat's tabs are.
+  test('names its tab after the chat on screen, and AI Chat for a new or ghost chat', () => {
+    assert.match(index, /onTitleChange=\{\(title\) => showAppTabTitle\('ai', title\)\}/)
+    const shown = index.slice(index.indexOf('function showAppTabTitle'), index.indexOf('function updateBrowserTabTitle'))
+    assert.match(shown, /const title = normalizeBrowserTabTitle\(name \|\| getRuntimeAppTitle\(app\)\)\n\s+setBrowserTitle\(title\)/)
+    assert.match(shown, /function showPeerChatRoomTitle \(roomName: string \| null\) \{\n\s+showAppTabTitle\('peerchat', roomName\)/)
+    // The past chats' name for it, or an agent's chat's: '' is the app's own.
+    assert.match(chat, /const tabTitle = agentView\n\s+\? shownAgent\?\.chats\.find\(\(chat\) => chat\.id === agentView\.chatId\)\?\.title \|\| ''\n\s+: incognito \? '' : aiChatTitle\(messages\)/)
+    // Said again after a reload, which names the tab after the app.
+    assert.match(chat, /onTitleChangeRef\.current\?\.\(tabTitle\)\n\s+\}, \[tabTitle, reloadRequest\]\)/)
+    // Before the screens that return early, so it is said on every one.
+    assert.ok(chat.indexOf('const tabTitle = ') < chat.indexOf("if (availability === 'loading') {"))
+  })
+
+  test('a reload of the tab ends a ghost chat, and only a ghost chat', () => {
+    assert.match(index, /openInternalApp\(browserSource\.app, false\)\n\s+if \(browserSource\.app === 'ai'\) setAiReloadRequest\(\(count\) => count \+ 1\)/)
+    assert.match(index, /reloadRequest=\{aiReloadRequest\}/)
+    const reload = chat.slice(chat.indexOf('if (reloadRequest <= reloadHandled) return'), chat.indexOf('}, [reloadRequest])'))
+    assert.match(reload, /reloadHandled = reloadRequest\n\s+if \(isIncognitoChat\(chatIdRef\.current\)\) resetChat\(\)/)
+    // Kept past the screen, which is drawn again for each tab: an old reload
+    // never ends another tab's ghost chat.
+    assert.match(chat, /^let reloadHandled = 0$/m)
   })
 
   test('a new chat shows the logo, four things to ask and where chats go, as the desktop\'s does', () => {
@@ -291,7 +358,7 @@ describe('the chat screen', () => {
   test('a picture or audio asked of a text model is answered by PeerSky, with the way to Settings', () => {
     // A picture goes to one of the person's desktops when one makes them
     // (askForPicture); audio, and a picture none can make, get PeerSky's words.
-    assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'image'\) \{\n\s+await askForPicture\(run, question\)/)
+    assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'image'\) \{\n\s+await askForPicture\(run, question, keep \? chatId : ''\)/)
     assert.match(chat, /if \(reply\?\.ok && reply\.generate === 'audio'\)/)
     assert.match(chat, /content: describeAIGenerate\(\{ tablet \}\)/)
     assert.match(chat, /describeAIGenerate\(\{ tablet \}\) \+ '\\n\\n' \+ \(tablet \? t\('A computer with PeerSky and a picture model can make pictures for this device\.'\) : t\('A computer with PeerSky and a picture model can make pictures for this phone\.'\)\)/)
@@ -313,8 +380,9 @@ describe('the chat screen', () => {
     assert.match(ask, /step\(fromMemory && memory\.text \? remember : doing\)/)
     assert.match(ask, /\{ kind: 'pictures', topic, count: pictures \}/)
     assert.match(devicesAsk, /onAsking\(\)\n\s+let timer/)
-    // Voice mode is fed the same line.
-    assert.match(chat, /const voiceTask = voiceAnswer \? describeAIVoiceStatus\(voiceAnswer\) : ''/)
+    // Voice mode is fed the same line, and how far a picture is as it is made.
+    assert.match(chat, /const voicePictureStep = voiceAnswer\?\.status === 'waiting' \? \(voiceAnswer as ChatMessage\)\.pictureStep : null/)
+    assert.match(chat, /const voiceTask = voicePictureStep \? describePictureStep\(voicePictureStep\) : voiceAnswer \? describeAIVoiceStatus\(voiceAnswer\) : ''/)
     assert.match(chat, /task=\{voiceTask\}/)
   })
 
@@ -324,15 +392,15 @@ describe('the chat screen', () => {
     assert.match(bubble, /<AIMarkdown\n\s+colors=\{markdownColors\}\n\s+sources=\{sources\}\n\s+streaming=\{streaming\}/)
     // The Markdown as it comes, its marks never shown, each [n] a link.
     assert.match(markdown, /parseBlocks\(streaming \? streamingMarkdown\(text\) : text\)/)
-    // An answer cut off (stopped, its device went away, or it hit the
-    // length limit) ended "the **Lighthouse of Phar": only one the model
-    // ended itself is drawn as written.
-    assert.match(bubble, /const streaming = message\.status !== 'done' \|\| message\.finish === 'length'\n/)
+    // An answer cut off (stopped, its device went away, it hit the length
+    // limit or kept repeating itself) ended "the **Lighthouse of Phar":
+    // only one the model ended itself is drawn as written.
+    assert.match(bubble, /const cut = message\.finish === 'length' \|\| message\.finish === 'repeat'\n\s+const streaming = message\.status !== 'done' \|\| cut\n/)
     assert.match(markdown, /citationParts\(node\.text, \(n: number\) => bySource\.has\(n\)\)/)
     assert.match(markdown, /onPress=\{\(\) => onOpenUrl\(source\.url\)\}/)
     // A code block scrolls sideways only, so it is as tall as its code: a
     // height limit cut a longer function off after its first 18 lines.
-    assert.match(markdown, /<ScrollView horizontal style=\{\[styles\.codeBlock,/)
+    assert.match(markdown, /<ScrollView horizontal keyboardShouldPersistTaps='handled' style=\{\[styles\.codeBlock,/)
     assert.doesNotMatch(markdown.match(/codeBlock: \{[^}]*\}/)[0], /maxHeight|height:/)
     // The icons come from the backend, as data addresses, never from a page.
     assert.match(chat, /call\(RPC_AI_WEB, \{ op: 'icons', hosts \}\)/)
@@ -377,6 +445,24 @@ describe('the chat screen', () => {
   test('says when no device lends its models, and when an answer hit the length limit', () => {
     assert.match(chat, /case 'not-lending':\n\s+return \{\n\s+title: t\('No device is lending its models'\)/)
     assert.match(chat, /message\.status === 'done' && message\.finish === 'length'/)
+  })
+
+  // Qwen3.5 0.8B, asked to explain in Marathi, wrote the same line until it
+  // was stopped by hand.
+  test('stops an answer that keeps repeating itself, keeps its first copy and says so', () => {
+    const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
+    // Looked at as it comes, and at a run that hit the length limit, never
+    // at one the model ended itself.
+    assert.match(read, /if \(\(!result\.done \|\| result\.message\.finish === 'length'\) && looked - checkedAt >= AI_REPEAT_CHECK_CHARS\) \{/)
+    assert.match(read, /const repeated = stopAIRepeat\(result\.message\) as AIMessage \| null\n\s+if \(repeated\) \{\n\s+updateMessages\(\(current\) => current\.map\(\(message\) => message\.id === run\.answerId \? repeated : message\)\)\n\s+if \(!result\.done\) void call\(RPC_AI_CHAT_CANCEL, \{ streamId: run\.streamId \}\)\.catch\(\(\) => \{\}\)\n\s+return\n/)
+    // Before it is drawn: the repeats are never shown.
+    assert.ok(read.indexOf('stopAIRepeat(result.message)') < read.indexOf('? result.message : message'))
+    const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
+    assert.match(bubble, /\{message\.status === 'done' && message\.finish === 'repeat' && \([\s\S]{0,300}\{t\('Stopped: the model kept repeating itself\.'\)\}/)
+    // With nothing kept, Try again is there to ask again.
+    assert.match(bubble, /t\('Stopped: the model kept repeating itself\.'\)\}<\/Text>\n\s+\{message\.content === '' && isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    // Its site, if it names one, is not shown under a cut answer.
+    assert.match(bubble, /message\.status === 'done' && !cut \? siteOf\(message\.content\) : null/)
   })
 
   test('tries to turn AI on again when Try again is pressed', () => {
@@ -502,7 +588,7 @@ describe('Settings > Local AI, as on the desktop', () => {
     assert.match(models, /title=\{t\('Automatic'\)\}/)
     assert.match(models, /onPress=\{\(\) => onChoose\(model\.id\)\}/)
     assert.match(settings, /const next = \{ \.\.\.readAISettings\(\), model: id \}/)
-    assert.match(chat, /modelId: readAISettings\(\)\.model/)
+    assert.match(chat, /modelId: \{ current: stored \? stored\.modelId : readAISettings\(\)\.model \}/)
   })
 
   test('Clear AI memory takes the past chats too', () => {
@@ -523,6 +609,30 @@ describe('Settings > Local AI says what happened where it can be seen', () => {
 })
 
 describe('Settings > Local AI\'s models', () => {
+  // A model asked for from far down the page, or from a search, showed
+  // nothing for it: its progress bar was up under Downloading, out of sight.
+  // The desktop goes there.
+  test('goes up to a new download\'s progress bar, unless it is on screen already', async () => {
+    const ui = await read('app/settings/SettingsUI.tsx')
+    assert.match(ui, /export type SettingsReveal = \(target: View \| null, options\?: \{ ifHidden\?: boolean \}\) => void/)
+    const start = settingsScreen.indexOf('const reveal = useCallback<SettingsReveal>')
+    assert.ok(start > 0)
+    const reveal = settingsScreen.slice(start, settingsScreen.indexOf('}, [])', start))
+    assert.match(reveal, /if \(!ifHidden \|\| !page\) \{\n\s+scroll\(\)\n\s+return\n\s+\}/)
+    assert.match(reveal, /if \(y < pageY \|\| y \+ height > pageY \+ pageHeight\) scroll\(\)/)
+
+    assert.match(models, /function startDownload \(target: ModelDownload, id: string\) \{\n\s+showDownloadRef\.current = id\n[^\n]*\n\s+Keyboard\.dismiss\(\)\n\s+onDownload\(target\)/)
+    assert.match(models, /onPress=\{\(\) => startDownload\(\{ id: model\.id \}, model\.id\)\}/)
+    assert.match(models, /startDownload\(\{ repo, file: file\.file, [^\n]+\}, file\.id\)/)
+    assert.match(models, /<View ref=\{downloadsRef\} collapsable=\{false\}>\n\s+<Text style=\{\[styles\.subhead, \{ color: muted \}\]\}>\{t\('Downloading'\)\}<\/Text>/)
+    assert.match(models, /onLayout=\{\(\) => showDownload\(model\)\}/)
+    const show = models.slice(models.indexOf('function showDownload ('), models.indexOf('const text = isDark'))
+    assert.match(show, /if \(showDownloadRef\.current !== model\.id \|\| model\.download\?\.state === 'failed'\) return/)
+    assert.match(show, /showDownloadRef\.current = null\n\s+reveal\(downloadsRef\.current, \{ ifHidden: true \}\)/)
+    // Try again on a row already under Downloading leaves the page as it is.
+    assert.match(models, /<SmallButton primary label=\{t\('Try again'\)\} onPress=\{\(\) => onDownload\(\{ id: model\.id \}\)\} \/>/)
+  })
+
   // Nothing showed where to type: the box was a grey fill on a white page.
   test('draws the search box with a border you can see, in light and dark', () => {
     assert.match(models, /search: \{ backgroundColor: '#f7f9fc', borderColor: '#c3cddb', borderRadius: 10, borderWidth: 1,/)
@@ -675,14 +785,14 @@ describe('AI Chat on a phone in the hand', () => {
     assert.match(bubble, /\{message\.status === 'stopped' && \(\n(?:\s+\/\/[^\n]*\n)+\s+<View style=\{styles\.stoppedRow\}>\n\s+<Text style=\{\[styles\.note, \{ color: colors\.muted \}\]\}>\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.doesNotMatch(chat, /⚠/)
     assert.match(chat, /if \(Date\.now\(\) - savedAtRef\.current > SAVE_WHILE_ANSWERING_MS\) \{\n\s+savedAtRef\.current = Date\.now\(\)\n\s+saveChat\(\)/)
-    assert.match(chat, /if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+    assert.match(chat, /if \(state !== 'active'\) saveChat\(\)/)
   })
 
   // Leaving PeerSky mid-answer showed "The answer was cut off" in red, while
   // Stop and leaving the AI app show a quiet Stopped.
   test('an answer cut off by leaving PeerSky reads as stopped, with Try again', () => {
     // The run notes the leave, and its reads and ends go by it.
-    assert.match(chat, /if \(state === 'background' && runRef\.current\) runRef\.current\.left = true\n\s+if \(state !== 'active' && runRef\.current\) saveChat\(\)/)
+    assert.match(chat, /const leaving = AppState\.addEventListener\('change', \(state\) => \{\n\s+if \(run\.stopped\) return\n\s+if \(state === 'background'\) run\.left = true\n\s+if \(state !== 'active'\) saveChat\(\)/)
     assert.match(chat, /pictureJob: '', left: false \}/)
     const read = chat.slice(chat.indexOf('async function readAnswer'), chat.indexOf('async function findMap'))
     assert.match(read, /applyAIChatRead\(answer, reply, from, \{ left: run\.left \}\)/)
@@ -699,11 +809,13 @@ describe('AI Chat on a phone in the hand', () => {
   test('Try again shows only while a model can answer, and the bar under the chat says why not', () => {
     assert.match(chat, /<AnswerBubble\n\s+busy=\{answering \|\| editing !== null\}\n\s+canAsk=\{!notReady\}/)
     const bubble = chat.slice(chat.indexOf('function AnswerBubble'), chat.indexOf('function describeEmptyState'))
-    // Stopped, failed, or a whole answer's own Try again.
+    // Stopped, failed, stopped for repeating itself with no words, or a
+    // whole answer's own Try again.
     assert.match(bubble, /\{t\('Stopped'\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.match(bubble, /\{describeAIError\(message\.error, message\.reason, message\)\}<\/Text>\n\s+\{isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
+    assert.match(bubble, /\{t\('Stopped: the model kept repeating itself\.'\)\}<\/Text>\n\s+\{message\.content === '' && isLast && canAsk && \(\n\s+<Pressable accessibilityRole='button' hitSlop=\{8\} onPress=\{onRetry\}>/)
     assert.match(bubble, /<MessageActions busy=\{busy \|\| !canAsk\} colors=\{colors\} text=\{message\.content\} onReport=\{onReport\}/)
-    assert.equal((bubble.match(/onPress=\{onRetry\}/g) || []).length, 2)
+    assert.equal((bubble.match(/onPress=\{onRetry\}/g) || []).length, 3)
     // Asked anyway, it still does nothing.
     assert.match(chat, /function retry \(answerId: string\) \{\n\s+if \(runRef\.current \|\| models\.length === 0\) return/)
     // Why: the bar shows whenever no model can answer, with its way on.
@@ -825,7 +937,7 @@ describe('the home screen\'s search bar', () => {
 })
 
 describe('pictures AI Chat shows', () => {
-  test('stay in memory and are never written as plain files, but for a moment while saved', async () => {
+  test('stay in memory and are never kept as plain files, but for a moment while copied or saved', async () => {
     const pictures = await read('app/ai/pictures.ts')
     const save = await read('app/peerchat/media-save.ts')
     const shown = pictures.slice(pictures.indexOf('async function checkAndKeep'), pictures.indexOf('export function stopPicture'))

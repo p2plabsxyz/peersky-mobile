@@ -72,6 +72,29 @@ export function t (text, values) {
 }
 
 /**
+ * This English text in another language than the one picked, from that
+ * language's catalog: voice mode says its own few words in the language the
+ * person spoke. A language with no catalog gives the English text.
+ * @param {string} code
+ * @param {string} text
+ * @param {Record<string, string | number>} [values]
+ */
+export function tIn (code, text, values) {
+  let entry
+  if (code === language) {
+    entry = catalog?.[text]
+  } else if (code !== SOURCE_LANGUAGE && loaders.has(code)) {
+    try {
+      entry = loaders.get(code)()?.[text]
+    } catch {
+      entry = null
+    }
+  }
+  const translated = typeof entry === 'string' && entry ? entry : text
+  return values ? fill(translated, values) : translated
+}
+
+/**
  * Marks English text for translation without translating it, for a table
  * defined when a file loads, before anybody has picked a language: a list of
  * pages, a menu. Whatever shows it calls tKey() on it then.
