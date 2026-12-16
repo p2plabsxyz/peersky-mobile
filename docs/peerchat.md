@@ -183,6 +183,12 @@ them, and a device takes a message the group allows even where its own groups
 would hold it back. P2P Republic, the room everyone joins first, keeps every
 check on, and its link and picture checks stay on whatever its details say.
 
+Child sexual exploitation is blocked in every group, P2P Republic included,
+and no one can turn that off (`backend/peerchat/child-safety.mjs`, the same as
+on the desktop, in the same languages as the word lists). Like every check, it
+runs on each phone as a message arrives too, so a build that sends without
+checking gets the same notice in place of its words.
+
 Whatever a group's checks are, the profile picture and a room's picture go
 through both picture checks, since they show outside the group. Pictures are
 checked again when they arrive, in every chat, and one that looks explicit,

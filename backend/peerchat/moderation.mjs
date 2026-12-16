@@ -5,6 +5,7 @@ import {
   PEERCHAT_TOXICITY_200_WORDS
 } from './moderation-data.mjs'
 import { createWordMatcher } from './word-match.mjs'
+import { isChildSexualContent } from './child-safety.mjs'
 import { PINNED_PEERCHAT_CREATOR_KEYS } from './room-moderation.mjs'
 
 export const DEFAULT_PEERCHAT_MODERATION = Object.freeze({
@@ -67,6 +68,9 @@ export function checkPeerChatContent (text, settings) {
   if (settings?.directMessage === true) return { flagged: false, reason: '' }
   const value = typeof text === 'string' ? text : ''
   const moderation = normalizePeerChatModeration(settings)
+
+  // On in every group, whatever its filters say (child-safety.mjs).
+  if (isChildSexualContent(value)) return { flagged: true, reason: 'child safety' }
 
   if (moderation.abuseFilter && THREAT_PATTERNS.some((pattern) => pattern.test(value))) {
     return { flagged: true, reason: 'abusive language' }
