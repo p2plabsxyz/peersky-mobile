@@ -2809,5 +2809,7 @@
   "Symbols": "Semboller",
   "Flags": "Bayraklar",
   "See who reacted": "Kimlerin tepki verdiğini gör",
-  "Reacted with {emoji}": "{emoji} ile tepki verenler"
+  "Reacted with {emoji}": "{emoji} ile tepki verenler",
+  "Save your changes?": "Değişiklikler kaydedilsin mi?",
+  "Discard": "Kaydetme"
 }

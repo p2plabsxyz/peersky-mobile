@@ -2723,5 +2723,7 @@
   "Symbols": "Simbol",
   "Flags": "Bendera",
   "See who reacted": "Lihat siapa yang memberi reaksi",
-  "Reacted with {emoji}": "Memberi reaksi {emoji}"
+  "Reacted with {emoji}": "Memberi reaksi {emoji}",
+  "Save your changes?": "Simpan perubahan?",
+  "Discard": "Buang"
 }

@@ -2809,5 +2809,7 @@
   "Symbols": "Symbolen",
   "Flags": "Vlaggen",
   "See who reacted": "Bekijk wie reageerde",
-  "Reacted with {emoji}": "Reageerden met {emoji}"
+  "Reacted with {emoji}": "Reageerden met {emoji}",
+  "Save your changes?": "Wijzigingen opslaan?",
+  "Discard": "Weggooien"
 }

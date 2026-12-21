@@ -2723,5 +2723,7 @@
   "Symbols": "記号",
   "Flags": "旗",
   "See who reacted": "リアクションした人を表示",
-  "Reacted with {emoji}": "{emoji}でリアクションした人"
+  "Reacted with {emoji}": "{emoji}でリアクションした人",
+  "Save your changes?": "変更を保存しますか？",
+  "Discard": "破棄"
 }

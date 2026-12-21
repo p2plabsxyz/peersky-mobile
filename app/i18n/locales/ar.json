@@ -3153,5 +3153,7 @@
   "Symbols": "الرموز",
   "Flags": "الأعلام",
   "See who reacted": "عرض من تفاعل",
-  "Reacted with {emoji}": "من تفاعل بـ {emoji}"
+  "Reacted with {emoji}": "من تفاعل بـ {emoji}",
+  "Save your changes?": "هل تريد حفظ التغييرات؟",
+  "Discard": "تجاهل"
 }

@@ -2809,5 +2809,7 @@
   "Symbols": "نمادها",
   "Flags": "پرچم‌ها",
   "See who reacted": "دیدن کسانی که واکنش دادند",
-  "Reacted with {emoji}": "کسانی که با {emoji} واکنش دادند"
+  "Reacted with {emoji}": "کسانی که با {emoji} واکنش دادند",
+  "Save your changes?": "تغییرات ذخیره شود؟",
+  "Discard": "صرف‌نظر"
 }

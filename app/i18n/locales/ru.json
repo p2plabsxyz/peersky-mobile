@@ -2981,5 +2981,7 @@
   "Symbols": "Символы",
   "Flags": "Флаги",
   "See who reacted": "Посмотреть, кто отреагировал",
-  "Reacted with {emoji}": "Отреагировали {emoji}"
+  "Reacted with {emoji}": "Отреагировали {emoji}",
+  "Save your changes?": "Сохранить изменения?",
+  "Discard": "Не сохранять"
 }

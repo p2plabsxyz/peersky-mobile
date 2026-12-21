@@ -47,6 +47,7 @@ import {
   setPeerChatReply,
   setPeerChatTabRoom
 } from './ui-state.mjs'
+import { createPicturePick, profileDraftChanged, roomDraftChanged } from './drafts.mjs'
 import { assessLink, describeLinkRisk, extractFirstLink, LINK_SUSPICIOUS } from './link-safety.mjs'
 import { shareLink } from '../share'
 import {
@@ -559,6 +560,38 @@ function rememberMediaSize (address: string, size: { width: number, height: numb
   }
 }
 
+// The copy of a picked picture that goes to everyone in a room.
+async function makeAvatar (uri: string) {
+  const manipulation = ImageManipulator.manipulate(uri)
+  let resizedImage = null
+  try {
+    const dimensions = await Image.getSize(uri)
+    if (Math.max(dimensions.width, dimensions.height) > 512) {
+      manipulation.resize(dimensions.width >= dimensions.height ? { width: 512 } : { height: 512 })
+    }
+    resizedImage = await manipulation.renderAsync()
+    for (const compress of [0.8, 0.65, 0.5, 0.35]) {
+      const result = await resizedImage.saveAsync({
+        base64: true,
+        compress,
+        format: SaveFormat.JPEG
+      })
+      const resizedFile = new File(result.uri)
+      if (resizedFile.size > MAX_PEERCHAT_AVATAR_FILE_BYTES) continue
+      return createPeerChatAvatarDataUrl({
+        name: 'peerchat-avatar.jpg',
+        mimeType: 'image/jpeg',
+        size: resizedFile.size,
+        base64: result.base64
+      })
+    }
+  } finally {
+    resizedImage?.release()
+    manipulation.release()
+  }
+  throw new Error(t('Unable to reduce the selected image below 143 KB.'))
+}
+
 export function PeerChatScreen ({
   isDark,
   notificationPreferencesReady,
@@ -702,6 +735,10 @@ export function PeerChatScreen ({
   const [recentEmojis, setRecentEmojis] = useState<string[]>([])
   // The person who made the room, changing it. See openEditRoom.
   const [roomDraft, setRoomDraft] = useState<PeerChatRoomDraft | null>(null)
+  const savedRoomDraftRef = useRef<PeerChatRoomDraft | null>(null)
+  const [pictures] = useState(createPicturePick)
+  // What to save as soon as nothing else is going on (askToSave).
+  const [saveNext, setSaveNext] = useState<'profile' | 'room' | null>(null)
   // A line in the chat about what is going on, such as messages being
   // forwarded a moment apart. Errors have their own line.
   const [chatNote, setChatNote] = useState<string | null>(null)
@@ -1476,15 +1513,63 @@ export function PeerChatScreen ({
     setLinkPreviewsEnabled(response.profile.linkPreview !== false)
   }
 
+  const profileDraft = { name: profileName, bio: profileBio, avatar: profileAvatar, linkPreview: linkPreviewsEnabled }
+
+  function resetProfileDraft () {
+    if (!profile) return
+    setProfileName(profile.username)
+    setProfileBio(profile.bio || '')
+    setProfileAvatar(profile.avatar || null)
+    setLinkPreviewsEnabled(profile.linkPreview !== false)
+  }
+
   function openPeerChatSettings () {
-    if (profile) {
-      setProfileName(profile.username)
-      setProfileBio(profile.bio || '')
-      setProfileAvatar(profile.avatar || null)
-      setLinkPreviewsEnabled(profile.linkPreview !== false)
-    }
+    resetProfileDraft()
     setSettingsPage('main')
     setShowPeerChatSettings(true)
+  }
+
+  function saveSettings () {
+    void runAction(async () => {
+      await saveProfile()
+      setShowPeerChatSettings(false)
+    })
+  }
+
+  // Closing settings or Edit room with something changed asks first, so a new
+  // picture is not lost to a tap beside the sheet. One still on its way from
+  // the photo library counts, and Save waits for it.
+  function askToSave (what: 'profile' | 'room', discard: () => void) {
+    Alert.alert(t('Save your changes?'), undefined, [
+      { text: t('Discard'), style: 'destructive', onPress: () => { pictures.drop(); discard() } },
+      { text: t('Save'), onPress: () => setSaveNext(what) }
+    ], { cancelable: true })
+  }
+
+  useEffect(() => {
+    if (!saveNext || isBusy) return
+    setSaveNext(null)
+    if (saveNext === 'profile' && showPeerChatSettings) saveSettings()
+    if (saveNext === 'room') saveRoomDraft()
+  }, [isBusy, saveNext])
+
+  function closePeerChatSettings () {
+    if (!pictures.coming() && (!profile || !profileDraftChanged(profile, profileDraft))) {
+      setShowPeerChatSettings(false)
+      return
+    }
+    askToSave('profile', () => {
+      resetProfileDraft()
+      setShowPeerChatSettings(false)
+    })
+  }
+
+  function closeRoomDraft () {
+    if (!pictures.coming() && !roomDraftChanged(savedRoomDraftRef.current, roomDraft)) {
+      setRoomDraft(null)
+      return
+    }
+    askToSave('room', () => setRoomDraft(null))
   }
 
   function showError (message: string) {
@@ -1581,47 +1666,20 @@ export function PeerChatScreen ({
 
   function chooseAvatar (current: string | null, onChange: (avatar: string | null) => void) {
     if (isBusy) return
-    const select = (source: UploadSource) => void runAction(async () => {
+    const select = (source: UploadSource) => void runAction(() => pictures.run({
       // A profile picture is broadcast to everyone in your rooms, so it goes
       // through the same gate as an attachment.
-      const [asset] = await pickUploads({ source, type: 'image/*' })
-      if (!asset) return
-      if (asset.size > MAX_PEERCHAT_AVATAR_SOURCE_BYTES) {
-        throw new Error(t('Choose an image smaller than 25 MB.'))
-      }
-
-      const manipulation = ImageManipulator.manipulate(asset.uri)
-      let resizedImage = null
-      let avatar = ''
-      try {
-        const dimensions = await Image.getSize(asset.uri)
-        if (Math.max(dimensions.width, dimensions.height) > 512) {
-          manipulation.resize(dimensions.width >= dimensions.height ? { width: 512 } : { height: 512 })
+      choose: async () => {
+        const [asset] = await pickUploads({ source, type: 'image/*' })
+        if (asset && asset.size > MAX_PEERCHAT_AVATAR_SOURCE_BYTES) {
+          throw new Error(t('Choose an image smaller than 25 MB.'))
         }
-        resizedImage = await manipulation.renderAsync()
-        for (const compress of [0.8, 0.65, 0.5, 0.35]) {
-          const result = await resizedImage.saveAsync({
-            base64: true,
-            compress,
-            format: SaveFormat.JPEG
-          })
-          const resizedFile = new File(result.uri)
-          if (resizedFile.size > MAX_PEERCHAT_AVATAR_FILE_BYTES) continue
-          avatar = createPeerChatAvatarDataUrl({
-            name: 'peerchat-avatar.jpg',
-            mimeType: 'image/jpeg',
-            size: resizedFile.size,
-            base64: result.base64
-          })
-          break
-        }
-      } finally {
-        resizedImage?.release()
-        manipulation.release()
-      }
-      if (!avatar) throw new Error(t('Unable to reduce the selected image below 143 KB.'))
-      if (mountedRef.current) onChange(avatar)
-    })
+        return asset?.uri
+      },
+      makeSmaller: makeAvatar,
+      current,
+      onChange: (avatar: string | null) => { if (mountedRef.current) onChange(avatar) }
+    }))
 
     // From the photo library, the camera or a file, as an attachment can be.
     // Only files were offered, so a picture had to be saved to Files first.
@@ -1873,6 +1931,7 @@ export function PeerChatScreen ({
       checks: roomChecksOf(room.moderation),
       spamRateLimit: room.moderation?.spamRateLimit || 10
     }
+    savedRoomDraftRef.current = draft
     replaceModal(() => setShowRoomInfo(false), () => setRoomDraft(draft))
   }
 
@@ -2030,7 +2089,6 @@ export function PeerChatScreen ({
 
   function createRoom () {
     void runAction(async () => {
-      await saveProfile()
       const response = await callRpc(RPC_PEERCHAT_ROOM_CREATE, {
         name: roomName,
         bio: roomBio,
@@ -2067,7 +2125,6 @@ export function PeerChatScreen ({
   // whole invite, which may say who made the room.
   async function joinRoomByKey (invite: string) {
     await runAction(async () => {
-      await saveProfile()
       const response = await callRpc(RPC_PEERCHAT_ROOM_JOIN, peerChatJoinRequest(invite))
       if (!response.ok || !response.room) {
         throw new Error(response.error || t('Unable to join PeerChat room.'))
@@ -2266,7 +2323,6 @@ export function PeerChatScreen ({
 
   function joinRoom () {
     void runAction(async () => {
-      await saveProfile()
       // A room key or a whole invite pasted in, which may say who made the
       // room.
       const response = await callRpc(RPC_PEERCHAT_ROOM_JOIN, peerChatJoinRequest(joinKey))
@@ -3430,7 +3486,7 @@ export function PeerChatScreen ({
           supportedOrientations={MODAL_ORIENTATIONS}
           animationType='fade'
           onDismiss={flushPendingModal}
-          onRequestClose={() => setRoomDraft(null)}
+          onRequestClose={closeRoomDraft}
           statusBarTranslucent
           transparent
           visible={roomDraft !== null}
@@ -3442,7 +3498,7 @@ export function PeerChatScreen ({
             <Pressable
               accessibilityLabel={t('Close edit room')}
               accessibilityRole='button'
-              onPress={() => setRoomDraft(null)}
+              onPress={closeRoomDraft}
               style={styles.roomInfoBackdrop}
             />
             <SafeAreaView
@@ -3455,7 +3511,7 @@ export function PeerChatScreen ({
                   accessibilityLabel={t('Close edit room')}
                   accessibilityRole='button'
                   hitSlop={8}
-                  onPress={() => setRoomDraft(null)}
+                  onPress={closeRoomDraft}
                   style={styles.roomInfoClose}
                 >
                   <CloseIcon width={18} height={18} color={colors.muted} />
@@ -4689,7 +4745,7 @@ export function PeerChatScreen ({
                 setSettingsPage('main')
                 return
               }
-              setShowPeerChatSettings(false)
+              closePeerChatSettings()
             }}
             statusBarTranslucent
             transparent
@@ -4702,7 +4758,7 @@ export function PeerChatScreen ({
               <Pressable
                 accessibilityLabel={t('Close PeerChat settings')}
                 accessibilityRole='button'
-                onPress={() => setShowPeerChatSettings(false)}
+                onPress={closePeerChatSettings}
                 style={styles.roomInfoBackdrop}
               />
               <SafeAreaView
@@ -4728,7 +4784,7 @@ export function PeerChatScreen ({
                     accessibilityLabel={t('Close PeerChat settings')}
                     accessibilityRole='button'
                     hitSlop={8}
-                    onPress={() => setShowPeerChatSettings(false)}
+                    onPress={closePeerChatSettings}
                     style={styles.roomInfoClose}
                   >
                     <CloseIcon width={18} height={18} color={colors.muted} />
@@ -4886,21 +4942,15 @@ export function PeerChatScreen ({
                     </View>
                   </Pressable>
                   {error && <Text accessibilityRole='alert' style={[styles.modalError, { color: colors.danger }]}>{error}</Text>}
-                  {(profile?.username !== profileName.trim() ||
-                    (profile?.bio || '') !== profileBio.trim() ||
-                    (profile?.avatar || null) !== profileAvatar ||
-                    profile?.linkPreview !== linkPreviewsEnabled) && (
-                      <Pressable
-                        accessibilityRole='button'
-                        disabled={!profileName.trim() || isBusy}
-                        onPress={() => void runAction(async () => {
-                          await saveProfile()
-                          setShowPeerChatSettings(false)
-                        })}
-                        style={[styles.profileSaveButton, { backgroundColor: colors.accent }, !profileName.trim() || isBusy ? styles.disabled : null]}
-                      >
-                        <Text style={styles.profileSaveText}>{t('Save changes')}</Text>
-                      </Pressable>
+                  {profileDraftChanged(profile, profileDraft) && (
+                    <Pressable
+                      accessibilityRole='button'
+                      disabled={!profileName.trim() || isBusy}
+                      onPress={saveSettings}
+                      style={[styles.profileSaveButton, { backgroundColor: colors.accent }, !profileName.trim() || isBusy ? styles.disabled : null]}
+                    >
+                      <Text style={styles.profileSaveText}>{t('Save changes')}</Text>
+                    </Pressable>
                   )}
                 </ScrollView>
                 )}

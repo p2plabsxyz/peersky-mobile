@@ -2981,5 +2981,7 @@
   "Symbols": "Symbole",
   "Flags": "Flagi",
   "See who reacted": "Zobacz, kto zareagował",
-  "Reacted with {emoji}": "Zareagowali: {emoji}"
+  "Reacted with {emoji}": "Zareagowali: {emoji}",
+  "Save your changes?": "Zapisać zmiany?",
+  "Discard": "Odrzuć"
 }

@@ -2809,5 +2809,7 @@
   "Symbols": "चिह्न",
   "Flags": "झंडे",
   "See who reacted": "देखें किसने रिएक्ट किया",
-  "Reacted with {emoji}": "{emoji} से रिएक्ट करने वाले"
+  "Reacted with {emoji}": "{emoji} से रिएक्ट करने वाले",
+  "Save your changes?": "बदलाव सेव करें?",
+  "Discard": "छोड़ दें"
 }

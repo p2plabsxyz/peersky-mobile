@@ -2809,5 +2809,7 @@
   "Symbols": "Symboles",
   "Flags": "Drapeaux",
   "See who reacted": "Voir qui a réagi",
-  "Reacted with {emoji}": "Ont réagi avec {emoji}"
+  "Reacted with {emoji}": "Ont réagi avec {emoji}",
+  "Save your changes?": "Enregistrer les modifications ?",
+  "Discard": "Ignorer"
 }

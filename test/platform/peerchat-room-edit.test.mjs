@@ -95,7 +95,7 @@ test('the create sheet says the room can be changed later', () => {
 // to be saved there first. It is picked like an attachment now.
 test('a chat picture comes from the photo library, the camera or a file, and only pictures are offered', async () => {
   const choose = screen.slice(screen.indexOf('function chooseAvatar ('), screen.indexOf('\n  }\n', screen.indexOf('function chooseAvatar (')))
-  assert.match(choose, /const select = \(source: UploadSource\) => void runAction\(async \(\) => \{[\s\S]{0,200}pickUploads\(\{ source, type: 'image\/\*' \}\)/)
+  assert.match(choose, /const select = \(source: UploadSource\) => void runAction\(\(\) => pictures\.run\(\{[\s\S]{0,250}pickUploads\(\{ source, type: 'image\/\*' \}\)/)
   assert.match(choose, /\{ text: t\('Photo library'\), onPress: \(\) => select\('library'\) \}/)
   assert.match(choose, /\{ text: t\('Take a photo'\), onPress: \(\) => select\('camera'\) \}/)
   assert.match(choose, /\{ text: t\('Choose file'\), onPress: \(\) => select\('files'\) \}/)
@@ -105,6 +105,10 @@ test('a chat picture comes from the photo library, the camera or a file, and onl
   for (const call of ['chooseAvatar(roomDraft.avatar, (avatar) => changeRoomDraft({ avatar }))', 'chooseAvatar(profileAvatar, setProfileAvatar)', 'chooseAvatar(roomAvatar, setRoomAvatar)']) {
     assert.ok(screen.includes(call), call)
   }
+
+  // One still on its way counts as a change, and Save waits for it.
+  assert.equal(screen.split('if (!pictures.coming() && ').length, 3)
+  assert.match(screen, /if \(!saveNext \|\| isBusy\) return\s+setSaveNext\(null\)/)
 
   const gate = await readFile(new URL('../../app/media/upload-gate.ts', import.meta.url), 'utf8')
   assert.match(gate, /pickFromPhotos\(source, multiple, \[type\]\.flat\(\)\.every\(\(value\) => typeof value === 'string' && value\.startsWith\('image\/'\)\)\)/)

@@ -2723,5 +2723,7 @@
   "Symbols": "符号",
   "Flags": "旗帜",
   "See who reacted": "查看谁回应了",
-  "Reacted with {emoji}": "用{emoji}回应的人"
+  "Reacted with {emoji}": "用{emoji}回应的人",
+  "Save your changes?": "要保存更改吗？",
+  "Discard": "放弃"
 }
