@@ -74,6 +74,13 @@
     "url": "https://github.com/muan/emojilib"
   },
   {
+    "name": "Unicode emoji data",
+    "version": "16.0",
+    "license": "Unicode-3.0",
+    "copyright": "2024 Unicode, Inc.",
+    "url": "https://www.unicode.org/Public/emoji/16.0/"
+  },
+  {
     "name": "StevenBlack/hosts",
     "license": "MIT",
     "copyright": "2023 Steven Black",

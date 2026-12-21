@@ -212,6 +212,7 @@ function noticeFor (license, holder, entry = {}) {
   if (id === 'BSD-2-CLAUSE') return template('BSD-2-Clause', copyright)
   if (id === 'BSD-3-CLAUSE') return template('BSD-3-Clause', copyright)
   if (id === 'APACHE-2.0') return template('Apache-2.0', '')
+  if (id === 'UNICODE-3.0') return template('Unicode-3.0', copyright)
   if (entry.notice) return entry.notice
   throw new Error(`No license text for ${holder} (${license})`)
 }
