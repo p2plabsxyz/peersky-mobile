@@ -742,7 +742,8 @@ describe('the phone in an AI mesh', () => {
     })
 
     // A link in the question is read on the phone first (op 'read', links.mjs)
-    // and the answer comes from its page, with no search.
+    // and the answer comes from its page, with no search when the page is
+    // all it asks about.
     it('reads a question\'s links on the phone, and answers from their pages with no search', async () => {
       const asked = []
       const searchFetch = () => async (url, options = {}) => {
@@ -793,6 +794,40 @@ describe('the phone in an AI mesh', () => {
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
+    })
+
+    // "where can i get ghis near me? <a drink's page>" was answered "The
+    // provided text does not contain information about where to purchase
+    // ghis": a page cannot say where to buy what it is. It is searched for,
+    // from the page's title, near where the person told AI Chat they live.
+    it('searches beside a linked page for what the page cannot hold, near where the person lives', async () => {
+      const web = webTable()
+      const { client } = await joined({ searchFetch: web.searchFetch })
+      const runs = engine.runs.length
+      const question = 'where can i get ghis near me? https://blog.example.com/post'
+      const started = await client.chatStart({
+        messages: [{ role: 'user', content: question }],
+        pages: [{ url: 'https://blog.example.com/post', title: 'A post', text: 'Peers talk directly, with no server.' }],
+        said: ['I live in Pune'],
+        locale: 'en-US'
+      })
+      assert.equal(started.ok, true, started.error)
+      const done = await readAll(client, started.streamId)
+      assert.deepEqual([done.search.step, done.search.searched, done.search.where], ['done', true, undefined])
+      assert.deepEqual(done.search.sources.map((source) => [source.n, source.url]), [[1, 'https://animals.example.com/fastest'], [2, 'https://birds.example.org/falcon'], [3, 'https://blog.example.com/post']])
+      // The queries are written from the page and the place, not the link.
+      const [queries, answer] = engine.runs.slice(runs)
+      assert.equal(engine.runs.length - runs, 2)
+      assert.match(queries.body.messages[0].content, /attached files/)
+      assert.match(queries.body.messages[1].content, /where can i get ghis near me\? \(The link is to "A post"\.\) \(The person is in Pune\.\)/)
+      assert.doesNotMatch(queries.body.messages[1].content, /blog\.example\.com/)
+      // The answer has the page first, numbered after the results, then the results and the question as written.
+      assert.match(answer.body.messages[0].content, /the text of the page at the link the person gave, then web search results, all numbered/)
+      assert.match(answer.body.messages[0].content, /Use the sources quietly/)
+      const last = answer.body.messages.at(-1).content
+      assert.match(last, /^Text of the linked page:\n\n\[3\] A post\nhttps:\/\/blog\.example\.com\/post\nPeers talk directly/)
+      assert.match(last, /Web search results:\n\n\[1\] About https:\/\/animals\.example\.com\/fastest/)
+      assert.ok(last.includes(`Question: ${question}`))
     })
 
     // With the globe off, the app sends autoSearch: a question that clearly
@@ -918,7 +953,7 @@ describe('the phone in an AI mesh', () => {
         assert.equal(read.search.where, true)
         assert.deepEqual(read.search.queries, ['find a pizza place near me'])
         assert.equal(engine.runs.length - runs, 1)
-        assert.match(engine.runs.at(-1).body.messages.at(-1).content, /Question: find a pizza place near me\n\n\(For maps, places and directions, recommend DuckDuckGo Maps\. List a few places from the results, each with where it is\.\)$/)
+        assert.match(engine.runs.at(-1).body.messages.at(-1).content, /Question: find a pizza place near me\n\n\(For maps, places and directions, recommend DuckDuckGo Maps\. Answer with what holds anywhere, such as which chains or kinds of places have it and how to find the nearest one, then list places from the results with where each is\.\)$/)
 
         const messages = [{ role: 'user', content: 'best cafes in Pune' }, { role: 'assistant', content: 'Here are some.' }, { role: 'user', content: 'coffee shops nearby' }]
         for (const how of [{ autoSearch: true }, { search: true }]) {
@@ -927,7 +962,7 @@ describe('the phone in an AI mesh', () => {
           const done = await readAll(client, named.streamId)
           assert.deepEqual(done.search.queries, ['coffee shops Pune'])
           assert.equal('where' in done.search, false)
-          assert.match(engine.runs.at(-1).body.messages.at(-1).content, /Question: coffee shops Pune\n\n\(List a few places in or near Pune from the results, each with its address or area\. Pune is where the person said they are\.\)$/)
+          assert.match(engine.runs.at(-1).body.messages.at(-1).content, /Question: coffee shops Pune\n\n\(List a few places in or near Pune from the results, each with where it is as they give it\. Pune is where the person said they are\.\)$/)
         }
         // A question with no such words is as it was: not searched by this small model.
         const dough = await readAll(client, (await client.chatStart({ messages: [{ role: 'user', content: 'how do I make pizza dough' }], autoSearch: true })).streamId)

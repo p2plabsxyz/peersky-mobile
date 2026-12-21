@@ -1,6 +1,7 @@
 import b4a from 'b4a'
-import { askedForPlace, askedToMake, isPublicAddress, isPublicHttpUrl, mayBeOutOfDate, messageText, smallModel, webNeed, webSearch, withToday } from '@p2plabs/peer-llm/web'
+import { askedForPlace, askedToMake, cut, isPublicAddress, isPublicHttpUrl, MAX_QUERIES, mayBeOutOfDate, messageText, parseQueries, sharesWords, smallModel, webNeed, webSearch, withToday } from '@p2plabs/peer-llm/web'
 import { asksNearby, nearbySearch } from './nearby.mjs'
+import { noResultsRules, sourceRules, withAnswerRules, withLinkedPages, withPagesAndResults } from './sources.mjs'
 
 // Whether a question asks for a picture or audio to be made: the SDK's
 // words for it, for AI Chat to answer that a text model cannot. And whether
@@ -472,6 +473,8 @@ const PLACE_TURNS = 6
 const SAYS_WHERE = /^(?:(?:and|also|ok|okay|well|so|btw)[, ]+)*(?:i|we)(?:'m| am|'re| are)? (?:in|at|near|live in|living in|stay in|staying in|based in|located in)(?![\p{L}\p{N}])/iu
 // The reply to "Which city or area are you in?": a few words, no question.
 const MAX_REPLY_WORDS = 8
+// What the person told AI Chat of themselves before, looked at for a place.
+export const MAX_SAID = 8
 
 function replies (text) {
   return !/[?？؟]/u.test(text) && text.trim().split(/\s+/).length <= MAX_REPLY_WORDS
@@ -485,19 +488,10 @@ function placeAsSaid (text, place) {
   return (/^[^,]+(?:, ?\p{Lu}[\p{L}\p{M} .'-]*){1,2}$/u.test(said) ? said : place).slice(0, 100)
 }
 
-/**
- * A question for places around the person ("a pizza place near me", "the
- * closest pharmacy", nearby.mjs), as the last turn of a chat, or the reply
- * naming where they are to the answer that asked: { place, search }, or
- * null for anything else. place: where they said they are, the last few
- * turns back ('' when they have not said: AI Chat then asks for it). search:
- * what is searched for, its words with that place for "near me". A
- * question that names its own place is not one: it is a place, and the SDK
- * searches it as one.
- * @param {object[]} messages
- * @returns {{ place: string, search: string } | null}
- */
-export function nearbyAsk (messages) {
+// A "near me" question, or the reply naming where the person is: { place, search },
+// else null (also when it names its own place). place comes from recent turns or
+// memory (said), '' if unknown, and search is the question with that place.
+export function nearbyAsk (messages, { said = [] } = {}) {
   const asked = (Array.isArray(messages) ? messages : []).filter((message) => message?.role === 'user').slice(-PLACE_TURNS).map((message) => messageText(message).slice(0, 2000).trim())
   let place = ''
   // The ask the last answer asked where for, when it had no place.
@@ -517,7 +511,10 @@ export function nearbyAsk (messages) {
     const where = (ask && !nearby && replies(text)) || SAYS_WHERE.test(text.replace(/[‘’]/g, "'")) ? askedForPlace(text, { reply: true }) : null
     if (where) place = placeAsSaid(text, String(where.place))
     if (last) {
-      if (nearby) return { place, search: nearbySearch(text, place) }
+      if (nearby) {
+        const here = place || placeSaid(said)
+        return { place: here, search: nearbySearch(text, here) }
+      }
       return where && ask ? { place, search: nearbySearch(ask, place) } : null
     }
     ask = nearby && !place ? text : ''
@@ -536,8 +533,21 @@ export function nearbyAsk (messages) {
  */
 export function nearbyNote (place) {
   return place
-    ? `List a few places in or near ${place} from the results, each with its address or area. ${place} is where the person said they are.`
-    : 'List a few places from the results, each with where it is.'
+    ? `List a few places in or near ${place} from the results, each with where it is as they give it. ${place} is where the person said they are.`
+    : 'Answer with what holds anywhere, such as which chains or kinds of places have it and how to find the nearest one, then list places from the results with where each is.'
+}
+
+// The newest of the person's own words from memory that says where they
+// are ("I live in Santa Clara"), as a place.
+function placeSaid (said) {
+  for (const text of Array.isArray(said) ? said.slice(0, MAX_SAID) : []) {
+    if (typeof text !== 'string') continue
+    const line = text.slice(0, 400).trim()
+    if (!SAYS_WHERE.test(line.replace(/[‘’]/g, "'"))) continue
+    const where = askedForPlace(line, { reply: true })
+    if (where?.place) return placeAsSaid(line, String(where.place))
+  }
+  return ''
 }
 
 // The chat with its last question in other words, the words it is
@@ -551,50 +561,145 @@ function askedAs (messages, text) {
   return list
 }
 
-/**
- * The web search before an answer: resolves with the SDK's { searched,
- * queries, sources, messages, reason, stale? }. strict: the person's globe is
- * off. small: the model is a small one (the SDK's smallModel), which knows
- * too little to say no search would help. decides: false for a model that
- * cannot say whether a question needs the web (decidesSearch): with the
- * globe off it is not asked, and the question's own words decide.
- * nearby: nearbyAsk's { search }, for a question for places around the
- * person, searched as that and answered for it, whatever the globe.
- * chatOnce(messages, { maxTokens, temperature, signal }) gives a whole short
- * reply's text. onStep hears each step, as shownStep has it.
- */
-export function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, decides = true, about = '', nearby = null, date = new Date() }) {
+function lastQuestionText (messages) {
+  return messageText([...(Array.isArray(messages) ? messages : [])].reverse().find((message) => message?.role === 'user')).trim()
+}
+
+// Each page and search asked for once in a search and its second look.
+function fetchOnce (fetchText) {
+  const asked = new Map()
+  return (url, options = {}) => {
+    const key = `${options.method || 'GET'} ${url} ${options.body || ''}`
+    if (!asked.has(key)) asked.set(key, fetchText(url, options))
+    return asked.get(key)
+  }
+}
+
+// A signal that stops with the search's own, or after ms.
+function within (signal, ms) {
+  const controller = new AbortController()
+  const stop = () => controller.abort(signal.reason)
+  const timer = setTimeout(() => controller.abort(new Error('Timed out')), ms)
+  if (signal?.aborted) stop()
+  else signal?.addEventListener?.('abort', stop, { once: true })
+  return { signal: controller.signal, done () { clearTimeout(timer); signal?.removeEventListener?.('abort', stop) } }
+}
+
+// One more look, for models that aren't small: when the pages found don't answer,
+// the model writes a better query from them and the search runs again, within
+// LOOK_AGAIN_MS, or the first search stands.
+const LOOK_AGAIN_MS = 15000
+const EXCERPT_CHARS = 240
+const LOOK_AGAIN_RULES = 'You check whether web search results answer a question. You do not answer it. If they answer it, reply with NONE. If they do not, reply with one better search query, built from the names, brands, products or places that the results and the conversation show, and nothing else.'
+
+// What each source the SDK laid out starts with, found by its heading.
+function excerpts (framed, sources) {
+  const text = lastQuestionText(framed)
+  return sources.map((source) => {
+    const head = `[${source.n}] ${source.title || source.url}\n${source.url}\n`
+    const at = text.indexOf(head)
+    const start = at < 0 ? '' : text.slice(at + head.length, at + head.length + EXCERPT_CHARS).split('\n\n[')[0]
+    return `[${source.n}] ${source.title || source.url}\n${start.replace(/\s+/g, ' ').trim()}`
+  }).join('\n\n')
+}
+
+function lookAgainMessages (sent, framed, sources) {
+  const turns = sent.filter((message) => message?.role === 'user' || message?.role === 'assistant')
+  const before = turns.slice(-5, -1).map((message) => `${message.role === 'user' ? 'Person' : 'Assistant'}: ${cut(messageText(message), 300)}`).join('\n')
+  const user = [before ? `Conversation so far:\n${before}` : '', `Question: ${cut(messageText(turns.at(-1)), 1000)}`, `Results:\n${excerpts(framed, sources)}`].filter(Boolean).join('\n\n')
+  return [{ role: 'system', content: LOOK_AGAIN_RULES }, { role: 'user', content: user }]
+}
+
+// The SDK's search (options as webSearch takes them), and for a model that
+// is not small, its second look.
+async function searchAndLook (options, chatOnce) {
+  const result = await webSearch({ ...options, chat: chatOnce })
+  if (!result.searched || result.sources.length === 0 || options.small === true) return result
+  const time = within(options.signal, LOOK_AGAIN_MS)
+  try {
+    const reply = await chatOnce(lookAgainMessages(options.messages, result.messages, result.sources), { maxTokens: 32, temperature: 0, signal: time.signal })
+    const query = parseQueries(reply, lastQuestionText(options.messages), { strict: true })[0]
+    const seen = [...options.messages.map((message) => messageText(message)), excerpts(result.messages, result.sources)].join('\n')
+    if (!query || result.queries.some((q) => q.toLowerCase() === query.toLowerCase()) || !sharesWords(query, seen)) return result
+    const queries = [query, ...result.queries].slice(0, MAX_QUERIES).join('\n')
+    const again = await webSearch({ ...options, chat: async () => queries, signal: time.signal })
+    return again.searched && again.sources.length > 0 ? again : result
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    return result
+  } finally {
+    time.done()
+  }
+}
+
+// The search's chat with AI Chat's rules for its sources (sources.mjs).
+function withRules (sent, result) {
+  if (!result.searched) return result
+  const rules = result.sources.length > 0 ? sourceRules() : noResultsRules(result.reason, result.queries[0])
+  return { ...result, messages: withAnswerRules(sent, result.messages, rules) }
+}
+
+const LINKS = /\b(?:https?:\/\/|www\.)\S+/gi
+
+// A question with read links is searched only when it asks what pages can't hold
+// (where to buy, news, reviews, prices), with queries from the pages. The pages
+// go first, then the results.
+async function searchBesidePages ({ messages, linked, chatOnce, nearby, maxChars, ...options }) {
+  const question = lastQuestionText(messages)
+  const many = linked.pages.length > 1
+  const words = [
+    question.replace(LINKS, ' ').replace(/\s+/g, ' ').trim(),
+    `(The link${many ? 's are' : ' is'} to ${linked.pages.map((page) => `"${page.title || page.url}"`).join(', ')}.)`,
+    nearby?.place ? `(The person is in ${nearby.place}.)` : ''
+  ].filter(Boolean).join(' ')
+  const sent = askedAs(messages, words)
+  const result = await searchAndLook({ ...options, messages: sent, files: true }, chatOnce)
+  if (!result.searched || result.sources.length === 0) {
+    const sources = linked.pages.map((page) => ({ n: page.n, title: page.title || page.url, url: page.url }))
+    return { searched: false, queries: [], reason: null, sources, messages: withLinkedPages(messages, linked, { maxChars }) }
+  }
+  const both = withPagesAndResults(sent, result.messages, { question, words, linked, results: result.sources, maxChars })
+  return { ...result, messages: both.messages, sources: [...result.sources, ...both.pages.map((page) => ({ n: page.n, title: page.title || page.url, url: page.url }))] }
+}
+
+// The web search before an answer: the SDK's result under AI Chat's source rules.
+// strict: globe off. small: a small model. decides: false when the model can't
+// tell if a search is needed. nearby: nearbyAsk's result. linked: the read pages.
+export async function searchTheWeb ({ messages, chatOnce, fetchText, signal, onStep, strict = false, small = false, decides = true, about = '', nearby = null, linked = null, maxChars = 16000, date = new Date() }) {
+  const base = { fetchText: fetchOnce(fetchText), signal, date, small: small === true, onStep: (step) => onStep?.(shownStep(step)) }
+  // Dated before the SDK frames it, so the rules for the answer have a
+  // system message of the chat's own to follow (withAnswerRules).
+  const dated = withToday(messages, { date })
+  if (linked?.pages?.length > 0) {
+    return searchBesidePages({ ...base, messages: dated, linked: { pages: linked.pages, unread: Array.isArray(linked.unread) ? linked.unread : [] }, chatOnce, nearby, maxChars })
+  }
   // Not left to the SDK's English words, which left "the closest pharmacy"
   // unsearched with the globe off on a small model, nor to the model's
   // queries: its words, with the place, are the query, and the answer
   // starts one model run sooner.
   if (typeof nearby?.search === 'string' && nearby.search) {
     const search = nearby.search.slice(0, 2000)
-    return webSearch({ messages: askedAs(messages, search), chat: async () => search, fetchText, signal, date, small: small === true, onStep: (step) => onStep?.(shownStep(step)) })
+    const sent = askedAs(dated, search)
+    return withRules(sent, await webSearch({ ...base, messages: sent, chat: async () => search }))
   }
   if (strict && decides === false) {
     const list = Array.isArray(messages) ? messages : []
-    const question = messageText([...list].reverse().find((message) => message?.role === 'user')).trim()
+    const question = lastQuestionText(list)
     // Only words that clearly need the web ("the weather in Tokyo today")
     // search with the globe off. Anything else is answered as it is, with
     // a line under it when the answer may be out of date.
     if (webNeed(question, { date, about }) !== 'yes') {
-      return Promise.resolve({ searched: false, queries: [], sources: [], messages: list, reason: null, ...(mayBeOutOfDate(question, { date }) ? { stale: true } : {}) })
+      return { searched: false, queries: [], sources: [], messages: list, reason: null, ...(mayBeOutOfDate(question, { date }) ? { stale: true } : {}) }
     }
   }
-  return webSearch({
-    messages,
-    chat: chatOnce,
-    fetchText,
-    signal,
-    date,
+  return withRules(dated, await searchAndLook({
+    ...base,
+    messages: dated,
     // A question the person did not send as a search: searched only when
     // it needs the web (the SDK's webNeed, then the model).
     strict,
-    small: small === true,
     // The ask this turn answers a question about ("Plan a hike trip", then
     // "Near Pune"): a reply that names a place for going out needs the web.
-    ...(about ? { about } : {}),
-    onStep: (step) => onStep?.(shownStep(step))
-  })
+    ...(about ? { about } : {})
+  }, chatOnce))
 }

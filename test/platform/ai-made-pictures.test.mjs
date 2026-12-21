@@ -238,7 +238,7 @@ describe('AI Chat keeps and shows its pictures again', () => {
     assert.match(again, /const picture: MadePicture = \{ \.\.\.kept, id: newPictureId\(\) \}/)
     assert.match(again, /void getAIChatHistory\(\)\.keepMadePicture\(chatId, \{ id: picture\.id, url: picture\.uri,/)
     // Never searched, and the backend still says when it asks for a picture.
-    assert.match(screen, /: withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :[^\n]+\n(?:\s+\/\/[^\n]*\n)+\s+\.\.\.\(fromMemory && !linked \? \{ make: true \} : \{\}\),/)
+    assert.match(screen, /: withFiles \|\| askMode === 'first' \|\| fromMemory \|\| help \? \{\} :[^\n]+\n\s+\.\.\.\(said\.length > 0 \? \{ said \} : \{\}\),\n(?:\s+\/\/[^\n]*\n)+\s+\.\.\.\(fromMemory && !linked \? \{ make: true \} : \{\}\),/)
   })
 
   test('a picture is named for the words it was made from, and saves as what it is', async () => {

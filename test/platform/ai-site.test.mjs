@@ -7,7 +7,7 @@ import {
   sitePageTitle, siteRecord, siteStaysInPreview, siteUploads, stillDocument
 } from '../../app/ai/site.mjs'
 import { RPC_HYPER_LIBRARY_UPLOAD } from '../../backend/rpc/commands.mjs'
-import { AI_MAX_REQUEST_TOKENS, AI_SUGGESTIONS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
+import { AI_MAX_REQUEST_TOKENS, AI_PRINCIPLES, AI_SUGGESTIONS, aiSystemText, buildAIChatMessages } from '../../app/ai/ai-chat.mjs'
 import { restoreAIMessages, savedAIMessage } from '../../app/ai/ai-chats.mjs'
 import { textTokens } from '../../app/ai/attachments.mjs'
 import { LANGUAGES } from '../../app/i18n/languages.mjs'
@@ -98,7 +98,7 @@ describe('a site in an AI Chat answer', () => {
     assert.equal(asksForSite(asked), true)
     assert.equal(asksForSite('what is a good news site?'), false)
     assert.ok(aiSystemText({ question: asked }).includes(SITE_RULES))
-    assert.equal(aiSystemText({ question: 'what is a good news site?' }), '')
+    assert.equal(aiSystemText({ question: 'what is a good news site?' }), AI_PRINCIPLES)
     // Never in voice mode, whose answer is read aloud.
     assert.ok(!aiSystemText({ question: asked, voice: true }).includes(SITE_RULES))
     assert.ok(!/\u2014/.test(SITE_RULES))

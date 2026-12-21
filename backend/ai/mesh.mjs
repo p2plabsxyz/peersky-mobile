@@ -991,9 +991,11 @@ export function createAIMeshClient (options = {}) {
     }
     check()
     // The pages of the links in the question, which the app read first
-    // (op 'read'): answered from them, with no search, and they are its
-    // sources. They must still fit in one request, and the
-    // model is planned for the chat with them.
+    // (op 'read'): its sources, with a web search too when it asks for what
+    // they cannot hold (search.mjs). They must still fit in one request,
+    // and the model is planned for the chat with them.
+    const linked = pictures ? { pages: [] } : (await import('./links.mjs')).cleanLinkPages(payload.pages, payload.unread)
+    const searching = payload.search === true || payload.autoSearch === true
     // What stays on the person's own devices, whatever "Use public devices
     // when mine can't" says: a chat with a picture, and one the app marks
     // private, as it does for a question with files or with lines from
@@ -1001,10 +1003,9 @@ export function createAIMeshClient (options = {}) {
     // plans and runs it on their devices alone (the SDK's public: false).
     // The app can only ask for this, never ask to be let out of it.
     const own = pictures || payload.private === true
-    const linked = pictures ? { pages: [] } : (await import('./links.mjs')).cleanLinkPages(payload.pages, payload.unread)
     if (linked.pages.length > 0) {
-      const { withLinkPages } = await import('./links.mjs')
-      linked.messages = withLinkPages(messages, linked, { maxChars: linkRoom(messages) })
+      const { withLinkedPages } = await import('./sources.mjs')
+      linked.messages = withLinkedPages(messages, linked, { maxChars: linkRoom(messages) })
       if (b4a.byteLength(JSON.stringify(linked.messages)) > MAX_CHAT_BYTES - REQUEST_ROOM) throw aiError('ERR_TOO_LARGE', 'This chat is too long')
     }
     const plan = await planChat(running, ref, linked.messages || messages, auto, own)
@@ -1044,14 +1045,15 @@ export function createAIMeshClient (options = {}) {
     let nearby = null
     if (pictures) {
       pump(running, stream, noted(request, note))
-    } else if (linked.pages.length > 0) {
-      stream.setSearch({ step: 'done', searched: false, reason: null, queries: [], sources: linked.pages.map((p) => ({ n: p.n, title: p.title || p.url, url: p.url })) })
-      pump(running, stream, noted({ ...request, body: { ...request.body, messages: linked.messages } }, note))
-    } else if (payload.search === true || payload.autoSearch === true) {
+    } else if (linked.pages.length > 0 || searching) {
       const web = await import('./search.mjs')
-      nearby = web.nearbyAsk(messages)
+      // What the person told AI Chat of themselves before, from memory: a
+      // place there counts for "near me" when the chat names none.
+      nearby = web.nearbyAsk(messages, { said: payload.said })
       const said = nearby ? [note, web.nearbyNote(nearby.place)].filter(Boolean).join(' ') : note
-      if (payload.search === true) {
+      if (linked.pages.length > 0) {
+        searchFirst(running, stream, request, locale, { linked, maxChars: linkRoom(messages), note: said, nearby, small: await smallModelFor(plan.model) })
+      } else if (payload.search === true) {
         stream.setSearch({ step: 'queries' })
         // A small model knows too little to say no search would help.
         searchFirst(running, stream, request, locale, { about, note: said, nearby, small: await smallModelFor(plan.model) })
@@ -1084,10 +1086,11 @@ export function createAIMeshClient (options = {}) {
   // search; P2PMD and window.llm never do, so no page can make the phone
   // open web pages. The queries and the page requests are all that leave:
   // the question and the answer stay with the person's own model.
-  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true, nearby = null } = {}) {
+  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true, nearby = null, linked = null, maxChars } = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
-    let began = !strict
+    // Nor does it for linked pages, which are the sources either way.
+    let began = !strict && !linked
     // The search's own question to the model ended on devices short of
     // memory: the answer would wait on them all over again.
     let short = null
@@ -1113,6 +1116,8 @@ export function createAIMeshClient (options = {}) {
         decides,
         about,
         nearby,
+        linked,
+        maxChars,
         onStep: (step) => {
           if (!began && step.step !== 'searching') return
           began = true
@@ -1130,7 +1135,7 @@ export function createAIMeshClient (options = {}) {
     }
     // where: the search was for places around the person, who has not said
     // where they are: AI Chat asks for their city or area under the answer.
-    if (began) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources, ...(nearby && !nearby.place && result.searched === true && { where: true }) })
+    if (began || linked) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources, ...(nearby && !nearby.place && result.searched === true && { where: true }) })
     // Not searched with the globe off, though the answer may be out of date
     // without the web: the app says so under it, and leaves the globe off.
     else if (result.stale === true) stream.setSearch({ step: 'done', searched: false, stale: true, reason: null, queries: [], sources: [] })

@@ -306,6 +306,27 @@ export function aiSaidOfSelf (entries, question) {
   return out
 }
 
+// What the person said of themselves lately, at most this many.
+export const SAID_LATELY = 8
+
+// What the person said of themselves on this phone, newest first, each once.
+// Where they live is "near me" when a chat names no place (nearbyAsk).
+export function aiSaidLately (entries) {
+  if (!Array.isArray(entries)) return []
+  const seen = new Set()
+  const out = []
+  for (const entry of entries.slice().reverse()) {
+    if (entry?.device || !saysOfSelf(entry)) continue
+    const line = entry.content.replace(/\s+/g, ' ').trim()
+    const key = line.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(line)
+    if (out.length === SAID_LATELY) break
+  }
+  return out
+}
+
 /**
  * Whether a question asks about the person's own past in PeerSky: what
  * came last ("what did I write last in P2PMD?"), what was said before, or
@@ -1046,6 +1067,14 @@ export function createAIMemory (call) {
     async said (question) {
       try {
         return aiSaidOfSelf(await load(), question)
+      } catch {
+        return []
+      }
+    },
+    // What they said of themselves lately (aiSaidLately).
+    async saidLately () {
+      try {
+        return aiSaidLately(await load())
       } catch {
         return []
       }

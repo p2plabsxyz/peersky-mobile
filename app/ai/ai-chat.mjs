@@ -978,6 +978,25 @@ export function aiNeedsDetails (question) {
   return PERSONAL.test(text)
 }
 
+// How AI Chat answers, first in its system message, word for word as PeerSky
+// Desktop has it: no hedged openers or restated questions, typos read as meant.
+export const AI_ANSWER_RULES = Object.freeze([
+  'People type fast: read typos, missing words and slang as what they meant, and answer that without correcting or commenting on how they wrote it.',
+  'Answer every message they sent since your last answer.',
+  'Start with the answer itself, in a full sentence, with no preamble.',
+  'Be direct and confident where the facts support it. Never open with a hedge such as "I\'m not sure", "It seems" or "I think".',
+  'When something is really uncertain, say exactly what, in a few words, after the answer.',
+  'Ask a short question instead of answering only when the message could mean two things that need different answers. Otherwise never end with a question or an offer.',
+  'Fit the length to the question: brief for a simple one, steps or detail when it needs them.',
+  'Never make up facts, links or numbers.'
+])
+const AI_ABOUT = "You are PeerSky's AI assistant, in PeerSky, a local-first, peer-to-peer browser made by P2P Labs. Never help with harmful, illegal or privacy-violating activities."
+const asList = (rules) => rules.map((rule) => `- ${rule}`).join('\n')
+export const AI_PRINCIPLES = `${AI_ABOUT}\n\n${asList(AI_ANSWER_RULES)}`
+// Asking first (AI_ASK_FIRST), only how to read the message: the rest is
+// for an answer.
+export const AI_READ_FOR_MEANING = `${AI_ABOUT}\n\n${asList(AI_ANSWER_RULES.slice(0, 1))}`
+
 // What the model is told for such an ask (the desktop's words), and for the
 // turn after it, so it answers and does not ask again.
 export const AI_ASK_FIRST = 'The person has not said what you need to know to answer this well. Reply with one short, friendly question asking for it (for example where they are, when, how many people, their budget, or their level or taste), and nothing else. Do not answer yet.'
@@ -1233,20 +1252,15 @@ export function aiRetryWithoutMemory (reply, { files = 0, memory = '', fromMemor
   return publicMesh === true && files === 0 && !keptOwn(history) && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
 }
 
-/**
- * What goes before a chat as its one system message: the note for voice
- * mode (voice), the facts about privacy for a question about it and the
- * steps for a question asking to do something in the browser (by the
- * question), the note for a personal ask (ask: 'first' or 'answer'), what
- * memory keeps, then for a question about PeerSky the parts of its own help
- * that answer it (help, peersky-help.mjs aiPeerskyHelp). Where answers point
- * people goes after the question (aiAnswerNote).
- */
+// A chat's one system message: how AI Chat answers (or only how to read a
+// message when it asks first), notes by voice, question and ask, what memory
+// keeps, and PeerSky's own help for questions about it (aiPeerskyHelp).
 export function aiSystemText ({ ask = '', memory = '', voice = false, question = '', publicMesh = false, help = '' } = {}) {
   const note = ask === 'first' ? AI_ASK_FIRST : ask === 'answer' ? AI_ANSWER_NOW : ''
   const action = aiAsksAction(question)
   const privacy = aiAsksPrivacy(question) ? [AI_PRIVACY, publicMesh === true ? AI_PRIVACY_PUBLIC : ''].filter(Boolean).join(' ') : ''
   return [
+    ask === 'first' ? AI_READ_FOR_MEANING : AI_PRINCIPLES,
     voice === true ? (action ? AI_VOICE_ACTIONS : AI_VOICE) : '',
     privacy,
     // The steps from PeerSky's own help say what to tap, so the general

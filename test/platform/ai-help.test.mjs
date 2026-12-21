@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
-import { aiSystemText } from '../../app/ai/ai-chat.mjs'
+import { AI_PRINCIPLES, aiSystemText } from '../../app/ai/ai-chat.mjs'
 import { AI_HELP_INTRO, PEERSKY_HELP, aiAsksToSearch, aiPeerskyHelp, helpTerms, searchPeerskyHelp } from '../../app/ai/peersky-help.mjs'
 
 // AI Chat answers questions about PeerSky from PeerSky's own help, with this
@@ -116,7 +116,7 @@ describe('PeerSky help on the phone: what it answers', () => {
 describe('PeerSky help on the phone: in the chat', () => {
   test('goes in the system message, after memory, and the general actions note stays out of its way', () => {
     const help = aiPeerskyHelp('how do i create a group in peerchat?')
-    assert.equal(aiSystemText({ memory: 'Likes tea.', help }), `Likes tea.\n\n${help}`)
+    assert.equal(aiSystemText({ memory: 'Likes tea.', help }), `${AI_PRINCIPLES}\n\nLikes tea.\n\n${help}`)
     assert.equal(aiSystemText({ question: 'open settings and turn on dark mode', help: 'x' }).includes("You can't press buttons"), false)
   })
 

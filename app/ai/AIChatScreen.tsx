@@ -1112,6 +1112,10 @@ export function AIChatScreen ({
         if (alone) messages.push(turn)
         else messages[messages.length - 1] = turn
       }
+      // Where the person said they live, among what they told AI Chat
+      // before, counts for "near me" when the chat names no place.
+      const said = keep && (linked || (!withFiles && askMode !== 'first' && !fromMemory && !help)) ? await getAIMemory().saidLately() : []
+      if (run.stopped) return
       // own: the chat stays on the person's own devices, never the public
       // mesh (the backend's chatStart).
       const start = (system: string, own: boolean) => call(RPC_AI_CHAT_START, {
@@ -1123,15 +1127,17 @@ export function AIChatScreen ({
         // Pages are asked for in the language PeerSky shows. A question with
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
-        // The pages of its links: answered from them, with no search.
+        // The pages of its links: answered from them, and searched too when
+        // it asks for what they cannot hold ("where can I get this?").
         // A reply to AI Chat's own question ("at home, 20 minutes a day") is
         // a few words about the person: searched as it is, a small model
         // listed the pages found in place of the plan asked for. With the
         // globe on too it is searched only when it clearly needs the web,
         // as a place to go does.
         ...(linked
-          ? { pages: linked.pages, unread: linked.unread }
+          ? { pages: linked.pages, unread: linked.unread, locale: getLanguage() }
           : withFiles || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        ...(said.length > 0 ? { said } : {}),
         // One about the past is never searched, and still makes a picture
         // when it asks for one ("draw the lighthouse picture again").
         ...(fromMemory && !linked ? { make: true } : {}),
