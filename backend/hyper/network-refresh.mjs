@@ -1,6 +1,10 @@
 export const DEFAULT_HYPER_NETWORK_REFRESH_TIMEOUT_MS = 3000
 
 const refreshes = new WeakMap()
+// Swarms a restart is suspending, which nothing else resumes before that ends,
+// and swarms it is resuming.
+const suspends = new WeakMap()
+const resuming = new WeakSet()
 
 export function refreshHyperRuntimeNetwork (
   runtime,
@@ -21,8 +25,9 @@ export function refreshHyperRuntimeNetwork (
 
 async function runRefresh (runtime, timeoutMs) {
   let discoveries = []
+  const resumes = typeof runtime.resume === 'function' && !suspends.has(runtime.swarm)
   const refresh = async () => {
-    if (typeof runtime.resume === 'function') {
+    if (resumes) {
       await Promise.resolve().then(() => runtime.resume()).catch(() => {})
     }
 
@@ -36,7 +41,7 @@ async function runRefresh (runtime, timeoutMs) {
 
   const result = await settleWithin(refresh(), timeoutMs)
   return {
-    resumed: typeof runtime.resume === 'function',
+    resumed: resumes,
     discoveries: discoveries.length,
     timedOut: result.timedOut
   }
@@ -44,18 +49,20 @@ async function runRefresh (runtime, timeoutMs) {
 
 // iOS stops an app a little while after it leaves the screen, and while it is
 // stopped it can take the app's sockets back. The swarm then wakes up with
-// nothing to send or hear on: the DHT cannot ask anyone, nobody can reach the
-// phone, and resume() did nothing because the swarm was never suspended. So
-// after the phone slept, every PeerChat peer showed as offline until PeerSky
-// was restarted. A restart here is what PeerSky's own start does to the
-// network: the swarms are suspended, which closes their connections and their
+// nothing to send or hear on, and resume() does nothing to a swarm that was
+// never suspended. So the network is started over the way PeerSky's own start
+// does it: the swarms are suspended, which closes their connections and their
 // sockets, and resumed on new sockets, which announces and looks up every
 // topic again. The store is left alone.
 export const DEFAULT_HYPER_NETWORK_RESTART_TIMEOUT_MS = 10000
+export const HYPER_SWARM_SUSPEND_GIVE_UP_MS = 60000
 
 export async function restartHyperRuntimeNetwork (
   runtime,
-  { timeoutMs = DEFAULT_HYPER_NETWORK_RESTART_TIMEOUT_MS } = {}
+  {
+    timeoutMs = DEFAULT_HYPER_NETWORK_RESTART_TIMEOUT_MS,
+    giveUpMs = HYPER_SWARM_SUSPEND_GIVE_UP_MS
+  } = {}
 ) {
   // The internet swarm, and the local network's (hyperdht-mdns) when it has one.
   const swarms = [runtime?.swarm, runtime?.localSwarm].filter((swarm, index, all) => (
@@ -67,25 +74,55 @@ export async function restartHyperRuntimeNetwork (
   ))
   if (swarms.length === 0) return { restarted: 0, timedOut: false }
 
-  // A connection that never says it closed must not hold the rest up: once
-  // suspend has begun, resume can follow.
+  // A slow suspend goes on after the restart returns, and its swarm is
+  // resumed once it ends.
   const limit = Math.max(1, Math.min(Number(timeoutMs) || DEFAULT_HYPER_NETWORK_RESTART_TIMEOUT_MS, 30000))
-  const suspended = await settleWithin(Promise.allSettled(swarms.map((swarm) => (
-    Promise.resolve().then(() => swarm.suspend())
-  ))), limit)
+  const giveUp = Math.max(limit, Number(giveUpMs) || HYPER_SWARM_SUSPEND_GIVE_UP_MS)
   let restarted = 0
-  for (const swarm of swarms) {
-    if (swarm.destroyed) continue
-    try {
-      await swarm.resume()
-      restarted++
-    } catch (error) {
-      // The local network one says so when its address changed or went:
-      // followNetworkChange makes it again.
-      console.warn('[hyper] Could not resume networking after sleep:', error?.message || error)
-    }
+  const restarts = swarms.map((swarm) => restartSwarm(swarm, giveUp).then((resumed) => {
+    if (resumed) restarted++
+  }))
+  const { timedOut } = await settleWithin(Promise.all(restarts), limit)
+  return { restarted, timedOut }
+}
+
+// hyperswarm takes the DHT down at the end of its suspend, so a swarm resumed
+// before that ends stays offline. One whose suspend hangs is resumed after
+// giveUpMs, and started over if that suspend ends later.
+async function restartSwarm (swarm, giveUpMs) {
+  if (swarm.destroyed) return false
+  const suspended = suspendSwarm(swarm)
+  const { timedOut } = await settleWithin(suspended, giveUpMs)
+  if (timedOut) suspended.then(() => restartSwarm(swarm, giveUpMs))
+  return resumeSwarm(swarm)
+}
+
+// hyperswarm returns at once from a second suspend, so a second restart
+// waits for the first one's instead.
+function suspendSwarm (swarm) {
+  if (!suspends.has(swarm)) {
+    suspends.set(swarm, Promise.resolve()
+      .then(() => swarm.suspend())
+      .catch(() => {})
+      .finally(() => suspends.delete(swarm)))
   }
-  return { restarted, timedOut: suspended.timedOut }
+  return suspends.get(swarm)
+}
+
+async function resumeSwarm (swarm) {
+  if (swarm.destroyed) return false
+  resuming.add(swarm)
+  try {
+    await swarm.resume()
+    return true
+  } catch (error) {
+    // The local network one says so when its address changed or went:
+    // followNetworkChange makes it again.
+    console.warn('[hyper] Could not resume networking after sleep:', error?.message || error)
+    return false
+  } finally {
+    resuming.delete(swarm)
+  }
 }
 
 /**
@@ -101,7 +138,8 @@ export function watchHyperRuntimeWake (runtime, restart) {
   if (!dht || typeof dht.on !== 'function' || typeof restart !== 'function') return () => {}
   let running = null
   const onwakeup = () => {
-    if (running || runtime.swarm?.destroyed) return
+    const swarm = runtime.swarm
+    if (running || swarm?.destroyed || suspends.has(swarm) || resuming.has(swarm)) return
     running = Promise.resolve()
       .then(() => restart())
       .catch((error) => console.warn('[hyper] Could not restart networking after sleep:', error?.message || error))

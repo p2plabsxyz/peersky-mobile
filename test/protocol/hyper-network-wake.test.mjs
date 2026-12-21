@@ -45,17 +45,65 @@ test('a restart suspends the internet and local network swarms, then resumes the
   assert.deepEqual(events, ['internet suspend', 'lan suspend', 'internet resume', 'lan resume'])
 })
 
-test('a restart is not held up by a suspend that never ends, nor stopped by a resume that fails', async (t) => {
+test('a swarm is resumed once its suspend ends, or after giving up on one that never does', async (t) => {
   const events = []
   const warn = t.mock.method(console, 'warn', () => {})
   const runtime = {
     swarm: fakeSwarm(events, 'internet', { hang: true }),
     localSwarm: fakeSwarm(events, 'lan', { failResume: new Error('The LAN interface changed') })
   }
-  const result = await restartHyperRuntimeNetwork(runtime, { timeoutMs: 20 })
-  assert.deepEqual(result, { restarted: 1, timedOut: true })
-  assert.deepEqual(events, ['internet suspend', 'lan suspend', 'internet resume', 'lan resume'])
+  const result = await restartHyperRuntimeNetwork(runtime, { timeoutMs: 20, giveUpMs: 200 })
+  assert.deepEqual(result, { restarted: 0, timedOut: true })
+  assert.deepEqual(events, ['internet suspend', 'lan suspend', 'lan resume'])
   assert.equal(warn.mock.callCount(), 1)
+  await wait(300)
+  assert.deepEqual(events, ['internet suspend', 'lan suspend', 'lan resume', 'internet resume'])
+})
+
+test('a second restart, and a refresh, wait for the suspend under way', async () => {
+  const events = []
+  let release
+  const swarm = {
+    destroyed: false,
+    suspend: () => {
+      events.push('suspend')
+      return new Promise((resolve) => { release = resolve })
+    },
+    resume: async () => { events.push('resume') }
+  }
+  const runtime = { swarm, resume: () => swarm.resume() }
+  const first = restartHyperRuntimeNetwork(runtime, { timeoutMs: 10 })
+  const second = restartHyperRuntimeNetwork(runtime, { timeoutMs: 10 })
+  assert.equal((await refreshHyperRuntimeNetwork(runtime)).resumed, false)
+  assert.deepEqual(await first, { restarted: 0, timedOut: true })
+  assert.deepEqual(await second, { restarted: 0, timedOut: true })
+  assert.deepEqual(events, ['suspend'])
+  release()
+  await wait(10)
+  assert.deepEqual(events, ['suspend', 'resume', 'resume'])
+})
+
+test('the wakeup a late resume makes starts no other restart', async () => {
+  const dht = new EventEmitter()
+  let release
+  const swarm = {
+    dht,
+    destroyed: false,
+    suspend: () => new Promise((resolve) => { release = resolve }),
+    resume: async () => { dht.emit('wakeup') }
+  }
+  const runtime = { swarm }
+  let restarts = 0
+  const stop = watchHyperRuntimeWake(runtime, () => {
+    restarts++
+    return restartHyperRuntimeNetwork(runtime, { timeoutMs: 10 })
+  })
+  dht.emit('wakeup')
+  await wait(50)
+  release()
+  await wait(10)
+  stop()
+  assert.equal(restarts, 1)
 })
 
 test('a restart leaves alone a swarm that is gone, and a runtime without one', async () => {
@@ -179,6 +227,78 @@ test('a swarm whose sockets died finds its peer again only once restarted', { ti
   assert.deepEqual(restarted, [{ restarted: 1, timedOut: false }])
   assert.notEqual(phone.dht.io.serverSocket, dead, 'on new sockets')
 })
+
+// After a night asleep a phone's suspend can take longer than the restart
+// waits: its discoveries unannounce over sockets that went dead. Resumed
+// before that ended, the swarm was turned off again by the rest of it, which
+// takes the DHT down last, and nothing turned it back on.
+test('a swarm whose suspend outlasts the limit is resumed once it ends, and stays on', { timeout: 60_000 }, async (t) => {
+  const { desk, phone } = await connectedSwarms(t)
+  slowUnannounceOnce(phone, 1500)
+  const runtime = { swarm: phone, resume: () => phone.resume() }
+
+  const result = await restartHyperRuntimeNetwork(runtime, { timeoutMs: 100 })
+  assert.deepEqual(result, { restarted: 0, timedOut: true })
+  // A page's fetch refreshes the network meanwhile, which resumed it early too.
+  await refreshHyperRuntimeNetwork(runtime)
+  assert.equal(phone.suspended, true, 'not resumed while its suspend goes on')
+
+  await until(() => !phone.suspended && phone.connections.size === 1 && desk.connections.size === 1, 15_000)
+  await wait(2000)
+  assert.equal(phone.dht.suspended, false, 'the network is still on')
+  assert.equal(phone.connections.size, 1)
+})
+
+test('a suspend given up on is followed by another restart once it ends', { timeout: 60_000 }, async (t) => {
+  const { desk, phone } = await connectedSwarms(t)
+  slowUnannounceOnce(phone, 1500)
+  const runtime = { swarm: phone }
+
+  const dht = []
+  phone.dht.on('suspend', () => dht.push('suspend'))
+  phone.dht.on('resume', () => dht.push('resume'))
+
+  const result = await restartHyperRuntimeNetwork(runtime, { timeoutMs: 100, giveUpMs: 300 })
+  assert.deepEqual(result, { restarted: 0, timedOut: true })
+  await until(() => !phone.suspended)
+  assert.deepEqual(dht, [], 'resumed before its DHT went down')
+  await until(() => !phone.suspended && phone.connections.size === 1 && desk.connections.size === 1 && dht.length === 2, 15_000)
+  await wait(2000)
+  assert.deepEqual(dht, ['suspend', 'resume'], 'turned off by the late suspend, and on again')
+  assert.equal(phone.dht.suspended, false)
+  assert.equal(phone.connections.size, 1)
+})
+
+async function connectedSwarms (t) {
+  const Hyperswarm = require('hyperswarm')
+  const createTestnet = require('hyperdht/testnet')
+  const crypto = require('hypercore-crypto')
+  const testnet = await createTestnet(8, { host: '127.0.0.1' })
+  const topic = crypto.randomBytes(32)
+  const desk = new Hyperswarm({ bootstrap: testnet.bootstrap })
+  const phone = new Hyperswarm({ bootstrap: testnet.bootstrap })
+  t.after(async () => {
+    await desk.destroy()
+    await phone.destroy()
+    await testnet.destroy()
+  })
+  for (const swarm of [desk, phone]) swarm.on('connection', (connection) => connection.on('error', () => {}))
+  desk.join(topic)
+  await desk.flush()
+  phone.join(topic)
+  await phone.flush()
+  await until(() => phone.connections.size === 1 && desk.connections.size === 1)
+  return { desk, phone }
+}
+
+function slowUnannounceOnce (swarm, ms) {
+  const unannounce = swarm.dht.unannounce.bind(swarm.dht)
+  swarm.dht.unannounce = async (...args) => {
+    swarm.dht.unannounce = unannounce
+    await wait(ms)
+    return unannounce(...args)
+  }
+}
 
 async function until (check, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs
