@@ -37,3 +37,12 @@ test('holding a picture, video or file opens the message actions', async () => {
   assert.match(screen, /const holdMessage = \(\) => \{\s+tapFeedback\(\)\s+showMessageActions\(item\)\s+\}/)
   assert.match(screen, /onShowActions=\{holdMessage\}/)
 })
+
+// The chat's own picture sits beside its name at the top, as in the list.
+test('a chat shows its picture beside its name', async () => {
+  const screen = await read('app/peerchat/PeerChatScreen.tsx')
+  const start = screen.indexOf('onPress={openHeaderDetails}')
+  const header = screen.slice(start, screen.indexOf('{formatRoomConnection(activeRoom)}', start))
+  assert.match(header, /activeRoom\.avatar\s+\? <Image source=\{\{ uri: activeRoom\.avatar \}\} style=\{styles\.headerAvatar\} \/>/)
+  assert.match(header, /getRoomInitials\(activeRoom\.name\)/)
+})

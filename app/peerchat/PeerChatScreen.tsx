@@ -3142,12 +3142,22 @@ export function PeerChatScreen ({
             onPress={openHeaderDetails}
             style={({ pressed }) => [styles.chatHeaderCopy, pressed ? styles.pressed : null]}
           >
-            <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>{activeRoom.name}</Text>
-            <View style={styles.connectionRow}>
-              {headerDot && <View style={[styles.connectionDot, { backgroundColor: headerDot }]} />}
-              <Text numberOfLines={1} style={[styles.connectionText, { color: colors.muted }]}>
-                {formatRoomConnection(activeRoom)}
-              </Text>
+            {/* The group's or the person's picture, as in the chat list. */}
+            {activeRoom.avatar
+              ? <Image source={{ uri: activeRoom.avatar }} style={styles.headerAvatar} />
+              : (
+                <View style={[styles.headerAvatar, styles.profileAvatarFallback, { backgroundColor: colors.accentSoft }]}>
+                  <Text style={[styles.headerAvatarText, { color: colors.accent }]}>{getRoomInitials(activeRoom.name)}</Text>
+                </View>
+                )}
+            <View style={styles.chatHeaderText}>
+              <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>{activeRoom.name}</Text>
+              <View style={styles.connectionRow}>
+                {headerDot && <View style={[styles.connectionDot, { backgroundColor: headerDot }]} />}
+                <Text numberOfLines={1} style={[styles.connectionText, { color: colors.muted }]}>
+                  {formatRoomConnection(activeRoom)}
+                </Text>
+              </View>
             </View>
           </Pressable>
           <Pressable
@@ -6489,7 +6499,8 @@ const styles = StyleSheet.create({
   emptyHelper: { textAlign: 'center' },
   chatHeader: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
   listBar: { borderBottomWidth: 0 },
-  chatHeaderCopy: { flex: 1, gap: 2, justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 },
+  chatHeaderCopy: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, minHeight: 44, paddingHorizontal: 6 },
+  chatHeaderText: { flex: 1, gap: 2, justifyContent: 'center' },
   roomInfoModalRoot: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
   roomInfoBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.56)' },
   roomInfoPanel: { alignSelf: 'center', borderRadius: 16, elevation: 12, maxHeight: '82%', maxWidth: 440, overflow: 'hidden', width: '100%' },
