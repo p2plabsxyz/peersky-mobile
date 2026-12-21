@@ -404,6 +404,7 @@ export class PeerChatService {
     this.moderator = createPeerChatModerator()
     this.feeds = new Map()
     this.feedListeners = new Map()
+    this.feedReopens = new Map()
     this.pendingJoins = new Map()
     this.roomStorageBytes = new Map()
     this.totalStoredBytes = 0
@@ -1648,6 +1649,35 @@ export class PeerChatService {
     return true
   }
 
+  // A room's log, opened again if it closed. hypercore closes every session of a
+  // log it sees two versions of (a second phone restored from this one's backup
+  // writing the same room), and the room showed and kept nothing until restart.
+  async liveFeed (roomKey) {
+    const feed = this.feeds.get(roomKey)
+    if (!feed || isOpenFeed(feed)) return feed || null
+    let reopening = this.feedReopens.get(roomKey)
+    if (!reopening) {
+      reopening = this.reopenFeed(roomKey, feed).finally(() => this.feedReopens.delete(roomKey))
+      this.feedReopens.set(roomKey, reopening)
+    }
+    await reopening
+    const reopened = this.feeds.get(roomKey)
+    return isOpenFeed(reopened) ? reopened : null
+  }
+
+  async reopenFeed (roomKey, closed) {
+    if (this.closed || this.feeds.get(roomKey) !== closed) return
+    console.warn('[peerchat] A room log closed, opening it again')
+    await this.releaseFeed(roomKey)
+    try {
+      await this.openRoomFeed(roomKey)
+    } catch (error) {
+      // Tried again at its next use.
+      if (!this.closed && !this.feeds.has(roomKey)) this.feeds.set(roomKey, closed)
+      console.warn('[peerchat] Could not open a room log again:', error?.message || error)
+    }
+  }
+
   // A room's log, ready. One kept under its old name, the room key, by an
   // earlier build moves to its new one first (room-log.mjs). A move that
   // fails leaves the old log as it was, open as before for this run, and is
@@ -2523,7 +2553,7 @@ export class PeerChatService {
     if (!(await this.takeMessageId(roomKey, entry.id, via))) return
     if (via === 'pass' && !this.consumeAuthorRate(roomKey, authorId)) return
     if (signed) Object.assign(entry, { ak: message.ak, h: message.h, as: message.as })
-    await this.appendEntry(roomKey, entry)
+    await this.keepIncoming(roomKey, entry)
     if (signed && via !== 'sync') this.passOn(roomKey, entry, peer)
   }
 
@@ -2607,9 +2637,19 @@ export class PeerChatService {
       ts,
       ...(signed && { ak: message.ak, h: message.h, as: message.as })
     }
-    await this.appendEntry(roomKey, entry)
+    await this.keepIncoming(roomKey, entry)
     if (this.directChatBack(room, authorId, ts)) this.bumpVersion()
     if (signed && via !== 'sync') this.passOn(roomKey, entry, peer)
+  }
+
+  // One that could not be kept is taken when somebody passes it on again.
+  async keepIncoming (roomKey, entry) {
+    try {
+      await this.appendEntry(roomKey, entry)
+    } catch (error) {
+      this.seenIds.get(roomKey)?.delete(entry.id)
+      throw error
+    }
   }
 
   // A signed message or reaction, sent on once to everyone else here who
@@ -3398,7 +3438,7 @@ export class PeerChatService {
     let mentions = 0
     for (const roomKey of [...this.rooms.keys()]) {
       if (this.finalRoomKey(roomKey) !== shown) continue
-      const feed = this.feeds.get(roomKey)
+      const feed = await this.liveFeed(roomKey)
       if (!feed) continue
       const first = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
       for (let index = feed.length - 1; index >= first; index -= 1) {
@@ -4677,7 +4717,9 @@ export class PeerChatService {
   }
 
   async syncHistoryToPeer (peer, roomKey) {
-    const feed = this.feeds.get(roomKey)
+    // No wait while it is open, so the history goes with the join.
+    const open = this.feeds.get(roomKey)
+    const feed = isOpenFeed(open) ? open : await this.liveFeed(roomKey)
     if (!feed || peer.connection.destroyed) return false
     // Out of the room is out of its history too.
     if (this.isPeerRemovedFromRoom(roomKey, peer)) return false
@@ -4757,7 +4799,7 @@ export class PeerChatService {
   }
 
   async appendEntry (roomKey, entry) {
-    const feed = this.feeds.get(roomKey)
+    const feed = await this.liveFeed(roomKey)
     if (!feed) throw new Error('PeerChat room is not ready.')
     const entryBytes = getPeerChatMessageByteLength(JSON.stringify(entry))
     await this.makeRoomSpace(roomKey, feed, entryBytes)
@@ -4833,7 +4875,7 @@ export class PeerChatService {
 
   async updateLastMessage (roomKey, suppliedEntry = null, shown = roomKey) {
     const room = this.rooms.get(shown)
-    const feed = this.feeds.get(roomKey)
+    const feed = await this.liveFeed(roomKey)
     if (!room || !feed || feed.length === 0) return
     if (suppliedEntry && this.isPeerBlocked(suppliedEntry.sender)) return
     if (suppliedEntry?.type === 'reaction' && !this.reactionShows(roomKey, suppliedEntry)) return
@@ -4903,7 +4945,7 @@ export class PeerChatService {
   }
 
   async readMessages (roomKey, { limit } = {}) {
-    const feed = this.feeds.get(roomKey)
+    const feed = await this.liveFeed(roomKey)
     if (!feed) return { messages: [], hasOlder: false }
     const wanted = Number.isSafeInteger(limit)
       ? Math.min(MAX_HISTORY_MESSAGES, Math.max(MAX_RETURNED_MESSAGES, limit))
@@ -4917,7 +4959,7 @@ export class PeerChatService {
     let budget = wanted * ENTRIES_PER_RETURNED_MESSAGE
     let hasOlder = false
     for (const key of [roomKey, ...this.roomsBefore(roomKey).reverse()]) {
-      const source = this.feeds.get(key)
+      const source = await this.liveFeed(key)
       if (!source) continue
       const stored = source.length - this.feedStart(source)
       if (budget <= 0) {
@@ -4934,7 +4976,7 @@ export class PeerChatService {
     // chat is, and the newest of all of them kept.
     const merged = this.mergedRooms(roomKey)
     for (const key of merged) {
-      const source = this.feeds.get(key)
+      const source = await this.liveFeed(key)
       if (!source) continue
       const stored = source.length - this.feedStart(source)
       const take = Math.min(stored, wanted * ENTRIES_PER_RETURNED_MESSAGE)
@@ -5068,7 +5110,7 @@ export class PeerChatService {
   // A feed's newest messages as text, oldest first, opened once and added to
   // as the feed grows. Reactions and notices are left out.
   async searchTextsFor (feedKey) {
-    const feed = this.feeds.get(feedKey)
+    const feed = await this.liveFeed(feedKey)
     if (!feed) return []
     const floor = Math.max(this.feedStart(feed), feed.length - MAX_PEERCHAT_SEARCHED_ENTRIES)
     let kept = this.searchTexts.get(feedKey)
@@ -6118,7 +6160,7 @@ export class PeerChatService {
   }
 
   async loadOlderIds (roomKey) {
-    const feed = this.feeds.get(roomKey)
+    const feed = await this.liveFeed(roomKey)
     const from = this.seenFrom.get(roomKey)
     if (!feed || !Number.isSafeInteger(from)) return
     const floor = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
@@ -6465,6 +6507,10 @@ function changeTag (value) {
 // The address an attachment is stored under, as opaqueAttachmentPath makes it.
 function isAttachmentAddress (value) {
   return typeof value === 'string' && /^hyper:\/\/[^/\s]+\/\d+-[0-9a-f]{16}\.bin$/i.test(value)
+}
+
+function isOpenFeed (feed) {
+  return Boolean(feed) && !feed.closing && !feed.closed
 }
 
 function isMessageId (id) {
