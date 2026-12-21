@@ -70,6 +70,9 @@ describe('a site in an AI Chat answer', () => {
     }
     assert.match(await publishSiteToHyper(call, site, 'Daily Suvichar'), /^hyper:\/\/abc\/daily-suvichar-[0-9a-z]+\/$/)
     assert.deepEqual(sent, [[RPC_HYPER_LIBRARY_UPLOAD, 'daily-suvichar-t', 'index.html', 'public'], [RPC_HYPER_LIBRARY_UPLOAD, 'daily-suvichar-t/css', 'style.css', 'public']])
+    // A folder opens its index.html, so a first page by another name is linked.
+    const todo = { entry: 'todo.html', files: [{ path: 'todo.html', text: '<!DOCTYPE html><h1>To do</h1>' }] }
+    assert.match(await publishSiteToHyper(call, todo, 'To do'), /^hyper:\/\/abc\/to-do-[0-9a-z]+\/todo\.html$/)
     await assert.rejects(publishSiteToHyper(async () => ({ ok: false, error: 'No space left' }), site, 'Daily'), /No space left/)
     await assert.rejects(publishSiteToHyper(async () => ({ ok: true }), site, 'Daily'), /Upload failed/)
     for (const screen of ['app/ai/AIChatScreen.tsx', 'app/ai/AgentChat.tsx']) assert.ok(read(screen).includes('await publishSiteToHyper(call, site, title)'), screen)
