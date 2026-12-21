@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "No se pudo eliminar {name}.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Se elimina de este dispositivo y de tus otros dispositivos, y se libera su espacio. Esto no se puede deshacer.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Se elimina de este dispositivo y se libera su espacio. Las copias que otras personas ya tienen se quedan con ellas. Esto no se puede deshacer.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Se elimina de este dispositivo y se libera su espacio. Esto no se puede deshacer."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Se elimina de este dispositivo y se libera su espacio. Esto no se puede deshacer.",
+  "Previous version": "Versión anterior",
+  "Next version": "Versión siguiente",
+  "Version {n} of {count}": "Versión {n} de {count}"
 }

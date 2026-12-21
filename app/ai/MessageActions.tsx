@@ -20,6 +20,8 @@ import { createOpenedMessages, isLongMessage } from '../peerchat/read-more.mjs'
 import type { AIChatColors } from './ai-colors'
 import { AI_TEXT_ROOM } from './text-room.mjs'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
+import ChevronLeftIcon from '../../assets/icons/bootstrap/chevron-left.svg'
+import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
 import CopyIcon from '../../assets/icons/bootstrap/copy.svg'
 import FullScreenIcon from '../../assets/icons/bootstrap/fullscreen.svg'
 import FullScreenExitIcon from '../../assets/icons/bootstrap/fullscreen-exit.svg'
@@ -36,11 +38,15 @@ import SendIcon from '../../assets/icons/peerchat/send.svg'
 // again in its place. Both wait while an answer is on its way (busy).
 // Report under an answer (onReport) writes an email about it to the people
 // who build PeerSky (report-send.ts). A picture has no words: no Copy.
+// An edited question of AI Chat's own has "‹ 2/3 ›" first (version), to
+// show another version (onVersion, none while it may not change).
 
 export const MessageActions = memo(function MessageActions ({
   colors,
   text,
   busy = false,
+  version = null,
+  onVersion,
   onEdit,
   onRetry,
   onReport
@@ -49,6 +55,8 @@ export const MessageActions = memo(function MessageActions ({
   // The message's words, as written.
   text: string
   busy?: boolean
+  version?: { at: number, of: number } | null
+  onVersion?: (step: -1 | 1) => void
   onEdit?: () => void
   onRetry?: () => void
   onReport?: () => void
@@ -64,6 +72,7 @@ export const MessageActions = memo(function MessageActions ({
   const again = onEdit || onRetry
   return (
     <View style={styles.row}>
+      {version && <VersionSwitch at={version.at} of={version.of} colors={colors} onStep={busy ? undefined : onVersion} />}
       {text !== '' && (
         <Pressable
           accessibilityLabel={copied ? t('Copied') : t('Copy')}
@@ -105,6 +114,32 @@ export const MessageActions = memo(function MessageActions ({
     </View>
   )
 })
+
+function VersionSwitch ({ at, of, colors, onStep }: { at: number, of: number, colors: { muted: string }, onStep?: (step: -1 | 1) => void }) {
+  const step = (by: -1 | 1, label: string, Icon: typeof ChevronLeftIcon) => {
+    const off = !onStep || at + by < 1 || at + by > of
+    return (
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole='button'
+        accessibilityState={{ disabled: off }}
+        disabled={off}
+        hitSlop={6}
+        style={({ pressed }) => [styles.step, off ? styles.disabled : null, pressed ? styles.pressed : null]}
+        onPress={() => onStep?.(by)}
+      >
+        <Icon width={13} height={13} color={colors.muted} />
+      </Pressable>
+    )
+  }
+  return (
+    <View style={styles.versions}>
+      {step(-1, t('Previous version'), ChevronLeftIcon)}
+      <Text accessibilityLabel={t('Version {n} of {count}', { n: at, count: of })} style={[styles.versionText, { color: colors.muted }]}>{at}/{of}</Text>
+      {step(1, t('Next version'), ChevronRightIcon)}
+    </View>
+  )
+}
 
 // Long messages of the person's opened with Read more, by id, while the app
 // runs, so they stay open when the chat is drawn or opened again.
@@ -280,6 +315,9 @@ export function EditingBar ({ colors, text, onCancel }: { colors: AIChatColors, 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 4, marginTop: 2 },
   action: { alignItems: 'center', borderRadius: 16, height: 32, justifyContent: 'center', width: 32 },
+  versions: { alignItems: 'center', flexDirection: 'row' },
+  step: { alignItems: 'center', height: 32, justifyContent: 'center', width: 26 },
+  versionText: { fontSize: 13, fontVariant: ['tabular-nums'], minWidth: 26, textAlign: 'center' },
   pressed: { opacity: 0.55 },
   disabled: { opacity: 0.4 },
   editing: { alignItems: 'center', borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingLeft: 14, paddingRight: 8, paddingVertical: 6 },

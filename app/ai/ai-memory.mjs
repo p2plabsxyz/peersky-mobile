@@ -716,6 +716,20 @@ export function removeAIMemoryWords (entries, sessionId, words) {
   return withoutWords(entries, (entry) => entry.appId === 'ai-chat' && entry.sessionId === sessionId, words)
 }
 
+// Another version of a question is on screen: the exchanges it hid (gone)
+// leave memory, and those it shows (shown) are kept again, each once.
+export function showAIMemoryWords (entries, sessionId, gone, shown, now = new Date()) {
+  if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !Array.isArray(shown)) return entries
+  const left = removeAIMemoryWords(entries, sessionId, gone)
+  let next = left.length === entries.length ? entries : left
+  const kept = (role, text) => next.some((entry) => entry.appId === 'ai-chat' && entry.sessionId === sessionId && entry.role === role && entry.content === text.slice(0, MAX_MEMORY_CHARS))
+  shown.forEach(({ prompt, answer, model = '' }, i) => {
+    if (typeof prompt !== 'string' || typeof answer !== 'string' || (kept('user', prompt) && kept('assistant', answer))) return
+    next = addAIMemory(next, { appId: 'ai-chat', sessionId, prompt, answer, model }, new Date(now.getTime() + i))
+  })
+  return next
+}
+
 function withoutWords (entries, mine, words) {
   const left = entries.slice()
   for (const gone of words) {
@@ -1104,6 +1118,16 @@ export function createAIMemory (call) {
       } catch {
         return 0
       }
+    },
+    // Another version of a question on screen (showAIMemoryWords).
+    async showWords (sessionId, gone, shown) {
+      try {
+        const all = await load()
+        const next = showAIMemoryWords(all, sessionId, gone, shown)
+        if (next === all) return
+        entries = next
+        await save(next)
+      } catch {}
     },
     // What Retry replaced in one of AI Chat's own chats.
     async removeWords (sessionId, words) {

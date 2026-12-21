@@ -2875,5 +2875,8 @@
   "Unable to delete {name}.": "{name} विलोपयितुं न शक्तम्।",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "सः अस्मात् उपकरणात् भवतः अन्येभ्यः उपकरणेभ्यः च विलोप्यते, तस्य स्थानं च मुक्तं भवति। एतत् प्रतिनिवर्तयितुं न शक्यते।",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "सः अस्मात् उपकरणात् विलोप्यते, तस्य स्थानं च मुक्तं भवति। अन्येषां समीपे पूर्वमेव विद्यमानाः प्रतिलिपयः तेषां समीपे एव तिष्ठन्ति। एतत् प्रतिनिवर्तयितुं न शक्यते।",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "सः अस्मात् उपकरणात् विलोप्यते, तस्य स्थानं च मुक्तं भवति। एतत् प्रतिनिवर्तयितुं न शक्यते।"
+  "It is deleted from this device and its space is freed. This cannot be undone.": "सः अस्मात् उपकरणात् विलोप्यते, तस्य स्थानं च मुक्तं भवति। एतत् प्रतिनिवर्तयितुं न शक्यते।",
+  "Previous version": "पूर्वं संस्करणम्",
+  "Next version": "अग्रिमं संस्करणम्",
+  "Version {n} of {count}": "{count} मध्ये {n} संस्करणम्"
 }

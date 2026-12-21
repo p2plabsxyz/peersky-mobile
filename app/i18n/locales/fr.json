@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "Impossible de supprimer {name}.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "C’est supprimé de cet appareil et de vos autres appareils, et l’espace occupé est libéré. Cette action est irréversible.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "C’est supprimé de cet appareil, et l’espace occupé est libéré. Les copies que d’autres personnes ont déjà restent chez elles. Cette action est irréversible.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "C’est supprimé de cet appareil, et l’espace occupé est libéré. Cette action est irréversible."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "C’est supprimé de cet appareil, et l’espace occupé est libéré. Cette action est irréversible.",
+  "Previous version": "Version précédente",
+  "Next version": "Version suivante",
+  "Version {n} of {count}": "Version {n} sur {count}"
 }

@@ -3133,5 +3133,8 @@
   "Unable to delete {name}.": "تعذّر حذف {name}.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "يُحذف من هذا الجهاز ومن أجهزتك الأخرى، وتُحرَّر المساحة التي يشغلها. لا يمكن التراجع عن هذا.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "يُحذف من هذا الجهاز وتُحرَّر المساحة التي يشغلها. وتبقى النسخ التي لدى الآخرين بالفعل معهم. لا يمكن التراجع عن هذا.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "يُحذف من هذا الجهاز وتُحرَّر المساحة التي يشغلها. لا يمكن التراجع عن هذا."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "يُحذف من هذا الجهاز وتُحرَّر المساحة التي يشغلها. لا يمكن التراجع عن هذا.",
+  "Previous version": "الإصدار السابق",
+  "Next version": "الإصدار التالي",
+  "Version {n} of {count}": "الإصدار {n} من {count}"
 }

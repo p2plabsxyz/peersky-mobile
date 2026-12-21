@@ -2703,5 +2703,8 @@
   "Unable to delete {name}.": "「{name}」を削除できません。",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "このデバイスとほかのデバイスから削除され、使っていた容量が空きます。この操作は元に戻せません。",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "このデバイスから削除され、使っていた容量が空きます。ほかの人がすでに持っているコピーはその人の手元に残ります。この操作は元に戻せません。",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "このデバイスから削除され、使っていた容量が空きます。この操作は元に戻せません。"
+  "It is deleted from this device and its space is freed. This cannot be undone.": "このデバイスから削除され、使っていた容量が空きます。この操作は元に戻せません。",
+  "Previous version": "前のバージョン",
+  "Next version": "次のバージョン",
+  "Version {n} of {count}": "バージョン {n}/{count}"
 }

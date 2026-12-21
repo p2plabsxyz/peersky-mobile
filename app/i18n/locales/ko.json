@@ -2703,5 +2703,8 @@
   "Unable to delete {name}.": "'{name}'을(를) 삭제할 수 없어요.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "이 기기와 내 다른 기기에서 지워지고, 차지하던 공간이 비워져요. 이 작업은 되돌릴 수 없어요.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "이 기기에서 지워지고, 차지하던 공간이 비워져요. 다른 사람이 이미 가진 사본은 그 사람에게 남아요. 이 작업은 되돌릴 수 없어요.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "이 기기에서 지워지고, 차지하던 공간이 비워져요. 이 작업은 되돌릴 수 없어요."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "이 기기에서 지워지고, 차지하던 공간이 비워져요. 이 작업은 되돌릴 수 없어요.",
+  "Previous version": "이전 버전",
+  "Next version": "다음 버전",
+  "Version {n} of {count}": "버전 {n}/{count}"
 }

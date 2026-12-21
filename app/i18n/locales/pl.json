@@ -2961,5 +2961,8 @@
   "Unable to delete {name}.": "Nie można usunąć „{name}”.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "To zostanie usunięte z tego urządzenia i z twoich innych urządzeń, a zajmowane miejsce zostanie zwolnione. Tej operacji nie można cofnąć.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "To zostanie usunięte z tego urządzenia, a zajmowane miejsce zostanie zwolnione. Kopie, które inni już mają, zostaną u nich. Tej operacji nie można cofnąć.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "To zostanie usunięte z tego urządzenia, a zajmowane miejsce zostanie zwolnione. Tej operacji nie można cofnąć."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "To zostanie usunięte z tego urządzenia, a zajmowane miejsce zostanie zwolnione. Tej operacji nie można cofnąć.",
+  "Previous version": "Poprzednia wersja",
+  "Next version": "Następna wersja",
+  "Version {n} of {count}": "Wersja {n} z {count}"
 }

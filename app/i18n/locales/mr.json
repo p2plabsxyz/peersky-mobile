@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "{name} हटवता आले नाही.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "तो या डिव्हाइसवरून आणि तुमच्या इतर डिव्हाइसवरून हटवला जाईल, आणि त्याची जागा मोकळी होईल. हे पूर्ववत करता येणार नाही.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "तो या डिव्हाइसवरून हटवला जाईल, आणि त्याची जागा मोकळी होईल. इतरांकडे आधीच असलेल्या प्रती त्यांच्याकडेच राहतात. हे पूर्ववत करता येणार नाही.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "तो या डिव्हाइसवरून हटवला जाईल, आणि त्याची जागा मोकळी होईल. हे पूर्ववत करता येणार नाही."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "तो या डिव्हाइसवरून हटवला जाईल, आणि त्याची जागा मोकळी होईल. हे पूर्ववत करता येणार नाही.",
+  "Previous version": "मागील आवृत्ती",
+  "Next version": "पुढील आवृत्ती",
+  "Version {n} of {count}": "{count} पैकी आवृत्ती {n}"
 }

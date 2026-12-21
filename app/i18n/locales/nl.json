@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "Kan {name} niet verwijderen.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Het wordt van dit apparaat en je andere apparaten verwijderd, en de ruimte komt vrij. Dit kan niet ongedaan worden gemaakt.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Het wordt van dit apparaat verwijderd, en de ruimte komt vrij. Kopieën die anderen al hebben, blijven bij hen. Dit kan niet ongedaan worden gemaakt.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Het wordt van dit apparaat verwijderd, en de ruimte komt vrij. Dit kan niet ongedaan worden gemaakt."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Het wordt van dit apparaat verwijderd, en de ruimte komt vrij. Dit kan niet ongedaan worden gemaakt.",
+  "Previous version": "Vorige versie",
+  "Next version": "Volgende versie",
+  "Version {n} of {count}": "Versie {n} van {count}"
 }

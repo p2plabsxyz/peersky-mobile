@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "{name} kann nicht gelöscht werden.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Es wird von diesem Gerät und deinen anderen Geräten gelöscht, und der Speicherplatz wird frei. Das lässt sich nicht rückgängig machen.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Es wird von diesem Gerät gelöscht, und der Speicherplatz wird frei. Kopien, die andere schon haben, bleiben bei ihnen. Das lässt sich nicht rückgängig machen.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Es wird von diesem Gerät gelöscht, und der Speicherplatz wird frei. Das lässt sich nicht rückgängig machen."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Es wird von diesem Gerät gelöscht, und der Speicherplatz wird frei. Das lässt sich nicht rückgängig machen.",
+  "Previous version": "Vorherige Version",
+  "Next version": "Nächste Version",
+  "Version {n} of {count}": "Version {n} von {count}"
 }

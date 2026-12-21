@@ -2961,5 +2961,8 @@
   "Unable to delete {name}.": "Не вдалося видалити «{name}».",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Це буде видалено з цього пристрою та з інших ваших пристроїв, а зайняте місце звільниться. Цю дію не можна скасувати.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Це буде видалено з цього пристрою, а зайняте місце звільниться. Копії, які вже мають інші, залишаться в них. Цю дію не можна скасувати.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Це буде видалено з цього пристрою, а зайняте місце звільниться. Цю дію не можна скасувати."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Це буде видалено з цього пристрою, а зайняте місце звільниться. Цю дію не можна скасувати.",
+  "Previous version": "Попередня версія",
+  "Next version": "Наступна версія",
+  "Version {n} of {count}": "Версія {n} з {count}"
 }

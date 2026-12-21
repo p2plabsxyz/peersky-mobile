@@ -19,6 +19,7 @@ import { RPC_PRIVATE_APP_FILE_READ, RPC_PRIVATE_APP_FILE_WRITE } from '../../bac
 import { aiAnswerWords, aiSourceUrl, createAIAnswerMessage, createAIUserMessage, savedAIMap } from './ai-chat.mjs'
 import { EARLIER_PICTURES, KEPT_SIDE, MAX_KEPT_CHARS, PICTURE_ID, THUMB_URL, cleanAttached, withThumbsWithin } from './attachments.mjs'
 import { cleanAISplit, savedAIRoute } from '../settings/ai-state.mjs'
+import { MAX_VERSIONS } from './question-versions.mjs'
 import { siteRecord } from './site.mjs'
 
 export const AI_CHATS_FILE = 'ai-chats.json'
@@ -77,10 +78,14 @@ function cleanSource (source) {
  * a question went with (names, sizes and pictures' small copies, never what
  * was read of them), the model that answered and where it ran, how it ended,
  * the sources of a web search, its map, and for a split the layers each
- * device ran (device names and numbers only, never their keys). Thinking and
- * errors in words are not kept.
+ * device ran (device names and numbers only, never their keys), and an
+ * edited question's versions. Thinking and errors in words are not kept.
  */
 export function savedAIMessage (message) {
+  return savedMessage(message, { left: MAX_SAVED_MESSAGES })
+}
+
+function savedMessage (message, room) {
   if (!message || (message.role !== 'user' && message.role !== 'assistant')) return null
   const content = cleanString(message.content, MAX_SAVED_CHARS)
   // On screen they are the search's; saved, the message's own.
@@ -93,6 +98,8 @@ export function savedAIMessage (message) {
   if (!content.trim() && message.role === 'user' && files.length === 0) return null
   const out = { role: message.role, content }
   if (files.length > 0) out.files = files
+  const versions = message.role === 'user' ? savedVersions(message, content, room) : null
+  if (versions) Object.assign(out, versions)
   if (message.role === 'assistant') {
     out.status = status
     const model = cleanString(message.model, 128)
@@ -121,6 +128,36 @@ export function savedAIMessage (message) {
     const picture = savedPicture(message.picture)
     if (picture) out.picture = picture
   }
+  return out
+}
+
+// An edited question's versions as a saved chat keeps them: the newest
+// MAX_VERSIONS with what came after each, hidden ones capped at room.left
+// messages and saved without map pictures or file thumbnails.
+function savedVersions (message, content, room) {
+  const list = Array.isArray(message.versions) ? message.versions : []
+  const from = Math.max(0, list.length - MAX_VERSIONS)
+  const at = Number.isSafeInteger(message.version) ? message.version - from : -1
+  if (list.length - from < 2 || at < 0 || at >= list.length - from) return null
+  const versions = list.slice(from).map((version, i) => {
+    if (i === at) return { content, after: [] }
+    const after = []
+    for (const next of Array.isArray(version?.after) ? version.after : []) {
+      if (room.left <= 0) break
+      const saved = savedMessage(next, room)
+      if (!saved) continue
+      room.left -= 1
+      after.push(leanMessage(saved))
+    }
+    return { content: cleanString(version?.content, MAX_SAVED_CHARS), after }
+  })
+  return { versions, version: at }
+}
+
+function leanMessage (message) {
+  const out = { ...message }
+  if (out.files) out.files = out.files.map(({ thumb, ...file }) => file)
+  if (out.map?.tiles) out.map = { query: out.map.query, place: out.map.place, name: out.map.name, ...(Number.isFinite(out.map.lat) ? { lat: out.map.lat, lon: out.map.lon, zoom: out.map.zoom } : {}) }
   return out
 }
 
@@ -153,7 +190,9 @@ export function aiChatTitle (messages) {
 
 function cleanChat (chat) {
   if (!chat || typeof chat !== 'object' || typeof chat.id !== 'string' || !CHAT_ID.test(chat.id) || isIncognitoChat(chat.id)) return null
-  const messages = (Array.isArray(chat.messages) ? chat.messages : []).map(savedAIMessage).filter(Boolean).slice(-MAX_SAVED_MESSAGES)
+  // Versions not on screen share one budget, the newest first.
+  const room = { left: MAX_SAVED_MESSAGES }
+  const messages = (Array.isArray(chat.messages) ? chat.messages : []).slice().reverse().map((message) => savedMessage(message, room)).filter(Boolean).slice(0, MAX_SAVED_MESSAGES).reverse()
   if (!messages.some((message) => message.role === 'user')) return null
   const updatedAt = Number.isSafeInteger(chat.updatedAt) && chat.updatedAt > 0 ? chat.updatedAt : 0
   return {
@@ -248,7 +287,13 @@ export function removeAIChat (chats, id) {
  */
 export function restoreAIMessages (saved, made = new Map()) {
   return (Array.isArray(saved) ? saved : []).map(savedAIMessage).filter(Boolean).map((message) => {
-    if (message.role === 'user') return { ...createAIUserMessage(message.content), ...(message.files ? { files: message.files } : {}) }
+    if (message.role === 'user') {
+      return {
+        ...createAIUserMessage(message.content),
+        ...(message.files ? { files: message.files } : {}),
+        ...(message.versions ? { versions: message.versions.map((version) => ({ content: version.content, after: restoreAIMessages(version.after, made) })), version: message.version } : {})
+      }
+    }
     const answer = createAIAnswerMessage()
     return {
       ...answer,

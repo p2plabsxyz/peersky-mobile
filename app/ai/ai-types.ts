@@ -197,6 +197,10 @@ export type AIMessage = {
   waiting?: { reason: 'memory' | 'busy' | 'silent', why?: 'memory' | 'slots' | 'loading', devices?: Array<{ name: string, why?: string }> } | null
   // The links a site in it was published to (site.mjs siteRecord).
   site?: { links: Array<{ url: string, title: string }> } | null
+  // An edited question's versions, each with what came after it, and the
+  // one on screen (question-versions.mjs).
+  versions?: Array<{ content: string, after: AIMessage[] }>
+  version?: number
 }
 
 // A map beside an answer (backend/ai/maps.mjs): a window of width by

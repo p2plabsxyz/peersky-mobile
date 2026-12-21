@@ -517,15 +517,16 @@ describe('the agent\'s chat screen', () => {
     // One control for both, which waits while an answer comes.
     assert.match(actions, /accessibilityState=\{\{ disabled: busy \}\}\n\s+disabled=\{busy\}/)
     assert.match(actions, /export function EditingBar \(\{ colors, text, onCancel \}/)
-    assert.match(screen, /\{item\.content !== '' && <MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=\{\(\) => rowActionsRef\.current\.startEdit\(item\.id\)\} \/>\}/)
+    assert.match(screen, /\{item\.content !== '' && \(\n\s+<MessageActions\n\s+busy=\{answering\}\n\s+colors=\{colors\}\n\s+text=\{item\.content\}\n(?:\s+[a-zA-Z]+=\{[^\n]+\}\n)*\s+onEdit=\{\(\) => rowActionsRef\.current\.startEdit\(item\.id\)\}\n\s+\/>/)
     assert.match(chat, /<QuestionRow at=\{item\.at\} busy=\{running\} chatId=\{chatId\} colors=\{colors\} content=\{item\.content\} onEdit=\{editFromRow\} \/>/)
     assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=\{\(\) => onEdit\(at\)\} \/>/)
     // Try again waits while a message is edited, so the one edited stays there.
     assert.match(screen, /busy=\{answering \|\| editing !== null\}/)
     assert.match(chat, /const busy = running \|\| editing !== null/)
     // AI Chat's own: the edited question takes its place with the files it
-    // had, and what it replaces leaves memory, as with Try again.
-    assert.match(screen, /forgetFrom\(index\)\n\s+const \{ ask: _ask, \.\.\.kept \} = asked/)
+    // had, and what it replaces leaves memory, as with Try again, and stays
+    // as a version (question-versions.mjs).
+    assert.match(screen, /forgetFrom\(index\)\n\s+const \{ ask: _ask, \.\.\.kept \} = edited\[index\]/)
     assert.match(screen, /forgetFrom\(index - 1\)\n\s+const history = messagesRef\.current\.slice\(0, index\)/)
     assert.match(screen, /void ask\(history, answer\.id, selectedModel\?\.id, webSearch, files\)\n\s+return true/)
     assert.match(screen, /if \(editingRef\.current\) \{\n\s+if \(sendEdit\(editingRef\.current\.id, question\)\) endEdit\(\)/)

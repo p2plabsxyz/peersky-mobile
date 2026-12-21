@@ -2703,5 +2703,8 @@
   "Unable to delete {name}.": "无法删除“{name}”。",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "它会从此设备和你的其他设备上删除，所占空间也会释放。此操作无法撤销。",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "它会从此设备上删除，所占空间也会释放。别人已有的副本仍会留在他们那里。此操作无法撤销。",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "它会从此设备上删除，所占空间也会释放。此操作无法撤销。"
+  "It is deleted from this device and its space is freed. This cannot be undone.": "它会从此设备上删除，所占空间也会释放。此操作无法撤销。",
+  "Previous version": "上一个版本",
+  "Next version": "下一个版本",
+  "Version {n} of {count}": "第 {n} 个版本，共 {count} 个"
 }

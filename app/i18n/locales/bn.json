@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "{name} মোছা যায়নি।",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "এটি এই ডিভাইস ও আপনার অন্য ডিভাইসগুলো থেকে মুছে যাবে, এবং এর জায়গা খালি হবে। এটি আর ফেরানো যাবে না।",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "এটি এই ডিভাইস থেকে মুছে যাবে, এবং এর জায়গা খালি হবে। অন্যদের কাছে আগেই যে কপি আছে তা তাঁদের কাছেই থেকে যাবে। এটি আর ফেরানো যাবে না।",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "এটি এই ডিভাইস থেকে মুছে যাবে, এবং এর জায়গা খালি হবে। এটি আর ফেরানো যাবে না।"
+  "It is deleted from this device and its space is freed. This cannot be undone.": "এটি এই ডিভাইস থেকে মুছে যাবে, এবং এর জায়গা খালি হবে। এটি আর ফেরানো যাবে না।",
+  "Previous version": "আগের সংস্করণ",
+  "Next version": "পরের সংস্করণ",
+  "Version {n} of {count}": "সংস্করণ {n}, মোট {count}টির মধ্যে"
 }

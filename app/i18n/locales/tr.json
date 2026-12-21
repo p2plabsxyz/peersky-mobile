@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "{name} silinemiyor.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Bu cihazdan ve diğer cihazlarınızdan silinir, kapladığı alan boşalır. Bu işlem geri alınamaz.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Bu cihazdan silinir, kapladığı alan boşalır. Başkalarının zaten sahip olduğu kopyalar onlarda kalır. Bu işlem geri alınamaz.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Bu cihazdan silinir, kapladığı alan boşalır. Bu işlem geri alınamaz."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Bu cihazdan silinir, kapladığı alan boşalır. Bu işlem geri alınamaz.",
+  "Previous version": "Önceki sürüm",
+  "Next version": "Sonraki sürüm",
+  "Version {n} of {count}": "Sürüm {n} / {count}"
 }

@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "{name} को मिटाया नहीं जा सका।",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "यह इस डिवाइस और आपके दूसरे डिवाइसों से मिट जाएगा, और इसकी जगह खाली हो जाएगी। इसे पहले जैसा नहीं किया जा सकता।",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "यह इस डिवाइस से मिट जाएगा, और इसकी जगह खाली हो जाएगी। दूसरों के पास पहले से मौजूद कॉपी उन्हीं के पास रहेंगी। इसे पहले जैसा नहीं किया जा सकता।",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "यह इस डिवाइस से मिट जाएगा, और इसकी जगह खाली हो जाएगी। इसे पहले जैसा नहीं किया जा सकता।"
+  "It is deleted from this device and its space is freed. This cannot be undone.": "यह इस डिवाइस से मिट जाएगा, और इसकी जगह खाली हो जाएगी। इसे पहले जैसा नहीं किया जा सकता।",
+  "Previous version": "पिछला संस्करण",
+  "Next version": "अगला संस्करण",
+  "Version {n} of {count}": "{count} में से संस्करण {n}"
 }

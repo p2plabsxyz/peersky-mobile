@@ -2703,5 +2703,8 @@
   "Unable to delete {name}.": "Không thể xóa {name}.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này và các thiết bị khác của bạn, và dung lượng sẽ được giải phóng. Không thể hoàn tác thao tác này.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này, và dung lượng sẽ được giải phóng. Các bản sao mà người khác đã có vẫn ở lại với họ. Không thể hoàn tác thao tác này.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này, và dung lượng sẽ được giải phóng. Không thể hoàn tác thao tác này."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này, và dung lượng sẽ được giải phóng. Không thể hoàn tác thao tác này.",
+  "Previous version": "Phiên bản trước",
+  "Next version": "Phiên bản sau",
+  "Version {n} of {count}": "Phiên bản {n} trên {count}"
 }

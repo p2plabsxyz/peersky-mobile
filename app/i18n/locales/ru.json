@@ -2961,5 +2961,8 @@
   "Unable to delete {name}.": "Не удалось удалить «{name}».",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Это будет удалено с этого устройства и с других ваших устройств, а занятое место освободится. Это действие нельзя отменить.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Это будет удалено с этого устройства, а занятое место освободится. Копии, которые уже есть у других, останутся у них. Это действие нельзя отменить.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Это будет удалено с этого устройства, а занятое место освободится. Это действие нельзя отменить."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Это будет удалено с этого устройства, а занятое место освободится. Это действие нельзя отменить.",
+  "Previous version": "Предыдущая версия",
+  "Next version": "Следующая версия",
+  "Version {n} of {count}": "Версия {n} из {count}"
 }

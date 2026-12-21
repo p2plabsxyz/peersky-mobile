@@ -2703,5 +2703,8 @@
   "Unable to delete {name}.": "Tidak dapat menghapus {name}.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Dihapus dari perangkat ini dan perangkat Anda yang lain, dan ruangnya dikosongkan. Tindakan ini tidak dapat diurungkan.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Dihapus dari perangkat ini, dan ruangnya dikosongkan. Salinan yang sudah dimiliki orang lain tetap ada pada mereka. Tindakan ini tidak dapat diurungkan.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "Dihapus dari perangkat ini, dan ruangnya dikosongkan. Tindakan ini tidak dapat diurungkan."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Dihapus dari perangkat ini, dan ruangnya dikosongkan. Tindakan ini tidak dapat diurungkan.",
+  "Previous version": "Versi sebelumnya",
+  "Next version": "Versi berikutnya",
+  "Version {n} of {count}": "Versi {n} dari {count}"
 }

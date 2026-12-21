@@ -120,6 +120,7 @@ import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from
 import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, type ShownFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
+import { editQuestion, questionVersion, showVersion } from './question-versions.mjs'
 import { reportAIAnswer } from './report-send'
 import { type MadePicture, makePicture, newPictureId, pictureCopy, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { ToLatest, useListFollow } from './ListFollow'
@@ -453,8 +454,8 @@ export function AIChatScreen ({
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
   // call through here.
-  const rowActionsRef = useRef({ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report })
-  rowActionsRef.current = { retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report }
+  const rowActionsRef = useRef({ retry, startEdit, pickVersion, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report })
+  rowActionsRef.current = { retry, startEdit, pickVersion, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report }
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
@@ -1585,16 +1586,17 @@ export function AIChatScreen ({
   }
 
   // The edited question asked from where it is, in place of it and all
-  // after it, which leave memory. Its files go with it, as with Try again.
+  // after it, which leave memory and stay with its words before as a
+  // version (question-versions.mjs). Its files go with it, as with Try again.
   function sendEdit (id: string, question: string) {
     if (runRef.current || models.length === 0) return false
     const index = messagesRef.current.findIndex((message) => message.id === id)
-    const asked = messagesRef.current[index]
     const files = filesRef.current.get(id) || []
-    if (asked?.role !== 'user' || (!question && files.length === 0)) return false
+    const edited = editQuestion(messagesRef.current, index, question) as AIMessage[] | null
+    if (!edited || (!question && files.length === 0)) return false
     forgetFrom(index)
-    const { ask: _ask, ...kept } = asked as AIMessage & { ask?: boolean }
-    const history = [...messagesRef.current.slice(0, index), { ...kept, content: question } as AIMessage]
+    const { ask: _ask, ...kept } = edited[index] as AIMessage & { ask?: boolean }
+    const history = [...edited.slice(0, index), kept]
     const answer = createAIAnswerMessage() as AIMessage
     updateMessages(() => [...history, answer])
     list.follow()
@@ -1602,6 +1604,23 @@ export function AIChatScreen ({
     saveChat()
     void ask(history, answer.id, selectedModel?.id, webSearch, files)
     return true
+  }
+
+  // Another version of an edited question, with what came after it: memory
+  // keeps the one on screen, and the chat is saved as it shows.
+  function pickVersion (id: string, step: -1 | 1) {
+    if (runRef.current || editingRef.current) return
+    const before = messagesRef.current
+    const index = before.findIndex((message) => message.id === id)
+    const next = showVersion(before, index, (before[index]?.version ?? 0) + step) as AIMessage[]
+    if (next === before) return
+    updateMessages(() => next)
+    if (isAIMemoryOn() && !isIncognitoChat(chatIdRef.current)) {
+      const after = (messages: AIMessage[]) => aiExchanges(messages).filter((exchange: { at: number }) => exchange.at > index)
+      const gone = after(before).flatMap(({ prompt, answer }: { prompt: string, answer: string }) => [{ role: 'user', content: prompt }, { role: 'assistant', content: answer }])
+      void getAIMemory().showWords(chatIdRef.current, gone, after(next))
+    }
+    saveChat()
   }
 
   // Edit is over, sent or not: the box gets back what it held.
@@ -2200,7 +2219,16 @@ export function AIChatScreen ({
                       <QuestionText id={item.id} text={item.content} colors={colors} />
                     </View>
                   )}
-                  {item.content !== '' && <MessageActions busy={answering} colors={colors} text={item.content} onEdit={() => rowActionsRef.current.startEdit(item.id)} />}
+                  {item.content !== '' && (
+                    <MessageActions
+                      busy={answering}
+                      colors={colors}
+                      text={item.content}
+                      version={questionVersion(item)}
+                      onVersion={editing ? undefined : (step) => rowActionsRef.current.pickVersion(item.id, step)}
+                      onEdit={() => rowActionsRef.current.startEdit(item.id)}
+                    />
+                  )}
                 </View>
                 )
               : (

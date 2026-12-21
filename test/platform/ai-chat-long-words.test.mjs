@@ -36,7 +36,7 @@ describe('AI Chat long words', () => {
     assert.equal((screen.match(/<QuestionText /g) || []).length, 1)
     assert.equal((chat.match(/<QuestionText /g) || []).length, 1)
     // Copy and Edit take the whole message.
-    assert.match(screen, /<MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=/)
+    assert.match(screen, /<MessageActions\n\s+busy=\{answering\}\n\s+colors=\{colors\}\n\s+text=\{item\.content\}\n(?:\s+[a-zA-Z]+=\{[^\n]+\}\n)*\s+onEdit=/)
     assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=/)
     for (const key of ['Read more', 'Show less']) assert.ok(strings.includes(key), key)
   })

@@ -2703,5 +2703,8 @@
   "Unable to delete {name}.": "ลบ {name} ไม่ได้",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้และอุปกรณ์อื่นๆ ของคุณ และคืนพื้นที่ที่ใช้อยู่ การดำเนินการนี้ย้อนกลับไม่ได้",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้ และคืนพื้นที่ที่ใช้อยู่ สำเนาที่คนอื่นมีอยู่แล้วจะยังอยู่กับพวกเขา การดำเนินการนี้ย้อนกลับไม่ได้",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้ และคืนพื้นที่ที่ใช้อยู่ การดำเนินการนี้ย้อนกลับไม่ได้"
+  "It is deleted from this device and its space is freed. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้ และคืนพื้นที่ที่ใช้อยู่ การดำเนินการนี้ย้อนกลับไม่ได้",
+  "Previous version": "เวอร์ชันก่อนหน้า",
+  "Next version": "เวอร์ชันถัดไป",
+  "Version {n} of {count}": "เวอร์ชัน {n} จาก {count}"
 }

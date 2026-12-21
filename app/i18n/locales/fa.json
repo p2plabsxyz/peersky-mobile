@@ -2789,5 +2789,8 @@
   "Unable to delete {name}.": "حذف {name} ممکن نشد.",
   "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "از این دستگاه و دستگاه‌های دیگر شما حذف می‌شود و فضای آن آزاد می‌شود. این کار برگشت‌پذیر نیست.",
   "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "از این دستگاه حذف می‌شود و فضای آن آزاد می‌شود. نسخه‌هایی که دیگران از قبل دارند نزد آن‌ها می‌ماند. این کار برگشت‌پذیر نیست.",
-  "It is deleted from this device and its space is freed. This cannot be undone.": "از این دستگاه حذف می‌شود و فضای آن آزاد می‌شود. این کار برگشت‌پذیر نیست."
+  "It is deleted from this device and its space is freed. This cannot be undone.": "از این دستگاه حذف می‌شود و فضای آن آزاد می‌شود. این کار برگشت‌پذیر نیست.",
+  "Previous version": "نسخهٔ قبلی",
+  "Next version": "نسخهٔ بعدی",
+  "Version {n} of {count}": "نسخهٔ {n} از {count}"
 }
