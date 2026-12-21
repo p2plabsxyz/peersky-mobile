@@ -75,8 +75,10 @@ import { formatPeerChatMessage } from './message-format.mjs'
 import {
   createPeerChatEmojiEntries,
   filterPeerChatEmojiEntries,
+  groupPeerChatEmojiEntries,
   PEERCHAT_EMOJI_SEARCH_MAX_CHARACTERS
 } from './emoji-search.mjs'
+import { EmojiPicker } from './EmojiPicker'
 import { mergePeerChatProfile } from './profile-state.mjs'
 import {
   createPeerChatAvatarDataUrl,
@@ -480,6 +482,10 @@ const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥']
 const PEERCHAT_EMOJI_ENTRIES = createPeerChatEmojiEntries(
   require('../../assets/peerchat/emojilib-emoji-en-US.json')
 )
+const PEERCHAT_EMOJI_GROUPS = groupPeerChatEmojiEntries(
+  PEERCHAT_EMOJI_ENTRIES,
+  require('../../assets/peerchat/emoji-groups.json')
+)
 const PEERCHAT_ICON = require('../../assets/images/peerchat.png')
 const PEERCHAT_INTRO_FILE = new File(Paths.document, 'peerchat-intro.json')
 
@@ -649,6 +655,8 @@ export function PeerChatScreen ({
   const [composer, setComposer] = useState('')
   const [replyTarget, setReplyTarget] = useState<PeerChatReply | null>(null)
   const [messageActionTarget, setMessageActionTarget] = useState<PeerChatMessage | null>(null)
+  // Every emoji, in place of the message's actions, to react with any of them.
+  const [isReactionPickerOpen, setIsReactionPickerOpen] = useState(false)
   // Messages picked to forward, by id, or null when nothing is being picked.
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string> | null>(null)
   const [isForwardOpen, setIsForwardOpen] = useState(false)
@@ -2638,6 +2646,7 @@ export function PeerChatScreen ({
 
   function showMessageActions (message: PeerChatMessage) {
     setIsMessageInfoVisible(false)
+    setIsReactionPickerOpen(false)
     setMessageActionTarget(message)
   }
 
@@ -2956,6 +2965,12 @@ export function PeerChatScreen ({
   function sendMessageActionReaction (messageId: string, emoji: string) {
     setMessageActionTarget(null)
     sendReaction(messageId, emoji)
+  }
+
+  // One picked from every emoji, kept with the recent ones.
+  function sendPickedReaction (messageId: string, emoji: string) {
+    setRecentEmojis((current) => recordRecentEmoji(current, emoji))
+    sendMessageActionReaction(messageId, emoji)
   }
 
   function continueFromIntro () {
@@ -4130,14 +4145,49 @@ export function PeerChatScreen ({
           transparent
           visible={messageActionTarget !== null}
         >
-          <View accessibilityViewIsModal style={styles.actionSheetRoot}>
+          {/* Raised over the keyboard while every emoji is searched. */}
+          <KeyboardAvoidingView
+            accessibilityViewIsModal
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.actionSheetRoot}
+          >
             <Pressable
               accessibilityLabel={t('Close message actions')}
               accessibilityRole='button'
               onPress={() => setMessageActionTarget(null)}
               style={styles.actionSheetBackdrop}
             />
-            {messageActionTarget && (
+            {messageActionTarget && isReactionPickerOpen && (
+              <SafeAreaView
+                edges={['bottom', 'left', 'right']}
+                style={[styles.actionSheet, styles.pickerSheet, { backgroundColor: colors.surface }]}
+              >
+                <View style={styles.actionSheetHeader}>
+                  <Pressable
+                    accessibilityLabel={t('Back')}
+                    accessibilityRole='button'
+                    hitSlop={8}
+                    onPress={() => setIsReactionPickerOpen(false)}
+                    style={({ pressed }) => [styles.actionSheetBack, pressed ? styles.pressed : null]}
+                  >
+                    <BackIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />
+                  </Pressable>
+                  <Text accessibilityRole='header' numberOfLines={1} style={[styles.actionSheetTitle, { color: colors.text }]}>
+                    {t('Choose emoji')}
+                  </Text>
+                </View>
+                <EmojiPicker
+                  colors={colors}
+                  entries={PEERCHAT_EMOJI_ENTRIES}
+                  groups={PEERCHAT_EMOJI_GROUPS}
+                  label={(emoji) => t('React with {emoji}', { emoji })}
+                  onPick={(emoji) => sendPickedReaction(messageActionTarget.id, emoji)}
+                  recent={recentEmojis}
+                  selected={messageActionTarget.reactions?.find((reaction) => reaction.self)?.emoji}
+                />
+              </SafeAreaView>
+            )}
+            {messageActionTarget && !isReactionPickerOpen && (
               <SafeAreaView
                 edges={['bottom', 'left', 'right']}
                 style={[styles.actionSheet, { backgroundColor: colors.surface }]}
@@ -4162,6 +4212,16 @@ export function PeerChatScreen ({
                         <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
                       </Pressable>
                     ))}
+                    {/* Any other emoji, from every one there is. */}
+                    <Pressable
+                      accessibilityLabel={t('More reactions')}
+                      accessibilityRole='button'
+                      disabled={isBusy}
+                      onPress={() => setIsReactionPickerOpen(true)}
+                      style={({ pressed }) => [styles.reactionPickerButton, isBusy ? styles.disabled : pressed ? styles.pressed : null]}
+                    >
+                      <PlusIcon width={20} height={20} color={colors.muted} />
+                    </Pressable>
                   </View>
                 )}
                 <View style={[styles.actionSheetDivider, { backgroundColor: colors.border }]} />
@@ -4216,7 +4276,7 @@ export function PeerChatScreen ({
                     )}
               </SafeAreaView>
             )}
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
 
 
@@ -6743,7 +6803,10 @@ const styles = StyleSheet.create({
   actionSheetRoot: { flex: 1, justifyContent: 'flex-end' },
   actionSheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   actionSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 18, paddingHorizontal: 18, paddingTop: 16 },
-  actionSheetTitle: { fontSize: 16, fontWeight: '800' },
+  actionSheetTitle: { flexShrink: 1, fontSize: 16, fontWeight: '800' },
+  actionSheetHeader: { alignItems: 'center', flexDirection: 'row', gap: 8, marginBottom: 10 },
+  actionSheetBack: { alignItems: 'center', height: 32, justifyContent: 'center', width: 32 },
+  pickerSheet: { flexShrink: 1 },
   actionSheetPreview: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   actionSheetReactionRow: { alignItems: 'center', borderRadius: 20, flexDirection: 'row', justifyContent: 'space-around', marginTop: 12, paddingHorizontal: 6, paddingVertical: 3 },
   actionSheetDivider: { height: StyleSheet.hairlineWidth, marginVertical: 12 },

@@ -2711,5 +2711,15 @@
   "Loading video": "動画を読み込み中",
   "Cannot be opened": "開けません",
   "This file has not come in yet. Try again in a moment.": "このファイルはまだ届いていません。少ししてからもう一度お試しください。",
-  "This file cannot be opened. It may be damaged.": "このファイルは開けません。破損している可能性があります。"
+  "This file cannot be opened. It may be damaged.": "このファイルは開けません。破損している可能性があります。",
+  "More reactions": "ほかのリアクション",
+  "Smileys and emotion": "スマイリーと感情",
+  "People and body": "人と体",
+  "Animals and nature": "動物と自然",
+  "Food and drink": "食べ物と飲み物",
+  "Travel and places": "旅行と場所",
+  "Activities": "アクティビティ",
+  "Objects": "物",
+  "Symbols": "記号",
+  "Flags": "旗"
 }

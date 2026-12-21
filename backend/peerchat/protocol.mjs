@@ -17,7 +17,7 @@ export const MAX_PEERCHAT_ROOM_NAME_LENGTH = 80
 export const MAX_PEERCHAT_REPLY_ID_LENGTH = 64
 export const MAX_PEERCHAT_REPLY_SENDER_LENGTH = 200
 export const MAX_PEERCHAT_REPLY_TEXT_LENGTH = 200
-export const MAX_PEERCHAT_REACTION_EMOJI_LENGTH = 10
+export const MAX_PEERCHAT_REACTION_EMOJI_LENGTH = 32
 export const MAX_PEERCHAT_FILE_NAME_LENGTH = 200
 export const MAX_PEERCHAT_BIO_LENGTH = 300
 export const MAX_PEERCHAT_LINK_LENGTH = 512
@@ -26,6 +26,10 @@ export const MAX_PEERCHAT_AVATAR_LENGTH = 192 * 1024
 const ROOM_KEY_PATTERN = /^[a-f0-9]{64}$/i
 const PEER_ID_PATTERN = /^[a-f0-9]{8}$/i
 const PROFILE_NAME_PATTERN = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/
+// A literal with the v flag is newer than the linter's parser.
+// eslint-disable-next-line prefer-regex-literals
+const RGI_EMOJI_PATTERN = new RegExp('^\\p{RGI_Emoji}$', 'v')
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000
 const TOPIC_CONTEXT = 'peersky-chat:topic:'
 const MESSAGE_KEY_CONTEXT = 'peersky-chat:key:'
@@ -127,6 +131,13 @@ export function normalizePeerChatReply (value) {
   return { id, sender, sn: sn || sender, text }
 }
 
+// A reaction is one emoji, as on the desktop: one grapheme that is an RGI emoji
+// (ZWJ sequences, skin tones, flags and keycaps too), at most 32 UTF-16 units.
+export function isPeerChatReactionEmoji (value) {
+  if (typeof value !== 'string' || !value || value.length > MAX_PEERCHAT_REACTION_EMOJI_LENGTH) return false
+  return [...graphemes.segment(value)].length === 1 && RGI_EMOJI_PATTERN.test(value)
+}
+
 export function normalizePeerChatReaction (value) {
   if (!value || typeof value !== 'object') return null
 
@@ -134,8 +145,10 @@ export function normalizePeerChatReaction (value) {
   const msgId = normalizeReplyField(value.msgId, MAX_PEERCHAT_REPLY_ID_LENGTH)
   const sender = normalizeReplyField(value.sender, MAX_PEERCHAT_REPLY_SENDER_LENGTH)
   const sn = normalizeReplyField(value.sn, MAX_PEERCHAT_PROFILE_NAME_LENGTH)
-  const emoji = normalizeReplyField(value.emoji, MAX_PEERCHAT_REACTION_EMOJI_LENGTH)
-  if (!id || !msgId || !sender || typeof value.emoji !== 'string') return null
+  // Empty takes the reaction back.
+  const emoji = value.emoji
+  if (!id || !msgId || !sender || typeof emoji !== 'string') return null
+  if (emoji && !isPeerChatReactionEmoji(emoji)) return null
 
   return {
     type: 'reaction',

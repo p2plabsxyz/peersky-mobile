@@ -2711,5 +2711,15 @@
   "Loading video": "กำลังโหลดวิดีโอ",
   "Cannot be opened": "เปิดไม่ได้",
   "This file has not come in yet. Try again in a moment.": "ไฟล์นี้ยังมาไม่ถึง ลองอีกครั้งในอีกสักครู่",
-  "This file cannot be opened. It may be damaged.": "เปิดไฟล์นี้ไม่ได้ ไฟล์อาจเสียหาย"
+  "This file cannot be opened. It may be damaged.": "เปิดไฟล์นี้ไม่ได้ ไฟล์อาจเสียหาย",
+  "More reactions": "ความรู้สึกเพิ่มเติม",
+  "Smileys and emotion": "หน้ายิ้มและอารมณ์",
+  "People and body": "ผู้คนและร่างกาย",
+  "Animals and nature": "สัตว์และธรรมชาติ",
+  "Food and drink": "อาหารและเครื่องดื่ม",
+  "Travel and places": "การเดินทางและสถานที่",
+  "Activities": "กิจกรรม",
+  "Objects": "วัตถุ",
+  "Symbols": "สัญลักษณ์",
+  "Flags": "ธง"
 }

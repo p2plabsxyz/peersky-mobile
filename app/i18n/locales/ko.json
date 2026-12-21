@@ -2711,5 +2711,15 @@
   "Loading video": "동영상 불러오는 중",
   "Cannot be opened": "열 수 없음",
   "This file has not come in yet. Try again in a moment.": "이 파일이 아직 도착하지 않았어요. 잠시 후 다시 시도하세요.",
-  "This file cannot be opened. It may be damaged.": "이 파일을 열 수 없어요. 손상되었을 수 있어요."
+  "This file cannot be opened. It may be damaged.": "이 파일을 열 수 없어요. 손상되었을 수 있어요.",
+  "More reactions": "다른 반응",
+  "Smileys and emotion": "스마일리 및 감정",
+  "People and body": "사람 및 신체",
+  "Animals and nature": "동물 및 자연",
+  "Food and drink": "음식 및 음료",
+  "Travel and places": "여행 및 장소",
+  "Activities": "활동",
+  "Objects": "사물",
+  "Symbols": "기호",
+  "Flags": "깃발"
 }

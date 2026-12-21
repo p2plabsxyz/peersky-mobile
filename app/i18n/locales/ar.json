@@ -3141,5 +3141,15 @@
   "Loading video": "جارٍ تحميل الفيديو",
   "Cannot be opened": "يتعذّر فتحه",
   "This file has not come in yet. Try again in a moment.": "لم يصل هذا الملف بعد. حاول مرة أخرى بعد قليل.",
-  "This file cannot be opened. It may be damaged.": "يتعذّر فتح هذا الملف. ربما يكون تالفًا."
+  "This file cannot be opened. It may be damaged.": "يتعذّر فتح هذا الملف. ربما يكون تالفًا.",
+  "More reactions": "تفاعلات أخرى",
+  "Smileys and emotion": "الوجوه الضاحكة والمشاعر",
+  "People and body": "الأشخاص والجسم",
+  "Animals and nature": "الحيوانات والطبيعة",
+  "Food and drink": "الطعام والشراب",
+  "Travel and places": "السفر والأماكن",
+  "Activities": "الأنشطة",
+  "Objects": "الأشياء",
+  "Symbols": "الرموز",
+  "Flags": "الأعلام"
 }

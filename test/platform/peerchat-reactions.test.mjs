@@ -38,6 +38,18 @@ test('holding a picture, video or file opens the message actions', async () => {
   assert.match(screen, /onShowActions=\{holdMessage\}/)
 })
 
+// The quick reactions end in a plus that opens every emoji, and one picked
+// there is sent as a reaction and kept with the recent ones.
+test('any emoji can be a reaction, picked from every one there is', async () => {
+  const screen = await read('app/peerchat/PeerChatScreen.tsx')
+  const sheet = screen.slice(screen.indexOf('{messageActionTarget && isReactionPickerOpen && ('), screen.indexOf("accessibilityLabel={t('More reactions')}") + 200)
+  assert.match(sheet, /<EmojiPicker[\s\S]+onPick=\{\(emoji\) => sendPickedReaction\(messageActionTarget\.id, emoji\)\}/)
+  assert.match(sheet, /onPress=\{\(\) => setIsReactionPickerOpen\(true\)\}/)
+  assert.match(screen, /function sendPickedReaction \(messageId: string, emoji: string\) \{\s+setRecentEmojis\(\(current\) => recordRecentEmoji\(current, emoji\)\)\s+sendMessageActionReaction\(messageId, emoji\)/)
+  // Opening the actions again starts at the actions, not the picker.
+  assert.match(screen, /function showMessageActions \(message: PeerChatMessage\) \{\s+setIsMessageInfoVisible\(false\)\s+setIsReactionPickerOpen\(false\)/)
+})
+
 // The chat's own picture sits beside its name at the top, as in the list.
 test('a chat shows its picture beside its name', async () => {
   const screen = await read('app/peerchat/PeerChatScreen.tsx')

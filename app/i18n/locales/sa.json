@@ -2883,5 +2883,15 @@
   "Loading video": "चलचित्रम् आनीयते",
   "Cannot be opened": "उद्घाटयितुं न शक्यते",
   "This file has not come in yet. Try again in a moment.": "इयं सञ्चिका अद्यापि न आगता। किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
-  "This file cannot be opened. It may be damaged.": "इयं सञ्चिका उद्घाटयितुं न शक्यते। सम्भवतः सा क्षतिग्रस्ता।"
+  "This file cannot be opened. It may be damaged.": "इयं सञ्चिका उद्घाटयितुं न शक्यते। सम्भवतः सा क्षतिग्रस्ता।",
+  "More reactions": "अधिकाः भावप्रतिक्रियाः",
+  "Smileys and emotion": "स्मितमुखानि भावाः च",
+  "People and body": "जनाः शरीरं च",
+  "Animals and nature": "पशवः प्रकृतिः च",
+  "Food and drink": "भोजनं पेयं च",
+  "Travel and places": "यात्रा स्थानानि च",
+  "Activities": "क्रियाकलापाः",
+  "Objects": "वस्तूनि",
+  "Symbols": "चिह्नानि",
+  "Flags": "ध्वजाः"
 }
