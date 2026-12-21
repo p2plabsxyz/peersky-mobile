@@ -55,7 +55,7 @@ import {
 } from './linked-private-drives.mjs'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
 import { attachDeviceSync } from './device-sync.mjs'
-import { DEVICE_LINK_FILE, readDeviceLink, recentTook } from './device-link.mjs'
+import { DEVICE_LINK_FILE, linkOwnKey, meetingCredentials, readDeviceLink, recentTook } from './device-link.mjs'
 import { createHyperUrl } from './url.mjs'
 import {
   DEVICE_SYNC_FILE,
@@ -708,18 +708,17 @@ export async function closeHyperRuntime () {
   }
 }
 
-// This person's other devices, met under a topic made from the private drive
-// key a desktop sent when it linked, or with the device link a desktop sent
-// in its place with no private files (device-link.mjs): then the devices
-// meet and are listed, and no drive goes either way. A phone that was never
-// linked has no other device to meet, and no sync starts.
+// This person's other devices, met under the key or device link a desktop sent
+// (device-link.mjs), or the phone's own key once it sent it to a desktop, and
+// linked when one of them proves it holds that key. With none, no sync starts.
 function startDeviceSync (runtime) {
   if (deviceSync) return
   const identityStoragePath = getDefaultIdentityStoragePath()
-  const identityKey = linkedPrivateDriveKey(identityStoragePath)
-  const link = identityKey ? null : readDeviceLink(identityStoragePath)
-  if (!identityKey && !link) return
-  deviceSync = attachDeviceSync(runtime, {
+  const credentials = meetingCredentials(identityStoragePath, getSyncedPrivateHyperStoragePath())
+  if (!credentials) return
+  const { identityKey, link } = credentials
+  let shared = !credentials.own
+  const sync = attachDeviceSync(runtime, {
     identityKey,
     link,
     stateDirectory: identityStoragePath,
@@ -738,8 +737,12 @@ function startDeviceSync (runtime) {
       }
     },
     isMetered: () => deviceSyncMetered,
-    onChange: () => notifyApp(RPC_APP_DEVICE_SYNC_CHANGED, {})
+    onChange: () => {
+      if (!shared && sync.online.size > 0) shared = linkOwnKey(identityStoragePath, identityKey)
+      notifyApp(RPC_APP_DEVICE_SYNC_CHANGED, {})
+    }
   })
+  deviceSync = sync
 }
 
 // The phone's own private drive, with its key when the phone made that key
@@ -758,11 +761,12 @@ function isLinkedToDevices (identityStoragePath) {
   return linkedPrivateDriveKey(identityStoragePath) !== null || readDeviceLink(identityStoragePath) !== null
 }
 
-/** Starts the sync if this phone is linked and it is not running yet. */
+/** Starts the sync if this phone has devices to meet and it is not running yet. */
 export async function ensureDeviceSync () {
   if (deviceSync) return true
-  if (!isLinkedToDevices(getDefaultIdentityStoragePath())) return false
-  await withSyncedPrivateHyperRuntimeOperation(() => {})
+  if (!meetingCredentials(getDefaultIdentityStoragePath(), getSyncedPrivateHyperStoragePath())) return false
+  // A store already open started no sync when it opened.
+  await withSyncedPrivateHyperRuntimeOperation((runtime) => startDeviceSync(runtime))
   return deviceSync !== null
 }
 

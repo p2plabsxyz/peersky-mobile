@@ -21,6 +21,7 @@ import {
   sharedPrivateKey
 } from '../../backend/backup/desktop-sync.mjs'
 import { resetPrivateDriveKeyCache } from '../../backend/hyper/private-keys.mjs'
+import { profileIdFor } from '../../backend/hyper/device-link.mjs'
 import {
   deriveVerificationCode,
   IDENTITY_PAYLOAD_NAME,
@@ -187,20 +188,59 @@ describe('what a phone sends a desktop', () => {
     const synced = join(storagePath, 'hyper-sdk-synced-private')
     mkdirSync(synced, { recursive: true })
 
-    // Never linked: there is no shared key, only the phone's own.
+    // No desktop has linked it: the desktop takes the phone's own key.
     writeJson(join(synced, 'private-drive-key.json'), { version: 2, key: 'a'.repeat(64), driveId: 'e'.repeat(64) })
-    assert.equal(sharedPrivateKey(storagePath), null)
-    assert.equal(collectDesktopSync({ storagePath, syncedPrivatePath: synced }).sharedKey, null)
+    assert.equal(sharedPrivateKey(storagePath, synced), 'a'.repeat(64))
+    assert.equal(collectDesktopSync({ storagePath, syncedPrivatePath: synced }).sharedKey, 'a'.repeat(64))
+
+    // Linked by a device link: it holds no key to share.
+    writeJson(join(storagePath, 'device-link.json'), { version: 1, topic: '1'.repeat(64), proofKey: '2'.repeat(64), source: 'desktop' })
+    assert.equal(sharedPrivateKey(storagePath, synced), null)
 
     // Linked after its drive was made: the drive keeps the phone's key, and
     // the devices meet under the desktop's.
     writeJson(join(storagePath, 'private-drive-key.json'), { version: 3, key: 'd'.repeat(64), encrypted: true, source: 'desktop', entries: [] })
     resetPrivateDriveKeyCache()
-    assert.equal(sharedPrivateKey(storagePath), 'd'.repeat(64))
+    assert.equal(sharedPrivateKey(storagePath, synced), 'd'.repeat(64))
     const sync = collectDesktopSync({ storagePath, syncedPrivatePath: synced })
     assert.equal(sync.sharedKey, 'd'.repeat(64))
     assert.deepEqual(sync.privateDrives, [{ driveId: 'e'.repeat(64), key: 'a'.repeat(64) }])
-    assert.equal(sharedPrivateKey(null), null)
+    assert.equal(sharedPrivateKey(null, synced), null)
+  })
+
+  it('links a desktop from a phone no desktop has linked: its key, and a profile id made from it', async (t) => {
+    const storagePath = await tempDir(t)
+    const synced = join(storagePath, 'hyper-sdk-synced-private')
+    mkdirSync(synced, { recursive: true })
+    writeJson(join(synced, 'private-drive-key.json'), { version: 2, key: 'a'.repeat(64), driveId: 'e'.repeat(64) })
+    const desktop = keyPair('box')
+    const send = async (name) => {
+      const outPath = join(storagePath, `${name}.zip`)
+      await createDesktopTransfer({
+        storagePath,
+        syncedPrivatePath: synced,
+        outPath,
+        target: { encryptionPublicKey: hex(desktop.publicKey), nonce: '0'.repeat(32), deviceType: 'desktop' },
+        deviceKeys: deviceKeys()
+      })
+      return openDesktopTransfer(readFileSync(outPath), desktop)
+    }
+
+    // Nothing else to send: the link alone is worth a send.
+    const first = await send('first')
+    assert.deepEqual(JSON.parse(b4a.toString(first.innerFiles.get(PHONE_PRIVATE_DRIVES_FILE))), {
+      version: 1,
+      drives: [{ driveId: 'e'.repeat(64), key: 'a'.repeat(64) }],
+      sharedKey: 'a'.repeat(64)
+    })
+    // The same id to every desktop, so each one's sends are taken here as
+    // this phone's own profile's.
+    assert.equal(first.transfer.identityId, profileIdFor(Buffer.from('a'.repeat(64), 'hex')))
+    assert.equal((await send('second')).transfer.identityId, first.transfer.identityId)
+
+    // A profile the phone took from a desktop is the one it sends.
+    writeJson(join(storagePath, 'peersky-identity.json'), { version: 1, identityId: 'c'.repeat(64) })
+    assert.equal((await send('third')).transfer.identityId, 'c'.repeat(64))
   })
 
   it('is a desktop identity transfer, sealed to the desktop, with the code both screens show', async (t) => {

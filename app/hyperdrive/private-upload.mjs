@@ -1,7 +1,6 @@
-// Private uploads are encrypted with the key PeerSky Desktop sends with your
-// identity through Link Device, which is what lets the desktop open them too.
-// Until a desktop has sent one, nothing else holds a key for this phone's
-// private files, so Private asks for that first.
+// Private uploads are encrypted with the key this phone shares with your
+// desktops, so they open there too: the one a desktop sent, or the phone's own
+// once a desktop holds it. Until then, Private asks for that first.
 //
 // The backend reads the same file (linkedPrivateDriveKey in
 // backend/hyper/private-keys.mjs). This copy is here because the screen

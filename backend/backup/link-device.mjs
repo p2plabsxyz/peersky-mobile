@@ -44,7 +44,7 @@ import {
   withSyncedPrivateHyperRuntimeOperation
 } from '../hyper/runtime.mjs'
 import { hasPrivateDriveKey, resetPrivateDriveKeyCache } from '../hyper/private-keys.mjs'
-import { rememberTook } from '../hyper/device-link.mjs'
+import { deviceSyncCredentials, readDeviceLink, rememberSentOwnKey, rememberTook } from '../hyper/device-link.mjs'
 import { closePeerChatService, exportPeerChatTransfer } from '../peerchat/runtime.mjs'
 import { collectP2pmdNotes } from '../p2pmd/notes-transfer.mjs'
 import { notifyApp } from '../rpc/notify.mjs'
@@ -345,7 +345,9 @@ export function sendTransfer ({ pairingCode, peerskyVersion, platform } = {}) {
     try {
       // The private drive is opened first: that saves which drive it is, for
       // the desktop to be told, and announces it, so the desktop can fetch it.
-      if (toDesktop && hasPrivateDriveKey(getSyncedPrivateHyperStoragePath())) {
+      // A phone no desktop has linked makes its key here, and the desktop
+      // takes it and is linked with it (desktop-sync.mjs).
+      if (toDesktop && (hasPrivateDriveKey(getSyncedPrivateHyperStoragePath()) || !readDeviceLink(storagePath))) {
         await withSyncedPrivateHyperRuntimeOperation(() => {}).catch(() => {})
       }
       // PeerChat goes only to a desktop whose code says it takes it.
@@ -400,6 +402,12 @@ export function sendTransfer ({ pairingCode, peerskyVersion, platform } = {}) {
         // not left in the store to be copied into every later backup.
         await clearTransferDrive(driveName)
         throw error
+      }
+      // A phone no device linked sent its own key: from now on it looks for the
+      // desktop under it, which takes the key and proves it holds it.
+      if (toDesktop && deviceSyncCredentials(storagePath, getSyncedPrivateHyperStoragePath())?.own) {
+        rememberSentOwnKey(storagePath)
+        ensureDeviceSync().catch(() => {})
       }
 
       const timer = setTimeout(() => {

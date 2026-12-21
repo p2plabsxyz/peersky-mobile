@@ -325,11 +325,11 @@ download can be paused, resumed, or removed.
 Hyperdrive uploads support three visibility modes:
 
 - **Public**: written to the announced `hyperdrive-public` drive. Anyone with the URL can read it and browse the rest of that drive.
-- **Private**: written to the `hyperdrive-private` drive, encrypted at the block level using a 32-byte `encryptionKey` (`hyperdrive@13.3.3` passes it to `hypercore@11.35.2`, which does block encryption). The drive is announced and replicated (the synced store runs `autoJoin: false`, `doReplicate: true`), so any device that holds the key can open it. The key is the one PeerSky Desktop sends with its identity through Link Device, so the desktop can open the phone's private files. Until a desktop has sent one, choosing Private asks to link the desktop first. The drive's key is kept in `private-drive-key.json` inside the synced private storage (`hyper-sdk-synced-private`), taken from the desktop's key at the top of Documents the first time the drive is opened.
+- **Private**: written to the `hyperdrive-private` drive, encrypted at the block level using a 32-byte `encryptionKey` (`hyperdrive@13.3.3` passes it to `hypercore@11.35.2`, which does block encryption). The drive is announced and replicated (the synced store runs `autoJoin: false`, `doReplicate: true`), so any device that holds the key can open it. The key is the one the person's devices share: PeerSky Desktop sends it with its identity through Link Device, or a phone no desktop has linked sends its own to a desktop, so the desktop can open the phone's private files. Until the phone is linked, choosing Private asks to link the desktop first. The drive's key is kept in `private-drive-key.json` inside the synced private storage (`hyper-sdk-synced-private`), taken from the desktop's key at the top of Documents the first time the drive is opened.
 - **This device only**: written to the isolated `hyperdrive-device` drive with discovery and replication disabled (`autoJoin: false`, `doReplicate: false`). It never leaves the phone, so it is the right choice when nothing should leave the device at all. Its blocks are not encrypted by PeerSky, unlike a private drive's, which travel to other devices. On the phone they are kept by the system instead: iOS and Android encrypt each app's files on disk, only PeerSky can read its own, and its files are kept out of iCloud, computer and Android backups (`plugins/with-no-device-backup.js`). Someone able to read PeerSky's files on a phone they hold could also read a key kept beside them, so a second layer would protect next to nothing, and it would move every existing file to a new address. A phone backup made in Link Device carries the drive inside its own encryption.
 
 > [!NOTE]
-> The key starts on the desktop. A desktop identity transfer carries it to the phone, along with the desktop's private drives, which the phone adopts read-only. Sending the phone's tabs and bookmarks to the desktop from Link Device also tells the desktop the phone's private drive address, and the desktop adds it to its own private drives, read-only. A phone that made a private drive before it was linked keeps that drive's own key, so that drive opens on the phone only. See `docs/link-device.md`.
+> The key starts on the desktop, or on a phone no desktop has linked, which makes one for its first send to a desktop. A desktop identity transfer carries the desktop's key to the phone, along with the desktop's private drives, which the phone adopts read-only. A send from the phone carries the phone's private drive with its key, which the desktop adds to its own private drives, read-only, and the key the phone's devices share, which a desktop with none in use takes. See `docs/link-device.md`.
 
 ### Private keys and names on the phone
 
@@ -357,7 +357,8 @@ while one is online and when it was last seen otherwise. A device can be taken
 off the list there; it comes back the next time it connects.
 
 Every device of one person holds the same private drive key: a desktop made it
-and Link Device carried it to the phone (the top-level `private-drive-key.json`).
+and Link Device carried it to the phone (the top-level `private-drive-key.json`),
+or the phone made it and a send from the phone carried it to the desktop.
 That key is what the devices meet under, which means the devices that sync are
 exactly the ones that can already open each other's private files.
 
@@ -407,7 +408,9 @@ What it does at the edges:
 - Someone else's device never makes the topic. One that connects for another
   reason, say under a drive's topic, gets nothing: a wrong proof closes the
   channel before any hello is sent.
-- A phone no desktop has linked starts nothing and opens no store for it.
+- A phone with no private key starts nothing and opens no store for it. One
+  that sent a desktop its own key looks under it, and is linked when a device
+  first proves it holds it ([link-device.md](link-device.md#private-files)).
 - Two devices that join at the same moment each look before the other has
   announced. Until one is met they look again after 15 seconds, a minute and
   five minutes, and again on every network change and every return to the
