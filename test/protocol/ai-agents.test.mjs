@@ -9,7 +9,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import { AGAIN_NOTE, DEFAULT_AGENTS, encodeAgentInvite, MemoryStorage, Mesh, normalizeAgent } from '@p2plabs/peer-llm'
 import { AGENT_CHATS_FILE, AGENT_FILES } from '../../backend/ai/agent-files.mjs'
 import { createAgentNotes } from '../../backend/ai/agent-notes.mjs'
-import { closeOpenCalls, fitHistory, MAX_LIVE_RUNS, memoryLine } from '../../backend/ai/agents.mjs'
+import { closeOpenCalls, createAgents, fitHistory, MAX_LIVE_RUNS, memoryLine } from '../../backend/ai/agents.mjs'
 import { createAIMeshClient, runAIAgent } from '../../backend/ai/mesh.mjs'
 import { P2P_IDENTITY_ENTRIES } from '../../backend/hyper/p2p-reset.mjs'
 import { PRIVATE_APP_FILES, PRIVATE_BACKEND_FILES, readPrivateAppFile, sealChatFilesAtRest, writePrivateAppFile } from '../../backend/hyper/private-app-files.mjs'
@@ -1724,5 +1724,28 @@ describe('agents on the phone', () => {
       assert.deepEqual([empty.agent.name, empty.agent.instructions], ['Neuer Agent', ''])
       for (const messages of [undefined, [], 'x', [{ role: 'tool', content: 'x' }]]) assert.equal((await device.agent({ op: 'draft', messages })).code, 'ERR_BAD_REQUEST')
     })
+  })
+})
+
+// "Only a small model is available. This agent may not work well." showed
+// for a model a server lists with no size, which the SDK counts as small.
+describe('the note about the model an agent runs on', () => {
+  it('calls a model small only when its size is known and small', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'peersky-agents-pick-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    setChatSealKey(CHAT_KEY)
+    const sdk = await import('@p2plabs/peer-llm')
+    let models = []
+    const mesh = { models: () => models, plan: () => ({ ok: true }), meshes: () => [] }
+    const agents = createAgents({ enabled: () => true, ensureMesh: async () => mesh, loadSDK: async () => sdk, dir, logger: { warn () {} } })
+    const pick = async (model) => {
+      models = [{ id: 'a'.repeat(64), name: 'served-model', local: true, peers: [], ...model }]
+      return (await agents.handle({ op: 'model', model: { kind: 'auto' } })).pick
+    }
+    assert.deepEqual(await pick({}), { ok: true, name: 'served model', weak: false, local: false })
+    assert.equal((await pick({ params: 800_000_000 })).weak, true)
+    assert.equal((await pick({ bytes: 500_000_000, quant: 'Q4_0' })).weak, true)
+    assert.equal((await pick({ params: 27_000_000_000 })).weak, false)
+    await agents.close('ERR_CLOSED', 'Closed')
   })
 })

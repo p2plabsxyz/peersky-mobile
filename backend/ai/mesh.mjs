@@ -65,6 +65,7 @@ const GC_EVERY_MS = 15 * 1000
 // Finished replies kept for a read sent again, the newest first.
 const KEEP_DONE_STREAMS = 16
 const CHANGE_DELAY_MS = 500
+const MEASURE_CHECKS = 60
 // A hello carries a proof for at most 16 meshes (the SDK's maxTokens), so a
 // phone in more would quietly fail to reach some devices.
 export const MAX_MESHES = 16
@@ -213,6 +214,7 @@ export function createAIMeshClient (options = {}) {
   let gcTimer = null
   let changeTimer = null
   let told = ''
+  let measureChecks = 0
   // The app behind another one, as it last said, and whether it has been
   // long enough for the mesh to be off the network.
   let background = false
@@ -1305,6 +1307,11 @@ export function createAIMeshClient (options = {}) {
     changeTimer = setTimeout(() => {
       changeTimer = null
       const state = snapshot()
+      // A device is planned on only once its round trip is known, which no
+      // event says: looked at again until it is, for as long as an advert
+      // takes to come again.
+      measureChecks = unmeasured() ? measureChecks + 1 : 0
+      if (measureChecks > 0 && measureChecks <= MEASURE_CHECKS) changed()
       if (state === told) return
       told = state
       try {
@@ -1314,6 +1321,10 @@ export function createAIMeshClient (options = {}) {
       }
     }, changeDelayMs)
     changeTimer.unref?.()
+  }
+
+  function unmeasured () {
+    return !!mesh && mesh.peers().some((peer) => peer.fresh && peer.models.length > 0 && !Number.isFinite(peer.rtt))
   }
 
   function snapshot () {
@@ -1329,7 +1340,7 @@ export function createAIMeshClient (options = {}) {
     ]
     // A device whose advert went stale drops out of the models too.
     const peers = mesh.peers()
-      .map((peer) => [peer.id, peer.name, peer.lan, peer.fresh, !!peer.roles?.delegate, peer.models.map((model) => model.id)])
+      .map((peer) => [peer.id, peer.name, peer.lan, peer.fresh, Number.isFinite(peer.rtt), !!peer.roles?.delegate, peer.models.map((model) => model.id)])
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     const left = typeof mesh.leftMeshes === 'function' ? mesh.leftMeshes().map((gone) => [gone.id, gone.name]) : []
     return JSON.stringify([enabled, true, mesh.name, mesh.meshes().map((joined) => [joined.id, joined.name]), peers, local, left])

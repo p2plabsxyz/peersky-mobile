@@ -1257,6 +1257,30 @@ describe('the phone in an AI mesh', () => {
     assert.deepEqual([last.text, last.done, last.error], ['Hello, phone', true, null])
   })
 
+  // An agent's note said "Only a small model is available" while the
+  // desktop's big model was there: the desktop was not planned on until its
+  // round trip was known, and nothing told the app when it was.
+  it('tells the app when a device can be planned on: once its round trip is known', async (t) => {
+    let client = null
+    const told = []
+    ;({ client } = await joined({ notify: () => told.push(Number.isFinite(client?.mesh?.peers().find((peer) => peer.id === desktop.id)?.rtt)) }))
+    await until(() => told.at(-1) === true, { what: 'the app to hear of the round trip' })
+    // As after the phone wakes: connected again, no round trip yet, and no ping on its own.
+    const manager = client.mesh.private.manager
+    clearInterval(manager.timer)
+    t.after(() => { manager.timer = setInterval(() => manager.tick(), manager.opts.pingInterval) })
+    const connection = manager.peers.get(desktop.id).connection
+    connection.rtt = null
+    connection.samples = []
+    assert.equal(client.mesh.plan({ model: model.id, agent: true, public: false }).ok, false)
+    await client.configure({})
+    await until(() => told.at(-1) === false, { what: 'the app to hear the round trip is not known' })
+    const before = told.length
+    connection.ping()
+    await until(() => told.length > before && told.at(-1) === true, { timeout: 5000, what: 'the app to hear of it when it is' })
+    assert.equal(client.mesh.plan({ model: model.id, agent: true, public: false }).ok, true)
+  })
+
   it('stops every reply and leaves the mesh when AI is turned off', async (t) => {
     const { client, changes } = await joined()
     engine.hold()

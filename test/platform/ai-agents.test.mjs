@@ -255,6 +255,13 @@ describe('the notes about the model, and why something was refused', () => {
     assert.equal(describeAgentError('ERR_AI_DISABLED'), 'Turn on AI in Settings first.')
   })
 
+  // The note stayed on "Only a small model is available" once a run went
+  // to the desktop's big model: it follows the model each run really uses.
+  test('follows the model a run is on', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    assert.match(chat, /const ran = view\.model\n\s+if \(ran\?\.name\) setPick\(\(shown\) => shown\?\.ok && shown\.name === ran\.name && shown\.weak === ran\.weak && shown\.local === ran\.local \? shown : \{ ok: true, name: ran\.name, weak: ran\.weak === true, local: ran\.local === true \}\)/)
+  })
+
   test('says which field of an agent is wrong, and what is wrong with an invite', () => {
     assert.equal(describeAgentSaveError({ code: 'ERR_BAD_AGENT', field: 'name', reason: 'missing' }), 'Give the agent a name.')
     assert.equal(describeAgentSaveError({ code: 'ERR_BAD_AGENT', field: 'name', reason: 'too-long' }), 'That name is too long.')

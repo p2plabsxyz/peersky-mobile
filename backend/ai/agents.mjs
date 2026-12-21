@@ -260,10 +260,11 @@ export function createAgents ({
   // The model an agent would run on now, for the screen's notes, named as
   // the phone names its own models: "Qwen3.5 0.8B" from a computer too.
   // none: no model at all yet, in no mesh and none here, so the screen says
-  // to get one, not a bigger one.
+  // to get one, not a bigger one. weak only for a model known to be small:
+  // the SDK counts one of unknown size, as a server may list, as small.
   function pick (mesh, sdk, agent) {
     const picked = sdk.agentModel(mesh, agent)
-    if (picked.ok) return { ok: true, name: oneLine(modelName({ id: picked.model, name: picked.name }) || picked.alias, 120), weak: picked.weak === true, local: picked.local === true, model: picked.model }
+    if (picked.ok) return { ok: true, name: oneLine(modelName({ id: picked.model, name: picked.name }) || picked.alias, 120), weak: picked.weak === true && picked.params > 0, local: picked.local === true, model: picked.model }
     const reason = picked.reason === 'unknown-model' ? 'unknown-model' : 'no-model'
     const meshes = typeof mesh.meshes === 'function' ? mesh.meshes() : []
     const models = typeof mesh.models === 'function' ? mesh.models() : []
