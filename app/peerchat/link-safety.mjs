@@ -70,6 +70,12 @@ function isAddressHost (hostname) {
   return /^\d+$/.test(hostname) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)
 }
 
+// The reader's own computer, written the usual way: a local server or AI
+// API, nobody else's site. Written as one number it is still flagged.
+function isLoopback (hostname) {
+  return hostname === '[::1]' || /^127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(hostname)
+}
+
 export function extractFirstLink (text) {
   if (typeof text !== 'string' || !text) return ''
   HTTP_URL_RE.lastIndex = 0
@@ -91,7 +97,7 @@ export function assessLink (rawUrl) {
     reasons.push(t('the address is written to look like a different site'))
   }
 
-  if (isAddressHost(hostname)) {
+  if (isAddressHost(hostname) && !isLoopback(hostname)) {
     reasons.push(t('it points at a bare IP address instead of a site name'))
   }
 
