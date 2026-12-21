@@ -7,7 +7,7 @@ export type AIDevice = {
   name: string
   // Reached over the local network rather than the internet.
   lan: boolean
-  // A phone, which uses the mesh and runs no models of its own.
+  // A phone. One with a model downloaded can lend it to the others too.
   phone: boolean
   // It runs peer-llm itself, such as the command in a terminal.
   peerLlm: boolean

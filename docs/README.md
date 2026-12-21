@@ -22,7 +22,7 @@
 
 ## The built-in apps
 
-- [AI](ai-mesh.md): joining the AI mesh a desktop made, and chatting with the models its devices run.
+- [AI](ai-mesh.md): making an AI mesh or joining one, and chatting with the models its devices run.
 - [P2PMD](p2pmd.md): collaborative notes and slides.
 - [PeerChat](peerchat.md): rooms, direct messages and moderation.
 - [PeerChat moderation data](../backend/peerchat/MODERATION_DATA.md): where the word lists and the domain blocklist come from.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { describe, test } from 'node:test'
-import { AI_MESH_NAME_MAX, aiMeshDevices, aiMeshName, describeAILeft, shapeAIStatus } from '../../app/settings/ai-state.mjs'
+import { AI_MESH_NAME_MAX, aiDefaultMeshName, aiMeshDevices, aiMeshName, describeAILeft, shapeAIStatus } from '../../app/settings/ai-state.mjs'
 
 // Several meshes, each named on this phone, and the ones it left, to join
 // again without a code or to forget.
@@ -15,6 +15,19 @@ describe('meshes on the phone', () => {
     assert.equal(aiMeshName({ id: ID('a'), name: '' }), 'Your mesh')
     assert.equal(aiMeshName({ id: ID('a'), name: '' }, 1, 2), 'Mesh 2')
     assert.equal(AI_MESH_NAME_MAX, 40)
+  })
+
+  // As PeerSky Desktop names a mesh made with no name typed
+  // (defaultMeshName in its ai-mesh-settings.js).
+  test('one made here with no name typed is Home, then Mesh 2, Mesh 3, never one taken', () => {
+    assert.equal(aiDefaultMeshName([]), 'Home')
+    assert.equal(aiDefaultMeshName(null), 'Home')
+    assert.equal(aiDefaultMeshName([{ id: ID('a'), name: 'Work' }]), 'Home')
+    assert.equal(aiDefaultMeshName([{ id: ID('a'), name: ' home ' }]), 'Mesh 2')
+    assert.equal(aiDefaultMeshName([{ id: ID('a'), name: 'Home' }, { id: ID('b'), name: 'MESH 2' }]), 'Mesh 3')
+    assert.equal(aiDefaultMeshName([{ id: ID('a'), name: 'Home' }, { id: ID('b'), name: 'Mesh 3' }]), 'Mesh 2')
+    // Unnamed ones take no name: the phone calls them Your mesh or Mesh 2 only on screen.
+    assert.equal(aiDefaultMeshName([{ id: ID('a'), name: '' }, { id: ID('b') }]), 'Home')
   })
 
   test('each lists its own devices, and an older backend lists them all', () => {
@@ -56,7 +69,7 @@ describe('meshes on the phone', () => {
     assert.match(settings, /call\(RPC_AI_CONFIGURE, \{ rename: \{ id: renaming\.id, name: renaming\.name\.trim\(\)\.slice\(0, AI_MESH_NAME_MAX\) \} \}\)/)
     assert.match(settings, /call\(RPC_AI_JOIN, \{ id: mesh\.id \}\)/)
     assert.match(settings, /call\(RPC_AI_LEAVE, \{ id: mesh\.id, forget: true \}\)/)
-    assert.match(settings, /t\('Forget this mesh\?'\),\s+t\('To join it again, you will need a code from PeerSky Desktop\.'\)/)
+    assert.match(settings, /t\('Forget this mesh\?'\),\s+t\('To join it again, you will need a code from one of its devices\.'\)/)
     assert.match(settings, /<SettingsSection title=\{t\('Left meshes'\)\}>/)
     assert.match(settings, /maxLength=\{AI_MESH_NAME_MAX\}/)
     // Another mesh can be joined while in one.

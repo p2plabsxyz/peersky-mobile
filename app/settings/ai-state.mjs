@@ -192,7 +192,7 @@ export function aiPromptsLine ({ publicMesh = false, reach = false, tablet = fal
 export function describeAIMeshCodeProblem (kind) {
   if (kind === 'empty') return t('There is no code on the clipboard.')
   if (kind === 'incomplete') return describeAIError('BAD_CODE')
-  return t('That is not an AI mesh code. PeerSky Desktop shows one under Settings > AI / LLMs > Add a device.')
+  return t('That is not an AI mesh code. A device in the mesh shows one under Add a device.')
 }
 
 /**
@@ -229,7 +229,8 @@ export function shapeAIStatus (raw) {
       id,
       name: cleanText(peer.name, MAX_NAME),
       lan: peer.lan === true,
-      // Phones say so in the app they run (backend/ai/), and run no models.
+      // Phones say so in the app they run (backend/ai/). One with a model
+      // can lend it, as a computer does.
       phone: typeof peer.app === 'string' && peer.app.startsWith('peersky-mobile'),
       peerLlm: isPeerLlm(peer.app),
       // Whether it runs chats for the other devices. A computer with models
@@ -445,6 +446,17 @@ function meshesOf (peer) {
 /** A mesh's name, or Your mesh, or Mesh 2 when there are several. */
 export function aiMeshName (mesh, index = 0, count = 1) {
   return mesh?.name || (count > 1 ? t('Mesh {n}', { n: index + 1 }) : t('Your mesh'))
+}
+
+/**
+ * The name a mesh made here gets when none is typed, as PeerSky Desktop
+ * names one: Home, then Mesh 2, Mesh 3 and on, never one taken. In English
+ * whatever the language, as the desktop's: the other devices show it too.
+ */
+export function aiDefaultMeshName (meshes) {
+  const taken = new Set((Array.isArray(meshes) ? meshes : []).map((mesh) => cleanText(mesh?.name, AI_MESH_NAME_MAX).toLowerCase()))
+  if (!taken.has('home')) return 'Home'
+  for (let n = 2; ; n++) if (!taken.has(`mesh ${n}`)) return `Mesh ${n}`
 }
 
 /**
@@ -755,7 +767,7 @@ export function describeAIModelError (code) {
  */
 export function describeAILending (local, { inMesh = false, tablet = false } = {}) {
   const words = aiDeviceWords(tablet)
-  if (local?.lending) return inMesh === true ? words.lending : t('Join your mesh first.')
+  if (local?.lending) return inMesh === true ? words.lending : t('Create or join a mesh first.')
   switch (local?.reason) {
     case 'off': return ''
     case 'no-engine': return t('This version of PeerSky cannot run models.')
@@ -828,7 +840,7 @@ export function aiChatAvailability (status) {
   // A model on this phone answers without any mesh.
   if (status.models.length > 0) return 'ready'
   if (status.meshes.length === 0) return 'no-mesh'
-  if (status.devices.length === 0) return 'waiting'
+  if (!status.devices.some((device) => device.offline !== true)) return 'waiting'
   if (status.devices.some((device) => device.models?.length > 0 && device.lending === false)) return 'not-lending'
   if (neverUsedDevice(status)) return 'never-used'
   return 'no-models'
@@ -1142,11 +1154,11 @@ function countOf (value) {
 export function describeAIError (code, reason = '', detail = null) {
   switch (bareCode(code)) {
     case 'BAD_CODE':
-      return t('This code has a typo or is cut short. Copy it again from PeerSky Desktop.')
+      return t('This code has a typo or is cut short. Copy it again from the other device.')
     case 'AI_DISABLED':
       return t('Turn on AI in Settings first.')
     case 'NO_MESH':
-      return t('Join your mesh first.')
+      return t('Create or join a mesh first.')
     case 'TOO_MANY_MESHES':
       return t('This phone is in too many meshes. Leave one first.')
     case 'NO_ROUTE':

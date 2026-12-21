@@ -120,7 +120,7 @@ PeerTunes is a music player for your own songs, with a wheel: circle it to scrol
 3. Under "Models on this phone", tap "Download" next to a recommended model, or use "Search Hugging Face".
 4. Open AI Chat with the robot on the home screen or the "Search or chat with local AI" box.
 
-A model on your computer works here too: join its AI mesh (see below).
+A model on another of your devices, a computer or a phone, works here too: put them in one AI mesh (see below).
 
 ## AI Chat: web search, voice, incognito and files
 
@@ -162,11 +162,12 @@ To add an agent someone sent you: "Add from an invite" in the same list, paste t
 
 ## AI mesh: connect your devices
 
-The AI mesh lets this phone use the models on your computers, connected directly and encrypted. When this phone can't reach a computer directly, as on some mobile networks, another computer of yours that reaches both passes the chat along, still encrypted, and can't read it. Only computers do this, not this phone, and a model split across devices runs only over direct connections. On the same Wi-Fi it works with no internet, once the models are on your devices, and over the internet your devices find each other anywhere in the world. Web search needs the internet. A phone joins a mesh a computer made.
+The AI mesh lets this phone use the models on your other devices, computers and phones, connected directly and encrypted. When this phone can't reach a computer directly, as on some mobile networks, another computer of yours that reaches both passes the chat along, still encrypted, and can't read it. Only computers do this, not this phone, and a model split across devices runs only over direct connections. On the same Wi-Fi it works with no internet, once the models are on your devices, and over the internet your devices find each other anywhere in the world. Web search needs the internet. Any of your devices can make a mesh, a phone or a computer, and the others join it. Phones alone make a mesh too, and run their small models for each other, while they reach each other directly, as on the same Wi-Fi.
 
-1. On the computer, in PeerSky's Settings, "AI / LLMs", create a mesh and click "Add a device": it shows a QR code.
-2. On the phone: Settings, "Local AI", with "Use AI" on, "Join your mesh", and tap "Scan code", or "Paste code" and then "Join".
-3. The mesh's devices show under its name, with "Rename" and "Leave mesh".
+1. On one device, make the mesh. On a phone: Settings, "Local AI", with "Use AI" on, type a name under "Create a mesh" and tap "Create". On a computer: PeerSky's Settings, "AI / LLMs", "Create a mesh".
+2. It shows "Add a device" with a QR code, "Copy code" and "Share". For a mesh you are in, tap "Add a device" under it to see them again. Anyone with the code can join, so share it only with your own devices.
+3. On each other phone: Settings, "Local AI", with "Use AI" on, "Join your mesh", and tap "Scan code", or "Paste code" and then "Join". On a computer: "Join a mesh" in Settings, "AI / LLMs", and paste the code.
+4. The mesh's devices show under its name, with "Add a device", "Rename" and "Leave mesh".
 
 "Lend this phone" and "Only while charging" decide whether your other devices can use this phone's model. "Public mesh" is off unless you turn it on.
 

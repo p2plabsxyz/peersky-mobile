@@ -85,6 +85,8 @@ import {
   RPC_AI_STATUS,
   RPC_AI_ENABLE,
   RPC_AI_JOIN,
+  RPC_AI_CREATE,
+  RPC_AI_INVITE,
   RPC_AI_LEAVE,
   RPC_AI_CHAT_START,
   RPC_AI_CHAT_READ,
@@ -103,6 +105,7 @@ import {
   cancelAIChat,
   cancelAIModel,
   configureAIMesh,
+  createAIMesh,
   downloadAIModel,
   enableAIMesh,
   findAIModels,
@@ -111,6 +114,7 @@ import {
   askAIMemory,
   getAIMeshStatus,
   getAIWebExtras,
+  inviteAIMesh,
   joinAIMesh,
   leaveAIMesh,
   readAIChat,
@@ -832,6 +836,16 @@ export async function routeRpcRequest (req) {
 
     if (req.command === RPC_AI_JOIN) {
       replyJson(req, await joinAIMesh(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_CREATE) {
+      replyJson(req, await createAIMesh(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_AI_INVITE) {
+      replyJson(req, await inviteAIMesh(parseJsonMessage(req.data)))
       return
     }
 

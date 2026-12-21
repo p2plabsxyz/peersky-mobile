@@ -145,6 +145,9 @@ describe('mesh codes', () => {
     assert.equal(describeAIMeshCodeProblem('empty'), 'There is no code on the clipboard.')
     assert.match(describeAIMeshCodeProblem('incomplete'), /typo or is cut short/)
     assert.match(describeAIMeshCodeProblem('invalid'), /^That is not an AI mesh code\./)
+    // A phone shows codes too, so neither sends the person to a desktop.
+    for (const kind of ['incomplete', 'invalid']) assert.doesNotMatch(describeAIMeshCodeProblem(kind), /Desktop/, kind)
+    assert.equal(describeAIMeshCodeProblem('invalid'), 'That is not an AI mesh code. A device in the mesh shows one under Add a device.')
   })
 
   test('codes the mesh itself makes pass, when the SDK is installed', async (t) => {
@@ -353,6 +356,10 @@ describe('status', () => {
       peers: [{ id: LAPTOP, name: 'Laptop', roles: { delegate: false }, models: [{ id: QWEN, name: 'Qwen' }] }]
     })), 'not-lending')
     assert.equal(aiChatAvailability(shapeAIStatus({ enabled: true, meshes: [{ id: 'f'.repeat(64) }] })), 'waiting')
+    // The phone with the model is locked, or PeerSky is closed on it.
+    const away = { enabled: true, meshes: [{ id: 'f'.repeat(64) }], offline: [{ id: PHONE, name: 'iPhone' }] }
+    assert.equal(aiChatAvailability(shapeAIStatus(away)), 'waiting')
+    assert.equal(aiChatAvailability(shapeAIStatus({ ...away, peers: [{ id: LAPTOP, name: 'Laptop', models: [] }] })), 'no-models')
   })
 })
 
@@ -633,7 +640,7 @@ describe('errors', () => {
       ['ERR_NOT_FOUND', /cut off/],
       ['ERR_LEFT', /cut off/],
       ['ERR_AI_DISABLED', /^Turn on AI in Settings first\.$/],
-      ['NO_MESH', /^Join your mesh first\.$/],
+      ['NO_MESH', /^Create or join a mesh first\.$/],
       ['ERR_TOO_MANY_MESHES', /^This phone is in too many meshes\. Leave one first\.$/],
       ['SEAL_KEY_MISSING', /secure storage/],
       ['err_no_route', /can run this model/]
@@ -1043,7 +1050,7 @@ describe('models in Settings > Local AI', () => {
     assert.equal(describeAILending({ lending: true }, { inMesh: true, tablet: true }), 'Your other devices can use the model on this device now.')
     assert.equal(describeAILending({ lending: false, reason: 'hot' }, { tablet: true }), 'Not lending while the device is hot.')
     assert.equal(describeAILending({ lending: false, reason: 'battery' }, { tablet: true }), 'Not lending until the device is charging.')
-    assert.equal(describeAILending({ lending: true }, { inMesh: false, tablet: true }), 'Join your mesh first.')
+    assert.equal(describeAILending({ lending: true }, { inMesh: false, tablet: true }), 'Create or join a mesh first.')
     assert.equal(aiPromptsLine(tablet), 'Prompts run on this device or on the devices in your mesh.')
     assert.equal(aiDeviceMarkChoices(tablet).find((choice) => choice.id === 'never').description, 'Nothing from this device runs on it.')
     assert.equal(aiDeviceMarkChoices().find((choice) => choice.id === 'never').description, 'Nothing from this phone runs on it.')
@@ -1097,9 +1104,9 @@ describe('models in Settings > Local AI', () => {
   // with the phone in no mesh.
   test('under Lend this phone: lending to the person\'s devices only while it is in a mesh, or why not', () => {
     assert.equal(describeAILending({ lending: true }, { inMesh: true }), 'Your other devices can use the model on this phone now.')
-    assert.equal(describeAILending({ lending: true }), 'Join your mesh first.')
-    assert.equal(describeAILending({ lending: true }, { inMesh: false }), 'Join your mesh first.')
-    assert.equal(describeAILending({ lending: true }, { inMesh: 1 }), 'Join your mesh first.')
+    assert.equal(describeAILending({ lending: true }), 'Create or join a mesh first.')
+    assert.equal(describeAILending({ lending: true }, { inMesh: false }), 'Create or join a mesh first.')
+    assert.equal(describeAILending({ lending: true }, { inMesh: 1 }), 'Create or join a mesh first.')
     // Not lending says why, in a mesh or not.
     for (const inMesh of [true, false]) {
       assert.equal(describeAILending({ lending: false, reason: 'battery' }, { inMesh }), 'Not lending until the phone is charging.')

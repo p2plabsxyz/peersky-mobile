@@ -108,6 +108,68 @@ describe('joining a mesh in Settings > Local AI', () => {
   })
 })
 
+describe('making a mesh and adding devices in Settings > Local AI', () => {
+  test('Create makes a mesh under the name typed, or the one the desktop would give it', () => {
+    const create = settings.slice(settings.indexOf('async function createMesh ()'), settings.indexOf('async function openInvite ('))
+    assert.match(create, /const name = newMeshName\.trim\(\)\.slice\(0, AI_MESH_NAME_MAX\) \|\| aiDefaultMeshName\(meshes\)/)
+    assert.match(create, /call\(RPC_AI_CREATE, \{ name \}\)/)
+    // Made: Add a device opens at once with its code, as on the desktop.
+    assert.match(create, /showInvite\(cleanText\(reply\.name, AI_MESH_NAME_MAX\) \|\| name, reply\.invite\)/)
+    assert.match(settings, /placeholder=\{t\('Name, like \{name\}', \{ name: aiDefaultMeshName\(meshes\) \}\)\}/)
+    assert.match(settings, /accessibilityLabel=\{t\('Name of the new mesh'\)\}/)
+    // With no mesh yet both show: join one, or make one. With one, each
+    // opens from its own row.
+    assert.match(settings, /\{\(meshes\.length === 0 \|\| joinOpen\) && \(/)
+    assert.match(settings, /\{\(meshes\.length === 0 \|\| createOpen\) && \(/)
+    assert.match(settings, /title=\{t\('Create another mesh'\)\}\s+onPress=\{\(\) => \{ setError\(null\); setCreateOpen\(true\) \}\}/)
+  })
+
+  test('Add a device shows a mesh\'s code only while it is open', () => {
+    assert.match(settings, /call\(RPC_AI_INVITE, \{ id: mesh\.id \}\)/)
+    assert.match(settings, /title=\{t\('Add a device'\)\}\s+onPress=\{busy \? undefined : \(\) => \{ void openInvite\(mesh, aiMeshName\(mesh, meshIndex, meshes\.length\)\) \}\}/)
+    // Only a well formed code shows, and it goes when the sheet closes.
+    const show = settings.slice(settings.indexOf('function showInvite ('), settings.indexOf('function copyInvite ()'))
+    assert.match(show, /const parsed = parseAIMeshCode\(code\)/)
+    assert.match(show, /setInvite\(\{ name, code: parsed\.code \}\)/)
+    assert.match(show, /function closeInvite \(\) \{\s+setInvite\(null\)/)
+    const sheet = settings.slice(settings.indexOf('function AddDeviceSheet ('), settings.indexOf('function AIRow ('))
+    assert.match(sheet, /visible=\{invite !== null\}\s+onRequestClose=\{onClose\}/)
+    assert.match(sheet, /<QrCodeView value=\{invite\.code\} size=\{220\} \/>/)
+    assert.match(sheet, /t\('Anyone with this code can join your mesh\. Share it only with your own devices\.'\)/)
+    assert.match(settings, /<AddDeviceSheet invite=\{invite\} copied=\{inviteCopied\} onCopy=\{copyInvite\} onShare=\{shareInvite\} onClose=\{closeInvite\} \/>/)
+    // Copy and Share hand over the code alone, which Paste code reads.
+    assert.match(settings, /Clipboard\.setString\(invite\.code\)/)
+    assert.match(settings, /shareLink\(\{ message: invite\.code, plain: true \}\)/)
+  })
+
+  test('only Settings > Local AI makes a mesh or asks for its code, and nothing logs it', async () => {
+    const files = []
+    async function walk (dir) {
+      for (const entry of await readdir(new URL(`../../${dir}`, import.meta.url), { withFileTypes: true })) {
+        const path = `${dir}/${entry.name}`
+        if (entry.isDirectory()) await walk(path)
+        else if (/\.(ts|tsx|mjs)$/.test(entry.name) && entry.name !== 'app.bundle.mjs') files.push(path)
+      }
+    }
+    await walk('app')
+    for (const file of files) {
+      if (file === 'app/settings/AI.tsx') continue
+      const source = await read(file)
+      assert.doesNotMatch(source, /RPC_AI_CREATE|RPC_AI_INVITE/, file)
+      // Nor by its number.
+      assert.doesNotMatch(source, /call(?:Backend|Rpc)?\(\s*11[12]\b/, file)
+    }
+    assert.doesNotMatch(settings, /console\.\w+\([^)]*invite/i)
+    const backend = await read('backend/ai/mesh.mjs')
+    const handlers = backend.slice(backend.indexOf('async function createMesh ('), backend.indexOf('async function leaveMesh ('))
+    assert.doesNotMatch(handlers, /logger|console/)
+  })
+
+  test('a phone with a model lists it under the mesh, as a computer does', () => {
+    assert.match(settings, /device\.offline \|\| \(device\.phone && device\.models\.length === 0\) \? '' : describeAIDeviceModels\(device\)/)
+  })
+})
+
 describe('the chat screen', () => {
   test('reads an answer by long poll, from where the last read ended', () => {
     assert.match(chat, /const messages = buildAIChatMessages\(history, \{ answerTokens: asksForSite\(question\) \? SITE_MAX_TOKENS : 0, maxTokens \}\)/)

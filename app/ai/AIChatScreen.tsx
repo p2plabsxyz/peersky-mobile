@@ -2890,19 +2890,19 @@ function describeDownloadHere () {
 function describeEmptyState (availability: AIAvailability, status: AIStatus | null, picks = false) {
   // Models to download are listed right under: the text only says so.
   if (picks && (availability === 'no-mesh' || availability === 'no-models')) {
-    return { title: t('No models yet'), body: t('Download one here, or join the mesh your desktop made in Settings.') }
+    return { title: t('No models yet'), body: t('Download one here, or create or join a mesh in Settings.') }
   }
   switch (availability) {
     case 'off':
-      return { title: t('AI is off'), body: t('Turn it on in Settings, then download a model or join the mesh your desktop made.') }
+      return { title: t('AI is off'), body: t('Turn it on in Settings, then download a model, or create or join a mesh.') }
     case 'no-mesh':
       return { title: t('No models yet'), body: describeDownloadHere() }
     case 'waiting':
-      return { title: t('No other device yet'), body: t('Open PeerSky on your desktop with the AI mesh turned on.') }
+      return { title: t('No other device is online'), body: t('Open PeerSky on your other devices with AI turned on, or add one under Settings > Local AI.') }
     case 'not-lending':
       return {
         title: t('No device is lending its models'),
-        body: t('On PeerSky Desktop, turn on Lend this computer under Settings > AI / LLMs. A laptop may lend only while it is plugged in.')
+        body: t('Open PeerSky on the device with the model, and turn on lending in its AI settings. Some devices lend only while they charge.')
       }
     case 'never-used':
       return { title: describeAINeverUsed(status), body: '' }
@@ -2923,7 +2923,7 @@ function describeNotice (availability: AIAvailability, status: AIStatus | null) 
     case 'no-mesh':
       return t('No models yet')
     case 'waiting':
-      return t('No other device yet')
+      return t('No other device is online')
     case 'not-lending':
       return t('No device is lending its models')
     case 'never-used':

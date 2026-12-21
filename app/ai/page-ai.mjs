@@ -74,7 +74,7 @@ export function describeAIUnavailable (availability, status) {
     case 'off': return t('Turn on AI in Settings first.')
     case 'no-mesh':
     case 'no-models': return t('No models yet')
-    case 'waiting': return t('No other device yet')
+    case 'waiting': return t('No other device is online')
     case 'not-lending': return t('No device is lending its models')
     case 'never-used': return describeAINeverUsed(status)
     default: return describeAIError(status?.code)

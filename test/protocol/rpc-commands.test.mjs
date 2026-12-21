@@ -191,12 +191,16 @@ test('the AI mesh commands have numbers of their own and each reaches its handle
     commands.RPC_AI_CHAT_CANCEL
   ], [87, 88, 89, 90, 91, 92, 93])
   assert.equal(commands.RPC_APP_AI_CHANGED, 103)
+  // Making a mesh on the phone, and its code for Add a device.
+  assert.deepEqual([commands.RPC_AI_CREATE, commands.RPC_AI_INVITE], [111, 112])
 
   const router = await readFile(new URL('../../backend/rpc/router.mjs', import.meta.url), 'utf8')
   for (const [name, handler] of [
     ['RPC_AI_STATUS', 'getAIMeshStatus'],
     ['RPC_AI_ENABLE', 'enableAIMesh'],
     ['RPC_AI_JOIN', 'joinAIMesh'],
+    ['RPC_AI_CREATE', 'createAIMesh'],
+    ['RPC_AI_INVITE', 'inviteAIMesh'],
     ['RPC_AI_LEAVE', 'leaveAIMesh'],
     ['RPC_AI_CHAT_START', 'startAIChat'],
     ['RPC_AI_CHAT_READ', 'readAIChat'],

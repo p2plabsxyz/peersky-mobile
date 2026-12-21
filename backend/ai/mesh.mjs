@@ -37,14 +37,14 @@ import { catalogModel } from './phone-models.mjs'
 import { AI_MESH_FOLDER, createSealedMeshStorage } from './storage.mjs'
 import { isVoicePack, VoiceStore } from './voice.mjs'
 
-// The phone's part in an AI mesh (README.md here). It joins a mesh with the
-// code a desktop shows and sends chats to the devices in it. With a model
-// downloaded it runs that model itself (engine.mjs, llama.rn in the app), for
-// its own chats and, while the person lets it, for their other devices. It
-// runs only while AI is on: the Mesh starts with the first AI request after
-// that, and closes when AI is turned off or the backend closes its
-// networking. A while after the app leaves the screen it goes off the
-// network, and back on when the app returns.
+// The phone's part in an AI mesh (README.md here). It makes a mesh, or joins
+// one with the code another device shows, and sends chats to the devices in
+// it. With a model downloaded it runs that model itself (engine.mjs, llama.rn
+// in the app), for its own chats and, while the person lets it, for their
+// other devices. It runs only while AI is on: the Mesh starts with the first
+// AI request after that, and closes when AI is turned off or the backend
+// closes its networking. A while after the app leaves the screen it goes off
+// the network, and back on when the app returns.
 
 const APP = 'peersky-mobile'
 const DEFAULT_NAME = 'Phone'
@@ -940,6 +940,27 @@ export function createAIMeshClient (options = {}) {
     return { id: joined.id, name: joined.name }
   }
 
+  // A new mesh made here, under the name the person gave it. Its code comes
+  // back for Add a device, which the app shows at once, as the desktop does.
+  // As invite, not code, which a failed reply uses for its error.
+  async function createMesh (payload) {
+    const running = await ensureMesh()
+    if (running.meshes().length >= maxMeshes) throw aiError('ERR_TOO_MANY_MESHES', 'This phone is in as many meshes as it can be')
+    const made = await running.create(typeof payload.name === 'string' ? payload.name : '')
+    changed()
+    return { id: made.id, name: made.name, invite: made.code }
+  }
+
+  // The code of a mesh this phone is in, for Add a device. Whoever has it can
+  // join, so only the app gets it, and never a log.
+  async function inviteMesh (payload) {
+    const running = await ensureMesh()
+    const id = payload.id
+    if (typeof id !== 'string' || !MESH_ID.test(id)) throw aiError('ERR_BAD_REQUEST', 'Not a mesh')
+    if (!running.meshes().some((joined) => joined.id === id)) throw aiError('ERR_NOT_FOUND', 'This phone is not in that mesh')
+    return { invite: running.invite(id) }
+  }
+
   async function leaveMesh (payload) {
     const running = await ensureMesh()
     const id = payload.id
@@ -1417,6 +1438,8 @@ export function createAIMeshClient (options = {}) {
     status: reply(status),
     enable: reply(enable),
     join: reply(joinMesh),
+    create: reply(createMesh),
+    invite: reply(inviteMesh),
     leave: reply(leaveMesh),
     chatStart: reply(chatStart),
     chatRead: reply(chatRead),
@@ -1681,6 +1704,8 @@ function aiMesh () {
 export const getAIMeshStatus = (payload) => aiMesh().status(payload)
 export const enableAIMesh = (payload) => aiMesh().enable(payload)
 export const joinAIMesh = (payload) => aiMesh().join(payload)
+export const createAIMesh = (payload) => aiMesh().create(payload)
+export const inviteAIMesh = (payload) => aiMesh().invite(payload)
 export const leaveAIMesh = (payload) => aiMesh().leave(payload)
 export const startAIChat = (payload) => aiMesh().chatStart(payload)
 export const readAIChat = (payload) => aiMesh().chatRead(payload)

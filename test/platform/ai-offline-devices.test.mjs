@@ -41,7 +41,7 @@ describe('devices offline in the mesh', () => {
 
   test('show muted, with no green dot and no models line', async () => {
     const settings = await read('app/settings/AI.tsx')
-    assert.match(settings, /detail: \[device\.peerLlm \? 'peer-llm' : '', device\.phone \|\| device\.offline \? '' : describeAIDeviceModels\(device\), describeAIDeviceMark\(device\)\]/)
+    assert.match(settings, /detail: \[device\.peerLlm \? 'peer-llm' : '', device\.offline \|\| \(device\.phone && device\.models\.length === 0\) \? '' : describeAIDeviceModels\(device\), describeAIDeviceMark\(device\)\]/)
     assert.match(settings, /online=\{device\.offline !== true\}\s+muted=\{device\.offline === true\}/)
     const backend = await read('backend/ai/mesh.mjs')
     assert.match(backend, /offline: typeof running\.offline === 'function' \? running\.offline\(\) : \[\],/)
