@@ -76,7 +76,10 @@ tested independently:
   suggestions.
 - `app/bookmarks/` validates and stores bookmarks, their favicons and their
   folders, one level deep.
-- `app/tabs/` captures and stores bounded tab previews.
+- `app/tabs/` captures and stores bounded tab previews. On Android a preview
+  is drawn on the main thread and only scaled, encoded and saved on another
+  (`patches/react-native-view-shot+4.0.3.patch`): as shipped, the library drew
+  the views off the main thread, which Android 17 warns about.
 - `app/downloads/` tracks downloads and connects the browser to the native
   download implementation. A download a page starts waits for the person to
   say yes, and a downloaded APK opens in the system's Downloads, since PeerSky

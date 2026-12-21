@@ -1,0 +1,393 @@
+diff --git a/node_modules/react-native-view-shot/android/src/main/java/fr/greweb/reactnativeviewshot/ViewShot.java b/node_modules/react-native-view-shot/android/src/main/java/fr/greweb/reactnativeviewshot/ViewShot.java
+index ce81dda..23b0881 100644
+--- a/node_modules/react-native-view-shot/android/src/main/java/fr/greweb/reactnativeviewshot/ViewShot.java
++++ b/node_modules/react-native-view-shot/android/src/main/java/fr/greweb/reactnativeviewshot/ViewShot.java
+@@ -18,6 +18,7 @@ import android.os.Looper;
+ import android.util.Base64;
+ import android.util.Log;
+ import android.view.PixelCopy;
++import android.view.Surface;
+ import android.view.SurfaceView;
+ import android.view.TextureView;
+ import android.view.View;
+@@ -195,38 +196,49 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+ 
+     //region Implementation
+     private void executeImpl(final NativeViewHierarchyManager nativeViewHierarchyManager, final UIBlockViewResolver uiBlockViewResolver) {
++        // PeerSky: UI blocks run on the main thread, so the view is read and
++        // drawn here, and only encoded and saved on the executor.
++        final Snapshot snapshot;
++        try {
++            final View view;
++
++            if (tag == -1) {
++                view = currentActivity.getWindow().getDecorView().findViewById(android.R.id.content);
++            } else if (uiBlockViewResolver != null) {
++                view = uiBlockViewResolver.resolveView(tag);
++            } else {
++                view = nativeViewHierarchyManager.resolveView(tag);
++            }
++
++            if (view == null) {
++                Log.e(TAG, "No view found with reactTag: " + tag, new AssertionError());
++                promise.reject(ERROR_UNABLE_TO_SNAPSHOT, "No view found with reactTag: " + tag);
++                return;
++            }
++
++            final ReusableByteArrayOutputStream stream = new ReusableByteArrayOutputStream(outputBuffer);
++            stream.setSize(proposeSize(view));
++            outputBuffer = stream.innerBuffer();
++
++            snapshot = drawView(view);
++        } catch (final Throwable ex) {
++            Log.e(TAG, "Failed to capture view snapshot", ex);
++            promise.reject(ERROR_UNABLE_TO_SNAPSHOT, "Failed to capture view snapshot");
++            return;
++        }
++
+         executor.execute(new Runnable () {
+             @Override
+             public void run() {
+                 try {
+-                    final View view;
+-
+-                    if (tag == -1) {
+-                        view = currentActivity.getWindow().getDecorView().findViewById(android.R.id.content);
+-                    } else if (uiBlockViewResolver != null) {
+-                        view = uiBlockViewResolver.resolveView(tag);
+-                    } else {
+-                        view = nativeViewHierarchyManager.resolveView(tag);
+-                    }
+-
+-                    if (view == null) {
+-                        Log.e(TAG, "No view found with reactTag: " + tag, new AssertionError());
+-                        promise.reject(ERROR_UNABLE_TO_SNAPSHOT, "No view found with reactTag: " + tag);
+-                        return;
+-                    }
+-
+-                    final ReusableByteArrayOutputStream stream = new ReusableByteArrayOutputStream(outputBuffer);
+-                    stream.setSize(proposeSize(view));
+-                    outputBuffer = stream.innerBuffer();
+-
+                     if (Results.TEMP_FILE.equals(result) && Formats.RAW == format) {
+-                        saveToRawFileOnDevice(view);
++                        saveToRawFileOnDevice(snapshot);
+                     } else if (Results.TEMP_FILE.equals(result) && Formats.RAW != format) {
+-                        saveToTempFileOnDevice(view);
++                        saveToTempFileOnDevice(snapshot);
+                     } else if (Results.BASE_64.equals(result) || Results.ZIP_BASE_64.equals(result)) {
+-                        saveToBase64String(view);
++                        saveToBase64String(snapshot);
+                     } else if (Results.DATA_URI.equals(result)) {
+-                        saveToDataUriString(view);
++                        saveToDataUriString(snapshot);
+                     }
+                 } catch (final Throwable ex) {
+                     Log.e(TAG, "Failed to capture view snapshot", ex);
+@@ -236,19 +248,19 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+         });
+     }
+ 
+-    private void saveToTempFileOnDevice(@NonNull final View view) throws IOException {
++    private void saveToTempFileOnDevice(@NonNull final Snapshot snapshot) throws IOException {
+         final FileOutputStream fos = new FileOutputStream(output);
+-        captureView(view, fos);
++        captureView(snapshot, fos);
+ 
+         promise.resolve(Uri.fromFile(output).toString());
+     }
+ 
+-    private void saveToRawFileOnDevice(@NonNull final View view) throws IOException {
++    private void saveToRawFileOnDevice(@NonNull final Snapshot snapshot) throws IOException {
+         final String uri = Uri.fromFile(output).toString();
+ 
+         final FileOutputStream fos = new FileOutputStream(output);
+         final ReusableByteArrayOutputStream os = new ReusableByteArrayOutputStream(outputBuffer);
+-        final Point size = captureView(view, os);
++        final Point size = captureView(snapshot, os);
+ 
+         // in case of buffer grow that will be a new array with bigger size
+         outputBuffer = os.innerBuffer();
+@@ -262,9 +274,9 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+         promise.resolve(uri);
+     }
+ 
+-    private void saveToDataUriString(@NonNull final View view) throws IOException {
++    private void saveToDataUriString(@NonNull final Snapshot snapshot) throws IOException {
+         final ReusableByteArrayOutputStream os = new ReusableByteArrayOutputStream(outputBuffer);
+-        captureView(view, os);
++        captureView(snapshot, os);
+ 
+         outputBuffer = os.innerBuffer();
+         final int length = os.size();
+@@ -277,12 +289,12 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+         promise.resolve("data:image/" + imageFormat + ";base64," + data);
+     }
+ 
+-    private void saveToBase64String(@NonNull final View view) throws IOException {
++    private void saveToBase64String(@NonNull final Snapshot snapshot) throws IOException {
+         final boolean isRaw = Formats.RAW == this.format;
+         final boolean isZippedBase64 = Results.ZIP_BASE_64.equals(this.result);
+ 
+         final ReusableByteArrayOutputStream os = new ReusableByteArrayOutputStream(outputBuffer);
+-        final Point size = captureView(view, os);
++        final Point size = captureView(snapshot, os);
+ 
+         // in case of buffer grow that will be a new array with bigger size
+         outputBuffer = os.innerBuffer();
+@@ -334,23 +346,21 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+     }
+ 
+     /**
+-     * Wrap {@link #captureViewImpl(View, OutputStream)} call and on end close output stream.
++     * Wrap {@link #captureViewImpl(Snapshot, OutputStream)} call and on end close output stream.
+      */
+-    private Point captureView(@NonNull final View view, @NonNull final OutputStream os) throws IOException {
++    private Point captureView(@NonNull final Snapshot snapshot, @NonNull final OutputStream os) throws IOException {
+         try {
+-            return captureViewImpl(view, os);
++            return captureViewImpl(snapshot, os);
+         } finally {
+             os.close();
+         }
+     }
+ 
+     /**
+-     * Screenshot a view and return the captured bitmap.
+-     *
+-     * @param view the view to capture
+-     * @return screenshot resolution, Width * Height
++     * Draw the view into a bitmap and copy what its TextureViews show. Runs on the UI thread.
+      */
+-    private Point captureViewImpl(@NonNull final View view, @NonNull final OutputStream os) {
++    @NonNull
++    private Snapshot drawView(@NonNull final View view) {
+         int w = view.getWidth();
+         int h = view.getHeight();
+ 
+@@ -367,24 +377,12 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+             }
+         }
+ 
+-        final Point resolution = new Point(w, h);
+-        Bitmap bitmap = getBitmapForScreenshot(w, h);
+-
+-        final Paint paint = new Paint();
+-        paint.setAntiAlias(true);
+-        paint.setFilterBitmap(true);
+-        paint.setDither(true);
+-
+-        // Uncomment next line if you want to wait attached android studio debugger:
+-        //   Debug.waitForDebugger();
+-
+-        final Canvas c = new Canvas(bitmap);
+-        view.draw(c);
++        final Bitmap bitmap = getBitmapForScreenshot(w, h);
++        view.draw(new Canvas(bitmap));
+ 
+         //after view is drawn, go through children
+-        final List<View> childrenList = getAllChildren(view);
+-
+-        for (final View child : childrenList) {
++        final List<Layer> layers = new ArrayList<>();
++        for (final View child : getAllChildren(view)) {
+             // skip any child that we don't know how to process
+             if (child instanceof TextureView) {
+                 // skip all invisible to user child views
+@@ -396,46 +394,52 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+                 // NOTE (olku): get re-usable bitmap. TextureView should use bitmaps with matching size,
+                 // otherwise content of the TextureView will be scaled to provided bitmap dimensions
+                 final Bitmap childBitmapBuffer = tvChild.getBitmap(getExactBitmapForScreenshot(child.getWidth(), child.getHeight()));
+-
+-                final int countCanvasSave = c.save();
+-                applyTransformations(c, view, child);
+-
+-                // due to re-use of bitmaps for screenshot, we can get bitmap that is bigger in size than requested
+-                c.drawBitmap(childBitmapBuffer, 0, 0, paint);
+-
+-                c.restoreToCount(countCanvasSave);
+-                recycleBitmap(childBitmapBuffer);
++                layers.add(new Layer(childBitmapBuffer, transformOf(view, child)));
+             } else if (child instanceof SurfaceView && handleGLSurfaceView) {
+-                final SurfaceView svChild = (SurfaceView)child;
+-                final CountDownLatch latch = new CountDownLatch(1);
++                final SurfaceView svChild = (SurfaceView) child;
+ 
+                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+-                    final Bitmap childBitmapBuffer = getExactBitmapForScreenshot(child.getWidth(), child.getHeight());
+-                    try {
+-                        PixelCopy.request(svChild, childBitmapBuffer, new PixelCopy.OnPixelCopyFinishedListener() {
+-                            @Override
+-                            public void onPixelCopyFinished(int copyResult) {
+-                                final int countCanvasSave = c.save();
+-                                applyTransformations(c, view, child);
+-                                c.drawBitmap(childBitmapBuffer, 0, 0, paint);
+-                                c.restoreToCount(countCanvasSave);
+-                                recycleBitmap(childBitmapBuffer);
+-                                latch.countDown();
+-                            }
+-                        }, new Handler(Looper.getMainLooper()));
+-                        latch.await(SURFACE_VIEW_READ_PIXELS_TIMEOUT, TimeUnit.SECONDS);
+-                    } catch (Exception e) {
+-                        Log.e(TAG, "Cannot PixelCopy for " + svChild, e);
+-                    }
++                    layers.add(new Layer(svChild.getHolder().getSurface(), child.getWidth(), child.getHeight(), transformOf(view, child)));
+                 } else {
+                     Bitmap cache = svChild.getDrawingCache();
+                     if (cache != null) {
+-                        c.drawBitmap(svChild.getDrawingCache(), 0, 0, paint);
++                        layers.add(new Layer(cache.copy(Bitmap.Config.ARGB_8888, false), null));
+                     }
+                 }
+             }
+         }
+ 
++        return new Snapshot(bitmap, new Point(w, h), layers);
++    }
++
++    /**
++     * Lay the copied children over the view's bitmap, then scale and encode it. Runs on the
++     * executor, with no access to the views.
++     *
++     * @return screenshot resolution, Width * Height
++     */
++    private Point captureViewImpl(@NonNull final Snapshot snapshot, @NonNull final OutputStream os) {
++        final int w = snapshot.resolution.x;
++        final int h = snapshot.resolution.y;
++        Bitmap bitmap = snapshot.bitmap;
++
++        final Paint paint = new Paint();
++        paint.setAntiAlias(true);
++        paint.setFilterBitmap(true);
++        paint.setDither(true);
++
++        final Canvas c = new Canvas(bitmap);
++        for (final Layer layer : snapshot.layers) {
++            final Bitmap layerBitmap = layer.surface != null ? copySurface(layer) : layer.bitmap;
++            if (layerBitmap == null) continue;
++
++            final int countCanvasSave = c.save();
++            if (layer.transform != null) c.concat(layer.transform);
++            c.drawBitmap(layerBitmap, 0, 0, paint);
++            c.restoreToCount(countCanvasSave);
++            recycleBitmap(layerBitmap);
++        }
++
+         if (width != null && height != null && (width != w || height != h)) {
+             final Bitmap scaledBitmap = Bitmap.createScaledBitmap(bitmap, width, height, true);
+             recycleBitmap(bitmap);
+@@ -457,16 +461,37 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+ 
+         recycleBitmap(bitmap);
+ 
+-        return resolution; // return image width and height
++        return snapshot.resolution; // return image width and height
+     }
+ 
+     /**
+-     * Concat all the transformation matrix's from parent to child.
++     * Copy a SurfaceView's surface. Null when the copy does not finish in time, as it may
++     * still write to the bitmap later.
++     */
++    @Nullable
++    private static Bitmap copySurface(@NonNull final Layer layer) {
++        final Bitmap childBitmapBuffer = getExactBitmapForScreenshot(layer.width, layer.height);
++        final CountDownLatch latch = new CountDownLatch(1);
++        try {
++            PixelCopy.request(layer.surface, childBitmapBuffer, new PixelCopy.OnPixelCopyFinishedListener() {
++                @Override
++                public void onPixelCopyFinished(int copyResult) {
++                    latch.countDown();
++                }
++            }, new Handler(Looper.getMainLooper()));
++            if (latch.await(SURFACE_VIEW_READ_PIXELS_TIMEOUT, TimeUnit.SECONDS)) return childBitmapBuffer;
++        } catch (Exception e) {
++            Log.e(TAG, "Cannot PixelCopy for " + layer.surface, e);
++            recycleBitmap(childBitmapBuffer);
++        }
++        return null;
++    }
++
++    /**
++     * Concat all the transformation matrix's from parent to child, as the canvas applies them.
+      */
+     @NonNull
+-    @SuppressWarnings("UnusedReturnValue")
+-    private Matrix applyTransformations(final Canvas c, @NonNull final View root, @NonNull final View child) {
+-        final Matrix transform = new Matrix();
++    private static Matrix transformOf(@NonNull final View root, @NonNull final View child) {
+         final LinkedList<View> ms = new LinkedList<>();
+ 
+         // find all parents of the child view
+@@ -480,25 +505,61 @@ public class ViewShot implements UIBlock, com.facebook.react.fabric.interop.UIBl
+         // apply transformations from parent --> child order
+         Collections.reverse(ms);
+ 
++        final Matrix transform = new Matrix();
+         for (final View v : ms) {
+-            c.save();
+-
+             // apply each view transformations, so each child will be affected by them
+             final float dx = v.getLeft() + ((v != child) ? v.getPaddingLeft() : 0) + v.getTranslationX();
+             final float dy = v.getTop() + ((v != child) ? v.getPaddingTop() : 0) + v.getTranslationY();
+-            c.translate(dx, dy);
+-            c.rotate(v.getRotation(), v.getPivotX(), v.getPivotY());
+-            c.scale(v.getScaleX(), v.getScaleY());
+-
+-            // compute the matrix just for any future use
+-            transform.postTranslate(dx, dy);
+-            transform.postRotate(v.getRotation(), v.getPivotX(), v.getPivotY());
+-            transform.postScale(v.getScaleX(), v.getScaleY());
++            transform.preTranslate(dx, dy);
++            transform.preRotate(v.getRotation(), v.getPivotX(), v.getPivotY());
++            transform.preScale(v.getScaleX(), v.getScaleY());
+         }
+ 
+         return transform;
+     }
+ 
++    /**
++     * The view drawn on the UI thread, with its children still to lay over it.
++     */
++    private static final class Snapshot {
++        final Bitmap bitmap;
++        final Point resolution;
++        final List<Layer> layers;
++
++        Snapshot(final Bitmap bitmap, final Point resolution, final List<Layer> layers) {
++            this.bitmap = bitmap;
++            this.resolution = resolution;
++            this.layers = layers;
++        }
++    }
++
++    /**
++     * A child's picture, or the surface to copy it from, and where it goes.
++     */
++    private static final class Layer {
++        @Nullable final Bitmap bitmap;
++        @Nullable final Surface surface;
++        final int width;
++        final int height;
++        @Nullable final Matrix transform;
++
++        Layer(@Nullable final Bitmap bitmap, @Nullable final Matrix transform) {
++            this.bitmap = bitmap;
++            this.surface = null;
++            this.width = 0;
++            this.height = 0;
++            this.transform = transform;
++        }
++
++        Layer(final Surface surface, final int width, final int height, final Matrix transform) {
++            this.bitmap = null;
++            this.surface = surface;
++            this.width = width;
++            this.height = height;
++            this.transform = transform;
++        }
++    }
++
+     @SuppressWarnings("unchecked")
+     private static <T extends A, A> T cast(final A instance) {
+         return (T) instance;
