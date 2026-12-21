@@ -589,7 +589,7 @@ export function PeerChatScreen ({
   const actionInFlightRef = useRef(false)
   const isNearMessageBottomRef = useRef(true)
   const observedMessageIdsRef = useRef<Set<string> | null>(null)
-  // Other people's reactions on each message, so a new one can pop.
+  // Other people's reactions on each message, so a new one on yours can pop.
   const observedReactionsRef = useRef<Map<string, number>>(new Map())
   const roomOpenedAtRef = useRef(0)
   const mountedRef = useRef(true)
@@ -1230,10 +1230,11 @@ export function PeerChatScreen ({
             !previousIds.has(message.id) &&
             message.timestamp >= roomOpenedAtRef.current
           ))
-          // Someone reacting in the open chat pops, as it does on desktop.
+          // Someone reacting to one of your messages pops. Reactions to
+          // other people's messages make no sound.
           const previousReactions = observedReactionsRef.current
           const hasNewReaction = response.messages.some((message) => (
-            (previousReactions.get(message.id) ?? Infinity) < countOthersReactions(message)
+            message.self && (previousReactions.get(message.id) ?? Infinity) < countOthersReactions(message)
           ))
           if (hasNewRemoteMessage) {
             playPeerChatSound('receive', require('../../assets/sounds/peerchat/receive.mp3'))

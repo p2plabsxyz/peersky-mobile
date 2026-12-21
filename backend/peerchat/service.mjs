@@ -445,6 +445,9 @@ export class PeerChatService {
     this.seenIds = new Map()
     this.seenFrom = new Map()
     this.olderIdLoads = new Map()
+    // Who wrote each of those messages, so a reaction can tell whether it is
+    // to one of yours. See reactionShows.
+    this.messageAuthors = new Map()
     // Each feed's messages as text, opened once for the chat list's search.
     // See searchMessages.
     this.searchTexts = new Map()
@@ -1624,6 +1627,7 @@ export class PeerChatService {
       try {
         const entry = await feed.get(index, { wait: false })
         if (entry?.id) this.trackMessageId(roomKey, entry.id)
+        this.noteMessageAuthor(roomKey, entry)
       } catch {}
     }
     this.seenFrom.set(roomKey, firstIndex)
@@ -4772,6 +4776,12 @@ export class PeerChatService {
     const measuredRoomBytes = measured !== null && measured >= before ? measured : before + entryBytes + 1
     this.roomStorageBytes.set(roomKey, measuredRoomBytes)
     this.totalStoredBytes += measuredRoomBytes - before
+    this.noteMessageAuthor(roomKey, entry)
+    // A reaction to a message older than the room's newest is looked up
+    // further back, once, to see whose message it is.
+    if (entry.type === 'reaction' && entry.emoji && !this.messageAuthors.get(roomKey)?.has(entry.msgId)) {
+      await this.rememberOlderIds(roomKey)
+    }
     // Something new in a room that moved, from somebody who has not moved
     // yet, counts in the room it went to.
     const shown = this.finalRoomKey(roomKey)
@@ -4801,7 +4811,7 @@ export class PeerChatService {
     if (timestamp <= (room.lastReadTs || 0)) return
 
     if (entry?.type === 'reaction') {
-      if (!entry.emoji) return
+      if (!entry.emoji || !this.reactionShows(roomKey, entry)) return
       room.unreadCount = Math.min(MAX_PEERCHAT_STORED_MESSAGES_PER_ROOM, (room.unreadCount || 0) + 1)
       this.schedulePersist()
       return
@@ -4824,12 +4834,13 @@ export class PeerChatService {
     const feed = this.feeds.get(roomKey)
     if (!room || !feed || feed.length === 0) return
     if (suppliedEntry && this.isPeerBlocked(suppliedEntry.sender)) return
+    if (suppliedEntry?.type === 'reaction' && !this.reactionShows(roomKey, suppliedEntry)) return
 
     // Each new preview bumps the version: it can be worked out after the
     // change that asked for it, and a screen holding that version gets
     // nothing back (getSnapshot).
     try {
-      const entry = suppliedEntry || await this.lastVisibleEntry(feed)
+      const entry = suppliedEntry || await this.lastVisibleEntry(roomKey, feed)
       if (!entry) {
         room.lastMessage = null
         this.schedulePersist()
@@ -4874,14 +4885,16 @@ export class PeerChatService {
     } catch {}
   }
 
-  // The newest entry that is not from someone blocked, looked for as far back
-  // as a room's history is ever read.
-  async lastVisibleEntry (feed) {
+  // The newest entry that is not from someone blocked, nor a reaction the
+  // list leaves out, looked for as far back as a room's history is ever read.
+  async lastVisibleEntry (roomKey, feed) {
     const firstIndex = Math.max(this.feedStart(feed), feed.length - MAX_RETURNED_ENTRIES)
     for (let index = feed.length - 1; index >= firstIndex; index -= 1) {
       try {
         const entry = await feed.get(index, { wait: false })
-        if (!this.isPeerBlocked(entry?.sender)) return entry
+        if (this.isPeerBlocked(entry?.sender)) continue
+        if (entry?.type === 'reaction' && !this.reactionShows(roomKey, entry)) continue
+        return entry
       } catch {}
     }
     return null
@@ -6040,6 +6053,24 @@ export class PeerChatService {
     return true
   }
 
+  noteMessageAuthor (roomKey, entry) {
+    if (!entry?.ct || typeof entry.id !== 'string' || typeof entry.sender !== 'string') return
+    let authors = this.messageAuthors.get(roomKey)
+    if (!authors) {
+      authors = new Map()
+      this.messageAuthors.set(roomKey, authors)
+    }
+    authors.set(entry.id, entry.sender)
+    if (authors.size > MAX_SEEN_MESSAGE_IDS_PER_ROOM) authors.delete(authors.keys().next().value)
+  }
+
+  // A reaction is news, and shows in the chat list, when it is yours or it is
+  // to one of your messages. Other people's reactions to each other only show
+  // in the chat.
+  reactionShows (roomKey, entry) {
+    return this.isOwnDevice(entry?.sender) || this.isOwnDevice(this.messageAuthors.get(roomKey)?.get(entry?.msgId))
+  }
+
   trackMessageId (roomKey, id) {
     let seen = this.seenIds.get(roomKey)
     if (!seen) {
@@ -6083,6 +6114,7 @@ export class PeerChatService {
       try {
         const entry = await feed.get(index, { wait: false })
         if (entry?.id) this.trackMessageId(roomKey, entry.id)
+        this.noteMessageAuthor(roomKey, entry)
       } catch {}
     }
     this.seenFrom.set(roomKey, Math.min(from, floor))
@@ -6407,6 +6439,7 @@ export class PeerChatService {
     this.seenIds.delete(roomKey)
     this.seenFrom.delete(roomKey)
     this.olderIdLoads.delete(roomKey)
+    this.messageAuthors.delete(roomKey)
     this.forgetSearchTexts(roomKey)
     if (feed?.close) await feed.close().catch(() => {})
   }

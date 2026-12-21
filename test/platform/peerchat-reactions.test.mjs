@@ -5,8 +5,9 @@ import { test } from 'node:test'
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
 
 // Desktop pops when you react and when someone reacts in the chat you have
-// open. The phone was silent for both.
-test('a reaction pops, yours and other people\'s', async () => {
+// open. The phone was silent for both. In a busy group a pop for every
+// reaction was too much, so other people's pop only on your own messages.
+test('a reaction pops, yours and other people\'s to your messages', async () => {
   const screen = await read('app/peerchat/PeerChatScreen.tsx')
   assert.ok((await stat(new URL('../../assets/sounds/peerchat/pop.mp3', import.meta.url))).size > 1000)
 
@@ -14,10 +15,10 @@ test('a reaction pops, yours and other people\'s', async () => {
   const react = screen.slice(screen.indexOf('function sendReaction'), screen.indexOf('function sendMessageActionReaction'))
   assert.match(react, /if \(soundsEnabled && currentEmoji !== emoji\) \{\s+playPeerChatSound\('pop'/)
 
-  // Someone else's: the count without your own goes up on a message already
-  // on screen. A new message plays its own sound instead.
+  // Someone else's: the count without your own goes up on one of your
+  // messages already on screen. A new message plays its own sound instead.
   assert.match(screen, /function countOthersReactions \(message: \{ reactions\?: PeerChatReactionSummary\[\] \}\) \{\s+return \(message\.reactions \|\| \[\]\)\.reduce\(\(total, reaction\) => total \+ reaction\.count - \(reaction\.self \? 1 : 0\), 0\)/)
-  assert.match(screen, /\(previousReactions\.get\(message\.id\) \?\? Infinity\) < countOthersReactions\(message\)/)
+  assert.match(screen, /message\.self && \(previousReactions\.get\(message\.id\) \?\? Infinity\) < countOthersReactions\(message\)/)
   assert.match(screen, /\} else if \(hasNewReaction\) \{\s+playPeerChatSound\('pop'/)
 
   // Android plays PeerChat's sounds from its own pool, which needs the file.
