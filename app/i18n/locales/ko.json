@@ -2721,5 +2721,7 @@
   "Activities": "활동",
   "Objects": "사물",
   "Symbols": "기호",
-  "Flags": "깃발"
+  "Flags": "깃발",
+  "See who reacted": "반응한 사람 보기",
+  "Reacted with {emoji}": "{emoji} 반응을 남긴 사람"
 }

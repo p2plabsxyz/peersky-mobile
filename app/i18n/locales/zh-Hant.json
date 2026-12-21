@@ -2721,5 +2721,7 @@
   "Activities": "活動",
   "Objects": "物品",
   "Symbols": "符號",
-  "Flags": "旗幟"
+  "Flags": "旗幟",
+  "See who reacted": "查看誰回應了",
+  "Reacted with {emoji}": "用{emoji}回應的人"
 }

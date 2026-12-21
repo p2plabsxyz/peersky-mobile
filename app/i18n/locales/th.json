@@ -2721,5 +2721,7 @@
   "Activities": "กิจกรรม",
   "Objects": "วัตถุ",
   "Symbols": "สัญลักษณ์",
-  "Flags": "ธง"
+  "Flags": "ธง",
+  "See who reacted": "ดูว่าใครแสดงความรู้สึก",
+  "Reacted with {emoji}": "ผู้ที่แสดงความรู้สึกด้วย {emoji}"
 }

@@ -2807,5 +2807,7 @@
   "Activities": "उपक्रम",
   "Objects": "वस्तू",
   "Symbols": "चिन्हे",
-  "Flags": "ध्वज"
+  "Flags": "ध्वज",
+  "See who reacted": "कोणी रिॲक्ट केले ते पाहा",
+  "Reacted with {emoji}": "{emoji} ने रिॲक्ट केलेले"
 }

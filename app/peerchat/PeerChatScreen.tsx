@@ -211,6 +211,8 @@ type PeerChatReactionSummary = {
   emoji: string
   count: number
   self: boolean
+  // Who put it there, first first. See summarizeReactions.
+  people?: { id: string, name: string, self?: boolean }[]
 }
 
 type PeerChatMessageSpan = {
@@ -657,6 +659,8 @@ export function PeerChatScreen ({
   const [messageActionTarget, setMessageActionTarget] = useState<PeerChatMessage | null>(null)
   // Every emoji, in place of the message's actions, to react with any of them.
   const [isReactionPickerOpen, setIsReactionPickerOpen] = useState(false)
+  // A reaction held, to see who put it there.
+  const [reactorsTarget, setReactorsTarget] = useState<{ messageId: string, emoji: string } | null>(null)
   // Messages picked to forward, by id, or null when nothing is being picked.
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string> | null>(null)
   const [isForwardOpen, setIsForwardOpen] = useState(false)
@@ -769,6 +773,13 @@ export function PeerChatScreen ({
     if (isHoldingMessagesRef.current || Date.now() - messagesMovedAtRef.current < MESSAGES_SETTLE_MS) return
     messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
   }, [newestMessageId])
+  // Who put a held reaction there, as it is now. Gone, the sheet goes too.
+  const reactors = reactorsTarget
+    ? messages.find((message) => message.id === reactorsTarget.messageId)?.reactions?.find((reaction) => reaction.emoji === reactorsTarget.emoji) || null
+    : null
+  useEffect(() => {
+    if (reactorsTarget && !reactors) setReactorsTarget(null)
+  }, [reactorsTarget, reactors])
   // Back-to-back messages from one person, under one name. See
   // message-groups.mjs.
   const messagePlaces = useMemo(() => {
@@ -3168,6 +3179,7 @@ export function PeerChatScreen ({
 
   if (activeRoom) {
     const headerDot = roomDotColor(activeRoom, colors)
+    const whoReacted = t('See who reacted')
     // Whether this room takes new messages from this phone right now.
     const canWrite = !(isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom)
     const canSend = canWrite && !!composer.trim()
@@ -3798,10 +3810,16 @@ export function PeerChatScreen ({
                 <View style={[styles.reactionRow, item.self ? styles.reactionRowSelf : null]}>
                   {item.reactions.map((reaction) => (
                     <Pressable
+                      accessibilityActions={[{ name: Platform.OS === 'ios' ? whoReacted : 'longpress', label: whoReacted }]}
                       accessibilityLabel={tp({ one: '{emoji}, {count} reaction', other: '{emoji}, {count} reactions' }, reaction.count, { emoji: reaction.emoji })}
                       accessibilityRole='button'
                       disabled={isBusy}
                       key={reaction.emoji}
+                      onAccessibilityAction={() => setReactorsTarget({ messageId: item.id, emoji: reaction.emoji })}
+                      onLongPress={() => {
+                        tapFeedback()
+                        setReactorsTarget({ messageId: item.id, emoji: reaction.emoji })
+                      }}
                       onPress={() => sendReaction(item.id, reaction.emoji)}
                       style={[
                         styles.reactionBubble,
@@ -4277,6 +4295,60 @@ export function PeerChatScreen ({
               </SafeAreaView>
             )}
           </KeyboardAvoidingView>
+        </Modal>
+        <Modal
+          supportedOrientations={MODAL_ORIENTATIONS}
+          animationType='fade'
+          onRequestClose={() => setReactorsTarget(null)}
+          statusBarTranslucent
+          transparent
+          visible={reactors !== null}
+        >
+          <View accessibilityViewIsModal style={styles.actionSheetRoot}>
+            <Pressable
+              accessibilityLabel={t('Close')}
+              accessibilityRole='button'
+              onPress={() => setReactorsTarget(null)}
+              style={styles.actionSheetBackdrop}
+            />
+            {reactors && (
+              <SafeAreaView
+                edges={['bottom', 'left', 'right']}
+                style={[styles.actionSheet, { backgroundColor: colors.surface }]}
+              >
+                <Text accessibilityRole='header' style={[styles.actionSheetTitle, { color: colors.text }]}>
+                  {t('Reacted with {emoji}', { emoji: reactors.emoji })}
+                </Text>
+                <View style={[styles.actionSheetDivider, { backgroundColor: colors.border }]} />
+                <ScrollView keyboardShouldPersistTaps='handled' style={styles.reactorList}>
+                  {(reactors.people || []).map((person) => {
+                    const member = membersById.get(person.id)
+                    const name = person.self ? t('You') : member?.username || person.name
+                    return (
+                      <View accessibilityLabel={name} accessible key={person.id} style={styles.reactorRow}>
+                        {member?.avatar
+                          ? <Image source={{ uri: member.avatar }} style={styles.reactorAvatar} />
+                          : (
+                            <View style={[styles.reactorAvatar, styles.profileAvatarFallback, { backgroundColor: colors.accentSoft }]}>
+                              <Text style={[styles.reactorAvatarText, { color: colors.accent }]}>{getRoomInitials(person.name)}</Text>
+                            </View>
+                            )}
+                        <Text numberOfLines={1} style={[styles.reactorName, { color: colors.text }]}>{name}</Text>
+                      </View>
+                    )
+                  })}
+                  {reactors.count > (reactors.people || []).length && (
+                    <Text style={[styles.reactorMore, { color: colors.muted }]}>
+                      {tp({ one: '(+{count} more)', other: '(+{count} more)' }, reactors.count - (reactors.people || []).length)}
+                    </Text>
+                  )}
+                </ScrollView>
+                <Pressable accessibilityRole='button' onPress={() => setReactorsTarget(null)} style={styles.actionSheetAction}>
+                  <Text style={[styles.actionSheetActionText, { color: colors.accent }]}>{t('Close')}</Text>
+                </Pressable>
+              </SafeAreaView>
+            )}
+          </View>
         </Modal>
 
 
@@ -6805,6 +6877,12 @@ const styles = StyleSheet.create({
   actionSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 18, paddingHorizontal: 18, paddingTop: 16 },
   actionSheetTitle: { flexShrink: 1, fontSize: 16, fontWeight: '800' },
   actionSheetHeader: { alignItems: 'center', flexDirection: 'row', gap: 8, marginBottom: 10 },
+  reactorList: { flexGrow: 0, maxHeight: 320 },
+  reactorRow: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 },
+  reactorAvatar: { borderRadius: 16, height: 32, width: 32 },
+  reactorAvatarText: { fontSize: 12, fontWeight: '900' },
+  reactorName: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
+  reactorMore: { fontSize: 13, paddingVertical: 10 },
   actionSheetBack: { alignItems: 'center', height: 32, justifyContent: 'center', width: 32 },
   pickerSheet: { flexShrink: 1 },
   actionSheetPreview: { fontSize: 13, lineHeight: 18, marginTop: 4 },

@@ -2979,5 +2979,7 @@
   "Activities": "Заняття",
   "Objects": "Предмети",
   "Symbols": "Символи",
-  "Flags": "Прапори"
+  "Flags": "Прапори",
+  "See who reacted": "Переглянути, хто відреагував",
+  "Reacted with {emoji}": "Відреагували {emoji}"
 }

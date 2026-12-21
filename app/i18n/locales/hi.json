@@ -2807,5 +2807,7 @@
   "Activities": "गतिविधियाँ",
   "Objects": "चीज़ें",
   "Symbols": "चिह्न",
-  "Flags": "झंडे"
+  "Flags": "झंडे",
+  "See who reacted": "देखें किसने रिएक्ट किया",
+  "Reacted with {emoji}": "{emoji} से रिएक्ट करने वाले"
 }

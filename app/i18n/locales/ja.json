@@ -2721,5 +2721,7 @@
   "Activities": "アクティビティ",
   "Objects": "物",
   "Symbols": "記号",
-  "Flags": "旗"
+  "Flags": "旗",
+  "See who reacted": "リアクションした人を表示",
+  "Reacted with {emoji}": "{emoji}でリアクションした人"
 }

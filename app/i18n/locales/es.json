@@ -2807,5 +2807,7 @@
   "Activities": "Actividades",
   "Objects": "Objetos",
   "Symbols": "Símbolos",
-  "Flags": "Banderas"
+  "Flags": "Banderas",
+  "See who reacted": "Ver quién reaccionó",
+  "Reacted with {emoji}": "Reaccionaron con {emoji}"
 }

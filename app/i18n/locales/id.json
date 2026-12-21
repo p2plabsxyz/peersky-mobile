@@ -2721,5 +2721,7 @@
   "Activities": "Aktivitas",
   "Objects": "Benda",
   "Symbols": "Simbol",
-  "Flags": "Bendera"
+  "Flags": "Bendera",
+  "See who reacted": "Lihat siapa yang memberi reaksi",
+  "Reacted with {emoji}": "Memberi reaksi {emoji}"
 }

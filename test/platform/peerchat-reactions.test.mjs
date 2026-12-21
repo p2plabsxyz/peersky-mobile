@@ -50,6 +50,20 @@ test('any emoji can be a reaction, picked from every one there is', async () => 
   assert.match(screen, /function showMessageActions \(message: PeerChatMessage\) \{\s+setIsMessageInfoVisible\(false\)\s+setIsReactionPickerOpen\(false\)/)
 })
 
+// Holding a reaction, or a screen reader's action on it, lists who put it there.
+test('holding a reaction shows who reacted', async () => {
+  const screen = await read('app/peerchat/PeerChatScreen.tsx')
+  const chip = screen.slice(screen.indexOf('{item.reactions.map((reaction) => ('), screen.indexOf('onPress={() => sendReaction(item.id, reaction.emoji)}'))
+  assert.match(chip, /accessibilityActions=\{\[\{ name: Platform\.OS === 'ios' \? whoReacted : 'longpress', label: whoReacted \}\]\}/)
+  assert.match(chip, /onAccessibilityAction=\{\(\) => setReactorsTarget\(\{ messageId: item\.id, emoji: reaction\.emoji \}\)\}/)
+  assert.match(chip, /onLongPress=\{\(\) => \{\s+tapFeedback\(\)\s+setReactorsTarget\(\{ messageId: item\.id, emoji: reaction\.emoji \}\)/)
+  // Read from the message as it is now, so someone reacting meanwhile shows.
+  assert.match(screen, /const reactors = reactorsTarget\s+\? messages\.find\(\(message\) => message\.id === reactorsTarget\.messageId\)\?\.reactions\?\.find\(\(reaction\) => reaction\.emoji === reactorsTarget\.emoji\)/)
+  const sheet = screen.slice(screen.indexOf('visible={reactors !== null}'))
+  assert.match(sheet, /\(reactors\.people \|\| \[\]\)\.map\(\(person\) =>/)
+  assert.match(sheet, /person\.self \? t\('You'\)/)
+})
+
 // The chat's own picture sits beside its name at the top, as in the list.
 test('a chat shows its picture beside its name', async () => {
   const screen = await read('app/peerchat/PeerChatScreen.tsx')

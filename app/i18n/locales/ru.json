@@ -2979,5 +2979,7 @@
   "Activities": "Занятия",
   "Objects": "Предметы",
   "Symbols": "Символы",
-  "Flags": "Флаги"
+  "Flags": "Флаги",
+  "See who reacted": "Посмотреть, кто отреагировал",
+  "Reacted with {emoji}": "Отреагировали {emoji}"
 }

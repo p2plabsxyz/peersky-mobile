@@ -2979,5 +2979,7 @@
   "Activities": "Aktywności",
   "Objects": "Przedmioty",
   "Symbols": "Symbole",
-  "Flags": "Flagi"
+  "Flags": "Flagi",
+  "See who reacted": "Zobacz, kto zareagował",
+  "Reacted with {emoji}": "Zareagowali: {emoji}"
 }

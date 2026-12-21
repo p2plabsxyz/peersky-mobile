@@ -2807,5 +2807,7 @@
   "Activities": "Activiteiten",
   "Objects": "Voorwerpen",
   "Symbols": "Symbolen",
-  "Flags": "Vlaggen"
+  "Flags": "Vlaggen",
+  "See who reacted": "Bekijk wie reageerde",
+  "Reacted with {emoji}": "Reageerden met {emoji}"
 }

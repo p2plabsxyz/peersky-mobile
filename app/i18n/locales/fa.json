@@ -2807,5 +2807,7 @@
   "Activities": "فعالیت‌ها",
   "Objects": "اشیا",
   "Symbols": "نمادها",
-  "Flags": "پرچم‌ها"
+  "Flags": "پرچم‌ها",
+  "See who reacted": "دیدن کسانی که واکنش دادند",
+  "Reacted with {emoji}": "کسانی که با {emoji} واکنش دادند"
 }

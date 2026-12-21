@@ -196,7 +196,9 @@ test('PeerChat stores, toggles, and history-syncs desktop-compatible reactions',
 
   await service.reactToMessage({ roomKey: room.roomKey, msgId: sent.id, emoji: '👍' })
   let snapshot = await service.getSnapshot({ roomKey: room.roomKey, version: -1 })
-  assert.deepEqual(snapshot.messages[0].reactions, [{ emoji: '👍', count: 1, self: true }])
+  assert.deepEqual(snapshot.messages[0].reactions, [
+    { emoji: '👍', count: 1, self: true, people: [{ id: service.localId, name: 'Alice', self: true }] }
+  ])
 
   const syncTo = async (peerId, joinedAt) => {
     const frames = []
@@ -351,7 +353,9 @@ test('PeerChat applies only the newest reaction event from a desktop peer', asyn
   })
 
   const snapshot = await service.getSnapshot({ roomKey: room.roomKey, version: -1 })
-  assert.deepEqual(snapshot.messages[0].reactions, [{ emoji: '🔥', count: 1, self: false }])
+  assert.deepEqual(snapshot.messages[0].reactions, [
+    { emoji: '🔥', count: 1, self: false, people: [{ id: 'desktop-peer', name: 'Desktop' }] }
+  ])
   await service.close()
 })
 
@@ -414,6 +418,52 @@ test('PeerChat counts and lists a reaction only when it is to one of your messag
   assert.equal(restartedListed().unreadCount, before + 1)
   assert.equal(restartedListed().lastMessage.message, 'reacted 😂')
   await restarted.close()
+})
+
+test('PeerChat says who put each reaction on a message, first first', async (t) => {
+  const storagePath = await mkdtemp(path.join(tmpdir(), 'peersky-peerchat-reactors-'))
+  t.after(() => rm(storagePath, { recursive: true, force: true }))
+  const service = await new PeerChatService({ sdk: createFakeSdk(), storagePath }).start()
+  const room = await service.createRoom({ name: 'Reactors', username: 'Alice' })
+  const sent = await service.sendMessage({ roomKey: room.roomKey, message: 'React here' })
+  const now = Date.now()
+  const react = (id, username, emoji, ts) => service.handlePeerMessage({
+    id,
+    username,
+    rooms: [room.roomKey],
+    initialSyncCount: 0,
+    liveRate: { count: 0, resetsAt: now + 60_000 }
+  }, { type: 'reaction', id: `${id}-reaction`, roomKey: room.roomKey, msgId: sent.id, emoji, sender: id, sn: username, ts })
+
+  await react('second-peer', 'Test Second', '👍', now - 2_000)
+  await react('first-peer', 'Test First', '👍', now - 3_000)
+  await react('heart-peer', 'Test Heart', '❤️', now - 1_000)
+  await service.reactToMessage({ roomKey: room.roomKey, msgId: sent.id, emoji: '👍' })
+  let snapshot = await service.getSnapshot({ roomKey: room.roomKey, version: -1 })
+  assert.deepEqual(snapshot.messages[0].reactions, [
+    {
+      emoji: '👍',
+      count: 3,
+      self: true,
+      people: [
+        { id: 'first-peer', name: 'Test First' },
+        { id: 'second-peer', name: 'Test Second' },
+        { id: service.localId, name: 'Alice', self: true }
+      ]
+    },
+    { emoji: '❤️', count: 1, self: false, people: [{ id: 'heart-peer', name: 'Test Heart' }] }
+  ])
+
+  // A crowd is counted whole, and the first hundred named.
+  for (let index = 0; index < 105; index += 1) {
+    await react(`crowd-${String(index).padStart(3, '0')}`, `Test Crowd ${index}`, '🔥', now - 10_000 + index)
+  }
+  snapshot = await service.getSnapshot({ roomKey: room.roomKey, version: -1 })
+  const crowd = snapshot.messages[0].reactions.find((reaction) => reaction.emoji === '🔥')
+  assert.equal(crowd.count, 105)
+  assert.equal(crowd.people.length, 100)
+  assert.equal(crowd.people[0].name, 'Test Crowd 0')
+  await service.close()
 })
 
 test('a muted chat keeps its count on its row, but the app\'s icon counts only its mentions', async (t) => {

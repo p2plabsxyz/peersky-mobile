@@ -236,6 +236,8 @@ const MAX_PENDING_MESSAGES_PER_CONNECTION = 256
 // a room, so a big room does not fill the phone with everyone's picture.
 const MAX_SHARED_MEMBERS = 100
 const MAX_LISTED_PICTURES = 100
+// The people named for each emoji on a message. The count stays whole.
+const MAX_LISTED_REACTORS = 100
 // Rooms have no member limit, but the list of names a phone keeps for one
 // does. Another member's list is only their word, and without this a peer
 // could send made-up people until the phone's storage was full. A peer shares
@@ -5157,18 +5159,28 @@ export class PeerChatService {
     if (!previous || previous.ts <= entry.ts) bySender.set(entry.sender, entry)
   }
 
+  // Each emoji on a message, in the order they were first put there, with
+  // who put it, so holding one shows them.
   summarizeReactions (bySender) {
     if (!bySender) return []
     const grouped = new Map()
-    for (const entry of bySender.values()) {
+    for (const entry of [...bySender.values()].sort((left, right) => left.ts - right.ts)) {
       if (!entry.emoji) continue
       let reaction = grouped.get(entry.emoji)
       if (!reaction) {
-        reaction = { emoji: entry.emoji, count: 0, self: false }
+        reaction = { emoji: entry.emoji, count: 0, self: false, people: [] }
         grouped.set(entry.emoji, reaction)
       }
       reaction.count += 1
-      if (entry.sender.toLowerCase() === this.localId) reaction.self = true
+      const self = entry.sender.toLowerCase() === this.localId
+      if (self) reaction.self = true
+      if (reaction.people.length < MAX_LISTED_REACTORS) {
+        reaction.people.push({
+          id: entry.sender,
+          name: normalizeMemberName(entry.sn) || normalizePeerChatRoomName(entry.sender, 'Peer'),
+          ...(self && { self: true })
+        })
+      }
     }
     return [...grouped.values()]
   }

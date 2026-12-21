@@ -2721,5 +2721,7 @@
   "Activities": "Hoạt động",
   "Objects": "Đồ vật",
   "Symbols": "Ký hiệu",
-  "Flags": "Cờ"
+  "Flags": "Cờ",
+  "See who reacted": "Xem ai đã bày tỏ cảm xúc",
+  "Reacted with {emoji}": "Đã bày tỏ cảm xúc {emoji}"
 }
