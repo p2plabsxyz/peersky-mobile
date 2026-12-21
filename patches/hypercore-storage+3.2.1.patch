@@ -1,0 +1,14 @@
+diff --git a/node_modules/hypercore-storage/index.js b/node_modules/hypercore-storage/index.js
+index 8878006..dafc87a 100644
+--- a/node_modules/hypercore-storage/index.js
++++ b/node_modules/hypercore-storage/index.js
+@@ -597,6 +597,9 @@ class CorestoreStorage {
+     const end = core.core(ptr.corePointer + 1)
+     tx.tryDeleteRange(start, end)
+ 
++    // clear the default session's data, the sessions below only list named ones
++    tx.tryDeleteRange(core.data(ptr.dataPointer), core.data(ptr.dataPointer + 1))
++
+     if (sessions) {
+       for (const { dataPointer } of sessions) {
+         const start = core.data(dataPointer)

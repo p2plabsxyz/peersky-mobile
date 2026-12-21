@@ -7,6 +7,7 @@ export async function runP2pCacheClear ({
   resetFetch,
   createStore,
   clearStore,
+  reclaimStore,
   removeArchive
 }) {
   await getRuntime()
@@ -26,6 +27,8 @@ export async function runP2pCacheClear ({
     store = createStore(storagePath)
     await store.ready()
     result = await clearStore(store)
+    // Deleted cores only mark their blocks gone: the space comes back here.
+    if (result?.clearedCores > 0 && reclaimStore) await reclaimStore(store)
     if (result?.ok && removeArchive) {
       result = await appendCleanupWarning(
         result,
