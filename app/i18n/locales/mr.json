@@ -2792,5 +2792,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "तो या डिव्हाइसवरून हटवला जाईल, आणि त्याची जागा मोकळी होईल. हे पूर्ववत करता येणार नाही.",
   "Previous version": "मागील आवृत्ती",
   "Next version": "पुढील आवृत्ती",
-  "Version {n} of {count}": "{count} पैकी आवृत्ती {n}"
+  "Version {n} of {count}": "{count} पैकी आवृत्ती {n}",
+  "Loading picture": "फोटो लोड होत आहे",
+  "Loading video": "व्हिडिओ लोड होत आहे",
+  "Cannot be opened": "उघडता येत नाही",
+  "This file has not come in yet. Try again in a moment.": "ही फाइल अजून आलेली नाही. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  "This file cannot be opened. It may be damaged.": "ही फाइल उघडता येत नाही. ती कदाचित खराब झाली असेल."
 }

@@ -2792,5 +2792,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "از این دستگاه حذف می‌شود و فضای آن آزاد می‌شود. این کار برگشت‌پذیر نیست.",
   "Previous version": "نسخهٔ قبلی",
   "Next version": "نسخهٔ بعدی",
-  "Version {n} of {count}": "نسخهٔ {n} از {count}"
+  "Version {n} of {count}": "نسخهٔ {n} از {count}",
+  "Loading picture": "در حال بارگذاری تصویر",
+  "Loading video": "در حال بارگذاری ویدیو",
+  "Cannot be opened": "باز نمی‌شود",
+  "This file has not come in yet. Try again in a moment.": "این فایل هنوز نرسیده است. چند لحظه دیگر دوباره امتحان کنید.",
+  "This file cannot be opened. It may be damaged.": "این فایل باز نمی‌شود. شاید آسیب دیده باشد."
 }

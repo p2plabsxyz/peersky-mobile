@@ -2964,5 +2964,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "Это будет удалено с этого устройства, а занятое место освободится. Это действие нельзя отменить.",
   "Previous version": "Предыдущая версия",
   "Next version": "Следующая версия",
-  "Version {n} of {count}": "Версия {n} из {count}"
+  "Version {n} of {count}": "Версия {n} из {count}",
+  "Loading picture": "Загрузка изображения",
+  "Loading video": "Загрузка видео",
+  "Cannot be opened": "Не удаётся открыть",
+  "This file has not come in yet. Try again in a moment.": "Этот файл ещё не пришёл. Попробуйте снова чуть позже.",
+  "This file cannot be opened. It may be damaged.": "Не удаётся открыть этот файл. Возможно, он повреждён."
 }

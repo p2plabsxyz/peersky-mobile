@@ -23,6 +23,7 @@ import {
   withHyperRuntimeOperation
 } from '../hyper/runtime.mjs'
 import { normalizePickedLocalFile } from '../hyper/local-file.mjs'
+import { configureHyperReadTimeout } from '../hyper/read-policy.mjs'
 import { createHyperUrl, parseHyperUrl } from '../hyper/url.mjs'
 import { formatStorageSize, getFreeBytes } from '../storage-space.mjs'
 import { normalizePeerChatRoomKey } from './protocol.mjs'
@@ -89,6 +90,12 @@ const MAX_SINGLE_SEAL_LABEL = formatByteLimit(MAX_SINGLE_SEAL_BYTES)
 // picked itself.
 export const ATTACHMENT_BLOCK_BYTES = 64 * 1024
 const CACHE_DIRECTORY_NAME = 'peerchat-attachment-cache'
+// A block nobody online has is given up on after this, and asked for again
+// by the app, rather than waited on for good.
+const ATTACHMENT_READ_TIMEOUT_MS = 30000
+// Why an attachment did not open, when it is not that it has not come in yet.
+const UNREADABLE = 'unreadable'
+const TOO_BIG_HERE = 'too-big-here'
 let uploadTransition = Promise.resolve()
 const pendingOpens = new Map()
 
@@ -350,7 +357,7 @@ export async function openPeerChatAttachment ({
   if (pending) return pending
 
   const opening = runWithRuntime(options, async (runtime) => {
-    const drive = await runtime.getDrive(target.driveAddress)
+    const drive = configureHyperReadTimeout(await runtime.getDrive(target.driveAddress), { timeoutMs: ATTACHMENT_READ_TIMEOUT_MS })
     const entry = await drive.entry(target.pathname)
     const storedSize = entry?.value?.blob?.byteLength
     if (!Number.isSafeInteger(storedSize) || storedSize < 1) {
@@ -359,19 +366,19 @@ export async function openPeerChatAttachment ({
 
     const outputSize = expectedSize !== null ? expectedSize : storedSize - ENVELOPE_BYTES
     if (outputSize < 0) {
-      throw new Error('PeerChat attachment size does not match the message.')
+      throw attachmentError('PeerChat attachment size does not match the message.', UNREADABLE)
     }
     if (expectedSize !== null) {
       // A file of this size stores as one length or the other depending on how
       // it was sealed, and under a single frame the two are the same number.
       const singleLength = singleSealedLength(expectedSize)
       if (storedSize !== singleLength && !isFramedSealedLength(storedSize, expectedSize)) {
-        throw new Error('PeerChat attachment size does not match the message.')
+        throw attachmentError('PeerChat attachment size does not match the message.', UNREADABLE)
       }
       // Sealed in one piece, so opening it means holding it and its ciphertext
       // at once. Whoever sent it had the memory for that and this phone may not.
       if (storedSize === singleLength && expectedSize > MAX_SINGLE_SEAL_BYTES) {
-        throw new Error(`This attachment was sent in one piece, so it only opens up to ${MAX_SINGLE_SEAL_LABEL} on a phone.`)
+        throw attachmentError(`This attachment was sent in one piece, so it only opens up to ${MAX_SINGLE_SEAL_LABEL} on a phone.`, TOO_BIG_HERE)
       }
     }
 
@@ -382,7 +389,7 @@ export async function openPeerChatAttachment ({
     // Asked before a byte comes down, so a file too big for this phone, or a
     // message claiming one, cannot fill it.
     const room = checkRoom(getDirName(cachePath), storedSize + outputSize, 'open', options)
-    if (room) throw new Error(room)
+    if (room) throw attachmentError(room, TOO_BIG_HERE)
 
     mkdirSync(getDirName(cachePath), { recursive: true })
     const temporaryPath = `${cachePath}.partial`
@@ -395,7 +402,7 @@ export async function openPeerChatAttachment ({
         createWriteStream(temporaryPath)
       )
       if (statSync(temporaryPath).size !== outputSize) {
-        throw new Error('PeerChat attachment download was incomplete.')
+        throw attachmentError('PeerChat attachment download was incomplete.', UNREADABLE)
       }
       rmSync(cachePath, { force: true })
       renameSync(temporaryPath, cachePath)
@@ -406,10 +413,7 @@ export async function openPeerChatAttachment ({
 
     return { ok: true, localUri: toFileUri(cachePath), byteLength: outputSize }
   }, target.driveAddress)
-    .catch((error) => ({
-      ok: false,
-      error: error instanceof Error ? error.message : String(error)
-    }))
+    .catch(attachmentFailure)
     .finally(() => pendingOpens.delete(openingKey))
   pendingOpens.set(openingKey, opening)
   return opening
@@ -671,9 +675,26 @@ async function writeEncryptedFile (drive, pathname, localFile, roomKey, options)
 // and none of them is worth describing any further than this.
 function describeDecryptFailure (error) {
   const message = error instanceof Error ? error.message : ''
-  return /header|incomplete|too many frames/i.test(message)
-    ? error
-    : new Error('PeerChat attachment decryption failed.')
+  return attachmentError(/header|incomplete|too many frames/i.test(message)
+    ? message
+    : 'PeerChat attachment decryption failed.', UNREADABLE)
+}
+
+function attachmentError (message, reason) {
+  return Object.assign(new Error(message), { reason })
+}
+
+// What the app is told when an attachment doesn't open. Unless the file can't
+// be read or is too big for this phone, it is taken as still coming in (not
+// found yet, or no one online has it), and the app asks again.
+function attachmentFailure (error) {
+  const reason = error?.reason
+  return {
+    ok: false,
+    error: error instanceof Error ? error.message : String(error),
+    ...(reason === UNREADABLE && { unreadable: true }),
+    ...(!reason && { waiting: true })
+  }
 }
 
 function createEncryptStream (roomKey, byteLength, options) {

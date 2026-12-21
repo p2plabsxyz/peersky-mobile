@@ -29,11 +29,11 @@ test('a reaction pops, yours and other people\'s to your messages', async () => 
 })
 
 // A picture fills its bubble and claims the touch, so only the bubble's thin
-// edge answered a long press.
+// edge answered a long press. One still coming in answers it too.
 test('holding a picture, video or file opens the message actions', async () => {
   const screen = await read('app/peerchat/PeerChatScreen.tsx')
   const attachment = screen.slice(screen.indexOf('function PeerChatAttachment ('), screen.indexOf('function PeerChatVideo ('))
-  assert.equal((attachment.match(/onLongPress=\{onShowActions\}/g) || []).length, 4)
+  assert.equal((attachment.match(/onLongPress=\{onShowActions\}/g) || []).length, 5)
   assert.match(screen, /const holdMessage = \(\) => \{\s+tapFeedback\(\)\s+showMessageActions\(item\)\s+\}/)
   assert.match(screen, /onShowActions=\{holdMessage\}/)
 })

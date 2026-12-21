@@ -2792,5 +2792,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "یہ اس آلے سے حذف ہو جائے گا، اور اس کی جگہ خالی ہو جائے گی۔ اسے کالعدم نہیں کیا جا سکتا۔",
   "Previous version": "پچھلا ورژن",
   "Next version": "اگلا ورژن",
-  "Version {n} of {count}": "{count} میں سے ورژن {n}"
+  "Version {n} of {count}": "{count} میں سے ورژن {n}",
+  "Loading picture": "تصویر لوڈ ہو رہی ہے",
+  "Loading video": "ویڈیو لوڈ ہو رہی ہے",
+  "Cannot be opened": "کھل نہیں سکتا",
+  "This file has not come in yet. Try again in a moment.": "یہ فائل ابھی تک نہیں آئی۔ تھوڑی دیر میں دوبارہ کوشش کریں۔",
+  "This file cannot be opened. It may be damaged.": "یہ فائل نہیں کھل سکتی۔ شاید یہ خراب ہو گئی ہے۔"
 }

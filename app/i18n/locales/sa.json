@@ -2878,5 +2878,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "सः अस्मात् उपकरणात् विलोप्यते, तस्य स्थानं च मुक्तं भवति। एतत् प्रतिनिवर्तयितुं न शक्यते।",
   "Previous version": "पूर्वं संस्करणम्",
   "Next version": "अग्रिमं संस्करणम्",
-  "Version {n} of {count}": "{count} मध्ये {n} संस्करणम्"
+  "Version {n} of {count}": "{count} मध्ये {n} संस्करणम्",
+  "Loading picture": "चित्रम् आनीयते",
+  "Loading video": "चलचित्रम् आनीयते",
+  "Cannot be opened": "उद्घाटयितुं न शक्यते",
+  "This file has not come in yet. Try again in a moment.": "इयं सञ्चिका अद्यापि न आगता। किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
+  "This file cannot be opened. It may be damaged.": "इयं सञ्चिका उद्घाटयितुं न शक्यते। सम्भवतः सा क्षतिग्रस्ता।"
 }

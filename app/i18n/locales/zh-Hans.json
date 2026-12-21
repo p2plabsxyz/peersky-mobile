@@ -2706,5 +2706,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "它会从此设备上删除，所占空间也会释放。此操作无法撤销。",
   "Previous version": "上一个版本",
   "Next version": "下一个版本",
-  "Version {n} of {count}": "第 {n} 个版本，共 {count} 个"
+  "Version {n} of {count}": "第 {n} 个版本，共 {count} 个",
+  "Loading picture": "正在加载图片",
+  "Loading video": "正在加载视频",
+  "Cannot be opened": "无法打开",
+  "This file has not come in yet. Try again in a moment.": "此文件尚未传来。请稍后再试。",
+  "This file cannot be opened. It may be damaged.": "无法打开此文件。它可能已损坏。"
 }

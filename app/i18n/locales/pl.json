@@ -2964,5 +2964,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "To zostanie usunięte z tego urządzenia, a zajmowane miejsce zostanie zwolnione. Tej operacji nie można cofnąć.",
   "Previous version": "Poprzednia wersja",
   "Next version": "Następna wersja",
-  "Version {n} of {count}": "Wersja {n} z {count}"
+  "Version {n} of {count}": "Wersja {n} z {count}",
+  "Loading picture": "Wczytywanie zdjęcia",
+  "Loading video": "Wczytywanie wideo",
+  "Cannot be opened": "Nie można otworzyć",
+  "This file has not come in yet. Try again in a moment.": "Ten plik jeszcze nie dotarł. Spróbuj ponownie za chwilę.",
+  "This file cannot be opened. It may be damaged.": "Nie można otworzyć tego pliku. Może być uszkodzony."
 }

@@ -2964,5 +2964,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "Це буде видалено з цього пристрою, а зайняте місце звільниться. Цю дію не можна скасувати.",
   "Previous version": "Попередня версія",
   "Next version": "Наступна версія",
-  "Version {n} of {count}": "Версія {n} з {count}"
+  "Version {n} of {count}": "Версія {n} з {count}",
+  "Loading picture": "Завантаження зображення",
+  "Loading video": "Завантаження відео",
+  "Cannot be opened": "Не вдається відкрити",
+  "This file has not come in yet. Try again in a moment.": "Цей файл ще не надійшов. Спробуйте ще раз трохи згодом.",
+  "This file cannot be opened. It may be damaged.": "Не вдається відкрити цей файл. Можливо, він пошкоджений."
 }

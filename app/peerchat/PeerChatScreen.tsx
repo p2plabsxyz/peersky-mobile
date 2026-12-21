@@ -405,6 +405,9 @@ export type PeerChatResponse = {
   mediaType?: 'image' | 'video' | 'audio'
   mediaUrl?: string
   localUri?: string
+  // An attachment that did not open: still coming in, or there and unreadable.
+  waiting?: boolean
+  unreadable?: boolean
   // Whether a chat has more before the first message sent.
   hasOlder?: boolean
   results?: PeerChatSearchResult[]
@@ -5502,6 +5505,10 @@ function PeerChatAttachment ({
       : { width: size.width, height: size.height }))
   }, [item.message])
   const [isOpening, setIsOpening] = useState(false)
+  // A picture or video not here yet is asked for again, further apart each
+  // time, until it comes. One that cannot be opened shows as a file again.
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [cannotShow, setCannotShow] = useState(false)
   // The verdict a picture is hidden for, explicit or violent or graphic.
   const [hiddenAs, setHiddenAs] = useState<string | null>(null)
   const [isScreening, setIsScreening] = useState(false)
@@ -5549,20 +5556,29 @@ function PeerChatAttachment ({
           ...(item.fileKey && { fileKey: item.fileKey })
         }
       : { url: item.message }
+    let retry: ReturnType<typeof setTimeout> | null = null
     void onCallRpc(command, request)
       .then((response) => {
+        if (cancelled) return
         const resolvedMediaUrl = item.fileEnc === true ? response.localUri : response.mediaUrl
-        if (
-          !cancelled &&
-          response.ok &&
-          typeof resolvedMediaUrl === 'string'
-        ) setMediaUrl(resolvedMediaUrl)
+        if (response.ok && typeof resolvedMediaUrl === 'string') {
+          setMediaUrl(resolvedMediaUrl)
+          return
+        }
+        if (item.fileEnc === true && !response.waiting) {
+          setCannotShow(true)
+          return
+        }
+        retry = setTimeout(() => setLoadAttempt((current) => current + 1), attachmentRetryDelay(loadAttempt))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) retry = setTimeout(() => setLoadAttempt((current) => current + 1), attachmentRetryDelay(loadAttempt))
+      })
     return () => {
       cancelled = true
+      if (retry) clearTimeout(retry)
     }
-  }, [attachmentGeneration, canPreview, item.fileEnc, item.fileKey, item.fileName, item.fileSize, item.message, item.roomKey, mediaKind, onCallRpc, roomKey])
+  }, [attachmentGeneration, canPreview, item.fileEnc, item.fileKey, item.fileName, item.fileSize, item.message, item.roomKey, loadAttempt, mediaKind, onCallRpc, roomKey])
 
   async function openAttachment () {
     if (isOpening) return
@@ -5581,7 +5597,11 @@ function PeerChatAttachment ({
         ...(item.fileKey && { fileKey: item.fileKey })
       })
       if (!response.ok || !response.localUri) {
-        throw new Error(response.error || t('Unable to open encrypted attachment.'))
+        throw new Error(response.waiting
+          ? t('This file has not come in yet. Try again in a moment.')
+          : response.unreadable
+            ? t('This file cannot be opened. It may be damaged.')
+            : response.error || t('Unable to open encrypted attachment.'))
       }
       if (!await onOpenLocalFile(response.localUri, item.fileName || 'PeerChat attachment')) {
         throw new Error(t('No app is available to open this attachment.'))
@@ -5674,6 +5694,23 @@ function PeerChatAttachment ({
     )
   }
 
+  // Still coming in: it holds its place in the chat, and shows once here.
+  if (canPreview && mediaKind && !cannotShow) {
+    const loading = mediaKind === 'image' ? t('Loading picture') : t('Loading video')
+    return (
+      <Pressable
+        accessibilityHint={t('Long press for message actions')}
+        accessibilityLabel={loading}
+        onLongPress={onShowActions}
+        style={[styles.inlineMedia, styles.mediaNotice, { backgroundColor: colors.input }, fit]}
+      >
+        <ActivityIndicator color={colors.muted} />
+        <Text style={[styles.mediaNoticeText, { color: colors.muted }]}>{loading}</Text>
+      </Pressable>
+    )
+  }
+
+  const status = isOpening ? t('Opening...') : cannotShow ? t('Cannot be opened') : undefined
   return (
     <Pressable
       accessibilityHint={t('Opens this Hyperdrive attachment. Long press for message actions')}
@@ -5687,9 +5724,14 @@ function PeerChatAttachment ({
       <View style={[styles.attachmentIcon, { backgroundColor: colors.accentSoft }]}>
         <FileTextIcon width={16} height={16} color={colors.accent} />
       </View>
-      <AttachmentCaption colors={colors} item={item} status={isOpening ? t('Opening...') : undefined} />
+      <AttachmentCaption colors={colors} item={item} status={status} />
     </Pressable>
   )
+}
+
+// 3, 6, 12 and 24 seconds, then every 30.
+function attachmentRetryDelay (attempt: number) {
+  return Math.min(30_000, 3000 * 2 ** Math.min(attempt, 4))
 }
 
 function PeerChatVideo ({

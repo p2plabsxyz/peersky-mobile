@@ -2792,5 +2792,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "Het wordt van dit apparaat verwijderd, en de ruimte komt vrij. Dit kan niet ongedaan worden gemaakt.",
   "Previous version": "Vorige versie",
   "Next version": "Volgende versie",
-  "Version {n} of {count}": "Versie {n} van {count}"
+  "Version {n} of {count}": "Versie {n} van {count}",
+  "Loading picture": "Afbeelding laden",
+  "Loading video": "Video laden",
+  "Cannot be opened": "Kan niet worden geopend",
+  "This file has not come in yet. Try again in a moment.": "Dit bestand is nog niet binnen. Probeer het zo opnieuw.",
+  "This file cannot be opened. It may be damaged.": "Dit bestand kan niet worden geopend. Het is misschien beschadigd."
 }

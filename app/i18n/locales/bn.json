@@ -2792,5 +2792,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "এটি এই ডিভাইস থেকে মুছে যাবে, এবং এর জায়গা খালি হবে। এটি আর ফেরানো যাবে না।",
   "Previous version": "আগের সংস্করণ",
   "Next version": "পরের সংস্করণ",
-  "Version {n} of {count}": "সংস্করণ {n}, মোট {count}টির মধ্যে"
+  "Version {n} of {count}": "সংস্করণ {n}, মোট {count}টির মধ্যে",
+  "Loading picture": "ছবি লোড হচ্ছে",
+  "Loading video": "ভিডিও লোড হচ্ছে",
+  "Cannot be opened": "খোলা যাচ্ছে না",
+  "This file has not come in yet. Try again in a moment.": "এই ফাইলটি এখনও আসেনি। একটু পরে আবার চেষ্টা করুন।",
+  "This file cannot be opened. It may be damaged.": "এই ফাইলটি খোলা যাচ্ছে না। এটি হয়তো নষ্ট হয়ে গেছে।"
 }

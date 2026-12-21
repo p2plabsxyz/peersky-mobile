@@ -2706,5 +2706,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้ และคืนพื้นที่ที่ใช้อยู่ การดำเนินการนี้ย้อนกลับไม่ได้",
   "Previous version": "เวอร์ชันก่อนหน้า",
   "Next version": "เวอร์ชันถัดไป",
-  "Version {n} of {count}": "เวอร์ชัน {n} จาก {count}"
+  "Version {n} of {count}": "เวอร์ชัน {n} จาก {count}",
+  "Loading picture": "กำลังโหลดรูปภาพ",
+  "Loading video": "กำลังโหลดวิดีโอ",
+  "Cannot be opened": "เปิดไม่ได้",
+  "This file has not come in yet. Try again in a moment.": "ไฟล์นี้ยังมาไม่ถึง ลองอีกครั้งในอีกสักครู่",
+  "This file cannot be opened. It may be damaged.": "เปิดไฟล์นี้ไม่ได้ ไฟล์อาจเสียหาย"
 }

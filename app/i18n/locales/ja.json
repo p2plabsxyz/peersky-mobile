@@ -2706,5 +2706,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "このデバイスから削除され、使っていた容量が空きます。この操作は元に戻せません。",
   "Previous version": "前のバージョン",
   "Next version": "次のバージョン",
-  "Version {n} of {count}": "バージョン {n}/{count}"
+  "Version {n} of {count}": "バージョン {n}/{count}",
+  "Loading picture": "画像を読み込み中",
+  "Loading video": "動画を読み込み中",
+  "Cannot be opened": "開けません",
+  "This file has not come in yet. Try again in a moment.": "このファイルはまだ届いていません。少ししてからもう一度お試しください。",
+  "This file cannot be opened. It may be damaged.": "このファイルは開けません。破損している可能性があります。"
 }

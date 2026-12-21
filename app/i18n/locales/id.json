@@ -2706,5 +2706,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "Dihapus dari perangkat ini, dan ruangnya dikosongkan. Tindakan ini tidak dapat diurungkan.",
   "Previous version": "Versi sebelumnya",
   "Next version": "Versi berikutnya",
-  "Version {n} of {count}": "Versi {n} dari {count}"
+  "Version {n} of {count}": "Versi {n} dari {count}",
+  "Loading picture": "Memuat gambar",
+  "Loading video": "Memuat video",
+  "Cannot be opened": "Tidak dapat dibuka",
+  "This file has not come in yet. Try again in a moment.": "File ini belum masuk. Coba lagi sebentar lagi.",
+  "This file cannot be opened. It may be damaged.": "File ini tidak dapat dibuka. Mungkin file ini rusak."
 }

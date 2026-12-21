@@ -2792,5 +2792,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "Bu cihazdan silinir, kapladığı alan boşalır. Bu işlem geri alınamaz.",
   "Previous version": "Önceki sürüm",
   "Next version": "Sonraki sürüm",
-  "Version {n} of {count}": "Sürüm {n} / {count}"
+  "Version {n} of {count}": "Sürüm {n} / {count}",
+  "Loading picture": "Resim yükleniyor",
+  "Loading video": "Video yükleniyor",
+  "Cannot be opened": "Açılamıyor",
+  "This file has not come in yet. Try again in a moment.": "Bu dosya henüz gelmedi. Birazdan yeniden deneyin.",
+  "This file cannot be opened. It may be damaged.": "Bu dosya açılamıyor. Hasarlı olabilir."
 }

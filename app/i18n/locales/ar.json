@@ -3136,5 +3136,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "يُحذف من هذا الجهاز وتُحرَّر المساحة التي يشغلها. لا يمكن التراجع عن هذا.",
   "Previous version": "الإصدار السابق",
   "Next version": "الإصدار التالي",
-  "Version {n} of {count}": "الإصدار {n} من {count}"
+  "Version {n} of {count}": "الإصدار {n} من {count}",
+  "Loading picture": "جارٍ تحميل الصورة",
+  "Loading video": "جارٍ تحميل الفيديو",
+  "Cannot be opened": "يتعذّر فتحه",
+  "This file has not come in yet. Try again in a moment.": "لم يصل هذا الملف بعد. حاول مرة أخرى بعد قليل.",
+  "This file cannot be opened. It may be damaged.": "يتعذّر فتح هذا الملف. ربما يكون تالفًا."
 }

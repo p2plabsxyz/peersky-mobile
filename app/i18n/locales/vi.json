@@ -2706,5 +2706,10 @@
   "It is deleted from this device and its space is freed. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này, và dung lượng sẽ được giải phóng. Không thể hoàn tác thao tác này.",
   "Previous version": "Phiên bản trước",
   "Next version": "Phiên bản sau",
-  "Version {n} of {count}": "Phiên bản {n} trên {count}"
+  "Version {n} of {count}": "Phiên bản {n} trên {count}",
+  "Loading picture": "Đang tải ảnh",
+  "Loading video": "Đang tải video",
+  "Cannot be opened": "Không mở được",
+  "This file has not come in yet. Try again in a moment.": "Tệp này chưa đến. Hãy thử lại sau giây lát.",
+  "This file cannot be opened. It may be damaged.": "Không thể mở tệp này. Tệp có thể đã bị hỏng."
 }
