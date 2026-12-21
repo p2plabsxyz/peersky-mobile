@@ -511,6 +511,10 @@ const UI_STATE_PERSIST_DELAY_MS = 300
 // How long iOS takes to finish dismissing one sheet before it will present
 // another. Shared by the modal handover below and by the attach picker.
 const SHEET_HANDOVER_MS = 450
+// How long after the chat last moved a new message may move it.
+const MESSAGES_SETTLE_MS = 300
+// Up the chat, what is being read stays put as messages come in or grow below it.
+const KEEP_MESSAGES_PLACE = { minIndexForVisible: 0 }
 const CHAT_HEADER_ICON_SIZE = 20
 const ROOM_STATE_ICON_SIZE = 13
 const AUTO_INLINE_MEDIA_MAX_BYTES = 100 * 1024 * 1024
@@ -588,6 +592,10 @@ export function PeerChatScreen ({
   const roomListPollInFlightRef = useRef(false)
   const actionInFlightRef = useRef(false)
   const isNearMessageBottomRef = useRef(true)
+  // A finger on the chat, and when it last moved, so a new message does not
+  // pull it from under the finger or out of a fling.
+  const isHoldingMessagesRef = useRef(false)
+  const messagesMovedAtRef = useRef(0)
   const observedMessageIdsRef = useRef<Set<string> | null>(null)
   // Other people's reactions on each message, so a new one on yours can pop.
   const observedReactionsRef = useRef<Map<string, number>>(new Map())
@@ -741,6 +749,15 @@ export function PeerChatScreen ({
   )
   const displayedMessages = useMemo(() => [...visibleMessages].reverse(), [visibleMessages])
   displayedMessagesRef.current = displayedMessages
+  // A new message is followed from near the newest, unless the list is held.
+  // Nothing else moves it: anything growing in it (older messages, a picture, a
+  // reaction) used to pull a chat moved up a little back down.
+  const newestMessageId = displayedMessages[0]?.id
+  useEffect(() => {
+    if (!newestMessageId || !isNearMessageBottomRef.current) return
+    if (isHoldingMessagesRef.current || Date.now() - messagesMovedAtRef.current < MESSAGES_SETTLE_MS) return
+    messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
+  }, [newestMessageId])
   // Back-to-back messages from one person, under one name. See
   // message-groups.mjs.
   const messagePlaces = useMemo(() => {
@@ -1654,6 +1671,22 @@ export function PeerChatScreen ({
     setShowScrollToLatest(false)
   }
 
+  function showLatestMessages () {
+    resetMessageScrollState()
+    messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
+  }
+
+  // Where the chat is, at every move and where each one ends: scroll events
+  // come a tenth of a second apart, and the last may not come at all.
+  function noteMessageScroll (offset: number) {
+    messagesMovedAtRef.current = Date.now()
+    if (isSearching) return
+    const nearBottom = offset <= 80
+    if (nearBottom === isNearMessageBottomRef.current) return
+    isNearMessageBottomRef.current = nearBottom
+    setShowScrollToLatest(!nearBottom)
+  }
+
   /**
    * Asking one person for a direct message, from a scanned code or a link.
    *
@@ -2276,6 +2309,8 @@ export function PeerChatScreen ({
       setComposer('')
       if (replyKey) setRoomReply(replyKey, null)
       if (response.sent) {
+        // What you send is shown, wherever the chat was.
+        showLatestMessages()
         sentCountRef.current += 1
         setMessages((current) => current.some((item) => item.id === response.sent?.id)
           ? current
@@ -2385,6 +2420,7 @@ export function PeerChatScreen ({
         ? t('Uploading {name}', { name: asset.name })
         : t('Uploading {number} of {count}: {name}', { number: index + 1, count: assets.length, name: asset.name }))
       await sendAttachmentTo(activeRoom.roomKey, asset)
+      if (mountedRef.current) showLatestMessages()
     }
   }
 
@@ -3550,19 +3586,14 @@ export function PeerChatScreen ({
           keyboardShouldPersistTaps='never'
           keyExtractor={(item) => item.id}
           contentContainerStyle={displayedMessages.length > 0 ? styles.messageList : styles.emptyMessageList}
-          onContentSizeChange={() => {
-            if (isSearching) return
-            if (isNearMessageBottomRef.current) {
-              messageListRef.current?.scrollToOffset({ animated: false, offset: 0 })
-            }
+          maintainVisibleContentPosition={showScrollToLatest && !isSearching ? KEEP_MESSAGES_PLACE : undefined}
+          onMomentumScrollEnd={({ nativeEvent }) => noteMessageScroll(nativeEvent.contentOffset.y)}
+          onScrollBeginDrag={() => { isHoldingMessagesRef.current = true }}
+          onScrollEndDrag={({ nativeEvent }) => {
+            isHoldingMessagesRef.current = false
+            noteMessageScroll(nativeEvent.contentOffset.y)
           }}
-          onScroll={({ nativeEvent }) => {
-            if (isSearching) return
-            const nearBottom = nativeEvent.contentOffset.y <= 80
-            if (nearBottom === isNearMessageBottomRef.current) return
-            isNearMessageBottomRef.current = nearBottom
-            setShowScrollToLatest(!nearBottom)
-          }}
+          onScroll={({ nativeEvent }) => noteMessageScroll(nativeEvent.contentOffset.y)}
           scrollEventThrottle={100}
           onScrollToIndexFailed={({ averageItemLength, index }) => {
             messageListRef.current?.scrollToOffset({
@@ -3794,14 +3825,7 @@ export function PeerChatScreen ({
           />
           {/* AI Chat's own button back to the newest. */}
           {showScrollToLatest && !isSearching && (
-            <ToLatest
-              colors={colors}
-              onPress={() => {
-                isNearMessageBottomRef.current = true
-                setShowScrollToLatest(false)
-                messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
-              }}
-            />
+            <ToLatest colors={colors} onPress={showLatestMessages} />
           )}
         </View>
 

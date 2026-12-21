@@ -46,3 +46,16 @@ test('a chat shows its picture beside its name', async () => {
   assert.match(header, /activeRoom\.avatar\s+\? <Image source=\{\{ uri: activeRoom\.avatar \}\} style=\{styles\.headerAvatar\} \/>/)
   assert.match(header, /getRoomInitials\(activeRoom\.name\)/)
 })
+
+// A chat moved up a little went back down whenever anything in it grew: older
+// messages drawn as it moved, a picture coming in, a reaction. Only a new
+// message moves it now, from near the newest and not from under a finger.
+test('the chat stays where it was moved to', async () => {
+  const screen = await read('app/peerchat/PeerChatScreen.tsx')
+  const start = screen.indexOf('ref={messageListRef}')
+  const list = screen.slice(start, screen.indexOf('onScrollToIndexFailed', start))
+  assert.doesNotMatch(list, /onContentSizeChange/)
+  assert.match(list, /maintainVisibleContentPosition=\{showScrollToLatest && !isSearching \? KEEP_MESSAGES_PLACE : undefined\}/)
+  assert.match(list, /onScrollBeginDrag=\{\(\) => \{ isHoldingMessagesRef\.current = true \}\}/)
+  assert.match(screen, /const newestMessageId = displayedMessages\[0\]\?\.id\s+useEffect\(\(\) => \{\s+if \(!newestMessageId \|\| !isNearMessageBottomRef\.current\) return\s+if \(isHoldingMessagesRef\.current \|\| Date\.now\(\) - messagesMovedAtRef\.current < MESSAGES_SETTLE_MS\) return/)
+})
