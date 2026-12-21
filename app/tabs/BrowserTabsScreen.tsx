@@ -697,8 +697,11 @@ function TabsMenu ({
   onRecentlyClosed: () => void
   onSelect: () => void
 }) {
+  // The backdrop sits beside the menu, not around it: iOS hides from
+  // VoiceOver everything inside a button.
   return (
-    <Pressable accessibilityLabel={t('Close menu')} style={StyleSheet.absoluteFill} onPress={onClose}>
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable accessibilityLabel={t('Close menu')} style={StyleSheet.absoluteFill} onPress={onClose} />
       <View
         accessibilityRole='menu'
         style={[local.menu, { backgroundColor: palette.address, borderColor: palette.border }]}
@@ -731,7 +734,7 @@ function TabsMenu ({
           <Text style={[local.menuText, { color: palette.text }]}>{t('Close all tabs')}</Text>
         </Pressable>
       </View>
-    </Pressable>
+    </View>
   )
 }
 

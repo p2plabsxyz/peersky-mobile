@@ -35,3 +35,9 @@ test('the picking header is drawn on its own, and each of its buttons says what 
   // The same goes for a tab's own action, so picking clears it outright.
   assert.match(screen, /accessibilityActions=\{selecting \? \[\] : \[\{ name: 'longpress'/)
 })
+
+test('a screen reader reaches every item of the tab list menu', () => {
+  // VoiceOver skips what is inside a button, and the menu sat inside the
+  // backdrop that closes it.
+  assert.match(screen, /<Pressable accessibilityLabel=\{t\('Close menu'\)\} style=\{StyleSheet\.absoluteFill\} onPress=\{onClose\} \/>\s+<View\s+accessibilityRole='menu'/)
+})
