@@ -134,14 +134,37 @@ export function aiAnswerWords (message) {
   return !content.trim() && prompt ? AI_PICTURE_WORDS + prompt : content
 }
 
-/**
- * The messages a chat sends, in order. Answers that never came are left
- * out, and with them the question left without one: a model's template
- * wants a question and an answer in turn, and the person asked again after
- * it anyway. The newest messages that fit go; the oldest go first. The
- * question being asked always goes. A picture AI Chat made goes as its
- * words (aiAnswerWords).
- */
+// What the next answer answers: the person's messages since the last answer
+// with words. A question whose answer never came is asked with the next one.
+export function aiQuestionOf (history) {
+  const list = Array.isArray(history) ? history : []
+  const asked = []
+  for (let i = list.length - 1; i >= 0; i--) {
+    const message = list[i]
+    if (message?.role === 'assistant' && aiAnswerWords(message).trim()) break
+    if (message?.role === 'user' && typeof message.content === 'string' && message.content.trim()) asked.unshift(message.content)
+  }
+  return asked.join('\n\n')
+}
+
+// A chat's exchanges as memory keeps them: each answer with words, its index
+// (at), what it answered (aiQuestionOf) and its model.
+export function aiExchanges (messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const out = []
+  list.forEach((message, at) => {
+    if (message?.role !== 'assistant' || message.status !== 'done' || list[at - 1]?.role !== 'user') return
+    const answer = aiAnswerWords(message)
+    const prompt = aiQuestionOf(list.slice(0, at))
+    const model = message.picture ? message.picture.model : message.model
+    if (answer.trim() && prompt) out.push({ at, prompt, answer, model: typeof model === 'string' ? model : '' })
+  })
+  return out
+}
+
+// The messages a chat sends. Answers that never came are left out and their
+// questions join the next one, as templates want turns to alternate. The newest
+// that fit go, the question asked always, and pictures as their words.
 export function buildAIChatMessages (messages, {
   maxMessages = AI_MAX_REQUEST_MESSAGES,
   maxChars = AI_MAX_REQUEST_CHARS,
@@ -157,8 +180,10 @@ export function buildAIChatMessages (messages, {
     const content = aiAnswerWords(message)
     if (!content.trim()) continue
     const last = turns[turns.length - 1]
-    // Two questions in a row: the first had no answer.
-    if (last && last.role === message.role) turns[turns.length - 1] = { role: message.role, content }
+    // Two questions in a row: the first had no answer, and is asked with
+    // the second.
+    if (last?.role === 'user' && message.role === 'user') turns[turns.length - 1] = { role: 'user', content: `${last.content}\n\n${content}` }
+    else if (last?.role === message.role) turns[turns.length - 1] = { role: message.role, content }
     else turns.push({ role: message.role, content })
   }
 

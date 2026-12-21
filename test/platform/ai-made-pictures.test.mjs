@@ -214,8 +214,8 @@ describe('AI Chat keeps and shows its pictures again', () => {
     assert.match(screen, /await askForPicture\(run, question, keep \? chatId : ''\)/)
     assert.match(screen, /if \(keepIn && question\.trim\(\)\) \{\n\s+void keepPicture\(keepIn, outcome\.picture\)\n\s+void getAIMemory\(\)\.add\(\{ appId: 'ai-chat', sessionId: keepIn, prompt: question, answer: AI_PICTURE_WORDS \+ outcome\.picture\.prompt, model: outcome\.picture\.model \}\)/)
     assert.match(screen, /async function keepPicture \(chatId: string, picture: MadePicture\) \{\n\s+const url = await pictureCopy\(picture\)\n\s+if \(url\) await getAIChatHistory\(\)\.keepMadePicture\(chatId, \{ id: picture\.id, url, \.\.\.scaledSize\(picture\.width, picture\.height, KEPT_SIDE\) \}\)/)
-    // Try again takes its words out of memory, as an answer's.
-    assert.match(screen, /const answer = next \? aiAnswerWords\(next\) : ''/)
+    // Try again takes its words out of memory, as an answer's (aiExchanges).
+    assert.match(screen, /const words = aiExchanges\(messagesRef\.current\)\n\s+\.filter\(\(exchange: \{ at: number \}\) => exchange\.at > from\)/)
   })
 
   test('opened again, a chat shows the copies kept of its pictures', async () => {

@@ -61,7 +61,9 @@ import {
   aiPrivacyAnswer,
   aiRetryWithoutMemory,
   aiPrivateMapLink,
-  aiVoiceActionAnswer
+  aiVoiceActionAnswer,
+  aiExchanges,
+  aiQuestionOf
 } from '../../app/ai/ai-chat.mjs'
 import { splitThink } from '../../app/ai/thinking.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown, tableColumnWidths } from '../../app/ai/markdown.mjs'
@@ -82,13 +84,30 @@ describe('what a chat sends', () => {
     ])
   })
 
-  test('a question whose answer never came makes way for the one asked after it', () => {
-    // A model's template wants a question and an answer in turn.
+  test('a question whose answer never came is asked with the one sent after it', () => {
+    // A model's template wants a question and an answer in turn, and both are still to answer.
     const messages = [user('First try'), { ...answer('', 'error'), error: 'ERR_TIMEOUT' }, user('Second try'), answer('', 'waiting')]
-    assert.deepEqual(buildAIChatMessages(messages), [{ role: 'user', content: 'Second try' }])
+    assert.deepEqual(buildAIChatMessages(messages), [{ role: 'user', content: 'First try\n\nSecond try' }])
+    const earlier = [user('hi'), answer('Hello!'), user('whats the capital of australia'), answer('', 'stopped'), user('and how far is it from sydney')]
+    assert.deepEqual(buildAIChatMessages(earlier), [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'Hello!' }, { role: 'user', content: 'whats the capital of australia\n\nand how far is it from sydney' }])
+    // What the answer is for, as the screen asks it: the same messages.
+    assert.equal(aiQuestionOf(earlier), 'whats the capital of australia\n\nand how far is it from sydney')
+    assert.equal(aiQuestionOf([...earlier.slice(0, 2), user('next')]), 'next')
+    assert.equal(aiQuestionOf([]), '')
     // An answer stopped part way is still what was said.
     const stopped = [user('Tell me a story'), answer('Once upon', 'stopped'), user('Go on')]
     assert.deepEqual(buildAIChatMessages(stopped).map((message) => message.role), ['user', 'assistant', 'user'])
+  })
+
+  test('memory keeps each answer with all it answered, and forgets the same', () => {
+    const messages = [user('whats the capital of australia'), answer('', 'stopped'), user('and how far from sydney'), { ...answer('Canberra, about 280 km away.'), model: 'Qwen3.5 4B' }, user('thanks'), answer('Glad to help!'), user('more'), answer('', 'error')]
+    assert.deepEqual(aiExchanges(messages), [
+      { at: 3, prompt: 'whats the capital of australia\n\nand how far from sydney', answer: 'Canberra, about 280 km away.', model: 'Qwen3.5 4B' },
+      { at: 5, prompt: 'thanks', answer: 'Glad to help!', model: '' }
+    ])
+    // A picture made is kept as its words, with the model that made it.
+    assert.deepEqual(aiExchanges([user('draw a cat'), { ...answer(''), picture: { prompt: 'a cat', model: 'SD Turbo' } }]), [{ at: 1, prompt: 'draw a cat', answer: 'Picture: a cat', model: 'SD Turbo' }])
+    assert.deepEqual(aiExchanges(null), [])
   })
 
   test('a long chat sends its newest messages, and always starts with a question', () => {

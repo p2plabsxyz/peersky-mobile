@@ -58,13 +58,14 @@ import {
   aiAboutMeAnswer,
   aiAnswerModelIsSmall,
   aiAnswerNote,
-  aiAnswerWords,
   aiChatStaysOwn,
+  aiExchanges,
   aiIconHosts,
   aiLinkLabel,
   aiLinksIn,
   aiNeedsDetails,
   aiPrivacyAnswer,
+  aiQuestionOf,
   aiReadPause,
   aiRetryWithoutMemory,
   aiStartTitle,
@@ -926,7 +927,8 @@ export function AIChatScreen ({
   // globe, as PeerSky Desktop does: never searched with the globe on, "find
   // a link to buy a notebook" got "I can't find it" in voice mode alone.
   async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = [], { voice = false } = {}) {
-    const question = history[history.length - 1]?.content || ''
+    // With any question before it that got no answer (aiQuestionOf).
+    const question = aiQuestionOf(history)
     const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '', left: false }
     runRef.current = run
     askedAtRef.current.set(answerId, Date.now())
@@ -1525,15 +1527,9 @@ export function AIChatScreen ({
   // The exchanges from the message at `from` on leave memory: Try again or
   // an edit replaces them.
   function forgetFrom (from: number) {
-    const replaced = messagesRef.current.slice(Math.max(0, from))
-    // A picture made is in memory as its words (aiAnswerWords).
-    const words = replaced.flatMap((message, at) => {
-      const next = replaced[at + 1]
-      const answer = next ? aiAnswerWords(next) : ''
-      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && answer.trim()
-        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: answer }]
-        : []
-    })
+    const words = aiExchanges(messagesRef.current)
+      .filter((exchange: { at: number }) => exchange.at > from)
+      .flatMap(({ prompt, answer }: { prompt: string, answer: string }) => [{ role: 'user', content: prompt }, { role: 'assistant', content: answer }])
     if (words.length > 0) void getAIMemory().removeWords(chatIdRef.current, words)
   }
 
