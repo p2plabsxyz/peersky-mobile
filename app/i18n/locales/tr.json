@@ -2782,8 +2782,12 @@
     "other": "{count} yıl önce"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Bu sürücü hâlâ aranıyor. Yeni sürücülerin görünmesi bir dakika sürebilir, bu yüzden birazdan yeniden deneyin.",
   "Select all tabs": "Tüm sekmeleri seç",
   "Deselect all tabs": "Tüm sekmelerin seçimini kaldır",
-  "Done selecting tabs": "Sekme seçmeyi bitir"
+  "Done selecting tabs": "Sekme seçmeyi bitir",
+  "{name} was deleted.": "{name} silindi.",
+  "Unable to delete {name}.": "{name} silinemiyor.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Bu cihazdan ve diğer cihazlarınızdan silinir, kapladığı alan boşalır. Bu işlem geri alınamaz.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Bu cihazdan silinir, kapladığı alan boşalır. Başkalarının zaten sahip olduğu kopyalar onlarda kalır. Bu işlem geri alınamaz.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Bu cihazdan silinir, kapladığı alan boşalır. Bu işlem geri alınamaz."
 }

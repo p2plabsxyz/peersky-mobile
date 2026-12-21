@@ -2007,7 +2007,7 @@
   "Specials": "Speciali",
   "Start over": "Ricomincia",
   "Still looking for someone who has this drive.": "Stiamo ancora cercando qualcuno che abbia questo drive.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Stiamo ancora cercando questo drive. Un drive nuovo può impiegare un minuto per comparire, quindi riprova tra poco.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Stiamo ancora cercando questo drive. I drive nuovi possono metterci un minuto a comparire, quindi riprova tra poco.",
   "Stop slideshow": "Interrompi presentazione",
   "Storage used": "Spazio occupato",
   "Subtitles": "Sottotitoli",
@@ -2782,8 +2782,12 @@
     "other": "{count} anni fa"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Stiamo ancora cercando questo drive. I drive nuovi possono metterci un minuto a comparire, quindi riprova tra poco.",
   "Select all tabs": "Seleziona tutte le schede",
   "Deselect all tabs": "Deseleziona tutte le schede",
-  "Done selecting tabs": "Termina la selezione delle schede"
+  "Done selecting tabs": "Termina la selezione delle schede",
+  "{name} was deleted.": "{name} è stato eliminato.",
+  "Unable to delete {name}.": "Impossibile eliminare {name}.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Viene eliminato da questo dispositivo e dagli altri tuoi dispositivi, e il suo spazio viene liberato. L’operazione non può essere annullata.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Viene eliminato da questo dispositivo e il suo spazio viene liberato. Le copie che altre persone hanno già restano a loro. L’operazione non può essere annullata.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Viene eliminato da questo dispositivo e il suo spazio viene liberato. L’operazione non può essere annullata."
 }

@@ -2782,8 +2782,12 @@
     "other": "{count} سال پہلے"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔",
   "Select all tabs": "تمام ٹیبز منتخب کریں",
   "Deselect all tabs": "تمام ٹیبز غیر منتخب کریں",
-  "Done selecting tabs": "ٹیبز کا انتخاب ختم کریں"
+  "Done selecting tabs": "ٹیبز کا انتخاب ختم کریں",
+  "{name} was deleted.": "{name} حذف ہو گیا۔",
+  "Unable to delete {name}.": "{name} حذف نہیں ہو سکا۔",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "یہ اس آلے اور آپ کے دوسرے آلات سے حذف ہو جائے گا، اور اس کی جگہ خالی ہو جائے گی۔ اسے کالعدم نہیں کیا جا سکتا۔",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "یہ اس آلے سے حذف ہو جائے گا، اور اس کی جگہ خالی ہو جائے گی۔ دوسروں کے پاس پہلے سے موجود کاپیاں انہی کے پاس رہیں گی۔ اسے کالعدم نہیں کیا جا سکتا۔",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "یہ اس آلے سے حذف ہو جائے گا، اور اس کی جگہ خالی ہو جائے گی۔ اسے کالعدم نہیں کیا جا سکتا۔"
 }

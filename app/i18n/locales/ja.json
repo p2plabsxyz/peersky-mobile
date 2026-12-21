@@ -1956,7 +1956,7 @@
   "Specials": "スペシャル",
   "Start over": "最初から",
   "Still looking for someone who has this drive.": "このドライブを持っている人を探しています。",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは表示されるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。",
   "Stop slideshow": "スライドショーを停止",
   "Storage used": "使用済みストレージ",
   "Subtitles": "字幕",
@@ -2696,8 +2696,12 @@
     "other": "{count}年前"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。",
   "Select all tabs": "すべてのタブを選択",
   "Deselect all tabs": "すべてのタブの選択を解除",
-  "Done selecting tabs": "タブの選択を終了"
+  "Done selecting tabs": "タブの選択を終了",
+  "{name} was deleted.": "「{name}」を削除しました。",
+  "Unable to delete {name}.": "「{name}」を削除できません。",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "このデバイスとほかのデバイスから削除され、使っていた容量が空きます。この操作は元に戻せません。",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "このデバイスから削除され、使っていた容量が空きます。ほかの人がすでに持っているコピーはその人の手元に残ります。この操作は元に戻せません。",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "このデバイスから削除され、使っていた容量が空きます。この操作は元に戻せません。"
 }

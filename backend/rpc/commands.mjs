@@ -201,3 +201,7 @@ export const RPC_AI_AGENT = 108
 // person allowed to open a tab. { op: 'open-tab', url } -> { ok }
 // (app/ai/agent-host.ts).
 export const RPC_APP_AI_AGENT = 109
+// Delete on an upload in Hyperdrive's Recent (backend/hyper/library.mjs):
+// { url, visibility } -> { ok, files, bytes }. Only from the phone's own
+// upload drive for that visibility. Only the Hyperdrive screen sends it.
+export const RPC_HYPER_LIBRARY_DELETE = 110

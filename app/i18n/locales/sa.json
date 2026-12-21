@@ -2058,7 +2058,7 @@
   "Specials": "विशेषभागाः",
   "Start over": "आदितः आरभताम्",
   "Still looking for someone who has this drive.": "यस्य समीपे इदं भाण्डारम् अस्ति, तम् अद्यापि अन्विष्यते।",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनं भाण्डारं प्रकटं भवितुम् एकं निमेषं यावत् कालं गृह्णाति, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
   "Stop slideshow": "प्रदर्शपत्रप्रदर्शनं स्थगयतु",
   "Storage used": "उपयुक्तं स्थानम्",
   "Subtitles": "उपशीर्षकाणि",
@@ -2868,8 +2868,12 @@
     "other": "{count} वर्षेभ्यः पूर्वम्"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
   "Select all tabs": "सर्वाणि पत्रकाणि चिनोतु",
   "Deselect all tabs": "सर्वेषां पत्रकाणां चयनं त्यजतु",
-  "Done selecting tabs": "पत्रकचयनं समापयतु"
+  "Done selecting tabs": "पत्रकचयनं समापयतु",
+  "{name} was deleted.": "{name} विलोपितम्।",
+  "Unable to delete {name}.": "{name} विलोपयितुं न शक्तम्।",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "सः अस्मात् उपकरणात् भवतः अन्येभ्यः उपकरणेभ्यः च विलोप्यते, तस्य स्थानं च मुक्तं भवति। एतत् प्रतिनिवर्तयितुं न शक्यते।",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "सः अस्मात् उपकरणात् विलोप्यते, तस्य स्थानं च मुक्तं भवति। अन्येषां समीपे पूर्वमेव विद्यमानाः प्रतिलिपयः तेषां समीपे एव तिष्ठन्ति। एतत् प्रतिनिवर्तयितुं न शक्यते।",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "सः अस्मात् उपकरणात् विलोप्यते, तस्य स्थानं च मुक्तं भवति। एतत् प्रतिनिवर्तयितुं न शक्यते।"
 }

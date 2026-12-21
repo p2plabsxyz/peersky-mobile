@@ -2211,7 +2211,7 @@
   "Specials": "حلقات خاصة",
   "Start over": "البدء من جديد",
   "Still looking for someone who has this drive.": "ما زلنا نبحث عمّن لديه مساحة التخزين هذه.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد تحتاج مساحات التخزين الجديدة إلى دقيقة حتى تظهر، لذا حاول مرة أخرى بعد قليل.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد يستغرق ظهور مساحات التخزين الجديدة دقيقة، لذا أعد المحاولة بعد قليل.",
   "Stop slideshow": "إيقاف عرض الشرائح",
   "Storage used": "المساحة المستخدمة",
   "Subtitles": "الترجمات",
@@ -3126,8 +3126,12 @@
     "other": "منذ {count} سنة"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد يستغرق ظهور مساحات التخزين الجديدة دقيقة، لذا أعد المحاولة بعد قليل.",
   "Select all tabs": "تحديد كل علامات التبويب",
   "Deselect all tabs": "إلغاء تحديد كل علامات التبويب",
-  "Done selecting tabs": "إنهاء تحديد علامات التبويب"
+  "Done selecting tabs": "إنهاء تحديد علامات التبويب",
+  "{name} was deleted.": "حُذف {name}.",
+  "Unable to delete {name}.": "تعذّر حذف {name}.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "يُحذف من هذا الجهاز ومن أجهزتك الأخرى، وتُحرَّر المساحة التي يشغلها. لا يمكن التراجع عن هذا.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "يُحذف من هذا الجهاز وتُحرَّر المساحة التي يشغلها. وتبقى النسخ التي لدى الآخرين بالفعل معهم. لا يمكن التراجع عن هذا.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "يُحذف من هذا الجهاز وتُحرَّر المساحة التي يشغلها. لا يمكن التراجع عن هذا."
 }

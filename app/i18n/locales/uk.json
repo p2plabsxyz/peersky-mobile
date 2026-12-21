@@ -2109,7 +2109,7 @@
   "Specials": "Спецвипуски",
   "Start over": "Почати спочатку",
   "Still looking for someone who has this drive.": "Ми все ще шукаємо тих, у кого є цей диск.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ми все ще шукаємо цей диск. Новий диск може з'явитися лише за хвилину, тож спробуйте ще раз трохи згодом.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ми все ще шукаємо цей диск. Новий диск може з’явитися лише за хвилину, тож спробуйте ще раз трохи згодом.",
   "Stop slideshow": "Зупинити слайд-шоу",
   "Storage used": "Зайнято",
   "Subtitles": "Субтитри",
@@ -2954,8 +2954,12 @@
     "other": "{count} року тому"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ми все ще шукаємо цей диск. Новий диск може з’явитися лише за хвилину, тож спробуйте ще раз трохи згодом.",
   "Select all tabs": "Вибрати всі вкладки",
   "Deselect all tabs": "Зняти вибір з усіх вкладок",
-  "Done selecting tabs": "Завершити вибір вкладок"
+  "Done selecting tabs": "Завершити вибір вкладок",
+  "{name} was deleted.": "«{name}» видалено.",
+  "Unable to delete {name}.": "Не вдалося видалити «{name}».",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Це буде видалено з цього пристрою та з інших ваших пристроїв, а зайняте місце звільниться. Цю дію не можна скасувати.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Це буде видалено з цього пристрою, а зайняте місце звільниться. Копії, які вже мають інші, залишаться в них. Цю дію не можна скасувати.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Це буде видалено з цього пристрою, а зайняте місце звільниться. Цю дію не можна скасувати."
 }

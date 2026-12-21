@@ -2696,8 +2696,12 @@
     "other": "{count} tahun lalu"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Masih mencari drive ini. Drive baru bisa butuh satu menit untuk muncul, jadi coba lagi sebentar lagi.",
   "Select all tabs": "Pilih semua tab",
   "Deselect all tabs": "Batalkan pilihan semua tab",
-  "Done selecting tabs": "Selesai memilih tab"
+  "Done selecting tabs": "Selesai memilih tab",
+  "{name} was deleted.": "{name} telah dihapus.",
+  "Unable to delete {name}.": "Tidak dapat menghapus {name}.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Dihapus dari perangkat ini dan perangkat Anda yang lain, dan ruangnya dikosongkan. Tindakan ini tidak dapat diurungkan.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Dihapus dari perangkat ini, dan ruangnya dikosongkan. Salinan yang sudah dimiliki orang lain tetap ada pada mereka. Tindakan ini tidak dapat diurungkan.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Dihapus dari perangkat ini, dan ruangnya dikosongkan. Tindakan ini tidak dapat diurungkan."
 }

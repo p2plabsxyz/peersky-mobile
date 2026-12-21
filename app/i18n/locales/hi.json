@@ -2007,7 +2007,7 @@
   "Specials": "स्पेशल",
   "Start over": "शुरू से शुरू करें",
   "Still looking for someone who has this drive.": "अब भी किसी ऐसे व्यक्ति की खोज जारी है जिसके पास यह ड्राइव हो।",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "यह ड्राइव अब भी खोजी जा रही है। नई ड्राइव को दिखने में एक मिनट लग सकता है, इसलिए थोड़ी देर में फिर से कोशिश करें।",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "यह ड्राइव अब भी खोजी जा रही है। नई ड्राइव दिखने में एक मिनट लग सकता है, इसलिए थोड़ी देर बाद फिर से कोशिश करें।",
   "Stop slideshow": "स्लाइड शो रोकें",
   "Storage used": "इस्तेमाल हुई जगह",
   "Subtitles": "सबटाइटल",
@@ -2782,8 +2782,12 @@
     "other": "{count} साल पहले"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "यह ड्राइव अब भी खोजी जा रही है। नई ड्राइव दिखने में एक मिनट लग सकता है, इसलिए थोड़ी देर बाद फिर से कोशिश करें।",
   "Select all tabs": "सभी टैब चुनें",
   "Deselect all tabs": "सभी टैब का चुनाव हटाएँ",
-  "Done selecting tabs": "टैब चुनना पूरा करें"
+  "Done selecting tabs": "टैब चुनना पूरा करें",
+  "{name} was deleted.": "{name} मिटा दिया गया।",
+  "Unable to delete {name}.": "{name} को मिटाया नहीं जा सका।",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "यह इस डिवाइस और आपके दूसरे डिवाइसों से मिट जाएगा, और इसकी जगह खाली हो जाएगी। इसे पहले जैसा नहीं किया जा सकता।",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "यह इस डिवाइस से मिट जाएगा, और इसकी जगह खाली हो जाएगी। दूसरों के पास पहले से मौजूद कॉपी उन्हीं के पास रहेंगी। इसे पहले जैसा नहीं किया जा सकता।",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "यह इस डिवाइस से मिट जाएगा, और इसकी जगह खाली हो जाएगी। इसे पहले जैसा नहीं किया जा सकता।"
 }

@@ -117,6 +117,8 @@ test('filters, paginates, clamps stale pages, and removes matching entries', () 
   assert.equal(fetched.items[0].name, 'Three')
   assert.deepEqual(removeHyperArchiveItems(items, { appId: 'p2pmd' }).map((item) => item.name), ['One', 'Three'])
   assert.deepEqual(removeHyperArchiveItems(items, { source: 'fetched' }).map((item) => item.name), ['Two'])
+  // The files of a deleted upload go in one write.
+  assert.deepEqual(removeHyperArchiveItems(items, { urls: [`${DRIVE_A}one`, `${DRIVE_B}three`, 'not a url'] }).map((item) => item.name), ['Two'])
 
   const combined = parseHyperArchive(serializeHyperArchive([
     { url: `${DRIVE_A}published`, name: 'P2PMD published', source: 'published', appId: 'p2pmd', updatedAt: 3 },

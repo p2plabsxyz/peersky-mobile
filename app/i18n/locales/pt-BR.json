@@ -2782,8 +2782,12 @@
     "other": "Há {count} anos"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ainda procurando este drive. Drives novos podem levar um minuto para aparecer, então tente de novo daqui a pouco.",
   "Select all tabs": "Selecionar todas as abas",
   "Deselect all tabs": "Desmarcar todas as abas",
-  "Done selecting tabs": "Concluir a seleção de abas"
+  "Done selecting tabs": "Concluir a seleção de abas",
+  "{name} was deleted.": "{name} foi excluído.",
+  "Unable to delete {name}.": "Não foi possível excluir {name}.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "É excluído deste dispositivo e dos seus outros dispositivos, e o espaço é liberado. Isto não pode ser desfeito.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "É excluído deste dispositivo, e o espaço é liberado. As cópias que outras pessoas já têm ficam com elas. Isto não pode ser desfeito.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "É excluído deste dispositivo, e o espaço é liberado. Isto não pode ser desfeito."
 }

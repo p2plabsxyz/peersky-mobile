@@ -2782,8 +2782,12 @@
     "other": "{count} سال پیش"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید.",
   "Select all tabs": "انتخاب همه برگه‌ها",
   "Deselect all tabs": "لغو انتخاب همه برگه‌ها",
-  "Done selecting tabs": "پایان انتخاب برگه‌ها"
+  "Done selecting tabs": "پایان انتخاب برگه‌ها",
+  "{name} was deleted.": "{name} حذف شد.",
+  "Unable to delete {name}.": "حذف {name} ممکن نشد.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "از این دستگاه و دستگاه‌های دیگر شما حذف می‌شود و فضای آن آزاد می‌شود. این کار برگشت‌پذیر نیست.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "از این دستگاه حذف می‌شود و فضای آن آزاد می‌شود. نسخه‌هایی که دیگران از قبل دارند نزد آن‌ها می‌ماند. این کار برگشت‌پذیر نیست.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "از این دستگاه حذف می‌شود و فضای آن آزاد می‌شود. این کار برگشت‌پذیر نیست."
 }

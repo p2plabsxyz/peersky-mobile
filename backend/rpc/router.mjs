@@ -8,6 +8,7 @@ import {
   RPC_HYPER_INIT,
   RPC_HYPER_LIBRARY_LIST,
   RPC_HYPER_LIBRARY_UPLOAD,
+  RPC_HYPER_LIBRARY_DELETE,
   RPC_DEVICE_SYNC_FORGET,
   RPC_DEVICE_SYNC_NETWORK,
   RPC_DEVICE_SYNC_STATUS,
@@ -141,7 +142,7 @@ import {
 } from '../backup/link-device.mjs'
 
 import { exportMarkdownDocument, publishMarkdownDocument, readNoteImage, uploadHyperFile } from '../hyper/drive.mjs'
-import { listHyperdriveLocation, uploadHyperdriveFile } from '../hyper/library.mjs'
+import { deleteHyperdriveUpload, listHyperdriveLocation, uploadHyperdriveFile } from '../hyper/library.mjs'
 import { fetchHyper } from '../hyper/fetch.mjs'
 import {
   keepHyperOffline,
@@ -257,6 +258,11 @@ export async function routeRpcRequest (req) {
 
     if (req.command === RPC_HYPER_LIBRARY_UPLOAD) {
       replyJson(req, await uploadHyperdriveFile(parseJsonMessage(req.data)))
+      return
+    }
+
+    if (req.command === RPC_HYPER_LIBRARY_DELETE) {
+      replyJson(req, await deleteHyperdriveUpload(parseJsonMessage(req.data)))
       return
     }
 

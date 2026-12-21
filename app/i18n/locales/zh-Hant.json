@@ -1956,7 +1956,7 @@
   "Specials": "特輯",
   "Start over": "從頭開始",
   "Still looking for someone who has this drive.": "仍在尋找擁有此網路硬碟的人。",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能要一分鐘左右才會出現，請稍後再試。",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能需要一分鐘才會出現，請稍後再試一次。",
   "Stop slideshow": "停止放映",
   "Storage used": "已用空間",
   "Subtitles": "字幕",
@@ -2696,8 +2696,12 @@
     "other": "{count} 年前"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能需要一分鐘才會出現，請稍後再試一次。",
   "Select all tabs": "選取所有分頁",
   "Deselect all tabs": "取消選取所有分頁",
-  "Done selecting tabs": "完成選取分頁"
+  "Done selecting tabs": "完成選取分頁",
+  "{name} was deleted.": "已刪除「{name}」。",
+  "Unable to delete {name}.": "無法刪除「{name}」。",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "它會從此裝置和你的其他裝置上刪除，所佔空間也會釋放。此動作無法復原。",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "它會從此裝置上刪除，所佔空間也會釋放。別人已有的副本仍會留在他們那裡。此動作無法復原。",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "它會從此裝置上刪除，所佔空間也會釋放。此動作無法復原。"
 }

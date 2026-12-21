@@ -2007,7 +2007,7 @@
   "Specials": "Specials",
   "Start over": "Von vorn beginnen",
   "Still looking for someone who has this drive.": "Es wird noch jemand gesucht, der dieses Drive hat.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Dieses Drive wird noch gesucht. Neue Drives brauchen manchmal eine Minute, bis sie auftauchen, also versuche es gleich noch einmal.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Dieses Drive wird noch gesucht. Neue Drives können eine Minute brauchen, bis sie auftauchen, also versuche es gleich noch einmal.",
   "Stop slideshow": "Diashow beenden",
   "Storage used": "Belegter Speicher",
   "Subtitles": "Untertitel",
@@ -2782,8 +2782,12 @@
     "other": "Vor {count} Jahren"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Dieses Drive wird noch gesucht. Neue Drives können eine Minute brauchen, bis sie auftauchen, also versuche es gleich noch einmal.",
   "Select all tabs": "Alle Tabs auswählen",
   "Deselect all tabs": "Auswahl aller Tabs aufheben",
-  "Done selecting tabs": "Tab-Auswahl beenden"
+  "Done selecting tabs": "Tab-Auswahl beenden",
+  "{name} was deleted.": "{name} wurde gelöscht.",
+  "Unable to delete {name}.": "{name} kann nicht gelöscht werden.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Es wird von diesem Gerät und deinen anderen Geräten gelöscht, und der Speicherplatz wird frei. Das lässt sich nicht rückgängig machen.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Es wird von diesem Gerät gelöscht, und der Speicherplatz wird frei. Kopien, die andere schon haben, bleiben bei ihnen. Das lässt sich nicht rückgängig machen.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Es wird von diesem Gerät gelöscht, und der Speicherplatz wird frei. Das lässt sich nicht rückgängig machen."
 }

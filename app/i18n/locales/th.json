@@ -1956,7 +1956,7 @@
   "Specials": "สเปเชียล",
   "Start over": "เริ่มใหม่",
   "Still looking for someone who has this drive.": "ยังคงหาคนที่มีไดรฟ์นี้อยู่",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาประมาณหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาราวหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่",
   "Stop slideshow": "หยุดสไลด์โชว์",
   "Storage used": "พื้นที่ที่ใช้",
   "Subtitles": "คำบรรยาย",
@@ -2696,8 +2696,12 @@
     "other": "{count} ปีที่แล้ว"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ยังคงหาไดรฟ์นี้อยู่ ไดรฟ์ใหม่อาจใช้เวลาราวหนึ่งนาทีกว่าจะปรากฏ ลองอีกครั้งในอีกสักครู่",
   "Select all tabs": "เลือกแท็บทั้งหมด",
   "Deselect all tabs": "ยกเลิกการเลือกแท็บทั้งหมด",
-  "Done selecting tabs": "เลือกแท็บเสร็จแล้ว"
+  "Done selecting tabs": "เลือกแท็บเสร็จแล้ว",
+  "{name} was deleted.": "ลบ {name} แล้ว",
+  "Unable to delete {name}.": "ลบ {name} ไม่ได้",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้และอุปกรณ์อื่นๆ ของคุณ และคืนพื้นที่ที่ใช้อยู่ การดำเนินการนี้ย้อนกลับไม่ได้",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้ และคืนพื้นที่ที่ใช้อยู่ สำเนาที่คนอื่นมีอยู่แล้วจะยังอยู่กับพวกเขา การดำเนินการนี้ย้อนกลับไม่ได้",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "ระบบจะลบออกจากอุปกรณ์นี้ และคืนพื้นที่ที่ใช้อยู่ การดำเนินการนี้ย้อนกลับไม่ได้"
 }

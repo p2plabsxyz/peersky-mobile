@@ -6,6 +6,7 @@ import {
   RPC_HYPER_INIT,
   RPC_HYPER_LIBRARY_LIST,
   RPC_HYPER_LIBRARY_UPLOAD,
+  RPC_HYPER_LIBRARY_DELETE,
   RPC_HYPER_LAN_STATUS,
   RPC_HYPER_OFFLINE_KEEP,
   RPC_HYPER_OFFLINE_LIST,
@@ -85,6 +86,14 @@ test('Hyper offline RPC commands route to the offline manager', async () => {
     assert.match(router, new RegExp(`req[.]command === ${commandName}`))
     assert.match(router, new RegExp(`await ${handlerName}[(]parseJsonMessage[(]req[.]data[)][)]`))
   }
+})
+
+test('Delete on a Hyperdrive upload has a command of its own, routed to the library', async () => {
+  const router = await readFile(new URL('../../backend/rpc/router.mjs', import.meta.url), 'utf8')
+  const route = router.slice(router.indexOf('req.command === RPC_HYPER_LIBRARY_DELETE'))
+
+  assert.equal(RPC_HYPER_LIBRARY_DELETE, 110)
+  assert.match(route, /^req[.]command === RPC_HYPER_LIBRARY_DELETE[)] \{\s+replyJson[(]req, await deleteHyperdriveUpload[(]parseJsonMessage[(]req[.]data[)][)][)]/)
 })
 
 test('Hyper initialization resumes wanted offline downloads in the background', async () => {

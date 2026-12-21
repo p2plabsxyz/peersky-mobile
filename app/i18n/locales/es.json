@@ -2007,7 +2007,7 @@
   "Specials": "Especiales",
   "Start over": "Empezar de nuevo",
   "Still looking for someone who has this drive.": "Aún se busca a alguien que tenga esta unidad.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Seguimos buscando esta unidad. Las unidades nuevas pueden tardar un minuto en aparecer, así que vuelve a intentarlo en un momento.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Aún se busca esta unidad. Las unidades nuevas pueden tardar un minuto en aparecer, así que vuelve a intentarlo en un momento.",
   "Stop slideshow": "Detener presentación",
   "Storage used": "Espacio usado",
   "Subtitles": "Subtítulos",
@@ -2782,8 +2782,12 @@
     "other": "Hace {count} años"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Aún se busca esta unidad. Las unidades nuevas pueden tardar un minuto en aparecer, así que vuelve a intentarlo en un momento.",
   "Select all tabs": "Seleccionar todas las pestañas",
   "Deselect all tabs": "Deseleccionar todas las pestañas",
-  "Done selecting tabs": "Terminar de seleccionar pestañas"
+  "Done selecting tabs": "Terminar de seleccionar pestañas",
+  "{name} was deleted.": "Se eliminó {name}.",
+  "Unable to delete {name}.": "No se pudo eliminar {name}.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Se elimina de este dispositivo y de tus otros dispositivos, y se libera su espacio. Esto no se puede deshacer.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Se elimina de este dispositivo y se libera su espacio. Las copias que otras personas ya tienen se quedan con ellas. Esto no se puede deshacer.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Se elimina de este dispositivo y se libera su espacio. Esto no se puede deshacer."
 }

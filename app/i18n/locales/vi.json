@@ -1956,7 +1956,7 @@
   "Specials": "Đặc biệt",
   "Start over": "Bắt đầu lại",
   "Still looking for someone who has this drive.": "Vẫn đang tìm người có drive này.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất khoảng một phút mới hiện ra, vì vậy hãy thử lại sau giây lát.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất một phút mới hiện ra, vì vậy hãy thử lại sau giây lát.",
   "Stop slideshow": "Dừng trình chiếu",
   "Storage used": "Dung lượng đã dùng",
   "Subtitles": "Phụ đề",
@@ -2696,8 +2696,12 @@
     "other": "{count} năm trước"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất một phút mới hiện ra, vì vậy hãy thử lại sau giây lát.",
   "Select all tabs": "Chọn tất cả tab",
   "Deselect all tabs": "Bỏ chọn tất cả tab",
-  "Done selecting tabs": "Hoàn tất chọn tab"
+  "Done selecting tabs": "Hoàn tất chọn tab",
+  "{name} was deleted.": "Đã xóa {name}.",
+  "Unable to delete {name}.": "Không thể xóa {name}.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này và các thiết bị khác của bạn, và dung lượng sẽ được giải phóng. Không thể hoàn tác thao tác này.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này, và dung lượng sẽ được giải phóng. Các bản sao mà người khác đã có vẫn ở lại với họ. Không thể hoàn tác thao tác này.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Sẽ bị xóa khỏi thiết bị này, và dung lượng sẽ được giải phóng. Không thể hoàn tác thao tác này."
 }

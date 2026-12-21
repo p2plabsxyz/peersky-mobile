@@ -1956,7 +1956,7 @@
   "Specials": "스페셜",
   "Start over": "처음부터 다시",
   "Still looking for someone who has this drive.": "이 드라이브를 가진 사람을 아직 찾고 있어요.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "이 드라이브를 아직 찾고 있어요. 새 드라이브는 나타나기까지 1분쯤 걸릴 수 있으니 잠시 후 다시 시도해 주세요.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "이 드라이브를 아직 찾고 있어요. 새 드라이브는 나타나기까지 1분 정도 걸릴 수 있으니 잠시 후 다시 시도해 주세요.",
   "Stop slideshow": "슬라이드쇼 중지",
   "Storage used": "사용 중인 저장 공간",
   "Subtitles": "자막",
@@ -2696,8 +2696,12 @@
     "other": "{count}년 전"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "이 드라이브를 아직 찾고 있어요. 새 드라이브는 나타나기까지 1분 정도 걸릴 수 있으니 잠시 후 다시 시도해 주세요.",
   "Select all tabs": "모든 탭 선택",
   "Deselect all tabs": "모든 탭 선택 해제",
-  "Done selecting tabs": "탭 선택 완료"
+  "Done selecting tabs": "탭 선택 완료",
+  "{name} was deleted.": "'{name}'을(를) 삭제했어요.",
+  "Unable to delete {name}.": "'{name}'을(를) 삭제할 수 없어요.",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "이 기기와 내 다른 기기에서 지워지고, 차지하던 공간이 비워져요. 이 작업은 되돌릴 수 없어요.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "이 기기에서 지워지고, 차지하던 공간이 비워져요. 다른 사람이 이미 가진 사본은 그 사람에게 남아요. 이 작업은 되돌릴 수 없어요.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "이 기기에서 지워지고, 차지하던 공간이 비워져요. 이 작업은 되돌릴 수 없어요."
 }

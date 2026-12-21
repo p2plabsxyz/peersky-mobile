@@ -5,9 +5,13 @@ import {
   adoptLinkedPrivateDriveIfReadable,
   getKeyedPrivateHyperdrive,
   getPrivateDriveWarningForDriveId,
+  getHyperStoragePath,
+  getPrivateHyperStoragePath,
   getSyncedPrivateHyperdrive,
+  getSyncedPrivateHyperStoragePath,
   nudgeDeviceSync,
   getSyncedPrivateHyperdriveForId,
+  isDeviceOnlyHyperdriveAddress,
   isPrivateHyperAddress,
   isSyncedPrivateHyperdriveAddress,
   rememberDeviceOnlyHyperdrive,
@@ -17,13 +21,14 @@ import {
   withPrivateHyperRuntimeOperation,
   withSyncedPrivateHyperRuntimeOperation
 } from './runtime.mjs'
-import { isHeicName, previewPathFor } from './heic-preview.mjs'
+import { isHeicName, PREVIEW_FOLDER, previewPathFor } from './heic-preview.mjs'
 import { normalizePickedLocalFile } from './local-file.mjs'
 import { isUnreadableDriveError, PRIVATE_DRIVE_ERROR } from './linked-private-drives.mjs'
 import { normalizeDriveAddressId } from './runtime-routing.mjs'
 import { createHyperUrl, getHyperFetchPath, parseHyperUrl } from './url.mjs'
-import { recordHyperArchive } from './archive.mjs'
-import { resolveHyperdriveUploadTarget } from './storage-core.mjs'
+import { recordHyperArchive, removeHyperArchive } from './archive.mjs'
+import { deleteDrivePaths, reclaimStoreSpace } from './space.mjs'
+import { getExistingNamedDrive, resolveHyperdriveUploadTarget } from './storage-core.mjs'
 import { refreshHyperRuntimeNetwork } from './network-refresh.mjs'
 import { isAwaitingFirstPeer, NO_PEERS_CODE, NO_PEERS_ERROR, PEER_WAIT_MS, waitForDrivePeer } from './peer-wait.mjs'
 
@@ -301,6 +306,47 @@ export async function uploadHyperdriveFile ({
       }
     }
   }, { address: undefined, privateRuntime: visibility === 'device', syncedPrivate: visibility === 'private' }))
+}
+
+// Delete on an upload in Hyperdrive's Recent: removes it, with a HEIC photo's
+// JPEG copy, from this phone's drive and frees the space. A private one goes
+// from linked devices too.
+export async function deleteHyperdriveUpload ({ url } = {}, options = {}) {
+  const target = parseHyperUrl(url)
+  if (target.error || target.driveAddress === 'default' || target.pathname === '/') return { ok: false, error: 'Invalid Hyper URL.' }
+  const { pathname } = target
+  const visibility = isDeviceOnlyHyperdriveAddress(target.driveAddress)
+    ? 'device'
+    : isSyncedPrivateHyperdriveAddress(target.driveAddress) ? 'private' : 'public'
+
+  return withUploadTransition(() => runWithRuntime(options, async (runtime) => {
+    const drive = visibility === 'private'
+      ? await resolveDriveForAddress(runtime, target.driveAddress, options)
+      : await getExistingNamedDrive(runtime, resolveHyperdriveUploadTarget(visibility))
+    if (drive) await drive.ready()
+    if (!drive?.key || !drive.writable || normalizeDriveAddressId(target.driveAddress) !== b4a.toString(drive.key, 'hex')) {
+      return { ok: false, error: 'This is not one of your uploads.' }
+    }
+    // With the JPEG copies of HEIC photos made at upload.
+    const previews = pathname.endsWith('/') ? `${PREVIEW_FOLDER}${pathname}` : previewPathFor(pathname)
+    const deleted = await deleteDrivePaths(drive, [pathname, previews])
+    const driveAddress = `hyper://${drive.id}/`
+    const paths = new Set([pathname, ...deleted.paths.filter((path) => !path.startsWith(`${PREVIEW_FOLDER}/`))])
+    const urls = [...paths].map((path) => createHyperUrl(driveAddress, path))
+    await (options.removeArchive || removeHyperArchive)({ urls }).catch(() => {})
+    if (deleted.files > 0) {
+      const reclaim = (options.reclaimStoreSpace || reclaimStoreSpace)(drive.corestore, options.storagePath || storagePathFor(visibility))
+      if (options.waitForReclaim) await reclaim
+      if (visibility === 'private') (options.nudgeDeviceSync || nudgeDeviceSync)()
+    }
+    return { ok: true, files: deleted.files, bytes: deleted.bytes }
+  }, { privateRuntime: visibility === 'device', syncedPrivate: visibility === 'private' }))
+}
+
+function storagePathFor (visibility) {
+  if (visibility === 'private') return getSyncedPrivateHyperStoragePath()
+  if (visibility === 'device') return getPrivateHyperStoragePath()
+  return getHyperStoragePath()
 }
 
 // The JPEG copy of a HEIC photo, next to it in the drive. The photo is stored

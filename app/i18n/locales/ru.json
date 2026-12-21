@@ -2109,7 +2109,7 @@
   "Specials": "Спецвыпуски",
   "Start over": "Начать сначала",
   "Still looking for someone who has this drive.": "Мы всё ещё ищем тех, у кого есть этот диск.",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Мы всё ещё ищем этот диск. Новый диск может появиться только через минуту, так что попробуйте ещё раз чуть позже.",
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Мы всё ещё ищем этот диск. Новый диск может появиться только через минуту, так что попробуйте снова чуть позже.",
   "Stop slideshow": "Остановить слайд-шоу",
   "Storage used": "Занято",
   "Subtitles": "Субтитры",
@@ -2954,8 +2954,12 @@
     "other": "{count} года назад"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Мы всё ещё ищем этот диск. Новый диск может появиться только через минуту, так что попробуйте снова чуть позже.",
   "Select all tabs": "Выбрать все вкладки",
   "Deselect all tabs": "Снять выбор со всех вкладок",
-  "Done selecting tabs": "Завершить выбор вкладок"
+  "Done selecting tabs": "Завершить выбор вкладок",
+  "{name} was deleted.": "«{name}» удалено.",
+  "Unable to delete {name}.": "Не удалось удалить «{name}».",
+  "It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.": "Это будет удалено с этого устройства и с других ваших устройств, а занятое место освободится. Это действие нельзя отменить.",
+  "It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.": "Это будет удалено с этого устройства, а занятое место освободится. Копии, которые уже есть у других, останутся у них. Это действие нельзя отменить.",
+  "It is deleted from this device and its space is freed. This cannot be undone.": "Это будет удалено с этого устройства, а занятое место освободится. Это действие нельзя отменить."
 }

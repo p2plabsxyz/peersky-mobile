@@ -96,14 +96,17 @@ export function isHyperArchiveEntryUrl (value) {
   return !target.error && target.driveAddress !== 'default'
 }
 
-export function removeHyperArchiveItems (items, { appId, source, url } = {}) {
-  // One entry, by its address, from its remove button in Settings, P2P Data.
-  // Addresses are kept one entry each (recordHyperArchiveItem).
-  if (url !== undefined) {
-    const target = parseHyperUrl(url)
-    if (target.error || target.driveAddress === 'default') return items
-    const address = createHyperUrl(target.driveAddress, target.pathname)
-    return items.filter((item) => item.url !== address)
+export function removeHyperArchiveItems (items, { appId, source, url, urls } = {}) {
+  // By address: one entry from its remove button in Settings, P2P Data, or
+  // the files of an upload deleted in Hyperdrive. Addresses are kept one
+  // entry each (recordHyperArchiveItem).
+  if (url !== undefined || urls !== undefined) {
+    const addresses = new Set()
+    for (const each of Array.isArray(urls) ? urls : [url]) {
+      const target = parseHyperUrl(each)
+      if (!target.error && target.driveAddress !== 'default') addresses.add(createHyperUrl(target.driveAddress, target.pathname))
+    }
+    return items.filter((item) => !addresses.has(item.url))
   }
   if (!appId && !source) return items
 
