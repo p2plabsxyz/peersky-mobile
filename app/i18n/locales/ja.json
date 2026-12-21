@@ -2696,5 +2696,8 @@
     "other": "{count}年前"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。"
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "このドライブをまだ探しています。新しいドライブは見つかるまで1分ほどかかることがあるので、少ししてからもう一度お試しください。",
+  "Select all tabs": "すべてのタブを選択",
+  "Deselect all tabs": "すべてのタブの選択を解除",
+  "Done selecting tabs": "タブの選択を終了"
 }

@@ -2782,5 +2782,8 @@
     "other": "{count} yıl önce"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Bu sürücü hâlâ aranıyor. Yeni sürücülerin görünmesi bir dakika sürebilir, bu yüzden birazdan yeniden deneyin."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Bu sürücü hâlâ aranıyor. Yeni sürücülerin görünmesi bir dakika sürebilir, bu yüzden birazdan yeniden deneyin.",
+  "Select all tabs": "Tüm sekmeleri seç",
+  "Deselect all tabs": "Tüm sekmelerin seçimini kaldır",
+  "Done selecting tabs": "Sekme seçmeyi bitir"
 }

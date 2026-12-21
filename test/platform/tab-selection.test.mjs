@@ -24,3 +24,14 @@ test('the picked tabs copy, share or close together, and closing them can be und
   assert.match(shell, /const urls = getBrowserTabUrls\(browserTabsStateRef\.current, tabIds\) as string\[\]\s+if \(urls\.length > 0\) Clipboard\.setString\(urls\.join\('\\n'\)\)/)
   assert.match(shell, /const nextState = closeBrowserTabsState\(currentTabsState, ids\) as BrowserTabsState/)
 })
+
+test('the picking header is drawn on its own, and each of its buttons says what it does', () => {
+  // Android keeps a label that a reused view stops setting, so All and Done
+  // were read out with the other header's labels.
+  assert.match(screen, /<View key='select-header'/)
+  assert.match(screen, /<View key='tabs-header'/)
+  assert.match(screen, /accessibilityLabel=\{allSelected \? t\('Deselect all tabs'\) : t\('Select all tabs'\)\}/)
+  assert.match(screen, /accessibilityLabel=\{t\('Done selecting tabs'\)\}/)
+  // The same goes for a tab's own action, so picking clears it outright.
+  assert.match(screen, /accessibilityActions=\{selecting \? \[\] : \[\{ name: 'longpress'/)
+})

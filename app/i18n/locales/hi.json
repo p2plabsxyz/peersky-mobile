@@ -2782,5 +2782,8 @@
     "other": "{count} साल पहले"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "यह ड्राइव अब भी खोजी जा रही है। नई ड्राइव दिखने में एक मिनट लग सकता है, इसलिए थोड़ी देर बाद फिर से कोशिश करें।"
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "यह ड्राइव अब भी खोजी जा रही है। नई ड्राइव दिखने में एक मिनट लग सकता है, इसलिए थोड़ी देर बाद फिर से कोशिश करें।",
+  "Select all tabs": "सभी टैब चुनें",
+  "Deselect all tabs": "सभी टैब का चुनाव हटाएँ",
+  "Done selecting tabs": "टैब चुनना पूरा करें"
 }

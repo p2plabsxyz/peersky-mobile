@@ -2782,5 +2782,8 @@
     "other": "Há {count} anos"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ainda procurando este drive. Drives novos podem levar um minuto para aparecer, então tente de novo daqui a pouco."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Ainda procurando este drive. Drives novos podem levar um minuto para aparecer, então tente de novo daqui a pouco.",
+  "Select all tabs": "Selecionar todas as abas",
+  "Deselect all tabs": "Desmarcar todas as abas",
+  "Done selecting tabs": "Concluir a seleção de abas"
 }

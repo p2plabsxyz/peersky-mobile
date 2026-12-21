@@ -139,6 +139,7 @@ export function BrowserTabsScreen ({
   const [selected, setSelected] = useState<Set<string> | null>(null)
   const selecting = selected !== null
   const selectedIds = items.filter((item) => selected?.has(item.id)).map((item) => item.id)
+  const allSelected = selectedIds.length === items.length
   // Tabs not opened for two weeks sit in a group of their own at the top,
   // folded away, as in Firefox. Picking tabs shows them all in the grid.
   const inactiveItems = items.filter((item) => item.isInactive)
@@ -318,9 +319,11 @@ export function BrowserTabsScreen ({
             )
           : (
             <>
+        {/* Keyed apart so neither header is redrawn from the other's views:
+            Android keeps a label that a reused view no longer sets. */}
         {selecting
           ? (
-            <View style={[styles.browserTabsHeader, { borderBottomColor: palette.border }]}>
+            <View key='select-header' style={[styles.browserTabsHeader, { borderBottomColor: palette.border }]}>
               <View>
                 <Text style={[styles.browserTabsTitle, { color: palette.text }]}>
                   {tp({ one: '{count} selected', other: '{count} selected' }, selectedIds.length)}
@@ -331,24 +334,28 @@ export function BrowserTabsScreen ({
               </View>
               <View style={local.selectionHeaderActions}>
                 <Pressable
+                  accessibilityLabel={allSelected ? t('Deselect all tabs') : t('Select all tabs')}
                   accessibilityRole='button'
                   hitSlop={8}
-                  onPress={() => setSelected(
-                    selectedIds.length === items.length ? new Set() : new Set(items.map((item) => item.id))
-                  )}
+                  onPress={() => setSelected(allSelected ? new Set() : new Set(items.map((item) => item.id)))}
                 >
                   <Text style={[local.headerTextButton, { color: palette.text }]}>
-                    {selectedIds.length === items.length ? t('None') : t('All')}
+                    {allSelected ? t('None') : t('All')}
                   </Text>
                 </Pressable>
-                <Pressable accessibilityRole='button' hitSlop={8} onPress={() => setSelected(null)}>
+                <Pressable
+                  accessibilityLabel={t('Done selecting tabs')}
+                  accessibilityRole='button'
+                  hitSlop={8}
+                  onPress={() => setSelected(null)}
+                >
                   <Text style={[local.headerTextButton, local.headerTextButtonStrong]}>{t('Done')}</Text>
                 </Pressable>
               </View>
             </View>
             )
           : (
-        <View style={[styles.browserTabsHeader, { borderBottomColor: palette.border }]}>
+        <View key='tabs-header' style={[styles.browserTabsHeader, { borderBottomColor: palette.border }]}>
           <View>
             <Text style={[styles.browserTabsTitle, { color: palette.text }]}>{t('Tabs')}</Text>
             <Text style={[styles.browserTabsSubtitle, { color: palette.mutedText }]}>
@@ -473,7 +480,8 @@ export function BrowserTabsScreen ({
                 accessibilityRole={selecting ? 'checkbox' : 'button'}
                 accessibilityState={selecting ? { checked: selected?.has(item.id) } : { selected: item.isActive }}
                 accessibilityHint={selecting ? undefined : t('Press and hold to move it, or to select several tabs')}
-                accessibilityActions={selecting ? undefined : [{ name: 'longpress', label: t('Select several tabs') }]}
+                // Empty, not unset: Android keeps the actions a view had before.
+                accessibilityActions={selecting ? [] : [{ name: 'longpress', label: t('Select several tabs') }]}
                 onAccessibilityAction={() => {
                   if (!selecting) setSelected(new Set([item.id]))
                 }}

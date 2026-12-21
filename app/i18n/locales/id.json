@@ -2696,5 +2696,8 @@
     "other": "{count} tahun lalu"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Masih mencari drive ini. Drive baru bisa butuh satu menit untuk muncul, jadi coba lagi sebentar lagi."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Masih mencari drive ini. Drive baru bisa butuh satu menit untuk muncul, jadi coba lagi sebentar lagi.",
+  "Select all tabs": "Pilih semua tab",
+  "Deselect all tabs": "Batalkan pilihan semua tab",
+  "Done selecting tabs": "Selesai memilih tab"
 }

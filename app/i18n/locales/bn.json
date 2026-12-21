@@ -2782,5 +2782,8 @@
     "other": "{count} বছর আগে"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "এই ড্রাইভটি এখনও খোঁজা হচ্ছে। নতুন ড্রাইভ দেখা দিতে এক মিনিট লাগতে পারে, তাই একটু পরে আবার চেষ্টা করুন।"
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "এই ড্রাইভটি এখনও খোঁজা হচ্ছে। নতুন ড্রাইভ দেখা দিতে এক মিনিট লাগতে পারে, তাই একটু পরে আবার চেষ্টা করুন।",
+  "Select all tabs": "সব ট্যাব বেছে নিন",
+  "Deselect all tabs": "সব ট্যাবের বাছাই সরান",
+  "Done selecting tabs": "ট্যাব বাছাই শেষ করুন"
 }

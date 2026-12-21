@@ -2954,5 +2954,8 @@
     "other": "{count} года назад"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Мы всё ещё ищем этот диск. Новый диск может появиться только через минуту, так что попробуйте снова чуть позже."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Мы всё ещё ищем этот диск. Новый диск может появиться только через минуту, так что попробуйте снова чуть позже.",
+  "Select all tabs": "Выбрать все вкладки",
+  "Deselect all tabs": "Снять выбор со всех вкладок",
+  "Done selecting tabs": "Завершить выбор вкладок"
 }

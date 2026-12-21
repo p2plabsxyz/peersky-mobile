@@ -2696,5 +2696,8 @@
     "other": "{count} 年前"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能需要一分鐘才會出現，請稍後再試一次。"
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "仍在尋找此網路硬碟。新的網路硬碟可能需要一分鐘才會出現，請稍後再試一次。",
+  "Select all tabs": "選取所有分頁",
+  "Deselect all tabs": "取消選取所有分頁",
+  "Done selecting tabs": "完成選取分頁"
 }

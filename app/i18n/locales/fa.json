@@ -2782,5 +2782,8 @@
     "other": "{count} سال پیش"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "هنوز دنبال این درایو می‌گردیم. پیدا شدن درایوهای تازه ممکن است یک دقیقه طول بکشد، پس کمی بعد دوباره امتحان کنید.",
+  "Select all tabs": "انتخاب همه برگه‌ها",
+  "Deselect all tabs": "لغو انتخاب همه برگه‌ها",
+  "Done selecting tabs": "پایان انتخاب برگه‌ها"
 }

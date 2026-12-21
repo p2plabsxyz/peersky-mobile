@@ -2696,5 +2696,8 @@
     "other": "{count} năm trước"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất một phút mới hiện ra, vì vậy hãy thử lại sau giây lát."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Vẫn đang tìm drive này. Drive mới có thể mất một phút mới hiện ra, vì vậy hãy thử lại sau giây lát.",
+  "Select all tabs": "Chọn tất cả tab",
+  "Deselect all tabs": "Bỏ chọn tất cả tab",
+  "Done selecting tabs": "Hoàn tất chọn tab"
 }

@@ -2868,5 +2868,8 @@
     "other": "{count} वर्षेभ्यः पूर्वम्"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।"
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "इदं भाण्डारम् अद्यापि अन्विष्यते। नूतनानि भाण्डाराणि प्रकटीभवितुं निमेषं यावत् कालं गृह्णीयुः, अतः किञ्चित्कालानन्तरं पुनः प्रयतताम्।",
+  "Select all tabs": "सर्वाणि पत्रकाणि चिनोतु",
+  "Deselect all tabs": "सर्वेषां पत्रकाणां चयनं त्यजतु",
+  "Done selecting tabs": "पत्रकचयनं समापयतु"
 }

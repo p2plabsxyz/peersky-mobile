@@ -3126,5 +3126,8 @@
     "other": "منذ {count} سنة"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد يستغرق ظهور مساحات التخزين الجديدة دقيقة، لذا أعد المحاولة بعد قليل."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ما زلنا نبحث عن مساحة التخزين هذه. قد يستغرق ظهور مساحات التخزين الجديدة دقيقة، لذا أعد المحاولة بعد قليل.",
+  "Select all tabs": "تحديد كل علامات التبويب",
+  "Deselect all tabs": "إلغاء تحديد كل علامات التبويب",
+  "Done selecting tabs": "إنهاء تحديد علامات التبويب"
 }

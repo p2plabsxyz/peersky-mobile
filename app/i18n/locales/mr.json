@@ -2782,5 +2782,8 @@
     "other": "{count} वर्षांपूर्वी"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ही ड्राइव्ह अजूनही शोधली जात आहे. नवीन ड्राइव्ह दिसायला एक मिनिट लागू शकतो, म्हणून थोड्या वेळाने पुन्हा प्रयत्न करा."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "ही ड्राइव्ह अजूनही शोधली जात आहे. नवीन ड्राइव्ह दिसायला एक मिनिट लागू शकतो, म्हणून थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  "Select all tabs": "सर्व टॅब निवडा",
+  "Deselect all tabs": "सर्व टॅबची निवड काढा",
+  "Done selecting tabs": "टॅब निवडणे पूर्ण करा"
 }

@@ -2954,5 +2954,8 @@
     "other": "{count} roku temu"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Wciąż szukamy tego dysku. Nowy dysk może pojawić się dopiero po minucie, więc spróbuj ponownie za chwilę."
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "Wciąż szukamy tego dysku. Nowy dysk może pojawić się dopiero po minucie, więc spróbuj ponownie za chwilę.",
+  "Select all tabs": "Zaznacz wszystkie karty",
+  "Deselect all tabs": "Odznacz wszystkie karty",
+  "Done selecting tabs": "Zakończ zaznaczanie kart"
 }

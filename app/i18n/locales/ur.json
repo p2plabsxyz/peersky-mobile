@@ -2782,5 +2782,8 @@
     "other": "{count} سال پہلے"
   },
   "{chat} · {when}": "{chat} · {when}",
-  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔"
+  "Still looking for this drive. New drives can take a minute to show up, so try again shortly.": "یہ ڈرائیو ابھی تک تلاش کی جا رہی ہے۔ نئی ڈرائیو کو ظاہر ہونے میں ایک منٹ لگ سکتا ہے، اس لیے تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+  "Select all tabs": "تمام ٹیبز منتخب کریں",
+  "Deselect all tabs": "تمام ٹیبز غیر منتخب کریں",
+  "Done selecting tabs": "ٹیبز کا انتخاب ختم کریں"
 }
