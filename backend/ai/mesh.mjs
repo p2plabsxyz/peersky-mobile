@@ -61,6 +61,11 @@ export const BACKGROUND_GRACE_MS = 10 * 1000
 // PeerSky left the screen and came back, the computer stayed offline here
 // for minutes after it was awake.
 export const LOOK_AGAIN_MS = Object.freeze([15 * 1000, 30 * 1000, 60 * 1000, 120 * 1000])
+// After Add a device showed a mesh's code, the phone looks for the device
+// that takes it this long. Behind a second router the phone can reach that
+// device but not be reached, and the Mesh looks only in the first 15 seconds
+// after it made the mesh, then every 10 minutes.
+export const NEW_DEVICE_MS = 5 * 60 * 1000
 const GC_EVERY_MS = 15 * 1000
 // Finished replies kept for a read sent again, the newest first.
 const KEEP_DONE_STREAMS = 16
@@ -173,6 +178,7 @@ export function createAIMeshClient (options = {}) {
   const maxMeshes = options.maxMeshes ?? MAX_MESHES
   const backgroundGraceMs = options.backgroundGraceMs ?? BACKGROUND_GRACE_MS
   const lookAgainMs = Array.isArray(options.lookAgainMs) && options.lookAgainMs.length > 0 ? options.lookAgainMs : LOOK_AGAIN_MS
+  const newDeviceMs = options.newDeviceMs ?? NEW_DEVICE_MS
   // For tests: how long a reply waits while every device that can run it is
   // short of memory (the SDK's limits.memoryWait), else the SDK's minute.
   const memoryWaitMs = Number.isSafeInteger(options.memoryWaitMs) && options.memoryWaitMs > 0 ? options.memoryWaitMs : null
@@ -223,6 +229,8 @@ export function createAIMeshClient (options = {}) {
   const seen = new Set()
   let lookTimer = null
   let looks = 0
+  // Until when a new device is looked for (expectDevice).
+  let expectedUntil = 0
   let offline = false
   let backgroundTimer = null
   // Network changes one after another, each to what is wanted when it runs.
@@ -374,6 +382,7 @@ export function createAIMeshClient (options = {}) {
     stopCollecting()
     stopLooking()
     seen.clear()
+    expectedUntil = 0
     const closing = mesh
     const closingLan = meshLan
     const closingEngine = engine
@@ -947,6 +956,7 @@ export function createAIMeshClient (options = {}) {
     const running = await ensureMesh()
     if (running.meshes().length >= maxMeshes) throw aiError('ERR_TOO_MANY_MESHES', 'This phone is in as many meshes as it can be')
     const made = await running.create(typeof payload.name === 'string' ? payload.name : '')
+    expectDevice()
     changed()
     return { id: made.id, name: made.name, invite: made.code }
   }
@@ -958,6 +968,7 @@ export function createAIMeshClient (options = {}) {
     const id = payload.id
     if (typeof id !== 'string' || !MESH_ID.test(id)) throw aiError('ERR_BAD_REQUEST', 'Not a mesh')
     if (!running.meshes().some((joined) => joined.id === id)) throw aiError('ERR_NOT_FOUND', 'This phone is not in that mesh')
+    expectDevice()
     return { invite: running.invite(id) }
   }
 
@@ -976,6 +987,7 @@ export function createAIMeshClient (options = {}) {
     // Its devices are no longer looked for.
     stopLooking()
     seen.clear()
+    expectedUntil = 0
     changed()
     return {}
   }
@@ -1369,8 +1381,9 @@ export function createAIMeshClient (options = {}) {
 
   // A device that was here and is gone is looked for again, while PeerSky is
   // in front and on the network: after 15 seconds, then less and less often,
-  // until it is back. Nothing is looked for while every device seen is here,
-  // or before any was seen: joining does its own looking.
+  // until it is back. So is a new device, every 15 seconds for a while after
+  // its code was shown. Nothing is looked for otherwise: joining does its own
+  // looking.
   function lookAgain () {
     const running = mesh
     if (!running) return
@@ -1383,12 +1396,13 @@ export function createAIMeshClient (options = {}) {
     for (const id of here) seen.add(id)
     let missing = false
     for (const id of seen) if (!here.has(id)) missing = true
-    if (!missing) {
+    const expected = now() < expectedUntil
+    if (!missing && !expected) {
       stopLooking()
       return
     }
     if (lookTimer || background || offline) return
-    const wait = lookAgainMs[Math.min(looks, lookAgainMs.length - 1)]
+    const wait = lookAgainMs[expected ? 0 : Math.min(looks, lookAgainMs.length - 1)]
     lookTimer = setTimeout(() => {
       lookTimer = null
       if (mesh !== running || background || offline) return
@@ -1396,6 +1410,13 @@ export function createAIMeshClient (options = {}) {
       followNetwork().catch(() => {}).then(lookAgain)
     }, wait)
     lookTimer.unref?.()
+  }
+
+  // A mesh's code is on the screen: a device may take it any moment.
+  function expectDevice () {
+    expectedUntil = now() + newDeviceMs
+    stopLooking()
+    lookAgain()
   }
 
   function stopLooking () {

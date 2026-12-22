@@ -363,4 +363,59 @@ describe('a mesh made on a phone', () => {
     assert.equal(route.executor, peer.id)
     await until(async () => (await a.client.status({})).peers.some((entry) => entry.name === 'Test Laptop' && entry.app === 'peer-llm'), { what: 'the computer on the phone' })
   })
+
+  // A phone behind a second router can reach the computer, and the computer
+  // cannot reach the phone. With the code taken after the Mesh's own first
+  // looks, the phone said No other device yet for 10 minutes.
+  it('finds a computer that took its code and cannot reach the phone', async () => {
+    const { client } = phone({ lookAgainMs: [60] })
+    assert.equal((await client.enable({ enabled: true, name: 'Test Pixel' })).ok, true)
+    client.mesh.lookAgain = []
+    const made = await client.create({ name: 'Kitchen' })
+    assert.equal(made.ok, true, made.error)
+    await client.mesh.private.swarm.flush()
+
+    const computer = new Mesh({ storage: new MemoryStorage(), name: 'Test Desktop', app: 'peer-llm', bootstrap: testnet.bootstrap })
+    computers.push(computer)
+    await computer.ready()
+    // In a mesh of its own, so it is on the network, and it dials nobody.
+    await computer.create('Office')
+    computer.private.swarm.maxClientConnections = 0
+    await computer.join(made.invite)
+    await until(async () => (await client.status({})).peers.some((entry) => entry.name === 'Test Desktop'), { what: 'the computer on the phone' })
+    await until(() => computer.meshes().some((mesh) => mesh.name === 'Kitchen'), { what: 'the mesh\'s name on the computer' })
+  })
+
+  it('looks for a new device for a while after its code was shown, while PeerSky is in front', async () => {
+    const { client } = phone({ lookAgainMs: [40], newDeviceMs: 600 })
+    assert.equal((await client.enable({ enabled: true, name: 'Test iPhone' })).ok, true)
+    const made = await client.create({ name: 'Garden' })
+    // Each look asks the swarm for its topics, to look each one up again.
+    let looks = 0
+    const swarm = client.mesh.private.swarm
+    const topics = swarm.topics.bind(swarm)
+    swarm.topics = () => {
+      looks++
+      return topics()
+    }
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const quiet = async (what) => {
+      await pause(120)
+      const before = looks
+      await pause(250)
+      assert.equal(looks, before, what)
+    }
+    await until(() => looks >= 2, { what: 'the phone looking' })
+    client.setBackground(true)
+    await quiet('behind another app')
+    client.setBackground(false)
+    await pause(700)
+    await quiet('once the while is over')
+
+    const over = looks
+    assert.equal((await client.invite({ id: made.id })).ok, true)
+    await until(() => looks > over, { what: 'the phone looking again for Add a device' })
+    assert.equal((await client.leave({ id: made.id })).ok, true)
+    await quiet('out of the mesh')
+  })
 })
