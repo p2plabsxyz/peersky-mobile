@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import BookmarksIcon from '../../assets/icons/bootstrap/bookmarks.svg'
 import CheckIcon from '../../assets/icons/bootstrap/check2.svg'
@@ -7,6 +7,7 @@ import FolderIcon from '../../assets/icons/bootstrap/folder.svg'
 import PlusIcon from '../../assets/icons/bootstrap/plus-lg.svg'
 import { BROWSER_PALETTES } from '../browser-appearance.mjs'
 import { t } from '../i18n/i18n.mjs'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import type { BrowserBookmarkFolder } from './useBrowserBookmarks'
 
@@ -68,7 +69,7 @@ export function BookmarkFolderSheet ({
       onRequestClose={onClose}
     >
       {/* The name field is at the bottom, where the keyboard comes up. */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+      <KeyboardRoom style={styles.fill}>
         <Pressable accessibilityLabel={t('Close')} style={styles.backdrop} onPress={onClose} />
         <View style={[styles.sheet, { backgroundColor: palette.shell, paddingBottom: insets.bottom + 12 }]}>
           <Text accessibilityRole='header' style={[styles.title, { color: palette.text }]}>{title}</Text>
@@ -134,7 +135,7 @@ export function BookmarkFolderSheet ({
                 )}
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   )
 }

@@ -5,7 +5,6 @@ import {
   Clipboard,
   FlatList,
   Image,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { loadHyperdriveRecents } from '../hyperdrive/recents-store'
 import { t } from '../i18n/i18n.mjs'
 import { getRuntimeAppIconSource, getRuntimeAppTitle, type RuntimeTab } from '../internal-apps'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { shareLink } from '../share'
 import { isTablet } from '../tablet'
@@ -318,7 +318,7 @@ export function AgentEditor ({
       transparent
       visible={target !== null}
     >
-      <KeyboardAvoidingView behavior='padding' style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <KeyboardRoom style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         <View style={[styles.header, { borderBottomColor: colors.border, paddingLeft: Math.max(insets.left, 8), paddingRight: Math.max(insets.right, 8) }]}>
           <Pressable accessibilityRole='button' hitSlop={8} style={({ pressed }) => [styles.headerButton, pressed ? styles.pressed : null]} onPress={onClose}>
             <Text maxFontSizeMultiplier={HEADER_FONT_SCALE} numberOfLines={1} style={[styles.headerButtonText, { color: colors.muted }]}>{t('Cancel')}</Text>
@@ -707,7 +707,7 @@ export function AgentEditor ({
 
         {/* Over the keyboard while its search is typed in. */}
         {picker === 'emoji' && (
-          <KeyboardAvoidingView behavior='padding' style={styles.overlay}>
+          <KeyboardRoom style={styles.overlay}>
             <Pressable accessibilityLabel={t('Close')} accessibilityRole='button' style={styles.backdrop} onPress={() => setPicker('')} />
             <View style={[styles.sheet, styles.emojiSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 14 }]}>
               <View style={styles.sheetHeader}>
@@ -753,7 +753,7 @@ export function AgentEditor ({
                 windowSize={5}
               />
             </View>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         )}
 
         {/* The invite, to copy or hand to another app. */}
@@ -795,7 +795,7 @@ export function AgentEditor ({
             </View>
           </View>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   )
 }

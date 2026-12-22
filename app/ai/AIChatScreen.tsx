@@ -6,7 +6,6 @@ import {
   AppState,
   FlatList,
   Image,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -27,6 +26,7 @@ import {
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { isTablet } from '../tablet'
 import { useT } from '../i18n/useT'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
 import { usePhoneSideways } from '../use-keyboard-visible'
@@ -1833,7 +1833,7 @@ export function AIChatScreen ({
       visible={historyVisible}
     >
       {/* The sheet rides above the keyboard, so the search box and what it finds stay in view. */}
-      <KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style={styles.sheetRoot}>
+      <KeyboardRoom accessibilityViewIsModal style={styles.sheetRoot}>
         <Pressable
           accessibilityLabel={t('Close')}
           accessibilityRole='button'
@@ -1947,7 +1947,7 @@ export function AIChatScreen ({
                     )}
           </ScrollView>
         </SafeAreaView>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   )
 

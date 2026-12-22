@@ -407,7 +407,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(list, /onBlur=\{\(\) => setSearchFocused\(false\)\}/)
     assert.match(list, /onFocus=\{\(\) => setSearchFocused\(true\)\}/)
     // The sheet rides above the keyboard.
-    assert.match(list, /<KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style=\{styles\.sheetRoot\}>/)
+    assert.match(list, /<KeyboardRoom accessibilityViewIsModal style=\{styles\.sheetRoot\}>/)
   })
 
   test('the list of an agent chat follows the way the plain chat does, and rests', async () => {

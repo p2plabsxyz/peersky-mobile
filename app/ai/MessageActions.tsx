@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import {
   Clipboard,
-  KeyboardAvoidingView,
   Modal,
   type NativeSyntheticEvent,
   Pressable,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
 import { useT } from '../i18n/useT'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { createOpenedMessages, isLongMessage } from '../peerchat/read-more.mjs'
 import type { AIChatColors } from './ai-colors'
@@ -246,7 +246,7 @@ export function FullScreenEditor ({
       transparent
       visible={visible}
     >
-      <KeyboardAvoidingView behavior='padding' style={[styles.full, { backgroundColor: colors.background, paddingBottom: insets.bottom, paddingTop: insets.top }]}>
+      <KeyboardRoom style={[styles.full, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         <View style={[styles.fullHeader, { borderBottomColor: colors.border, paddingLeft: Math.max(insets.left, 6), paddingRight: Math.max(insets.right, 10) }]}>
           <Pressable
             accessibilityLabel={t('Exit full screen')}
@@ -278,13 +278,13 @@ export function FullScreenEditor ({
           multiline
           placeholder={placeholder}
           placeholderTextColor={colors.muted}
-          style={[styles.fullInput, { color: colors.text, paddingLeft: Math.max(insets.left, 16), paddingRight: Math.max(insets.right, 16) }]}
+          style={[styles.fullInput, { color: colors.text, paddingBottom: Math.max(insets.bottom, 16), paddingLeft: Math.max(insets.left, 16), paddingRight: Math.max(insets.right, 16) }]}
           textAlignVertical='top'
           textContentType='none'
           value={value}
           onChangeText={onChangeText}
         />
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   )
 }
@@ -335,5 +335,5 @@ const styles = StyleSheet.create({
   fullHeader: { alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', justifyContent: 'space-between', minHeight: 54 },
   fullClose: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
   fullSend: { alignItems: 'center', borderRadius: 19, height: 38, justifyContent: 'center', width: 38 },
-  fullInput: { flex: 1, fontSize: 16, lineHeight: 23, paddingBottom: 16, paddingTop: 14 }
+  fullInput: { flex: 1, fontSize: 16, lineHeight: 23, paddingTop: 14 }
 })

@@ -98,7 +98,7 @@ describe('AI Chat long words', () => {
     assert.match(editor, /if \(value\.trim\(\)\) change\(\{ picture: value\.trim\(\) \}\)/)
     assert.match(editor, /onRequestClose=\{\(\) => \(picker \? setPicker\(''\) :/)
     // Its search is typed in over the keyboard, not under it.
-    assert.match(editor, /\{picker === 'emoji' && \(\n\s+<KeyboardAvoidingView behavior='padding' style=\{styles\.overlay\}>/)
+    assert.match(editor, /\{picker === 'emoji' && \(\n\s+<KeyboardRoom style=\{styles\.overlay\}>/)
     assert.match(editor, /\n {2}emojiSheet: \{ flexShrink: 1, height: '75%' \},\n/)
     for (const key of ['Choose emoji', 'Search emoji, e.g. cat', 'No emoji found', 'Close', 'Or type an emoji']) assert.ok(strings.includes(key), key)
   })

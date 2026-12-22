@@ -170,6 +170,7 @@ import { deleteChatPictureCopies, prepareChatPictures } from '../media/chat-pict
 import { scanMedia } from '../media/NsfwScanner'
 import { isRefusedMedia, MEDIA_GRAPHIC, mediaChecksFor, MEDIA_UNSCANNED } from '../media/media-moderation.mjs'
 import { AppLoading } from '../AppLoading'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { tapFeedback } from '../haptics'
 import { t, tKey, tp } from '../i18n/i18n.mjs'
@@ -3319,10 +3320,7 @@ export function PeerChatScreen ({
           transparent
           visible={showRoomInfo}
         >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.roomInfoModalRoot}
-          >
+          <KeyboardRoom style={styles.roomInfoModalRoot}>
             <Pressable
               accessibilityLabel={t('Close room information')}
               accessibilityRole='button'
@@ -3479,7 +3477,7 @@ export function PeerChatScreen ({
             )}
               </ScrollView>
             </SafeAreaView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
 
         <Modal
@@ -3491,10 +3489,7 @@ export function PeerChatScreen ({
           transparent
           visible={roomDraft !== null}
         >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.roomInfoModalRoot}
-          >
+          <KeyboardRoom style={styles.roomInfoModalRoot}>
             <Pressable
               accessibilityLabel={t('Close edit room')}
               accessibilityRole='button'
@@ -3588,7 +3583,7 @@ export function PeerChatScreen ({
                 </ScrollView>
               )}
             </SafeAreaView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
 
         {activeRoom.removedByCreator && (
@@ -4147,7 +4142,7 @@ export function PeerChatScreen ({
           transparent
           visible={isForwardOpen}
         >
-          <KeyboardAvoidingView behavior='padding' style={styles.roomInfoModalRoot}>
+          <KeyboardRoom style={styles.roomInfoModalRoot}>
             <Pressable
               accessibilityLabel={t('Close forward')}
               accessibilityRole='button'
@@ -4208,7 +4203,7 @@ export function PeerChatScreen ({
                   ))}
               </ScrollView>
             </SafeAreaView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
         <Modal
           supportedOrientations={MODAL_ORIENTATIONS}
@@ -4220,11 +4215,7 @@ export function PeerChatScreen ({
           visible={messageActionTarget !== null}
         >
           {/* Raised over the keyboard while every emoji is searched. */}
-          <KeyboardAvoidingView
-            accessibilityViewIsModal
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.actionSheetRoot}
-          >
+          <KeyboardRoom accessibilityViewIsModal style={styles.actionSheetRoot}>
             <Pressable
               accessibilityLabel={t('Close message actions')}
               accessibilityRole='button'
@@ -4350,7 +4341,7 @@ export function PeerChatScreen ({
                     )}
               </SafeAreaView>
             )}
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
         <Modal
           supportedOrientations={MODAL_ORIENTATIONS}
@@ -4751,10 +4742,7 @@ export function PeerChatScreen ({
             transparent
             visible={showPeerChatSettings}
           >
-            <KeyboardAvoidingView
-              behavior='padding'
-              style={styles.roomInfoModalRoot}
-            >
+            <KeyboardRoom style={styles.roomInfoModalRoot}>
               <Pressable
                 accessibilityLabel={t('Close PeerChat settings')}
                 accessibilityRole='button'
@@ -4955,7 +4943,7 @@ export function PeerChatScreen ({
                 </ScrollView>
                 )}
               </SafeAreaView>
-            </KeyboardAvoidingView>
+            </KeyboardRoom>
           </Modal>
 
           {/* Outlined like AI Chat's round buttons, and lit the same way
@@ -5185,7 +5173,7 @@ export function PeerChatScreen ({
         transparent
         visible={isDiscoverOpen}
       >
-        <KeyboardAvoidingView behavior='padding' style={styles.roomInfoModalRoot}>
+        <KeyboardRoom style={styles.roomInfoModalRoot}>
           <Pressable
             accessibilityLabel={t('Close find people')}
             accessibilityRole='button'
@@ -5296,7 +5284,7 @@ export function PeerChatScreen ({
               )}
             </ScrollView>
           </SafeAreaView>
-        </KeyboardAvoidingView>
+        </KeyboardRoom>
       </Modal>
       <Modal
         supportedOrientations={MODAL_ORIENTATIONS}
