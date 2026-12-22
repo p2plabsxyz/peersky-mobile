@@ -1261,9 +1261,10 @@ describe('the phone in an AI mesh', () => {
   // desktop's big model was there: the desktop was not planned on until its
   // round trip was known, and nothing told the app when it was.
   it('tells the app when a device can be planned on: once its round trip is known', async (t) => {
-    let client = null
     const told = []
-    ;({ client } = await joined({ notify: () => told.push(Number.isFinite(client?.mesh?.peers().find((peer) => peer.id === desktop.id)?.rtt)) }))
+    // The app may hear of it before joined() gives the client here.
+    const known = () => Number.isFinite(phones.at(-1).client.mesh?.peers().find((peer) => peer.id === desktop.id)?.rtt)
+    const { client } = await joined({ notify: () => told.push(known()) })
     await until(() => told.at(-1) === true, { what: 'the app to hear of the round trip' })
     // As after the phone wakes: connected again, no round trip yet, and no ping on its own.
     const manager = client.mesh.private.manager
