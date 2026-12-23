@@ -171,3 +171,38 @@ describe('when a tab is pictured', () => {
     assert.match(hook, /\(canCaptureRef\.current && !canCaptureRef\.current\(tabId\)\)\s*\) return/)
   })
 })
+
+// Android 17 warned that the tab's picture touched views off the main thread:
+// react-native-view-shot found and drew the view on a thread of its own.
+describe('on Android, the picture of a tab', () => {
+  const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')
+  const shot = () => read('node_modules/react-native-view-shot/android/src/main/java/fr/greweb/reactnativeviewshot/ViewShot.java')
+  const method = (source, signature) => {
+    const start = source.indexOf(signature)
+    assert.notEqual(start, -1, signature)
+    const end = source.indexOf('\n    }\n', start)
+    return source.slice(start, end)
+  }
+
+  test('is drawn on the main thread, where view-shot is handed the view', async () => {
+    const java = await shot()
+    const execute = method(java, 'private void executeImpl(')
+    const [onMain, onExecutor] = execute.split('executor.execute(')
+    assert.match(onMain, /view = uiBlockViewResolver\.resolveView\(tag\);/)
+    assert.match(onMain, /snapshot = drawView\(view\);/)
+    assert.doesNotMatch(onExecutor, /resolveView|drawView|\bview\.|\(view\)/)
+    assert.match(method(java, 'private Snapshot drawView('), /view\.draw\(new Canvas\(bitmap\)\);/)
+  })
+
+  test('is only scaled, encoded and saved off the main thread, with no view in reach', async () => {
+    const java = await shot()
+    const encode = method(java, 'private Point captureViewImpl(@NonNull final Snapshot snapshot')
+    assert.doesNotMatch(encode, /\bView\b|\bview\.|\bchild\./)
+    assert.match(encode, /Bitmap\.createScaledBitmap\(bitmap, width, height, true\)/)
+    assert.match(encode, /bitmap\.compress\(cf, \(int\) \(100\.0 \* quality\), os\);/)
+    // The patch is the one patch-package applies to the version installed.
+    const { version } = JSON.parse(await read('node_modules/react-native-view-shot/package.json'))
+    const patch = await read(`patches/react-native-view-shot+${version}.patch`)
+    assert.match(patch, /\+ {12}snapshot = drawView\(view\);/)
+  })
+})

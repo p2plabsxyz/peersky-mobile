@@ -2,12 +2,13 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, promises as fsp, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import b4a from 'b4a'
-import { MAX_LINKS, isPublicHttpUrl, linksIn, readLink, withPages } from '@p2plabs/peer-llm/web'
+import { MAX_LINKS, isPublicHttpUrl, linksIn, readLink } from '@p2plabs/peer-llm/web'
 
 // Links in a question AI Chat is about to answer, read on this phone, as
 // PeerSky Desktop's src/llm/search.js readLinks has it. "Summarize
 // https://..." is answered from that page, not from a web search for its
-// words. The SDK finds the links and reads them (@p2plabs/peer-llm/web
+// words; "where can I get this?" is searched too, for what the page is
+// (search.mjs). The SDK finds the links and reads them (@p2plabs/peer-llm/web
 // readLink) with search.mjs's fetcher: no cookies, public addresses only,
 // checked after the name is looked up and on every redirect, up to a size,
 // and only pages, text, markdown, JSON and PDF. Only http and https.
@@ -89,9 +90,4 @@ export function cleanLinkPages (pages, unread) {
     missed.push({ url: u.url, why: u.why.slice(0, 20) })
   }
   return { pages: out, unread: missed }
-}
-
-/** The chat with the pages for its last question (the SDK's withPages). */
-export function withLinkPages (messages, { pages, unread }, { maxChars }) {
-  return withPages(messages, pages, { maxChars, unread })
 }

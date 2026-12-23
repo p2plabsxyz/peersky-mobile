@@ -258,6 +258,9 @@ export function AgentChat ({
           handlers.current.onNotesMade()
         }
       }
+      // The note is about the model it really runs on.
+      const ran = view.model
+      if (ran?.name) setPick((shown) => shown?.ok && shown.name === ran.name && shown.weak === ran.weak && shown.local === ran.local ? shown : { ok: true, name: ran.name, weak: ran.weak === true, local: ran.local === true })
       if (moved) {
         setLive({
           runId,

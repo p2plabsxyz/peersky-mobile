@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
-import { aiSystemText } from '../../app/ai/ai-chat.mjs'
+import { AI_PRINCIPLES, aiSystemText } from '../../app/ai/ai-chat.mjs'
 import { AI_HELP_INTRO, PEERSKY_HELP, aiAsksToSearch, aiPeerskyHelp, helpTerms, searchPeerskyHelp } from '../../app/ai/peersky-help.mjs'
 
 // AI Chat answers questions about PeerSky from PeerSky's own help, with this
@@ -35,6 +35,8 @@ describe('PeerSky help on the phone: what it answers', () => {
       ['how do I add songs to PeerTunes?', 'PeerTunes: add and play music'],
       ['how do I download a model for AI Chat?', 'AI Chat: get a model'],
       ['how do I join my AI mesh from my phone', 'AI mesh: connect your devices'],
+      ['how do I create an AI mesh on my phone?', 'AI mesh: connect your devices'],
+      ['how do I add my other phone to my ai mesh', 'AI mesh: connect your devices'],
       ['how do I link my phone to my computer?', 'Link Device: link a computer or another phone'],
       ['how do I burn my tabs?', 'Burn tabs and clearing data'],
       ['how do I change the language', 'Settings: change the search engine, theme or language']
@@ -58,6 +60,17 @@ describe('PeerSky help on the phone: what it answers', () => {
     const relay = 'When this phone can\'t reach a computer directly, as on some mobile networks, another computer of yours that reaches both passes the chat along, still encrypted, and can\'t read it. Only computers do this, not this phone, and a model split across devices runs only over direct connections.'
     assert.ok(aiPeerskyHelp('how do I join my AI mesh from my phone').includes(relay))
     assert.ok(aiPeerskyHelp('how do I join my AI mesh from my phone', { tablet: true }).includes(relay.replace(/\bthis phone\b/g, 'this device')))
+  })
+
+  // A phone makes a mesh too, and phones alone run their models for each
+  // other (backend/ai/mesh.mjs createMesh, test/protocol/ai-mesh-phones).
+  test('says a phone can make a mesh and add devices to it', () => {
+    const help = aiPeerskyHelp('how do I create an AI mesh on my phone?')
+    assert.match(help, /Any of your devices can make a mesh, a phone or a computer, and the others join it\./)
+    assert.match(help, /type a name under "Create a mesh" and tap "Create"/)
+    assert.match(help, /"Add a device" with a QR code, "Copy code" and "Share"/)
+    assert.match(help, /Anyone with the code can join, so share it only with your own devices\./)
+    assert.doesNotMatch(help, /A phone joins a mesh a computer made/)
   })
 
   test('routes a question in another language by the app it names, and by the words it uses most', () => {
@@ -116,7 +129,7 @@ describe('PeerSky help on the phone: what it answers', () => {
 describe('PeerSky help on the phone: in the chat', () => {
   test('goes in the system message, after memory, and the general actions note stays out of its way', () => {
     const help = aiPeerskyHelp('how do i create a group in peerchat?')
-    assert.equal(aiSystemText({ memory: 'Likes tea.', help }), `Likes tea.\n\n${help}`)
+    assert.equal(aiSystemText({ memory: 'Likes tea.', help }), `${AI_PRINCIPLES}\n\nLikes tea.\n\n${help}`)
     assert.equal(aiSystemText({ question: 'open settings and turn on dark mode', help: 'x' }).includes("You can't press buttons"), false)
   })
 

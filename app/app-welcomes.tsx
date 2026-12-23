@@ -41,8 +41,8 @@ export const AI_WELCOME: AppWelcomeContent = {
       id: 'model',
       Icon: DownloadIcon,
       title: msg('Get a model'),
-      body: msg('Download one that fits this phone in Settings > Local AI, or join the mesh PeerSky Desktop made.'),
-      tabletBody: msg('Download one that fits this device in Settings > Local AI, or join the mesh PeerSky Desktop made.')
+      body: msg('Download one that fits this phone in Settings > Local AI, or join a mesh your other devices are in.'),
+      tabletBody: msg('Download one that fits this device in Settings > Local AI, or join a mesh your other devices are in.')
     }
   ],
   action: msg('Start chatting')

@@ -126,14 +126,14 @@ export const RPC_HYPER_ARCHIVE_REMOVE = 85
 // {}: how much space P2P data takes on this phone, by part.
 // { ok, total, parts: { hyper, hyperPrivate, deviceOnly, other } }
 export const RPC_P2P_STORAGE_SUMMARY = 86
-// The AI mesh (backend/ai/): the phone joins a mesh a desktop made and uses
-// the models its devices run. See backend/ai/README.md.
+// The AI mesh (backend/ai/): the phone makes a mesh or joins one another
+// device made, and uses the models its devices run. See backend/ai/README.md.
 // {} -> { ok, enabled, meshes, peers, models }
 export const RPC_AI_STATUS = 87
 // { enabled, name } -> { ok }: start or stop the phone's part of the mesh.
 export const RPC_AI_ENABLE = 88
-// { code } -> { ok, id }: join with the code a desktop shows. { id } -> { ok,
-// id, name }: join a mesh this phone left again, with no code.
+// { code } -> { ok, id }: join with the code another device shows. { id } ->
+// { ok, id, name }: join a mesh this phone left again, with no code.
 export const RPC_AI_JOIN = 89
 // { id } -> { ok }: leave a mesh, kept to join again. { id, forget: true }
 // -> { ok, forgotten }: forget a left one, secret and all.
@@ -201,3 +201,14 @@ export const RPC_AI_AGENT = 108
 // person allowed to open a tab. { op: 'open-tab', url } -> { ok }
 // (app/ai/agent-host.ts).
 export const RPC_APP_AI_AGENT = 109
+// Delete on an upload in Hyperdrive's Recent (backend/hyper/library.mjs):
+// { url, visibility } -> { ok, files, bytes }. Only from the phone's own
+// upload drive for that visibility. Only the Hyperdrive screen sends it.
+export const RPC_HYPER_LIBRARY_DELETE = 110
+// A mesh made on this phone (backend/ai/mesh.mjs): { name } -> { ok, id,
+// name, invite }, invite being its code. Only Settings > Local AI sends it.
+export const RPC_AI_CREATE = 111
+// { id } -> { ok, invite }: the code of a mesh this phone is in, for Add a
+// device. Whoever has it can join, so only Settings > Local AI asks, and it
+// shows the code only while Add a device is open.
+export const RPC_AI_INVITE = 112

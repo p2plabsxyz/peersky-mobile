@@ -17,7 +17,8 @@ import {
 import { isImportableUrl } from './browser-import.mjs'
 import { PHONE_PEERCHAT_FILE } from '../peerchat/device-link.mjs'
 import { PHONE_P2PMD_FILE } from '../p2pmd/constants.mjs'
-import { getPrivateDriveKeyRecord, linkedPrivateDriveKey } from '../hyper/private-keys.mjs'
+import { getPrivateDriveKeyRecord } from '../hyper/private-keys.mjs'
+import { deviceSyncCredentials, profileIdFor } from '../hyper/device-link.mjs'
 import { createStoredZip } from './zip-writer.mjs'
 
 // What a phone sends to PeerSky Desktop: open tabs, bookmarks, favourites, its
@@ -73,20 +74,16 @@ export function collectDesktopSync ({ storagePath, syncedPrivatePath } = {}) {
     tabs,
     bookmarks,
     privateDrives: sharedPrivateDrives(syncedPrivatePath),
-    sharedKey: sharedPrivateKey(storagePath)
+    sharedKey: sharedPrivateKey(storagePath, syncedPrivatePath)
   }
 }
 
-/**
- * The private drive key this phone's devices share, which a desktop sent when
- * it linked and which they meet under (hyper/device-sync.mjs). A desktop that
- * has nothing private of its own yet takes it, and joins them. Apart from the
- * phone's own drive's key, which can be one the phone made before it was
- * linked. Null on a phone that was never linked.
- */
-export function sharedPrivateKey (storagePath) {
+// The private drive key this phone's devices share and meet under: the one a
+// desktop sent, or the phone's own, which a desktop with nothing private yet
+// takes. Null with neither, or with a device link, which holds no key.
+export function sharedPrivateKey (storagePath, syncedPrivatePath) {
   if (!storagePath) return null
-  const key = linkedPrivateDriveKey(storagePath)
+  const key = deviceSyncCredentials(storagePath, syncedPrivatePath)?.identityKey
   return key ? b4a.toString(key, 'hex') : null
 }
 
@@ -124,7 +121,7 @@ export async function createDesktopTransfer ({
   }
 
   const sync = collectDesktopSync({ storagePath, syncedPrivatePath })
-  if (sync.tabs.length === 0 && sync.bookmarks.length === 0 && sync.privateDrives.length === 0 && !chat && !notes) {
+  if (sync.tabs.length === 0 && sync.bookmarks.length === 0 && sync.privateDrives.length === 0 && !sync.sharedKey && !chat && !notes) {
     const error = new Error('There are no open pages or bookmarks on this phone to send yet.')
     error.code = 'NOTHING_TO_SEND'
     throw error
@@ -168,7 +165,7 @@ export async function createDesktopTransfer ({
     const issuedAt = now()
     const transfer = {
       version: DESKTOP_TRANSFER_VERSION,
-      identityId: readIdentityId(storagePath),
+      identityId: readIdentityId(storagePath, sync.sharedKey),
       sourceSigningPublicKey,
       sourceEncryptionPublicKey: b4a.toString(deviceKeys.encryption.publicKey, 'hex'),
       targetDeviceType: 'desktop',
@@ -225,12 +222,15 @@ export async function createDesktopTransfer ({
   }
 }
 
-// The profile this phone got from a desktop, when it has one. A phone that
-// never had one sends a fresh id each time: the desktop only checks its form.
-function readIdentityId (storagePath) {
+// The profile this phone got from a desktop. A phone with none sends an id made
+// from the key it shares, so every desktop that takes the key has the same
+// profile, or else a fresh id: the desktop only checks its form.
+function readIdentityId (storagePath, sharedKey) {
   const identity = readJson(join(storagePath, 'peersky-identity.json'))
   const id = String(identity?.identityId || '').toLowerCase()
-  return HEX(64).test(id) ? id : b4a.toString(randomBytes(32), 'hex')
+  if (HEX(64).test(id)) return id
+  if (sharedKey) return profileIdFor(b4a.from(sharedKey, 'hex'))
+  return b4a.toString(randomBytes(32), 'hex')
 }
 
 function currentTabUrl (tab) {

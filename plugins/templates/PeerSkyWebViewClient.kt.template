@@ -51,6 +51,7 @@ class PeerSkyWebViewClient : RNCWebViewClient() {
 
   override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
     documentUrl.set(url)
+    navigationGesture = false
     super.onPageStarted(view, url, favicon)
   }
 
@@ -62,7 +63,8 @@ class PeerSkyWebViewClient : RNCWebViewClient() {
   // app keeps for iOS frames (getBrowserRequestAction in browser-shell.mjs).
   override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
     if (!request.isForMainFrame) return !frameMayLoad(request.url)
-    requestGesture = request.hasGesture()
+    navigationGesture = request.hasGesture() || (request.isRedirect && navigationGesture)
+    requestGesture = navigationGesture
     try {
       return super.shouldOverrideUrlLoading(view, request)
     } finally {
@@ -75,6 +77,10 @@ class PeerSkyWebViewClient : RNCWebViewClient() {
   // (getBrowserRequestAction in browser-shell.mjs). iOS says the same by
   // calling the navigation a click.
   private var requestGesture: Boolean? = null
+
+  // Android says no gesture came with a redirect, so one goes by the tap on the
+  // link that led to it, until a page is there.
+  private var navigationGesture = false
 
   override fun createWebViewEvent(webView: WebView?, url: String?): WritableMap {
     val event = super.createWebViewEvent(webView, url)

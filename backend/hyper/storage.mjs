@@ -39,6 +39,7 @@ import { hasPrivateDriveKey, resetPrivateDriveKeyCache } from './private-keys.mj
 import { resetLinkedPrivateDrivesCache } from './linked-private-drives.mjs'
 import { resetDeviceSyncStateCache } from './device-sync-state.mjs'
 import { forgetNoteImages } from './drive.mjs'
+import { reclaimStoreSpace } from './space.mjs'
 import { closePeerChatService } from '../peerchat/runtime.mjs'
 import { closeHyperOfflineDownloads } from './offline-manager.mjs'
 import { getDefaultIdentityStoragePath } from '../backup/device-keys.mjs'
@@ -219,6 +220,7 @@ async function performP2pCacheClear (options) {
       resetFetch,
       createStore,
       clearStore: clearDownloadedP2pCores,
+      reclaimStore: (store) => reclaimStoreSpace(store, storagePath),
       removeArchive: () => (options.removeArchive || removeHyperArchive)({ source: 'fetched' })
     })
   } finally {

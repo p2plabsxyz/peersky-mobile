@@ -28,9 +28,11 @@ import DownloadIcon from '../../assets/icons/bootstrap/download.svg'
 import PauseIcon from '../../assets/icons/bootstrap/pause-fill.svg'
 import UploadIcon from '../../assets/icons/bootstrap/arrow-bar-up.svg'
 import ClearIcon from '../../assets/icons/bootstrap/x-lg.svg'
+import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
 
 import {
   RPC_DEVICE_SYNC_STATUS,
+  RPC_HYPER_LIBRARY_DELETE,
   RPC_HYPER_LIBRARY_LIST,
   RPC_HYPER_LIBRARY_UPLOAD,
   RPC_HYPER_OFFLINE_KEEP,
@@ -174,7 +176,8 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
     setFolderFilterVisible(false)
   }, [location?.url])
   const [fetchUrl, setFetchUrl] = useState('')
-  const [busyAction, setBusyAction] = useState<'upload' | 'fetch' | null>(null)
+  const [busyAction, setBusyAction] = useState<'upload' | 'fetch' | 'delete' | null>(null)
+  const [deletingUrl, setDeletingUrl] = useState<string | null>(null)
   // An error, and what Try again does beside it: only for a drive nobody who
   // has it answered for yet, which is how a new one looks for a minute.
   const [errorState, setErrorState] = useState<{ message: string, retry: HyperRetry | null } | null>(null)
@@ -634,6 +637,39 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
     ])
   }
 
+  // Delete on an upload: it goes from the drive it was uploaded to, and from
+  // Recent. Taking it off Recent alone is the long press.
+  function deleteUpload (item: HyperdriveItem) {
+    if (busyAction) return
+    Alert.alert(t('Delete {name}?', { name: item.name }), deleteUploadMessage(item), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Delete'), style: 'destructive', onPress: () => void confirmDeleteUpload(item) }
+    ])
+  }
+
+  async function confirmDeleteUpload (item: HyperdriveItem) {
+    setBusyAction('delete')
+    setDeletingUrl(item.url)
+    setError(null)
+    setNotice(null)
+    try {
+      const response = await onCallRpc(RPC_HYPER_LIBRARY_DELETE, { url: item.url })
+      if (!response.ok) throw new Error(response.error)
+      setRecents((current) => {
+        const next = removeHyperdriveRecent(current, item.url) as HyperdriveItem[]
+        if (!persistHyperdriveRecents(next)) reportPersistenceFailure()
+        return next
+      })
+      setNotice(t('{name} was deleted.', { name: item.name }))
+      onStatus(t('{name} was deleted.', { name: item.name }))
+    } catch {
+      setError(t('Unable to delete {name}.', { name: item.name }))
+    } finally {
+      setBusyAction(null)
+      setDeletingUrl(null)
+    }
+  }
+
   async function openScanner () {
     const permission = cameraPermission?.granted ? cameraPermission : await requestCameraPermission()
     if (!permission.granted) {
@@ -697,6 +733,18 @@ export function HyperdriveScreen ({ deviceSyncRevision = 0, offlineNetworkAllowe
             style={({ pressed }) => [styles.copyButton, pressed ? styles.pressed : null]}
           >
             <CopyIcon width={18} height={18} color={palette.secondaryText} />
+          </Pressable>
+        )}
+        {!items && item.source === 'uploaded' && (
+          <Pressable
+            accessibilityLabel={t('Delete {title}', { title: item.name })}
+            accessibilityRole='button'
+            disabled={Boolean(busyAction)}
+            hitSlop={6}
+            onPress={() => deleteUpload(item)}
+            style={({ pressed }) => [styles.copyButton, pressed ? styles.pressed : null, busyAction ? styles.disabled : null]}
+          >
+            {deletingUrl === item.url ? <ActivityIndicator color={palette.danger} /> : <TrashIcon width={18} height={18} color={palette.danger} />}
           </Pressable>
         )}
       </View>
@@ -1208,6 +1256,12 @@ function formatRecentMeta (item: HyperdriveItem) {
   return `${details} - ${new Date(item.openedAt).toLocaleDateString()}`
 }
 
+function deleteUploadMessage (item: HyperdriveItem) {
+  if (item.visibility === 'private') return t('It is deleted from this device and from your other devices, and its space is freed. This cannot be undone.')
+  if (item.visibility === 'public') return t('It is deleted from this device and its space is freed. Copies other people already have stay with them. This cannot be undone.')
+  return t('It is deleted from this device and its space is freed. This cannot be undone.')
+}
+
 function getUploadSuccessMessage (visibility: UploadVisibility, _item: HyperdriveItem) {
   if (visibility === 'device') return t('Stored on this device only. It never syncs. A backup from Settings > Link Device keeps a copy if this phone is lost.')
   if (visibility === 'private') return t('Encrypted. It shows up in Hyperdrive on your linked devices, the only ones that can open it, and the link is safe to share.')
@@ -1222,10 +1276,10 @@ function formatBytes (bytes: number) {
 }
 
 const lightPalette = {
-  background: '#f5f7fb', surface: '#ffffff', border: '#dce3ee', text: '#172033', muted: '#68758a', placeholder: '#8b96a8', accent: '#2f80ed', secondaryText: '#286fc9', fetch: '#dff5e9', fetchText: '#226346', notice: '#e5f2ff', noticeText: '#245d9d', folder: '#68d7cb', file: '#e7edf6'
+  background: '#f5f7fb', surface: '#ffffff', border: '#dce3ee', text: '#172033', muted: '#68758a', placeholder: '#8b96a8', accent: '#2f80ed', secondaryText: '#286fc9', fetch: '#dff5e9', fetchText: '#226346', notice: '#e5f2ff', noticeText: '#245d9d', folder: '#68d7cb', file: '#e7edf6', danger: '#c62f45'
 }
 const darkPalette = {
-  background: '#1f2027', surface: '#262832', border: '#383b46', text: '#f1f2f7', muted: '#a2a8bb', placeholder: '#6f7484', accent: '#2f80ed', secondaryText: '#9ec5ff', fetch: '#1d513d', fetchText: '#c6f6df', notice: '#203a56', noticeText: '#c7e2ff', folder: '#68d7cb', file: '#30333f'
+  background: '#1f2027', surface: '#262832', border: '#383b46', text: '#f1f2f7', muted: '#a2a8bb', placeholder: '#6f7484', accent: '#2f80ed', secondaryText: '#9ec5ff', fetch: '#1d513d', fetchText: '#c6f6df', notice: '#203a56', noticeText: '#c7e2ff', folder: '#68d7cb', file: '#30333f', danger: '#ff8b9c'
 }
 
 const styles = StyleSheet.create({

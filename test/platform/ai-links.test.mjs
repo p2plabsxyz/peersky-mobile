@@ -57,7 +57,7 @@ describe('AI Chat links on the phone: in the question', () => {
   test('reads the links before the answer and sends their pages, not a search', () => {
     const screen = readFileSync(new URL('../../app/ai/AIChatScreen.tsx', import.meta.url), 'utf8')
     assert.match(screen, /const read = await readLinkPages\(call, question, getLanguage\(\)\)/)
-    assert.match(screen, /\? \{ pages: linked\.pages, unread: linked\.unread \}/)
+    assert.match(screen, /\? \{ pages: linked\.pages, unread: linked\.unread, locale: getLanguage\(\) \}/)
   })
 })
 

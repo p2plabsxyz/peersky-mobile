@@ -36,7 +36,7 @@ describe('AI Chat long words', () => {
     assert.equal((screen.match(/<QuestionText /g) || []).length, 1)
     assert.equal((chat.match(/<QuestionText /g) || []).length, 1)
     // Copy and Edit take the whole message.
-    assert.match(screen, /<MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=/)
+    assert.match(screen, /<MessageActions\n\s+busy=\{answering\}\n\s+colors=\{colors\}\n\s+text=\{item\.content\}\n(?:\s+[a-zA-Z]+=\{[^\n]+\}\n)*\s+onEdit=/)
     assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=/)
     for (const key of ['Read more', 'Show less']) assert.ok(strings.includes(key), key)
   })
@@ -98,7 +98,7 @@ describe('AI Chat long words', () => {
     assert.match(editor, /if \(value\.trim\(\)\) change\(\{ picture: value\.trim\(\) \}\)/)
     assert.match(editor, /onRequestClose=\{\(\) => \(picker \? setPicker\(''\) :/)
     // Its search is typed in over the keyboard, not under it.
-    assert.match(editor, /\{picker === 'emoji' && \(\n\s+<KeyboardAvoidingView behavior='padding' style=\{styles\.overlay\}>/)
+    assert.match(editor, /\{picker === 'emoji' && \(\n\s+<KeyboardRoom style=\{styles\.overlay\}>/)
     assert.match(editor, /\n {2}emojiSheet: \{ flexShrink: 1, height: '75%' \},\n/)
     for (const key of ['Choose emoji', 'Search emoji, e.g. cat', 'No emoji found', 'Close', 'Or type an emoji']) assert.ok(strings.includes(key), key)
   })

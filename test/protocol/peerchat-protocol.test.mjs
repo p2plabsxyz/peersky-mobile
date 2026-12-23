@@ -10,6 +10,7 @@ import {
   derivePeerChatTopic,
   encryptPeerChatMessage,
   getSharedPeerChatRooms,
+  isPeerChatReactionEmoji,
   MAX_PEERCHAT_MESSAGE_BYTES,
   normalizePeerChatAvatar,
   normalizePeerChatAttachment,
@@ -63,7 +64,7 @@ test('PeerChat bounds desktop-compatible reaction events and preserves removals'
   assert.deepEqual(normalizePeerChatReaction({
     id: 'reaction-id',
     msgId: ` ${'m'.repeat(70)} `,
-    emoji: '🔥'.repeat(12),
+    emoji: '🔥',
     sender: 'desktop\u202E-peer',
     sn: 'Desktop',
     ts: 1000
@@ -71,7 +72,7 @@ test('PeerChat bounds desktop-compatible reaction events and preserves removals'
     type: 'reaction',
     id: 'reaction-id',
     msgId: 'm'.repeat(64),
-    emoji: '🔥'.repeat(10),
+    emoji: '🔥',
     sender: 'desktop-peer',
     sn: 'Desktop',
     ts: 1000
@@ -89,6 +90,21 @@ test('PeerChat bounds desktop-compatible reaction events and preserves removals'
     emoji: '👍',
     sender: 'desktop'
   }), null)
+})
+
+test('a reaction is exactly one emoji, as on the desktop', () => {
+  const react = (emoji) => normalizePeerChatReaction({ id: 'r', msgId: 'm', emoji, sender: 'desktop', ts: 1000 })?.emoji
+  // Skin tones, joined people, flags, keycaps, tag flags and the newest.
+  for (const emoji of ['👍', '❤️', '👍🏽', '🏳️‍🌈', '🇮🇳', '1️⃣', '👨‍👩‍👧‍👦', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', '👩🏻‍❤️‍💋‍👨🏼', '🫟', '🙂‍↔️']) {
+    assert.equal(react(emoji), emoji, emoji)
+    assert.equal(isPeerChatReactionEmoji(emoji), true, emoji)
+  }
+  // Two, text, emoji with text, half a flag, a bare heart without its
+  // emoji form, and something longer than any emoji.
+  for (const value of ['🔥'.repeat(12), '👍👍', 'a', 'ok', '😀a', ' 👍', '🇦', '#', '❤', '<b>', 'x'.repeat(40), null, 5]) {
+    assert.equal(react(value), undefined, String(value))
+    assert.equal(isPeerChatReactionEmoji(value), false, String(value))
+  }
 })
 
 test('PeerChat accepts only bounded Hyperdrive attachment metadata', () => {

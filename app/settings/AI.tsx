@@ -9,6 +9,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -19,7 +20,9 @@ import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-nati
 import type { SvgProps } from 'react-native-svg'
 import {
   RPC_AI_CONFIGURE,
+  RPC_AI_CREATE,
   RPC_AI_ENABLE,
+  RPC_AI_INVITE,
   RPC_AI_JOIN,
   RPC_AI_LEAVE,
   RPC_AI_MODEL_CANCEL,
@@ -37,12 +40,15 @@ import { t } from '../i18n/i18n.mjs'
 import { isTablet } from '../tablet'
 import { getRuntimeAppUrl } from '../internal-apps-registry.mjs'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
+import { shareLink } from '../share'
 import { AIModels, type ModelDownload } from './AIModels'
 import { AIVoice } from './AIVoice'
+import { QrCodeView } from './QrCodeView'
 import { ChoiceGroup, SettingCopy, SettingsSection, useSettingsDarkMode, useSettingsReveal } from './SettingsUI'
 import {
   AI_LIST_LONG,
   AI_MESH_NAME_MAX,
+  aiDefaultMeshName,
   aiDeviceLabel,
   aiDeviceWords,
   aiListView,
@@ -61,6 +67,7 @@ import {
   describeAIPublicMesh,
   describeAIStranger,
   aiPromptsLine,
+  cleanText,
   describeAIError,
   describeAILending,
   describeAIMeshCodeProblem,
@@ -70,11 +77,13 @@ import {
   shapeAIStatus
 } from './ai-state.mjs'
 import ChevronRightIcon from '../../assets/icons/bootstrap/chevron-right.svg'
+import CopyIcon from '../../assets/icons/bootstrap/copy.svg'
 import DisplayIcon from '../../assets/icons/bootstrap/display.svg'
 import GlobeIcon from '../../assets/icons/bootstrap/globe.svg'
 import HistoryIcon from '../../assets/icons/bootstrap/clock-history.svg'
 import ListIcon from '../../assets/icons/bootstrap/list-ul.svg'
 import PhoneIcon from '../../assets/icons/bootstrap/phone.svg'
+import PlusIcon from '../../assets/icons/bootstrap/plus-lg.svg'
 import QrScanIcon from '../../assets/icons/bootstrap/qr-code-scan.svg'
 import RobotIcon from '../../assets/icons/robot.svg'
 import TrashIcon from '../../assets/icons/bootstrap/trash.svg'
@@ -96,9 +105,10 @@ const DANGER = '#c62f45'
 const STATUS_REFRESH_MS = 5000
 
 // Settings > Local AI: turn AI on, find and download a model this phone
-// runs itself and pick the one new chats start with, join the mesh a
-// desktop made and see its devices, and say whether this phone lends its
-// model to them, whether strangers come in, and what is remembered.
+// runs itself and pick the one new chats start with, make a mesh or join one
+// another device made, add devices to it and see them, and say whether this
+// phone lends its model to them, whether strangers come in, and what is
+// remembered.
 export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl }: AISettingsProps) {
   // A device on the local network is on Wi-Fi only when this phone is.
   const onWifi = Network.useNetworkState().type === Network.NetworkStateType.WIFI
@@ -107,9 +117,16 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   const tablet = isTablet()
   const words = aiDeviceWords(tablet)
   const [status, setStatus] = useState<AIStatus | null>(null)
-  const [busy, setBusy] = useState<'enable' | 'join' | 'leave' | 'rename' | null>(null)
+  const [busy, setBusy] = useState<'enable' | 'create' | 'join' | 'invite' | 'leave' | 'rename' | null>(null)
   // Another mesh to join, with one joined already: the scan and paste row.
   const [joinOpen, setJoinOpen] = useState(false)
+  // Another mesh to make, with one joined already, and the name typed for it.
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newMeshName, setNewMeshName] = useState('')
+  // Add a device, open: the mesh's name and code. Whoever has the code can
+  // join, so it is held only while it shows, as on the desktop.
+  const [invite, setInvite] = useState<{ name: string, code: string } | null>(null)
+  const [inviteCopied, setInviteCopied] = useState(false)
   // A code pasted from the clipboard, shown before anything joins: Join
   // joins it. Another app, or a web page in a tab, can have put a code of
   // its own there, and the devices of a mesh this phone joins can be given
@@ -298,6 +315,81 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
       await refresh()
       if (mountedRef.current) setBusy(null)
     }
+  }
+
+  // A mesh made here, named as typed or as the desktop names one. Add a
+  // device opens with its code at once, as on the desktop.
+  async function createMesh () {
+    if (busy) return
+    setError(null)
+    setNotice(null)
+    setBusy('create')
+    try {
+      const name = newMeshName.trim().slice(0, AI_MESH_NAME_MAX) || aiDefaultMeshName(meshes)
+      const reply: AIRpcReply = await call(RPC_AI_CREATE, { name })
+      if (!reply?.ok) {
+        setError(describeAIError(reply?.code))
+        return
+      }
+      tapFeedback()
+      setCreateOpen(false)
+      setNewMeshName('')
+      showInvite(cleanText(reply.name, AI_MESH_NAME_MAX) || name, reply.invite)
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      await refresh()
+      if (mountedRef.current) setBusy(null)
+    }
+  }
+
+  // Add a device for a mesh this phone is in: its code, from the backend.
+  async function openInvite (mesh: AIMesh, name: string) {
+    if (busy) return
+    setError(null)
+    setNotice(null)
+    setBusy('invite')
+    try {
+      const reply: AIRpcReply = await call(RPC_AI_INVITE, { id: mesh.id })
+      if (reply?.ok) showInvite(name, reply.invite)
+      // Not in it any more: the next read takes it off the page.
+      else if (!/NOT_FOUND$/.test(String(reply?.code))) setError(describeAIError(reply?.code))
+      else await refresh()
+    } catch {
+      setError(describeAIError(''))
+    } finally {
+      if (mountedRef.current) setBusy(null)
+    }
+  }
+
+  // Only a well formed code shows, as the QR code and the text under it.
+  function showInvite (name: string, code: unknown) {
+    const parsed = parseAIMeshCode(code) as { kind: string, code?: string }
+    if (parsed.kind !== 'code' || !parsed.code) {
+      setError(describeAIError(''))
+      return
+    }
+    setInviteCopied(false)
+    setInvite({ name, code: parsed.code })
+  }
+
+  // The code goes with the sheet.
+  function closeInvite () {
+    setInvite(null)
+    setInviteCopied(false)
+  }
+
+  function copyInvite () {
+    if (!invite) return
+    Clipboard.setString(invite.code)
+    tapFeedback()
+    setInviteCopied(true)
+  }
+
+  // The code alone, so that pasting it on the other device joins.
+  function shareInvite () {
+    if (!invite) return
+    shareLink({ message: invite.code, plain: true }).catch(() => {})
   }
 
   // A model is big: on mobile data it asks first. One on the list goes by
@@ -582,7 +674,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
   function confirmForget (mesh: AILeftMesh) {
     Alert.alert(
       t('Forget this mesh?'),
-      t('To join it again, you will need a code from PeerSky Desktop.'),
+      t('To join it again, you will need a code from one of its devices.'),
       [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Forget'), style: 'destructive', onPress: () => { void forget(mesh) } }
@@ -694,7 +786,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
             <View style={styles.joinBlock}>
               <SettingCopy
                 title={meshes.length === 0 ? t('Join your mesh') : t('Join another mesh')}
-                description={t('On PeerSky Desktop, open Settings > AI / LLMs, create a mesh and choose Add a device. Then scan its code here, or copy it and paste it.')}
+                description={t('On a device already in your mesh, open its AI settings and choose Add a device. Then scan its code here, or copy it and paste it.')}
               />
               <View style={styles.buttonRow}>
                 <Pressable
@@ -763,13 +855,53 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
               {busy === 'join' && <ActivityIndicator style={styles.joining} />}
             </View>
           )}
-          {/* Each mesh: its name on this phone, its devices, and Leave. */}
+          {/* A mesh made here, for a phone with no desktop too: other phones
+              join it as they join a desktop's. */}
+          {(meshes.length === 0 || createOpen) && (
+            <View style={[styles.joinBlock, meshes.length === 0 || joinOpen ? [styles.meshBlock, isDark ? darkStyles.rowDivider : null] : null]}>
+              <SettingCopy
+                title={meshes.length === 0 ? t('Create a mesh') : t('Create another mesh')}
+                description={t('Start a new mesh here, then add your other phones and computers to it.')}
+              />
+              <TextInput
+                accessibilityLabel={t('Name of the new mesh')}
+                autoCorrect={false}
+                maxLength={AI_MESH_NAME_MAX}
+                placeholder={t('Name, like {name}', { name: aiDefaultMeshName(meshes) })}
+                placeholderTextColor={isDark ? BROWSER_PALETTES.dark.mutedText : '#8a93a6'}
+                returnKeyType='done'
+                style={[styles.nameInput, styles.newMeshName, isDark ? [darkStyles.text, darkStyles.secondaryButton] : null]}
+                value={newMeshName}
+                onChangeText={setNewMeshName}
+                onSubmitEditing={() => void createMesh()}
+              />
+              <View style={styles.buttonRow}>
+                <Pressable
+                  accessibilityRole='button'
+                  disabled={busy !== null}
+                  style={({ pressed }) => [styles.primaryButton, busy ? styles.disabled : null, pressed ? styles.pressed : null]}
+                  onPress={() => void createMesh()}
+                >
+                  <PlusIcon width={18} height={18} color='#ffffff' />
+                  <Text style={styles.primaryButtonText}>{t('Create')}</Text>
+                </Pressable>
+              </View>
+              {meshes.length > 0 && (
+                <Pressable accessibilityRole='button' hitSlop={8} onPress={() => { setCreateOpen(false); setNewMeshName('') }}>
+                  <Text style={[styles.textButtonLabel, isDark ? darkStyles.muted : null]}>{t('Cancel')}</Text>
+                </Pressable>
+              )}
+              {busy === 'create' && <ActivityIndicator style={styles.joining} />}
+            </View>
+          )}
+          {/* Each mesh: its name on this phone, its devices, Add a device and
+              Leave. */}
           {meshes.map((mesh, meshIndex) => {
             const meshDevices = aiMeshDevices(devices, mesh.id) as AIDevice[]
             const view = listView(mesh.id, meshDevices, aiDeviceLabel)
             const editing = renaming?.id === mesh.id
             return (
-              <View key={mesh.id} style={meshIndex > 0 || joinOpen ? [styles.meshBlock, isDark ? darkStyles.rowDivider : null] : null}>
+              <View key={mesh.id} style={meshIndex > 0 || joinOpen || createOpen ? [styles.meshBlock, isDark ? darkStyles.rowDivider : null] : null}>
                 <View style={styles.meshHeader}>
                   {editing
                     ? (
@@ -813,7 +945,7 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                     <AIRow
                       icon={DisplayIcon}
                       title={t('No other device yet')}
-                      description={t('Open PeerSky on your desktop with the AI mesh turned on.')}
+                      description={t('Open PeerSky on your other devices with AI turned on, or add one with Add a device.')}
                     />
                     )
                   : (
@@ -824,12 +956,21 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
                         icon: device.phone ? PhoneIcon : DisplayIcon,
                         title: aiDeviceLabel(device),
                         description: describeAIDeviceConnection(device, { wifi: onWifi }),
-                        detail: [device.peerLlm ? 'peer-llm' : '', device.phone || device.offline ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined,
+                        // A phone with no model says nothing of models: most have none.
+                        detail: [device.peerLlm ? 'peer-llm' : '', device.offline || (device.phone && device.models.length === 0) ? '' : describeAIDeviceModels(device), describeAIDeviceMark(device)].filter(Boolean).join(t(', ')) || undefined,
                         forget: device.offline === true
                       }))}
                       {listMore(mesh.id, view)}
                     </>
                     )}
+                <AIRow
+                  accent
+                  divider
+                  busy={busy === 'invite'}
+                  icon={PlusIcon}
+                  title={t('Add a device')}
+                  onPress={busy ? undefined : () => { void openInvite(mesh, aiMeshName(mesh, meshIndex, meshes.length)) }}
+                />
                 <AIRow
                   danger
                   divider
@@ -858,6 +999,15 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
               icon={QrScanIcon}
               title={t('Join another mesh')}
               onPress={() => { setError(null); setJoinOpen(true) }}
+            />
+          )}
+          {meshes.length > 0 && !createOpen && (
+            <AIRow
+              accent
+              divider
+              icon={PlusIcon}
+              title={t('Create another mesh')}
+              onPress={() => { setError(null); setCreateOpen(true) }}
             />
           )}
         </SettingsSection>
@@ -1078,7 +1228,85 @@ export function AISettings ({ aiRevision = 0, onAISwitched, onCallRpc, onOpenUrl
           </View>
         </SafeAreaProvider>
       </Modal>
+
+      <AddDeviceSheet invite={invite} copied={inviteCopied} onCopy={copyInvite} onShare={shareInvite} onClose={closeInvite} />
     </View>
+  )
+}
+
+// Add a device: a mesh's code as a QR code to scan, and as text to copy or
+// share, as PeerSky Desktop shows it.
+function AddDeviceSheet ({
+  invite,
+  copied,
+  onCopy,
+  onShare,
+  onClose
+}: {
+  invite: { name: string, code: string } | null
+  copied: boolean
+  onCopy: () => void
+  onShare: () => void
+  onClose: () => void
+}) {
+  const isDark = useSettingsDarkMode()
+
+  return (
+    <Modal
+      animationType='slide'
+      presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
+      supportedOrientations={MODAL_ORIENTATIONS}
+      visible={invite !== null}
+      onRequestClose={onClose}
+    >
+      <SafeAreaView
+        edges={Platform.OS === 'ios' ? ['left', 'right', 'bottom'] : ['top', 'left', 'right', 'bottom']}
+        style={[styles.sheet, isDark ? darkStyles.page : null]}
+      >
+        <View style={[styles.sheetHeader, isDark ? darkStyles.sheetHeader : null]}>
+          <Text style={[styles.sheetTitle, isDark ? darkStyles.text : null]}>{t('Add a device')}</Text>
+          <Pressable accessibilityRole='button' hitSlop={10} onPress={onClose}>
+            <Text style={styles.textButtonLabel}>{t('Close')}</Text>
+          </Pressable>
+        </View>
+        {invite && (
+          <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps='handled'>
+            <Text numberOfLines={1} style={[styles.sheetMesh, isDark ? darkStyles.text : null]}>{invite.name}</Text>
+            <Text style={[styles.sheetText, isDark ? darkStyles.muted : null]}>
+              {t('On the other device, turn on AI and join a mesh: scan this code, or copy it and paste it there.')}
+            </Text>
+            <QrCodeView value={invite.code} size={220} />
+            <Text
+              accessibilityLabel={t('Code')}
+              selectable
+              style={[styles.pastedCode, isDark ? [darkStyles.text, darkStyles.secondaryButton] : null]}
+            >
+              {invite.code}
+            </Text>
+            <View style={styles.buttonRow}>
+              <Pressable
+                accessibilityRole='button'
+                style={({ pressed }) => [styles.primaryButton, pressed ? styles.pressed : null]}
+                onPress={onCopy}
+              >
+                <CopyIcon width={18} height={18} color='#ffffff' />
+                <Text style={styles.primaryButtonText}>{copied ? t('Code copied') : t('Copy code')}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole='button'
+                style={({ pressed }) => [styles.secondaryButton, isDark ? darkStyles.secondaryButton : null, pressed ? styles.pressed : null]}
+                onPress={onShare}
+              >
+                <Text style={[styles.secondaryButtonText, isDark ? darkStyles.text : null]}>{t('Share')}</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.sheetText, styles.sheetWarning, isDark ? darkStyles.sheetWarning : null]}>
+              {t('Anyone with this code can join your mesh. Share it only with your own devices.')}
+            </Text>
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    </Modal>
   )
 }
 
@@ -1195,6 +1423,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     paddingHorizontal: 10,
     paddingVertical: 6
+  },
+  newMeshName: {
+    flex: 0,
+    minHeight: 44,
+    paddingVertical: 10
   },
   textButtonLabel: {
     color: ACCENT,
@@ -1456,6 +1689,45 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     flex: 1
   },
+  sheet: {
+    backgroundColor: '#f5f8fc',
+    flex: 1
+  },
+  sheetHeader: {
+    alignItems: 'center',
+    borderBottomColor: '#e1e7f0',
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16
+  },
+  sheetTitle: {
+    color: '#1f2a44',
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '800'
+  },
+  sheetContent: {
+    gap: 14,
+    paddingBottom: 40,
+    paddingHorizontal: 20,
+    paddingTop: 18
+  },
+  sheetMesh: {
+    color: '#1f2a44',
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center'
+  },
+  sheetText: {
+    color: '#687086',
+    fontSize: 14,
+    lineHeight: 20
+  },
+  sheetWarning: {
+    color: '#9a5b00'
+  },
   scannerOverlay: {
     alignItems: 'center',
     flex: 1,
@@ -1505,6 +1777,13 @@ const darkStyles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: BROWSER_PALETTES.dark.surface,
     borderColor: BROWSER_PALETTES.dark.border
+  },
+  sheetHeader: {
+    borderBottomColor: BROWSER_PALETTES.dark.border
+  },
+  // The light amber, as P2P Data's warnings have it on the dark page.
+  sheetWarning: {
+    color: '#e0b030'
   },
   search: {
     backgroundColor: BROWSER_PALETTES.dark.button,

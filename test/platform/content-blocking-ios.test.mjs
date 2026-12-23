@@ -163,6 +163,8 @@ describe('iOS content blocking', () => {
       'PeerSkyContentBlocker.h',
       'PeerSkyContentBlocker.m',
       'BrowserContentBlockingModule.m',
+      'PeerSkyWalletPass.h',
+      'PeerSkyWalletPass.m',
       'PeerSkyWebViewManager.m'
     ])
 

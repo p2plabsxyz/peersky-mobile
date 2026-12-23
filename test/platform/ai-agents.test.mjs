@@ -255,6 +255,13 @@ describe('the notes about the model, and why something was refused', () => {
     assert.equal(describeAgentError('ERR_AI_DISABLED'), 'Turn on AI in Settings first.')
   })
 
+  // The note stayed on "Only a small model is available" once a run went
+  // to the desktop's big model: it follows the model each run really uses.
+  test('follows the model a run is on', async () => {
+    const chat = await read('app/ai/AgentChat.tsx')
+    assert.match(chat, /const ran = view\.model\n\s+if \(ran\?\.name\) setPick\(\(shown\) => shown\?\.ok && shown\.name === ran\.name && shown\.weak === ran\.weak && shown\.local === ran\.local \? shown : \{ ok: true, name: ran\.name, weak: ran\.weak === true, local: ran\.local === true \}\)/)
+  })
+
   test('says which field of an agent is wrong, and what is wrong with an invite', () => {
     assert.equal(describeAgentSaveError({ code: 'ERR_BAD_AGENT', field: 'name', reason: 'missing' }), 'Give the agent a name.')
     assert.equal(describeAgentSaveError({ code: 'ERR_BAD_AGENT', field: 'name', reason: 'too-long' }), 'That name is too long.')
@@ -400,7 +407,7 @@ describe('the agent\'s chat screen', () => {
     assert.match(list, /onBlur=\{\(\) => setSearchFocused\(false\)\}/)
     assert.match(list, /onFocus=\{\(\) => setSearchFocused\(true\)\}/)
     // The sheet rides above the keyboard.
-    assert.match(list, /<KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style=\{styles\.sheetRoot\}>/)
+    assert.match(list, /<KeyboardRoom accessibilityViewIsModal style=\{styles\.sheetRoot\}>/)
   })
 
   test('the list of an agent chat follows the way the plain chat does, and rests', async () => {
@@ -510,15 +517,16 @@ describe('the agent\'s chat screen', () => {
     // One control for both, which waits while an answer comes.
     assert.match(actions, /accessibilityState=\{\{ disabled: busy \}\}\n\s+disabled=\{busy\}/)
     assert.match(actions, /export function EditingBar \(\{ colors, text, onCancel \}/)
-    assert.match(screen, /\{item\.content !== '' && <MessageActions busy=\{answering\} colors=\{colors\} text=\{item\.content\} onEdit=\{\(\) => rowActionsRef\.current\.startEdit\(item\.id\)\} \/>\}/)
+    assert.match(screen, /\{item\.content !== '' && \(\n\s+<MessageActions\n\s+busy=\{answering\}\n\s+colors=\{colors\}\n\s+text=\{item\.content\}\n(?:\s+[a-zA-Z]+=\{[^\n]+\}\n)*\s+onEdit=\{\(\) => rowActionsRef\.current\.startEdit\(item\.id\)\}\n\s+\/>/)
     assert.match(chat, /<QuestionRow at=\{item\.at\} busy=\{running\} chatId=\{chatId\} colors=\{colors\} content=\{item\.content\} onEdit=\{editFromRow\} \/>/)
     assert.match(chat, /<MessageActions busy=\{busy\} colors=\{colors\} text=\{content\} onEdit=\{\(\) => onEdit\(at\)\} \/>/)
     // Try again waits while a message is edited, so the one edited stays there.
     assert.match(screen, /busy=\{answering \|\| editing !== null\}/)
     assert.match(chat, /const busy = running \|\| editing !== null/)
     // AI Chat's own: the edited question takes its place with the files it
-    // had, and what it replaces leaves memory, as with Try again.
-    assert.match(screen, /forgetFrom\(index\)\n\s+const \{ ask: _ask, \.\.\.kept \} = asked/)
+    // had, and what it replaces leaves memory, as with Try again, and stays
+    // as a version (question-versions.mjs).
+    assert.match(screen, /forgetFrom\(index\)\n\s+const \{ ask: _ask, \.\.\.kept \} = edited\[index\]/)
     assert.match(screen, /forgetFrom\(index - 1\)\n\s+const history = messagesRef\.current\.slice\(0, index\)/)
     assert.match(screen, /void ask\(history, answer\.id, selectedModel\?\.id, webSearch, files\)\n\s+return true/)
     assert.match(screen, /if \(editingRef\.current\) \{\n\s+if \(sendEdit\(editingRef\.current\.id, question\)\) endEdit\(\)/)

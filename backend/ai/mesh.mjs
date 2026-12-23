@@ -37,14 +37,14 @@ import { catalogModel } from './phone-models.mjs'
 import { AI_MESH_FOLDER, createSealedMeshStorage } from './storage.mjs'
 import { isVoicePack, VoiceStore } from './voice.mjs'
 
-// The phone's part in an AI mesh (README.md here). It joins a mesh with the
-// code a desktop shows and sends chats to the devices in it. With a model
-// downloaded it runs that model itself (engine.mjs, llama.rn in the app), for
-// its own chats and, while the person lets it, for their other devices. It
-// runs only while AI is on: the Mesh starts with the first AI request after
-// that, and closes when AI is turned off or the backend closes its
-// networking. A while after the app leaves the screen it goes off the
-// network, and back on when the app returns.
+// The phone's part in an AI mesh (README.md here). It makes a mesh, or joins
+// one with the code another device shows, and sends chats to the devices in
+// it. With a model downloaded it runs that model itself (engine.mjs, llama.rn
+// in the app), for its own chats and, while the person lets it, for their
+// other devices. It runs only while AI is on: the Mesh starts with the first
+// AI request after that, and closes when AI is turned off or the backend
+// closes its networking. A while after the app leaves the screen it goes off
+// the network, and back on when the app returns.
 
 const APP = 'peersky-mobile'
 const DEFAULT_NAME = 'Phone'
@@ -61,10 +61,16 @@ export const BACKGROUND_GRACE_MS = 10 * 1000
 // PeerSky left the screen and came back, the computer stayed offline here
 // for minutes after it was awake.
 export const LOOK_AGAIN_MS = Object.freeze([15 * 1000, 30 * 1000, 60 * 1000, 120 * 1000])
+// After Add a device showed a mesh's code, the phone looks for the device
+// that takes it this long. Behind a second router the phone can reach that
+// device but not be reached, and the Mesh looks only in the first 15 seconds
+// after it made the mesh, then every 10 minutes.
+export const NEW_DEVICE_MS = 5 * 60 * 1000
 const GC_EVERY_MS = 15 * 1000
 // Finished replies kept for a read sent again, the newest first.
 const KEEP_DONE_STREAMS = 16
 const CHANGE_DELAY_MS = 500
+const MEASURE_CHECKS = 60
 // A hello carries a proof for at most 16 meshes (the SDK's maxTokens), so a
 // phone in more would quietly fail to reach some devices.
 export const MAX_MESHES = 16
@@ -172,6 +178,7 @@ export function createAIMeshClient (options = {}) {
   const maxMeshes = options.maxMeshes ?? MAX_MESHES
   const backgroundGraceMs = options.backgroundGraceMs ?? BACKGROUND_GRACE_MS
   const lookAgainMs = Array.isArray(options.lookAgainMs) && options.lookAgainMs.length > 0 ? options.lookAgainMs : LOOK_AGAIN_MS
+  const newDeviceMs = options.newDeviceMs ?? NEW_DEVICE_MS
   // For tests: how long a reply waits while every device that can run it is
   // short of memory (the SDK's limits.memoryWait), else the SDK's minute.
   const memoryWaitMs = Number.isSafeInteger(options.memoryWaitMs) && options.memoryWaitMs > 0 ? options.memoryWaitMs : null
@@ -213,6 +220,7 @@ export function createAIMeshClient (options = {}) {
   let gcTimer = null
   let changeTimer = null
   let told = ''
+  let measureChecks = 0
   // The app behind another one, as it last said, and whether it has been
   // long enough for the mesh to be off the network.
   let background = false
@@ -221,6 +229,8 @@ export function createAIMeshClient (options = {}) {
   const seen = new Set()
   let lookTimer = null
   let looks = 0
+  // Until when a new device is looked for (expectDevice).
+  let expectedUntil = 0
   let offline = false
   let backgroundTimer = null
   // Network changes one after another, each to what is wanted when it runs.
@@ -372,6 +382,7 @@ export function createAIMeshClient (options = {}) {
     stopCollecting()
     stopLooking()
     seen.clear()
+    expectedUntil = 0
     const closing = mesh
     const closingLan = meshLan
     const closingEngine = engine
@@ -938,6 +949,29 @@ export function createAIMeshClient (options = {}) {
     return { id: joined.id, name: joined.name }
   }
 
+  // A new mesh made here, under the name the person gave it. Its code comes
+  // back for Add a device, which the app shows at once, as the desktop does.
+  // As invite, not code, which a failed reply uses for its error.
+  async function createMesh (payload) {
+    const running = await ensureMesh()
+    if (running.meshes().length >= maxMeshes) throw aiError('ERR_TOO_MANY_MESHES', 'This phone is in as many meshes as it can be')
+    const made = await running.create(typeof payload.name === 'string' ? payload.name : '')
+    expectDevice()
+    changed()
+    return { id: made.id, name: made.name, invite: made.code }
+  }
+
+  // The code of a mesh this phone is in, for Add a device. Whoever has it can
+  // join, so only the app gets it, and never a log.
+  async function inviteMesh (payload) {
+    const running = await ensureMesh()
+    const id = payload.id
+    if (typeof id !== 'string' || !MESH_ID.test(id)) throw aiError('ERR_BAD_REQUEST', 'Not a mesh')
+    if (!running.meshes().some((joined) => joined.id === id)) throw aiError('ERR_NOT_FOUND', 'This phone is not in that mesh')
+    expectDevice()
+    return { invite: running.invite(id) }
+  }
+
   async function leaveMesh (payload) {
     const running = await ensureMesh()
     const id = payload.id
@@ -953,6 +987,7 @@ export function createAIMeshClient (options = {}) {
     // Its devices are no longer looked for.
     stopLooking()
     seen.clear()
+    expectedUntil = 0
     changed()
     return {}
   }
@@ -991,9 +1026,11 @@ export function createAIMeshClient (options = {}) {
     }
     check()
     // The pages of the links in the question, which the app read first
-    // (op 'read'): answered from them, with no search, and they are its
-    // sources. They must still fit in one request, and the
-    // model is planned for the chat with them.
+    // (op 'read'): its sources, with a web search too when it asks for what
+    // they cannot hold (search.mjs). They must still fit in one request,
+    // and the model is planned for the chat with them.
+    const linked = pictures ? { pages: [] } : (await import('./links.mjs')).cleanLinkPages(payload.pages, payload.unread)
+    const searching = payload.search === true || payload.autoSearch === true
     // What stays on the person's own devices, whatever "Use public devices
     // when mine can't" says: a chat with a picture, and one the app marks
     // private, as it does for a question with files or with lines from
@@ -1001,10 +1038,9 @@ export function createAIMeshClient (options = {}) {
     // plans and runs it on their devices alone (the SDK's public: false).
     // The app can only ask for this, never ask to be let out of it.
     const own = pictures || payload.private === true
-    const linked = pictures ? { pages: [] } : (await import('./links.mjs')).cleanLinkPages(payload.pages, payload.unread)
     if (linked.pages.length > 0) {
-      const { withLinkPages } = await import('./links.mjs')
-      linked.messages = withLinkPages(messages, linked, { maxChars: linkRoom(messages) })
+      const { withLinkedPages } = await import('./sources.mjs')
+      linked.messages = withLinkedPages(messages, linked, { maxChars: linkRoom(messages) })
       if (b4a.byteLength(JSON.stringify(linked.messages)) > MAX_CHAT_BYTES - REQUEST_ROOM) throw aiError('ERR_TOO_LARGE', 'This chat is too long')
     }
     const plan = await planChat(running, ref, linked.messages || messages, auto, own)
@@ -1044,14 +1080,15 @@ export function createAIMeshClient (options = {}) {
     let nearby = null
     if (pictures) {
       pump(running, stream, noted(request, note))
-    } else if (linked.pages.length > 0) {
-      stream.setSearch({ step: 'done', searched: false, reason: null, queries: [], sources: linked.pages.map((p) => ({ n: p.n, title: p.title || p.url, url: p.url })) })
-      pump(running, stream, noted({ ...request, body: { ...request.body, messages: linked.messages } }, note))
-    } else if (payload.search === true || payload.autoSearch === true) {
+    } else if (linked.pages.length > 0 || searching) {
       const web = await import('./search.mjs')
-      nearby = web.nearbyAsk(messages)
+      // What the person told AI Chat of themselves before, from memory: a
+      // place there counts for "near me" when the chat names none.
+      nearby = web.nearbyAsk(messages, { said: payload.said })
       const said = nearby ? [note, web.nearbyNote(nearby.place)].filter(Boolean).join(' ') : note
-      if (payload.search === true) {
+      if (linked.pages.length > 0) {
+        searchFirst(running, stream, request, locale, { linked, maxChars: linkRoom(messages), note: said, nearby, small: await smallModelFor(plan.model) })
+      } else if (payload.search === true) {
         stream.setSearch({ step: 'queries' })
         // A small model knows too little to say no search would help.
         searchFirst(running, stream, request, locale, { about, note: said, nearby, small: await smallModelFor(plan.model) })
@@ -1084,10 +1121,11 @@ export function createAIMeshClient (options = {}) {
   // search; P2PMD and window.llm never do, so no page can make the phone
   // open web pages. The queries and the page requests are all that leave:
   // the question and the answer stay with the person's own model.
-  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true, nearby = null } = {}) {
+  async function searchFirst (running, stream, request, locale, { strict = false, about = '', note = '', small = false, decides = true, nearby = null, linked = null, maxChars } = {}) {
     let result
     // Deciding whether to search shows nothing: only a search that begins.
-    let began = !strict
+    // Nor does it for linked pages, which are the sources either way.
+    let began = !strict && !linked
     // The search's own question to the model ended on devices short of
     // memory: the answer would wait on them all over again.
     let short = null
@@ -1113,6 +1151,8 @@ export function createAIMeshClient (options = {}) {
         decides,
         about,
         nearby,
+        linked,
+        maxChars,
         onStep: (step) => {
           if (!began && step.step !== 'searching') return
           began = true
@@ -1130,7 +1170,7 @@ export function createAIMeshClient (options = {}) {
     }
     // where: the search was for places around the person, who has not said
     // where they are: AI Chat asks for their city or area under the answer.
-    if (began) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources, ...(nearby && !nearby.place && result.searched === true && { where: true }) })
+    if (began || linked) stream.setSearch({ step: 'done', searched: result.searched === true, reason: typeof result.reason === 'string' ? result.reason : null, queries: result.queries, sources: result.sources, ...(nearby && !nearby.place && result.searched === true && { where: true }) })
     // Not searched with the globe off, though the answer may be out of date
     // without the web: the app says so under it, and leaves the globe off.
     else if (result.stale === true) stream.setSearch({ step: 'done', searched: false, stale: true, reason: null, queries: [], sources: [] })
@@ -1300,6 +1340,11 @@ export function createAIMeshClient (options = {}) {
     changeTimer = setTimeout(() => {
       changeTimer = null
       const state = snapshot()
+      // A device is planned on only once its round trip is known, which no
+      // event says: looked at again until it is, for as long as an advert
+      // takes to come again.
+      measureChecks = unmeasured() ? measureChecks + 1 : 0
+      if (measureChecks > 0 && measureChecks <= MEASURE_CHECKS) changed()
       if (state === told) return
       told = state
       try {
@@ -1309,6 +1354,10 @@ export function createAIMeshClient (options = {}) {
       }
     }, changeDelayMs)
     changeTimer.unref?.()
+  }
+
+  function unmeasured () {
+    return !!mesh && mesh.peers().some((peer) => peer.fresh && peer.models.length > 0 && !Number.isFinite(peer.rtt))
   }
 
   function snapshot () {
@@ -1324,7 +1373,7 @@ export function createAIMeshClient (options = {}) {
     ]
     // A device whose advert went stale drops out of the models too.
     const peers = mesh.peers()
-      .map((peer) => [peer.id, peer.name, peer.lan, peer.fresh, !!peer.roles?.delegate, peer.models.map((model) => model.id)])
+      .map((peer) => [peer.id, peer.name, peer.lan, peer.fresh, Number.isFinite(peer.rtt), !!peer.roles?.delegate, peer.models.map((model) => model.id)])
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     const left = typeof mesh.leftMeshes === 'function' ? mesh.leftMeshes().map((gone) => [gone.id, gone.name]) : []
     return JSON.stringify([enabled, true, mesh.name, mesh.meshes().map((joined) => [joined.id, joined.name]), peers, local, left])
@@ -1332,8 +1381,9 @@ export function createAIMeshClient (options = {}) {
 
   // A device that was here and is gone is looked for again, while PeerSky is
   // in front and on the network: after 15 seconds, then less and less often,
-  // until it is back. Nothing is looked for while every device seen is here,
-  // or before any was seen: joining does its own looking.
+  // until it is back. So is a new device, every 15 seconds for a while after
+  // its code was shown. Nothing is looked for otherwise: joining does its own
+  // looking.
   function lookAgain () {
     const running = mesh
     if (!running) return
@@ -1346,12 +1396,13 @@ export function createAIMeshClient (options = {}) {
     for (const id of here) seen.add(id)
     let missing = false
     for (const id of seen) if (!here.has(id)) missing = true
-    if (!missing) {
+    const expected = now() < expectedUntil
+    if (!missing && !expected) {
       stopLooking()
       return
     }
     if (lookTimer || background || offline) return
-    const wait = lookAgainMs[Math.min(looks, lookAgainMs.length - 1)]
+    const wait = lookAgainMs[expected ? 0 : Math.min(looks, lookAgainMs.length - 1)]
     lookTimer = setTimeout(() => {
       lookTimer = null
       if (mesh !== running || background || offline) return
@@ -1359,6 +1410,13 @@ export function createAIMeshClient (options = {}) {
       followNetwork().catch(() => {}).then(lookAgain)
     }, wait)
     lookTimer.unref?.()
+  }
+
+  // A mesh's code is on the screen: a device may take it any moment.
+  function expectDevice () {
+    expectedUntil = now() + newDeviceMs
+    stopLooking()
+    lookAgain()
   }
 
   function stopLooking () {
@@ -1401,6 +1459,8 @@ export function createAIMeshClient (options = {}) {
     status: reply(status),
     enable: reply(enable),
     join: reply(joinMesh),
+    create: reply(createMesh),
+    invite: reply(inviteMesh),
     leave: reply(leaveMesh),
     chatStart: reply(chatStart),
     chatRead: reply(chatRead),
@@ -1665,6 +1725,8 @@ function aiMesh () {
 export const getAIMeshStatus = (payload) => aiMesh().status(payload)
 export const enableAIMesh = (payload) => aiMesh().enable(payload)
 export const joinAIMesh = (payload) => aiMesh().join(payload)
+export const createAIMesh = (payload) => aiMesh().create(payload)
+export const inviteAIMesh = (payload) => aiMesh().invite(payload)
 export const leaveAIMesh = (payload) => aiMesh().leave(payload)
 export const startAIChat = (payload) => aiMesh().chatStart(payload)
 export const readAIChat = (payload) => aiMesh().chatRead(payload)

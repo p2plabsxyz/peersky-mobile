@@ -139,6 +139,39 @@ test('PeerChat streams encrypted files through a room-specific drive and decrypt
   }, { runtime, storagePath: root })
   assert.equal(wrongRoom.ok, false)
   assert.match(wrongRoom.error, /decryption failed/)
+  // It is there and cannot be read: the app says so, and does not ask again.
+  assert.equal(wrongRoom.unreadable, true)
+  assert.equal(wrongRoom.waiting, undefined)
+})
+
+// A picture whose data had not come in yet showed as a file that could not be
+// opened. Now the app is told it is still coming, and asks again.
+test('an attachment not here yet, or with no one online who has it, is waited for', async () => {
+  const open = (drive) => openPeerChatAttachment({
+    roomKey: ROOM_KEY,
+    url: `hyper://${DRIVE_ID}/2-abc.bin`,
+    fileName: 'photo.jpg',
+    fileSize: 1400,
+    encrypted: true
+  }, { runtime: { getDrive: async () => drive } })
+
+  const missing = await open({ async entry () { return null } })
+  assert.equal(missing.ok, false)
+  assert.equal(missing.waiting, true)
+  assert.equal(missing.unreadable, undefined)
+
+  const offline = await open({
+    async entry () {
+      throw Object.assign(new Error('REQUEST_TIMEOUT: Request timed out'), { code: 'REQUEST_TIMEOUT' })
+    }
+  })
+  assert.equal(offline.ok, false)
+  assert.equal(offline.waiting, true)
+
+  // A size no sealing could produce is a file that cannot be read.
+  const damaged = await open({ async entry () { return { value: { blob: { byteLength: 1437 } } } } })
+  assert.equal(damaged.unreadable, true)
+  assert.equal(damaged.waiting, undefined)
 })
 
 // Sending a 142 MB video failed with "BAD_ARGUMENT: Appended block exceeds the
@@ -571,6 +604,9 @@ test('a single-sealed attachment too big for a phone is refused with a reason', 
 
   assert.equal(refused.ok, false)
   assert.match(refused.error, /sent in one piece.*100 MB/)
+  // Neither waited for nor unreadable: this phone cannot, and says why.
+  assert.equal(refused.waiting, undefined)
+  assert.equal(refused.unreadable, undefined)
 })
 
 // The frame size is in the file's own header, which has not been read yet, so

@@ -236,6 +236,12 @@ another app (`clearChatFileCopies` in `app/peerchat/media-save.ts`). On iOS a
 file is handed to another app under its own name, from a copy in
 `peersky-open`: the picker's and the chat's copies are named by a number.
 
+The check decodes every picked file, pictures or not. On Android a load that
+failed was run again when the network came back, and its second answer closed
+the app. `patches/expo-image-loader+55.0.1.patch` is Expo's later fix, and
+`expo.autolinking.android.buildFromSource` in `package.json` builds the loader
+from that source instead of its prebuilt copy.
+
 ## Room-key security
 
 The room key is both an invitation and, in a room made before 0.1.2, the secret

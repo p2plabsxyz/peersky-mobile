@@ -2119,7 +2119,7 @@ describe('AI Chat\'s past chats', () => {
     assert.match(chat, /const list = await getAIChatHistory\(\)\.list\(query\)\n[^\n]*\n\s+if \(mountedRef\.current && historyQueryRef\.current === query\) setHistory\(list \|\| \[\]\)/)
     // The box stays while a search found nothing, and the sheet rides above the keyboard.
     assert.match(chat, /isAIMemoryOn\(\) && history !== null && \(history\.length > 0 \|\| historyQuery !== ''\)/)
-    assert.match(chat, /<KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style=\{styles\.sheetRoot\}>/)
+    assert.match(chat, /<KeyboardRoom accessibilityViewIsModal style=\{styles\.sheetRoot\}>/)
   })
 
   test('a session is removed from memory alone, and only that app\'s', () => {

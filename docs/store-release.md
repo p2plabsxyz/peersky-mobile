@@ -88,6 +88,10 @@ release.
   what is sent there. Report, under each answer and beside what Local AI
   wrote in a P2PMD note (the robot in the note's toolbar), writes an email to
   us.
+- **Wallet.** The app links Apple's PassKit only to show the system's Add to
+  Wallet sheet for a pass a website sends (`PeerSkyWalletPass`). It has no Apple
+  Pay, which App Review looks for in an app with PassKit in it, so the review
+  notes say so.
 - **URLs.** Privacy policy: `PRIVACY.md` on GitHub. Support: the repository, or
   contact@p2plabs.xyz.
 

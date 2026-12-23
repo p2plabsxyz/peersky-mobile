@@ -204,7 +204,10 @@ class PeerSkyWebViewManager : RNCWebViewManager() {
       val incognito = privateWebViews.containsKey(wrapper.webView)
       // Read now: the profile is only reachable from the UI thread.
       val incognitoCookies = if (incognito) profileCookies(wrapper.webView) else null
-      confirmDownload(context, name, url, contentLength) {
+      val addToWallet = downloads.walletPassType(url, name, mimeType)?.let { type ->
+        { downloads.openWalletPass(url, userAgent, type, incognito, incognitoCookies) }
+      }
+      confirmDownload(context, name, url, contentLength, addToWallet) {
         downloads.queueDownload(
           url,
           userAgent,
@@ -239,12 +242,13 @@ class PeerSkyWebViewManager : RNCWebViewManager() {
   }
 
   // A page can start a download without a tap, so nothing is saved until the
-  // person says yes.
+  // person says yes. A pass, as a ticket is, can go to the wallet app instead.
   private fun confirmDownload(
     context: ThemedReactContext,
     name: String,
     url: String,
     contentLength: Long,
+    addToWallet: (() -> Unit)?,
     onConfirm: () -> Unit
   ) {
     val activity = context.currentActivity
@@ -254,12 +258,18 @@ class PeerSkyWebViewManager : RNCWebViewManager() {
       if (contentLength > 0) "$name, ${Formatter.formatShortFileSize(activity, contentLength)}" else name,
       host?.let { "from $it" }
     ).joinToString("\n")
-    AlertDialog.Builder(activity)
-      .setTitle("Download this file?")
+    val dialog = AlertDialog.Builder(activity)
       .setMessage(details)
       .setNegativeButton("Cancel", null)
-      .setPositiveButton("Download") { _, _ -> onConfirm() }
-      .show()
+    if (addToWallet == null) {
+      dialog.setTitle("Download this file?")
+        .setPositiveButton("Download") { _, _ -> onConfirm() }
+    } else {
+      dialog.setTitle("Add this pass to your wallet?")
+        .setNeutralButton("Download") { _, _ -> onConfirm() }
+        .setPositiveButton("Add to wallet") { _, _ -> addToWallet() }
+    }
+    dialog.show()
   }
 
   private fun handleLongPress(webView: WebView): Boolean {

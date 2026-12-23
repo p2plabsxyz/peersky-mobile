@@ -25,7 +25,7 @@ import { audioCtxFor, AUDIO_CTX_MARGIN_MS, createSpeechQueue, FINAL_OPTIONS, LIV
 import { callEnd, plainSaid } from '../../app/ai/voice/call-end.mjs'
 import { ORB_ACCENT, ORB_CORE, ORB_GLOW, ORB_GRADIENT, ORB_LEVEL_EASE, ORB_SCALE_LEVEL, grayscale, mix, orbLook } from '../../app/ai/voice/voice-orb.mjs'
 import { isSlowAnswer, SLOW_ANSWER_MS } from '../../app/ai/slow-note.mjs'
-import { AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
+import { AI_PRINCIPLES, AI_READ_FOR_MEANING, AI_VOICE, AI_VOICE_MAX_TOKENS, aiSystemText } from '../../app/ai/ai-chat.mjs'
 import { registerCatalogs, tIn } from '../../app/i18n/i18n.mjs'
 import { createRequire } from 'node:module'
 
@@ -410,8 +410,8 @@ describe('voice mode on a phone with little memory', () => {
     // PeerSky Desktop's words (voice-mode.js VOICE_ANSWERS): links are allowed.
     assert.match(AI_VOICE, /No lists, headings, tables or code\.$/)
     assert.doesNotMatch(AI_VOICE, /link/i)
-    assert.equal(aiSystemText({ voice: true }), AI_VOICE)
-    assert.equal(aiSystemText({ voice: true, ask: 'first', memory: 'x' }).split('\n\n')[0], AI_VOICE)
+    assert.equal(aiSystemText({ voice: true }), `${AI_PRINCIPLES}\n\n${AI_VOICE}`)
+    assert.ok(aiSystemText({ voice: true, ask: 'first', memory: 'x' }).startsWith(`${AI_READ_FOR_MEANING}\n\n${AI_VOICE}\n\n`))
     assert.doesNotMatch(aiSystemText({ ask: 'first' }), /talking with you out loud/)
     const chat = await read('app/ai/AIChatScreen.tsx')
     assert.match(chat, /const id = sendQuestion\(words\.slice\(0, AI_MAX_PROMPT_CHARS\), webSearch, \[\], \{\n\s+voice: true,/)

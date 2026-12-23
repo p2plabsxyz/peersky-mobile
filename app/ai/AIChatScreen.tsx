@@ -6,7 +6,6 @@ import {
   AppState,
   FlatList,
   Image,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -27,6 +26,7 @@ import {
 import { getLanguage, t } from '../i18n/i18n.mjs'
 import { isTablet } from '../tablet'
 import { useT } from '../i18n/useT'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { useOnboardingTarget } from '../onboarding/OnboardingArrows'
 import { usePhoneSideways } from '../use-keyboard-visible'
@@ -58,13 +58,14 @@ import {
   aiAboutMeAnswer,
   aiAnswerModelIsSmall,
   aiAnswerNote,
-  aiAnswerWords,
   aiChatStaysOwn,
+  aiExchanges,
   aiIconHosts,
   aiLinkLabel,
   aiLinksIn,
   aiNeedsDetails,
   aiPrivacyAnswer,
+  aiQuestionOf,
   aiReadPause,
   aiRetryWithoutMemory,
   aiStartTitle,
@@ -119,6 +120,7 @@ import { type Attachment, type AttachmentProblem, pickFiles, pickPictures } from
 import { type ChatFile, FilePreview, FileView, focusBack, type OpenedFile, type ShownFile, shownAttachment } from './AIFiles'
 import { type LinkPage, type LinkProblem, readLinkPages } from './links-read'
 import { aiPeerskyHelp } from './peersky-help.mjs'
+import { editQuestion, questionVersion, showVersion } from './question-versions.mjs'
 import { reportAIAnswer } from './report-send'
 import { type MadePicture, makePicture, newPictureId, pictureCopy, pictureShare, type PictureStep, savePicture, stopPicture } from './pictures'
 import { ToLatest, useListFollow } from './ListFollow'
@@ -452,8 +454,8 @@ export function AIChatScreen ({
   // answer is drawn again only when what it shows changed (AnswerBubble),
   // so the functions it was drawn with can be an earlier render's: they
   // call through here.
-  const rowActionsRef = useRef({ retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report })
-  rowActionsRef.current = { retry, startEdit, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report }
+  const rowActionsRef = useRef({ retry, startEdit, pickVersion, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report })
+  rowActionsRef.current = { retry, startEdit, pickVersion, toggleThinking, onOpenSettings, onOpenUrl, publishSite, report }
   const openUrlFromRow = useCallback((url: string) => rowActionsRef.current.onOpenUrl(url), [])
   const [clock, setClock] = useState(() => Date.now())
   const composerRef = useRef<TextInput>(null)
@@ -926,7 +928,8 @@ export function AIChatScreen ({
   // globe, as PeerSky Desktop does: never searched with the globe on, "find
   // a link to buy a notebook" got "I can't find it" in voice mode alone.
   async function ask (history: AIMessage[], answerId: string, model: string | undefined, search: boolean, files: Attachment[] = [], { voice = false } = {}) {
-    const question = history[history.length - 1]?.content || ''
+    // With any question before it that got no answer (aiQuestionOf).
+    const question = aiQuestionOf(history)
     const run: AnswerRun = { answerId, streamId: '', stopped: false, auto: !search && files.length === 0, question, reply: false, pictureJob: '', left: false }
     runRef.current = run
     askedAtRef.current.set(answerId, Date.now())
@@ -1110,6 +1113,10 @@ export function AIChatScreen ({
         if (alone) messages.push(turn)
         else messages[messages.length - 1] = turn
       }
+      // Where the person said they live, among what they told AI Chat
+      // before, counts for "near me" when the chat names no place.
+      const said = keep && (linked || (!withFiles && askMode !== 'first' && !fromMemory && !help)) ? await getAIMemory().saidLately() : []
+      if (run.stopped) return
       // own: the chat stays on the person's own devices, never the public
       // mesh (the backend's chatStart).
       const start = (system: string, own: boolean) => call(RPC_AI_CHAT_START, {
@@ -1121,15 +1128,17 @@ export function AIChatScreen ({
         // Pages are asked for in the language PeerSky shows. A question with
         // files is about them, and is never searched: search words written
         // from a file would take some of it to the search engine.
-        // The pages of its links: answered from them, with no search.
+        // The pages of its links: answered from them, and searched too when
+        // it asks for what they cannot hold ("where can I get this?").
         // A reply to AI Chat's own question ("at home, 20 minutes a day") is
         // a few words about the person: searched as it is, a small model
         // listed the pages found in place of the plan asked for. With the
         // globe on too it is searched only when it clearly needs the web,
         // as a place to go does.
         ...(linked
-          ? { pages: linked.pages, unread: linked.unread }
+          ? { pages: linked.pages, unread: linked.unread, locale: getLanguage() }
           : withFiles || askMode === 'first' || fromMemory || help ? {} : search && askMode !== 'answer' ? { search: true, locale: getLanguage() } : { autoSearch: true, locale: getLanguage() }),
+        ...(said.length > 0 ? { said } : {}),
         // One about the past is never searched, and still makes a picture
         // when it asks for one ("draw the lighthouse picture again").
         ...(fromMemory && !linked ? { make: true } : {}),
@@ -1525,15 +1534,9 @@ export function AIChatScreen ({
   // The exchanges from the message at `from` on leave memory: Try again or
   // an edit replaces them.
   function forgetFrom (from: number) {
-    const replaced = messagesRef.current.slice(Math.max(0, from))
-    // A picture made is in memory as its words (aiAnswerWords).
-    const words = replaced.flatMap((message, at) => {
-      const next = replaced[at + 1]
-      const answer = next ? aiAnswerWords(next) : ''
-      return message.role === 'user' && next?.role === 'assistant' && next.status === 'done' && answer.trim()
-        ? [{ role: 'user', content: message.content }, { role: 'assistant', content: answer }]
-        : []
-    })
+    const words = aiExchanges(messagesRef.current)
+      .filter((exchange: { at: number }) => exchange.at > from)
+      .flatMap(({ prompt, answer }: { prompt: string, answer: string }) => [{ role: 'user', content: prompt }, { role: 'assistant', content: answer }])
     if (words.length > 0) void getAIMemory().removeWords(chatIdRef.current, words)
   }
 
@@ -1583,16 +1586,17 @@ export function AIChatScreen ({
   }
 
   // The edited question asked from where it is, in place of it and all
-  // after it, which leave memory. Its files go with it, as with Try again.
+  // after it, which leave memory and stay with its words before as a
+  // version (question-versions.mjs). Its files go with it, as with Try again.
   function sendEdit (id: string, question: string) {
     if (runRef.current || models.length === 0) return false
     const index = messagesRef.current.findIndex((message) => message.id === id)
-    const asked = messagesRef.current[index]
     const files = filesRef.current.get(id) || []
-    if (asked?.role !== 'user' || (!question && files.length === 0)) return false
+    const edited = editQuestion(messagesRef.current, index, question) as AIMessage[] | null
+    if (!edited || (!question && files.length === 0)) return false
     forgetFrom(index)
-    const { ask: _ask, ...kept } = asked as AIMessage & { ask?: boolean }
-    const history = [...messagesRef.current.slice(0, index), { ...kept, content: question } as AIMessage]
+    const { ask: _ask, ...kept } = edited[index] as AIMessage & { ask?: boolean }
+    const history = [...edited.slice(0, index), kept]
     const answer = createAIAnswerMessage() as AIMessage
     updateMessages(() => [...history, answer])
     list.follow()
@@ -1600,6 +1604,23 @@ export function AIChatScreen ({
     saveChat()
     void ask(history, answer.id, selectedModel?.id, webSearch, files)
     return true
+  }
+
+  // Another version of an edited question, with what came after it: memory
+  // keeps the one on screen, and the chat is saved as it shows.
+  function pickVersion (id: string, step: -1 | 1) {
+    if (runRef.current || editingRef.current) return
+    const before = messagesRef.current
+    const index = before.findIndex((message) => message.id === id)
+    const next = showVersion(before, index, (before[index]?.version ?? 0) + step) as AIMessage[]
+    if (next === before) return
+    updateMessages(() => next)
+    if (isAIMemoryOn() && !isIncognitoChat(chatIdRef.current)) {
+      const after = (messages: AIMessage[]) => aiExchanges(messages).filter((exchange: { at: number }) => exchange.at > index)
+      const gone = after(before).flatMap(({ prompt, answer }: { prompt: string, answer: string }) => [{ role: 'user', content: prompt }, { role: 'assistant', content: answer }])
+      void getAIMemory().showWords(chatIdRef.current, gone, after(next))
+    }
+    saveChat()
   }
 
   // Edit is over, sent or not: the box gets back what it held.
@@ -1812,7 +1833,7 @@ export function AIChatScreen ({
       visible={historyVisible}
     >
       {/* The sheet rides above the keyboard, so the search box and what it finds stay in view. */}
-      <KeyboardAvoidingView accessibilityViewIsModal behavior='padding' style={styles.sheetRoot}>
+      <KeyboardRoom accessibilityViewIsModal style={styles.sheetRoot}>
         <Pressable
           accessibilityLabel={t('Close')}
           accessibilityRole='button'
@@ -1926,7 +1947,7 @@ export function AIChatScreen ({
                     )}
           </ScrollView>
         </SafeAreaView>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   )
 
@@ -2198,7 +2219,16 @@ export function AIChatScreen ({
                       <QuestionText id={item.id} text={item.content} colors={colors} />
                     </View>
                   )}
-                  {item.content !== '' && <MessageActions busy={answering} colors={colors} text={item.content} onEdit={() => rowActionsRef.current.startEdit(item.id)} />}
+                  {item.content !== '' && (
+                    <MessageActions
+                      busy={answering}
+                      colors={colors}
+                      text={item.content}
+                      version={questionVersion(item)}
+                      onVersion={editing ? undefined : (step) => rowActionsRef.current.pickVersion(item.id, step)}
+                      onEdit={() => rowActionsRef.current.startEdit(item.id)}
+                    />
+                  )}
                 </View>
                 )
               : (
@@ -2860,19 +2890,19 @@ function describeDownloadHere () {
 function describeEmptyState (availability: AIAvailability, status: AIStatus | null, picks = false) {
   // Models to download are listed right under: the text only says so.
   if (picks && (availability === 'no-mesh' || availability === 'no-models')) {
-    return { title: t('No models yet'), body: t('Download one here, or join the mesh your desktop made in Settings.') }
+    return { title: t('No models yet'), body: t('Download one here, or create or join a mesh in Settings.') }
   }
   switch (availability) {
     case 'off':
-      return { title: t('AI is off'), body: t('Turn it on in Settings, then download a model or join the mesh your desktop made.') }
+      return { title: t('AI is off'), body: t('Turn it on in Settings, then download a model, or create or join a mesh.') }
     case 'no-mesh':
       return { title: t('No models yet'), body: describeDownloadHere() }
     case 'waiting':
-      return { title: t('No other device yet'), body: t('Open PeerSky on your desktop with the AI mesh turned on.') }
+      return { title: t('No other device is online'), body: t('Open PeerSky on your other devices with AI turned on, or add one under Settings > Local AI.') }
     case 'not-lending':
       return {
         title: t('No device is lending its models'),
-        body: t('On PeerSky Desktop, turn on Lend this computer under Settings > AI / LLMs. A laptop may lend only while it is plugged in.')
+        body: t('Open PeerSky on the device with the model, and turn on lending in its AI settings. Some devices lend only while they charge.')
       }
     case 'never-used':
       return { title: describeAINeverUsed(status), body: '' }
@@ -2893,7 +2923,7 @@ function describeNotice (availability: AIAvailability, status: AIStatus | null) 
     case 'no-mesh':
       return t('No models yet')
     case 'waiting':
-      return t('No other device yet')
+      return t('No other device is online')
     case 'not-lending':
       return t('No device is lending its models')
     case 'never-used':

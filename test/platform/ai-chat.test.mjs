@@ -61,7 +61,12 @@ import {
   aiPrivacyAnswer,
   aiRetryWithoutMemory,
   aiPrivateMapLink,
-  aiVoiceActionAnswer
+  aiVoiceActionAnswer,
+  AI_PRINCIPLES,
+  AI_READ_FOR_MEANING,
+  aiExchanges,
+  aiQuestionOf,
+  AI_ANSWER_RULES
 } from '../../app/ai/ai-chat.mjs'
 import { splitThink } from '../../app/ai/thinking.mjs'
 import { citationParts, parseBlocks, parseInline, streamingMarkdown, tableColumnWidths } from '../../app/ai/markdown.mjs'
@@ -82,13 +87,30 @@ describe('what a chat sends', () => {
     ])
   })
 
-  test('a question whose answer never came makes way for the one asked after it', () => {
-    // A model's template wants a question and an answer in turn.
+  test('a question whose answer never came is asked with the one sent after it', () => {
+    // A model's template wants a question and an answer in turn, and both are still to answer.
     const messages = [user('First try'), { ...answer('', 'error'), error: 'ERR_TIMEOUT' }, user('Second try'), answer('', 'waiting')]
-    assert.deepEqual(buildAIChatMessages(messages), [{ role: 'user', content: 'Second try' }])
+    assert.deepEqual(buildAIChatMessages(messages), [{ role: 'user', content: 'First try\n\nSecond try' }])
+    const earlier = [user('hi'), answer('Hello!'), user('whats the capital of australia'), answer('', 'stopped'), user('and how far is it from sydney')]
+    assert.deepEqual(buildAIChatMessages(earlier), [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'Hello!' }, { role: 'user', content: 'whats the capital of australia\n\nand how far is it from sydney' }])
+    // What the answer is for, as the screen asks it: the same messages.
+    assert.equal(aiQuestionOf(earlier), 'whats the capital of australia\n\nand how far is it from sydney')
+    assert.equal(aiQuestionOf([...earlier.slice(0, 2), user('next')]), 'next')
+    assert.equal(aiQuestionOf([]), '')
     // An answer stopped part way is still what was said.
     const stopped = [user('Tell me a story'), answer('Once upon', 'stopped'), user('Go on')]
     assert.deepEqual(buildAIChatMessages(stopped).map((message) => message.role), ['user', 'assistant', 'user'])
+  })
+
+  test('memory keeps each answer with all it answered, and forgets the same', () => {
+    const messages = [user('whats the capital of australia'), answer('', 'stopped'), user('and how far from sydney'), { ...answer('Canberra, about 280 km away.'), model: 'Qwen3.5 4B' }, user('thanks'), answer('Glad to help!'), user('more'), answer('', 'error')]
+    assert.deepEqual(aiExchanges(messages), [
+      { at: 3, prompt: 'whats the capital of australia\n\nand how far from sydney', answer: 'Canberra, about 280 km away.', model: 'Qwen3.5 4B' },
+      { at: 5, prompt: 'thanks', answer: 'Glad to help!', model: '' }
+    ])
+    // A picture made is kept as its words, with the model that made it.
+    assert.deepEqual(aiExchanges([user('draw a cat'), { ...answer(''), picture: { prompt: 'a cat', model: 'SD Turbo' } }]), [{ at: 1, prompt: 'draw a cat', answer: 'Picture: a cat', model: 'SD Turbo' }])
+    assert.deepEqual(aiExchanges(null), [])
   })
 
   test('a long chat sends its newest messages, and always starts with a question', () => {
@@ -861,10 +883,11 @@ describe('the new chat, the Thinking line and what is beside an answer', () => {
     for (const nearby of ['find me a pizza place near me', 'Help me find a pharmacy nearby.', 'recommend a cafe nearby', 'where should I eat near me', 'suggest a good restaurant near me', 'find me the closest pharmacy', 'help me find a bakery around here']) {
       assert.equal(aiNeedsDetails(nearby), false, nearby)
     }
-    assert.equal(aiSystemText({}), '')
-    assert.equal(aiSystemText({ memory: ' Likes tea. ' }), 'Likes tea.')
-    assert.equal(aiSystemText({ ask: 'first', memory: 'Likes tea.' }), `${AI_ASK_FIRST}\n\nLikes tea.`)
-    assert.equal(aiSystemText({ ask: 'answer' }), AI_ANSWER_NOW)
+    assert.equal(aiSystemText({}), AI_PRINCIPLES)
+    assert.equal(aiSystemText({ memory: ' Likes tea. ' }), `${AI_PRINCIPLES}\n\nLikes tea.`)
+    // Asking first, only how to read a message goes with it: "answer first" would not.
+    assert.equal(aiSystemText({ ask: 'first', memory: 'Likes tea.' }), `${AI_READ_FOR_MEANING}\n\n${AI_ASK_FIRST}\n\nLikes tea.`)
+    assert.equal(aiSystemText({ ask: 'answer' }), `${AI_PRINCIPLES}\n\n${AI_ANSWER_NOW}`)
     assert.match(AI_ASK_FIRST, /one short, friendly question/)
     assert.match(AI_ANSWER_NOW, /Do not ask anything more/)
     // The suggestions that are such asks say so, in any language.
@@ -1087,7 +1110,7 @@ describe('where answers point people', () => {
     // Only what to name: a small model told what not to name named it.
     for (const text of [AI_MAPS_NOTE, AI_SERVICES_NOTE]) assert.doesNotMatch(text, /\b(?:never|not|don't)\b/i)
     // Not in the system text, where it broke searched answers.
-    assert.equal(aiSystemText({ question: 'how do I get from Pune to Mumbai?' }), '')
+    assert.equal(aiSystemText({ question: 'how do I get from Pune to Mumbai?' }), AI_PRINCIPLES)
   })
 
   test('a link to another maps service opens the same place in DuckDuckGo Maps', () => {
@@ -1131,7 +1154,7 @@ describe('what AI Chat says about privacy', () => {
     }
     for (const ask of ['What is data science?', 'How do I share a P2PMD room with my phone?', 'Is it safe for me to swim after eating?', 'Write a haiku about the first snow of winter.']) {
       assert.equal(aiAsksPrivacy(ask), false, ask)
-      assert.equal(aiSystemText({ question: ask }), '', ask)
+      assert.equal(aiSystemText({ question: ask }), AI_PRINCIPLES, ask)
     }
     assert.match(AI_PRIVACY, /no accounts, no analytics and no servers of their own/)
     assert.match(AI_PRIVACY, /Chats, memory, notes and models stay on the person's own devices/)
@@ -1236,11 +1259,11 @@ describe('asked to do something in the browser', () => {
     }
     // In voice mode, the steps come with their apps' links.
     const voice = aiSystemText({ voice: true, question: 'Open P2PMD' })
-    assert.equal(voice.split('\n\n')[0], AI_VOICE_ACTIONS)
+    assert.ok(voice.startsWith(`${AI_PRINCIPLES}\n\n${AI_VOICE_ACTIONS}\n\n`))
     assert.ok(voice.includes(AI_ACTIONS))
     assert.doesNotMatch(AI_VOICE_ACTIONS, /links/)
-    assert.equal(aiSystemText({ voice: true, question: 'What is the capital of France?' }), AI_VOICE)
-    assert.ok(aiSystemText({ question: 'Open P2PMD' }).startsWith(AI_ACTIONS))
+    assert.equal(aiSystemText({ voice: true, question: 'What is the capital of France?' }), `${AI_PRINCIPLES}\n\n${AI_VOICE}`)
+    assert.ok(aiSystemText({ question: 'Open P2PMD' }).startsWith(`${AI_PRINCIPLES}\n\n${AI_ACTIONS}`))
   })
 
   test('in voice mode, "open P2PMD" gets PeerSky\'s own answer with a link that opens it', () => {
@@ -1254,5 +1277,34 @@ describe('asked to do something in the browser', () => {
     for (const ask of ['Open a new tab', 'What time do banks open?', 'Open the pod bay doors', 'How do I open P2PMD on my desktop?']) assert.equal(aiVoiceActionAnswer(ask), '', ask)
     // Each link is one the answer shows, and the voice reads its name.
     assert.equal(parseInline(aiVoiceActionAnswer('Open P2PMD.')).find((node) => node.type === 'link').href, 'peersky://p2p/p2pmd/')
+  })
+})
+
+// "can you explain ghis to me" was answered as written, and answers opened
+// with "It seems" or with the question again. Every AI Chat answer is told
+// how to read a message and to lead with the answer, in PeerSky Desktop's
+// words.
+describe('how AI Chat answers', () => {
+  test('reads a message for what it means and leads with the answer, as the desktop does', () => {
+    assert.ok(aiSystemText({ question: 'can you explain ghis to me' }).startsWith(AI_PRINCIPLES))
+    assert.equal(AI_ANSWER_RULES.length, 8)
+    assert.ok(AI_PRINCIPLES.startsWith("You are PeerSky's AI assistant, in PeerSky, a local-first, peer-to-peer browser made by P2P Labs. Never help with harmful, illegal or privacy-violating activities.\n\n- People type fast:"))
+    assert.ok(AI_PRINCIPLES.endsWith(AI_ANSWER_RULES.map((rule) => `- ${rule}`).join('\n')))
+    for (const said of [
+      /read typos, missing words and slang as what they meant, and answer that without correcting or commenting on how they wrote it/,
+      /Start with the answer itself, in a full sentence, with no preamble/,
+      /Never open with a hedge such as "I'm not sure", "It seems" or "I think"/,
+      /say exactly what, in a few words, after the answer/,
+      /Answer every message they sent since your last answer/,
+      /Otherwise never end with a question or an offer/,
+      /Fit the length to the question/,
+      /Never make up facts, links or numbers/
+    ]) assert.match(AI_PRINCIPLES, said)
+    // Short enough for a small model.
+    assert.ok(AI_PRINCIPLES.split(/\s+/).length < 200)
+    // Asking first, it is told only how to read the message.
+    assert.equal(AI_READ_FOR_MEANING, AI_PRINCIPLES.split('\n').slice(0, 3).join('\n'))
+    // Plain words: no dashes for pauses.
+    assert.doesNotMatch(AI_PRINCIPLES, /\u2014|\u2013/)
   })
 })

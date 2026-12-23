@@ -99,6 +99,26 @@ export function getAppStoreAppLink (url) {
   return `itms-apps://${host}${parsed.pathname}${parsed.search}`
 }
 
+// The pass is in the link itself, signed by whoever issued it (a JSON Web
+// Token).
+const WALLET_SAVE_PATH = /^\/gp\/v\/save\/[\w-]+\.[\w-]+\.[\w-]+\/?$/
+
+/**
+ * Whether a link adds a pass to an Android phone's wallet app, which claims
+ * these links and shows what the pass is, with its own button to add it. The
+ * web page one opens otherwise asks the person to sign in.
+ */
+export function isWalletSaveLink (url) {
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port &&
+    WALLET_SAVE_PATH.test(parsed.pathname)
+}
+
 /**
  * The web page an Android intent:// link says to open when no app is there to
  * take it (S.browser_fallback_url), if it names an http:// or https:// one.

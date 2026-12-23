@@ -52,6 +52,36 @@ export function linkedPrivateDriveKey (identityStoragePath) {
   return record.ok && record.key && record.encrypted ? record.key : null
 }
 
+/** This phone's own private key, from the synced private store, or null. */
+export function ownPrivateDriveKey (syncedPrivatePath) {
+  const record = getPrivateDriveKeyRecord(syncedPrivatePath)
+  return record.ok && record.encrypted && record.key ? record.key : null
+}
+
+// Keeps this phone's own key as the one its devices share, in the shape a
+// desktop's send leaves it, never over a key file already there. True when the
+// phone's shared key is this key.
+export function shareOwnPrivateDriveKey (identityStoragePath, key) {
+  if (!identityStoragePath || key?.byteLength !== PRIVATE_DRIVE_KEY_BYTES) return false
+  const current = linkedPrivateDriveKey(identityStoragePath)
+  if (current) return b4a.equals(current, key)
+  try {
+    writeSealedJson(getPrivateDriveKeyFile(identityStoragePath), {
+      version: 3,
+      createdAt: new Date().toISOString(),
+      key: b4a.toString(key, 'hex'),
+      encrypted: true,
+      announce: true,
+      source: 'mobile',
+      entries: []
+    }, { flag: 'wx' })
+    return true
+  } catch {
+    const now = linkedPrivateDriveKey(identityStoragePath)
+    return Boolean(now && b4a.equals(now, key))
+  }
+}
+
 export function resetPrivateDriveKeyCache () {
   cachedEntry = null
 }

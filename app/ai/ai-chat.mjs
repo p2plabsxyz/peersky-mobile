@@ -134,14 +134,37 @@ export function aiAnswerWords (message) {
   return !content.trim() && prompt ? AI_PICTURE_WORDS + prompt : content
 }
 
-/**
- * The messages a chat sends, in order. Answers that never came are left
- * out, and with them the question left without one: a model's template
- * wants a question and an answer in turn, and the person asked again after
- * it anyway. The newest messages that fit go; the oldest go first. The
- * question being asked always goes. A picture AI Chat made goes as its
- * words (aiAnswerWords).
- */
+// What the next answer answers: the person's messages since the last answer
+// with words. A question whose answer never came is asked with the next one.
+export function aiQuestionOf (history) {
+  const list = Array.isArray(history) ? history : []
+  const asked = []
+  for (let i = list.length - 1; i >= 0; i--) {
+    const message = list[i]
+    if (message?.role === 'assistant' && aiAnswerWords(message).trim()) break
+    if (message?.role === 'user' && typeof message.content === 'string' && message.content.trim()) asked.unshift(message.content)
+  }
+  return asked.join('\n\n')
+}
+
+// A chat's exchanges as memory keeps them: each answer with words, its index
+// (at), what it answered (aiQuestionOf) and its model.
+export function aiExchanges (messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const out = []
+  list.forEach((message, at) => {
+    if (message?.role !== 'assistant' || message.status !== 'done' || list[at - 1]?.role !== 'user') return
+    const answer = aiAnswerWords(message)
+    const prompt = aiQuestionOf(list.slice(0, at))
+    const model = message.picture ? message.picture.model : message.model
+    if (answer.trim() && prompt) out.push({ at, prompt, answer, model: typeof model === 'string' ? model : '' })
+  })
+  return out
+}
+
+// The messages a chat sends. Answers that never came are left out and their
+// questions join the next one, as templates want turns to alternate. The newest
+// that fit go, the question asked always, and pictures as their words.
 export function buildAIChatMessages (messages, {
   maxMessages = AI_MAX_REQUEST_MESSAGES,
   maxChars = AI_MAX_REQUEST_CHARS,
@@ -157,8 +180,10 @@ export function buildAIChatMessages (messages, {
     const content = aiAnswerWords(message)
     if (!content.trim()) continue
     const last = turns[turns.length - 1]
-    // Two questions in a row: the first had no answer.
-    if (last && last.role === message.role) turns[turns.length - 1] = { role: message.role, content }
+    // Two questions in a row: the first had no answer, and is asked with
+    // the second.
+    if (last?.role === 'user' && message.role === 'user') turns[turns.length - 1] = { role: 'user', content: `${last.content}\n\n${content}` }
+    else if (last?.role === message.role) turns[turns.length - 1] = { role: message.role, content }
     else turns.push({ role: message.role, content })
   }
 
@@ -953,6 +978,25 @@ export function aiNeedsDetails (question) {
   return PERSONAL.test(text)
 }
 
+// How AI Chat answers, first in its system message, word for word as PeerSky
+// Desktop has it: no hedged openers or restated questions, typos read as meant.
+export const AI_ANSWER_RULES = Object.freeze([
+  'People type fast: read typos, missing words and slang as what they meant, and answer that without correcting or commenting on how they wrote it.',
+  'Answer every message they sent since your last answer.',
+  'Start with the answer itself, in a full sentence, with no preamble.',
+  'Be direct and confident where the facts support it. Never open with a hedge such as "I\'m not sure", "It seems" or "I think".',
+  'When something is really uncertain, say exactly what, in a few words, after the answer.',
+  'Ask a short question instead of answering only when the message could mean two things that need different answers. Otherwise never end with a question or an offer.',
+  'Fit the length to the question: brief for a simple one, steps or detail when it needs them.',
+  'Never make up facts, links or numbers.'
+])
+const AI_ABOUT = "You are PeerSky's AI assistant, in PeerSky, a local-first, peer-to-peer browser made by P2P Labs. Never help with harmful, illegal or privacy-violating activities."
+const asList = (rules) => rules.map((rule) => `- ${rule}`).join('\n')
+export const AI_PRINCIPLES = `${AI_ABOUT}\n\n${asList(AI_ANSWER_RULES)}`
+// Asking first (AI_ASK_FIRST), only how to read the message: the rest is
+// for an answer.
+export const AI_READ_FOR_MEANING = `${AI_ABOUT}\n\n${asList(AI_ANSWER_RULES.slice(0, 1))}`
+
 // What the model is told for such an ask (the desktop's words), and for the
 // turn after it, so it answers and does not ask again.
 export const AI_ASK_FIRST = 'The person has not said what you need to know to answer this well. Reply with one short, friendly question asking for it (for example where they are, when, how many people, their budget, or their level or taste), and nothing else. Do not answer yet.'
@@ -1208,20 +1252,15 @@ export function aiRetryWithoutMemory (reply, { files = 0, memory = '', fromMemor
   return publicMesh === true && files === 0 && !keptOwn(history) && fromMemory !== true && typeof memory === 'string' && memory.trim() !== ''
 }
 
-/**
- * What goes before a chat as its one system message: the note for voice
- * mode (voice), the facts about privacy for a question about it and the
- * steps for a question asking to do something in the browser (by the
- * question), the note for a personal ask (ask: 'first' or 'answer'), what
- * memory keeps, then for a question about PeerSky the parts of its own help
- * that answer it (help, peersky-help.mjs aiPeerskyHelp). Where answers point
- * people goes after the question (aiAnswerNote).
- */
+// A chat's one system message: how AI Chat answers (or only how to read a
+// message when it asks first), notes by voice, question and ask, what memory
+// keeps, and PeerSky's own help for questions about it (aiPeerskyHelp).
 export function aiSystemText ({ ask = '', memory = '', voice = false, question = '', publicMesh = false, help = '' } = {}) {
   const note = ask === 'first' ? AI_ASK_FIRST : ask === 'answer' ? AI_ANSWER_NOW : ''
   const action = aiAsksAction(question)
   const privacy = aiAsksPrivacy(question) ? [AI_PRIVACY, publicMesh === true ? AI_PRIVACY_PUBLIC : ''].filter(Boolean).join(' ') : ''
   return [
+    ask === 'first' ? AI_READ_FOR_MEANING : AI_PRINCIPLES,
     voice === true ? (action ? AI_VOICE_ACTIONS : AI_VOICE) : '',
     privacy,
     // The steps from PeerSky's own help say what to tap, so the general

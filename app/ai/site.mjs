@@ -298,6 +298,12 @@ export function siteStaysInPreview (url) {
   return typeof url === 'string' && /^(?:about:(?:blank|srcdoc)(?:#|$)|data:text\/html[;,])/i.test(url)
 }
 
+// The link to a published site: its folder, which opens index.html, or its
+// first page when a model named it something else, such as todo.html.
+export function siteLink (folder, site) {
+  return site.entry === 'index.html' ? folder : folder.replace(/\/?$/, '/') + site.entry
+}
+
 // Publishes a site to Hyper, its files one at a time (siteUploads), from
 // AI Chat's own chats and agents' alike. Resolves with the site's link.
 export async function publishSiteToHyper (call, site, title) {
@@ -308,5 +314,5 @@ export async function publishSiteToHyper (call, site, title) {
     if (!url && typeof reply.folderUrl === 'string') url = reply.folderUrl
   }
   if (!url) throw new Error(t('Upload failed.'))
-  return url
+  return siteLink(url, site)
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Clipboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Clipboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { t } from '../i18n/i18n.mjs'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { isTablet } from '../tablet'
 import { agentAbout, agentCanChange, agentToolLines, describeAgentInviteError } from './agent-words.mjs'
@@ -268,7 +269,7 @@ export function AgentInviteSheet ({
       transparent
       visible={visible}
     >
-      <KeyboardAvoidingView behavior='padding' style={styles.sheetRoot}>
+      <KeyboardRoom style={styles.sheetRoot}>
         <Pressable accessibilityLabel={t('Close')} accessibilityRole='button' style={styles.backdrop} onPress={onClose} />
         <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 14, paddingLeft: Math.max(insets.left, 16), paddingRight: Math.max(insets.right, 16) }]}>
           <View style={styles.sheetHeader}>
@@ -328,7 +329,7 @@ export function AgentInviteSheet ({
             <Text style={styles.addText}>{t('Add agent')}</Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   )
 }

@@ -3339,10 +3339,16 @@ export default function App () {
   // A file, not a page: the WebView hands it over and loads nothing more, so
   // the tab stops showing a page on its way. Once the file is wanted, Downloads
   // opens on it, where its progress shows, rather than leaving a tab that looks
-  // stuck loading.
-  function confirmPageDownload (downloadUrl: string, tabId: string, webViewTag: number | null) {
+  // stuck loading. A pass for Wallet is in the system's own Add sheet by now,
+  // with nothing left to ask (PeerSkyWalletPass).
+  function confirmPageDownload (
+    { downloadUrl, walletPass }: { downloadUrl: string, walletPass?: boolean },
+    tabId: string,
+    webViewTag: number | null
+  ) {
     setBrowserIsLoading(false)
     leaveFileHandoff(tabId, downloadUrl, webViewTag)
+    if (walletPass) return
     const { name, host } = describeBrowserDownload(downloadUrl)
     Alert.alert(
       t('Download this file?'),
@@ -4009,7 +4015,8 @@ export default function App () {
       tapped: request.navigationType === 'click' || request.hasGesture === true,
       // Not the tab's own step loading, as a tab brought back on start: it
       // shows the store's page rather than ask about the App Store unasked.
-      appStoreLinks: canOpenAppStoreLinks() && request.url !== expectedEntry.url
+      appStoreLinks: canOpenAppStoreLinks() && request.url !== expectedEntry.url,
+      walletLinks: request.hasGesture === true && canOpenWalletLinks()
     })
     const isActive = browserTabsStateRef.current.activeTabId === tabId
 
@@ -4099,6 +4106,12 @@ export default function App () {
       return false
     }
 
+    if (action.action === 'open-wallet' && action.url) {
+      const passUrl = action.url
+      if (isActive) openWalletLink(passUrl, () => void loadBrowserUrl(passUrl))
+      return false
+    }
+
     // An intent:// link's own web page, in this tab.
     if (action.action === 'load-fallback' && action.url) {
       if (isActive) void loadBrowserUrl(action.url)
@@ -4161,12 +4174,19 @@ export default function App () {
     const action = getBrowserRequestAction({
       requestUrl: targetUrl,
       currentSourceKind: expectedEntry.source.kind,
+      // Android lets a page open a window only for a tap.
+      walletLinks: canOpenWalletLinks(),
       // A tapped one went to the App Store before this, on iOS's own say.
       appStoreLinks: canOpenAppStoreLinks()
     })
 
     if (action.action === 'open-app-store' && action.url) {
       openAppStoreLink(action.url, false)
+      return
+    }
+
+    if (action.action === 'open-wallet' && action.url) {
+      openWalletLink(action.url, () => openPopupTab(targetUrl, tabId))
       return
     }
 
@@ -4205,6 +4225,19 @@ export default function App () {
 
   function getBrowserAppStoreLink (url: string) {
     return canOpenAppStoreLinks() ? getAppStoreAppLink(url) : null
+  }
+
+  function canOpenWalletLinks () {
+    return Platform.OS === 'android' &&
+      getExternalLinkBehaviorAction(browserPreferences.externalLinkBehavior) !== 'block'
+  }
+
+  // The wallet app shows the pass and asks. Without one, the link is a page.
+  function openWalletLink (passUrl: string, openPage: () => void) {
+    const openAppLink = (NativeModules.PeerSkyBrowserData as { openAppLink?: (url: string) => Promise<boolean> } | undefined)?.openAppLink
+    void Promise.resolve(openAppLink?.(passUrl))
+      .catch(() => false)
+      .then((opened) => { if (!opened) openPage() })
   }
 
   // A link the person tapped opens the App Store, as a tapped App Store link
@@ -7506,7 +7539,7 @@ export default function App () {
               }}
               onShouldStartLoadWithRequest={(request) => onBrowserShouldStartLoad(tab.id, entry, webViewGeneration, request)}
               onOpenWindow={(event) => onBrowserOpenWindow(tab.id, entry, event.nativeEvent.targetUrl)}
-              onFileDownload={(event) => confirmPageDownload(event.nativeEvent.downloadUrl, tab.id, getNativeViewTag(event))}
+              onFileDownload={(event) => confirmPageDownload(event.nativeEvent, tab.id, getNativeViewTag(event))}
               // A scroll puts the keyboard away. The WebView reports scrolls
               // only while it is up: on Android each one, about once a frame,
               // crossed to JavaScript for nothing the rest of the time.

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import { describe, it } from 'node:test'
 import { decidesSearch, makeAssetFetch, makeSearchFetch, MAX_REDIRECTS, nat64Address, nearbyAsk, nearbyNote, pinnedLookup, publicAddresses, searchTheWeb, shownStep } from '../../backend/ai/search.mjs'
+import { noResultsRules, pageRules, SOURCE_STYLE, sourceRules, withAnswerRules } from '../../backend/ai/sources.mjs'
 import { asksNearby, nearbySearch } from '../../backend/ai/nearby.mjs'
 import { createIconCache } from '../../backend/ai/favicons.mjs'
 import { readFile } from 'node:fs/promises'
@@ -614,8 +615,8 @@ describe('a question for places around the person', () => {
     }
     // The answer lists places with where each is, for the place named. With
     // none, AI Chat asks for it under the answer.
-    assert.equal(nearbyNote(''), 'List a few places from the results, each with where it is.')
-    assert.equal(nearbyNote('Koregaon Park, Pune'), 'List a few places in or near Koregaon Park, Pune from the results, each with its address or area. Koregaon Park, Pune is where the person said they are.')
+    assert.equal(nearbyNote(''), 'Answer with what holds anywhere, such as which chains or kinds of places have it and how to find the nearest one, then list places from the results with where each is.')
+    assert.equal(nearbyNote('Koregaon Park, Pune'), 'List a few places in or near Koregaon Park, Pune from the results, each with where it is as they give it. Koregaon Park, Pune is where the person said they are.')
   })
 
   it('is searched with the globe off and a model too small to decide, with no model asked for queries', async () => {
@@ -639,5 +640,211 @@ describe('a question for places around the person', () => {
     const plain = await searchTheWeb({ messages: [user('Where is the closest pharmacy?')], chatOnce: model().chatOnce, fetchText: unsure.fetchText, strict: true, small: true, decides: false })
     assert.equal(plain.searched, false)
     assert.deepEqual(unsure.searched, [])
+  })
+})
+
+// "where can i get ghis near me? <a drink's page>" was answered "The
+// provided text does not contain information about where to purchase
+// ghis": the page alone, under rules that said to say so first. The answer
+// is told to lead with what it found, and a link's page is searched beside
+// when it asks for what a page cannot hold.
+describe('what the web gave, used as AI Chat answers', () => {
+  const user = (content) => ({ role: 'user', content })
+  const assistant = (content) => ({ role: 'assistant', content })
+  const SYSTEM = { role: 'system', content: 'Today is Sunday 2026-12-20.' }
+  const DATE = new Date(2026, 11, 20, 15, 0)
+  const LINK = 'https://shop.example.com/products/mint-limeade'
+  const PAGE = { n: 1, url: LINK, title: 'Mint Limeade Yerba Mate - Mateina', text: 'Mint Limeade zero sugar yerba mate. Buy online, one-time or subscribe.' }
+  const result = (href, title, snippet) => `<div class="result results_links web-result"><h2 class="result__title"><a rel="nofollow" class="result__a" href="${href}">${title}</a></h2><a class="result__snippet" href="${href}">${snippet}</a></div>`
+  // A web of one search page for each query asked, and pages that say who they are.
+  const web = (answers = {}, { none = false } = {}) => {
+    const searched = []
+    const opened = []
+    return {
+      searched,
+      opened,
+      fetchText: async (url, { body } = {}) => {
+        if (url === 'https://html.duckduckgo.com/html/') {
+          const q = new URLSearchParams(body).get('q')
+          searched.push(q)
+          const found = none ? [] : answers[q] || [['https://news.example.com/' + encodeURIComponent(q), `About ${q}`, `What is known of ${q}.`]]
+          return { status: 200, url, type: 'text/html', text: found.map((r) => result(...r)).join('\n') }
+        }
+        if (url === 'https://lite.duckduckgo.com/lite/') return { status: 200, url, type: 'text/html', text: '' }
+        opened.push(url)
+        return { status: 200, url, type: 'text/html', text: `<html><head><title>Page ${url}</title></head><body><p>${url} says it is sold at Whole Foods.</p></body></html>` }
+      }
+    }
+  }
+  const model = (...replies) => {
+    const calls = []
+    return { calls, chatOnce: async (messages) => { calls.push(messages); return replies[Math.min(calls.length, replies.length) - 1] } }
+  }
+
+  it('leads with the answer from its sources, and never writes about them', async () => {
+    const net = web()
+    const llm = model('cheetah top speed')
+    const out = await searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce: llm.chatOnce, fetchText: net.fetchText, small: true, date: DATE })
+    assert.equal(out.searched, true)
+    assert.equal(out.messages[0].content, `${SYSTEM.content}\n\n${sourceRules()}`)
+    // Last, PeerSky Desktop's words for using them.
+    assert.ok(out.messages[0].content.endsWith(`\n${SOURCE_STYLE}`))
+    assert.match(SOURCE_STYLE, /^Lead with what you found, as a direct answer\. Use the sources quietly: cite them with \[n\], and never make the results, the page or "the provided text" the subject of a sentence\./)
+    assert.match(SOURCE_STYLE, /first give the best answer they and what you know support, then say what is missing in one short line/)
+    // AI Chat itself asks where the person is, under the answer.
+    assert.doesNotMatch(SOURCE_STYLE, /ask for their city/)
+    assert.match(out.messages.at(-1).content, /Answer the question below in your own words, from the results above and what you know\. Today is/)
+    assert.match(out.messages[0].content, /Use only the links, addresses, prices, dates and numbers the results give/)
+    assert.doesNotMatch(out.messages[0].content, /say so, then answer/)
+    // The pages and the dates are laid out as the SDK has them.
+    assert.match(out.messages.at(-1).content, /^Web search results:\n\n\[1\] /)
+    assert.ok(out.messages.at(-1).content.endsWith('Question: how fast is a cheetah'))
+    // A chat with no system message of its own gets the same rules, after the date.
+    const bare = await searchTheWeb({ messages: [user('how fast is a cheetah')], chatOnce: model('cheetah top speed').chatOnce, fetchText: web().fetchText, small: true, date: DATE })
+    assert.match(bare.messages[0].content, /^Today is Sunday[^\n]+\n\nThe last message has web search results, numbered, then the question\./)
+    assert.ok(bare.messages[0].content.endsWith(sourceRules()))
+    // A web that found nothing: from what it knows, and that it could not check, after.
+    const empty = await searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce: model('cheetah top speed').chatOnce, fetchText: web({}, { none: true }).fetchText, small: true, date: DATE })
+    assert.deepEqual([empty.searched, empty.reason], [true, 'no-results'])
+    assert.equal(empty.messages[0].content, `${SYSTEM.content}\n\n${noResultsRules('no-results', empty.queries[0])}`)
+    assert.match(empty.messages[0].content, /with the answer first, then say in one short line at the end that it could not be checked on the web/)
+    assert.match(empty.messages[0].content, /https:\/\/duckduckgo\.com\/\?q=how\+fast\+is\+a\+cheetah/)
+  })
+
+  it('puts its own rules only where the SDK put its own', () => {
+    const sent = [SYSTEM, user('q')]
+    assert.deepEqual(withAnswerRules(sent, [{ role: 'system', content: `${SYSTEM.content}\n\nThe SDK's rules.` }, user('x q')], 'Ours.'), [{ role: 'system', content: `${SYSTEM.content}\n\nOurs.` }, user('x q')])
+    // Not the system message that went in: left as it is.
+    const other = [{ role: 'system', content: 'Another.\n\nThe SDK\'s rules.' }, user('q')]
+    assert.equal(withAnswerRules(sent, other, 'Ours.'), other)
+    assert.equal(withAnswerRules([user('q')], other, 'Ours.'), other)
+    // The SDK's line after the results lets in what the model knows, in the question only.
+    const line = 'Web search results:\n\n[1] x\n\nAnswer the question below in your own words, from the results above. Today is Sunday.\n\nQuestion: q'
+    const framed = withAnswerRules(sent, [{ role: 'system', content: `${SYSTEM.content}\n\nThe SDK's rules.` }, assistant('from the results above.'), user(line)], 'Ours.')
+    assert.equal(framed[1].content, 'from the results above.')
+    assert.equal(framed[2].content, line.replace('from the results above.', 'from the results above and what you know.'))
+  })
+
+  it('searches beside a link\'s page when it asks for what a page cannot hold, from what the page is', async () => {
+    const net = web()
+    const llm = model('Mateina Mint Limeade where to buy')
+    const question = `where can i get ghis near me? ${LINK}`
+    const out = await searchTheWeb({ messages: [SYSTEM, user(question)], chatOnce: llm.chatOnce, fetchText: net.fetchText, small: true, linked: { pages: [PAGE], unread: [] }, maxChars: 8000, date: DATE })
+    // The model wrote the queries from the page's title, without the link.
+    assert.match(llm.calls[0][0].content, /attached files/)
+    assert.match(llm.calls[0][1].content, /where can i get ghis near me\? \(The link is to "Mint Limeade Yerba Mate - Mateina"\.\)/)
+    assert.doesNotMatch(llm.calls[0][1].content, /https:/)
+    assert.deepEqual(net.searched, ['Mateina Mint Limeade where to buy'])
+    assert.equal(out.searched, true)
+    // The page goes first, numbered after the results, then the results and the question as written.
+    const last = out.messages.at(-1).content
+    assert.match(last, /^Text of the linked page:\n\n\[2\] Mint Limeade Yerba Mate - Mateina\nhttps:\/\/shop\.example\.com\/products\/mint-limeade\nMint Limeade zero sugar/)
+    assert.match(last, /\n\nWeb search results:\n\n\[1\] /)
+    assert.ok(last.endsWith(`Question: ${question}`))
+    assert.deepEqual(out.sources.map((source) => [source.n, source.url]), [[1, 'https://news.example.com/Mateina%20Mint%20Limeade%20where%20to%20buy'], [2, LINK]])
+    assert.equal(out.messages[0].content, `${SYSTEM.content}\n\n${sourceRules({ pages: 1 })}`)
+    assert.match(out.messages[0].content, /^Today is .*\n\nThe last message has the text of the page at the link the person gave, then web search results, all numbered, then the question\./)
+  })
+
+  it('numbers a linked page as the result that is the same page, and lists it once', async () => {
+    const net = web({ 'Mateina where to buy': [['https://brand.example.com/stores', 'Mateina stores', 'Sold at Whole Foods.'], [LINK, 'Mint Limeade', 'Zero sugar.']] })
+    const out = await searchTheWeb({ messages: [SYSTEM, user(`where can i buy this ${LINK}`)], chatOnce: model('Mateina where to buy', 'NONE').chatOnce, fetchText: net.fetchText, linked: { pages: [PAGE], unread: [] }, maxChars: 8000, date: DATE })
+    assert.match(out.messages.at(-1).content, /^Text of the linked page:\n\n\[2\] Mint Limeade Yerba Mate - Mateina\n/)
+    assert.deepEqual(out.sources.map((source) => [source.n, source.url]), [[1, 'https://brand.example.com/stores'], [2, LINK]])
+  })
+
+  it('answers from a link\'s page alone when that is all it asks, with no search', async () => {
+    for (const question of [`summarize ${LINK}`, `what does this say ${LINK}`, LINK]) {
+      const net = web()
+      const llm = model('NONE')
+      const out = await searchTheWeb({ messages: [SYSTEM, user(question)], chatOnce: llm.chatOnce, fetchText: net.fetchText, small: true, linked: { pages: [PAGE], unread: [{ url: 'https://example.com/gone', why: 'not-found' }] }, maxChars: 8000, date: DATE })
+      assert.equal(out.searched, false, question)
+      assert.deepEqual(net.searched, [], question)
+      // A small model is not even asked: the words leave it open.
+      assert.equal(llm.calls.length, 0, question)
+      assert.deepEqual(out.sources, [{ n: 1, title: PAGE.title, url: LINK }])
+      assert.equal(out.messages[0].content, `${SYSTEM.content}\n\n${pageRules({ pages: 1, unread: true })}`)
+      assert.ok(out.messages[0].content.endsWith(`\n${SOURCE_STYLE}`))
+      assert.match(out.messages.at(-1).content, /^Text of the linked page:\n\n\[1\] Mint Limeade/)
+      assert.ok(out.messages.at(-1).content.endsWith(`Message: ${question}`))
+    }
+    // A model that is not small decides: it said no search would help.
+    const big = model('NONE')
+    const net = web()
+    const out = await searchTheWeb({ messages: [SYSTEM, user(`where can i buy this ${LINK}`)], chatOnce: big.chatOnce, fetchText: net.fetchText, linked: { pages: [PAGE], unread: [] }, maxChars: 8000, date: DATE })
+    assert.equal(big.calls.length, 1)
+    assert.deepEqual([out.searched, net.searched], [false, []])
+  })
+
+  it('looks once more, with a better query, when what a model that can tell found does not answer', async () => {
+    const net = web({ 'Mateina where to buy': [['https://brand.example.com/stores', 'Mateina stores', 'Sold at Whole Foods nationwide.']] })
+    // The queries, then the second look's verdict, which reads what each source starts with.
+    const llm = model('yerba mate drink near Santa Clara', 'Mateina where to buy')
+    const messages = [SYSTEM, user(`where can i get ghis ${LINK}`), assistant('It is Mateina Mint Limeade.'), user('where near santa clara?')]
+    const out = await searchTheWeb({ messages, chatOnce: llm.chatOnce, fetchText: net.fetchText, date: DATE })
+    assert.equal(llm.calls.length, 2)
+    assert.match(llm.calls[1][0].content, /^You check whether web search results answer a question\./)
+    assert.match(llm.calls[1][1].content, /Question: where near santa clara\?/)
+    assert.match(llm.calls[1][1].content, /\[1\] Page https:\/\/news\.example\.com\/[^\n]+\nhttps:\/\/news\.example\.com\/[^\n]+ says it is sold at Whole Foods\./)
+    // Searched again with it first, and the pages read the first time were not asked for again.
+    assert.equal(out.queries[0], 'Mateina where to buy')
+    assert.deepEqual(net.searched.slice(-1), ['Mateina where to buy'])
+    assert.equal(new Set(net.opened).size, net.opened.length)
+    assert.ok(out.sources.some((source) => source.url === 'https://brand.example.com/stores'))
+    assert.equal(out.messages[0].content, `${SYSTEM.content}\n\n${sourceRules()}`)
+
+    // NONE: what was found answers it, and it is not searched again.
+    const done = web()
+    const enough = model('cheetah top speed', 'NONE')
+    const first = await searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce: enough.chatOnce, fetchText: done.fetchText, date: DATE })
+    assert.deepEqual([enough.calls.length, done.searched.length], [2, first.queries.length])
+    // A query it already searched, or one about nothing it saw, is no better one.
+    for (const verdict of ['cheetah top speed', 'quantum chromodynamics lecture']) {
+      const net2 = web()
+      const llm2 = model('cheetah top speed', verdict)
+      const out2 = await searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce: llm2.chatOnce, fetchText: net2.fetchText, date: DATE })
+      assert.deepEqual(out2.queries, first.queries, verdict)
+      assert.equal(net2.searched.length, first.queries.length, verdict)
+    }
+    // A small model is not asked to look again.
+    const small = model('cheetah top speed', 'better words')
+    await searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce: small.chatOnce, fetchText: web().fetchText, small: true, date: DATE })
+    assert.equal(small.calls.length, 1)
+  })
+
+  it('keeps what the first search found when the second look fails, and stops when the person stops it', async () => {
+    const net = web()
+    let calls = 0
+    const chatOnce = async () => {
+      if (++calls === 1) return 'cheetah top speed'
+      throw Object.assign(new Error('Your devices are busy'), { code: 'ERR_BUSY' })
+    }
+    const out = await searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce, fetchText: net.fetchText, date: DATE })
+    assert.equal(calls, 2)
+    assert.equal(out.searched, true)
+    assert.ok(out.sources.length > 0)
+    assert.equal(out.messages[0].content, `${SYSTEM.content}\n\n${sourceRules()}`)
+    // Stopped by the person, it stops.
+    const controller = new AbortController()
+    const stopping = model('cheetah top speed', 'cheetah speed record')
+    const stop = stopping.chatOnce
+    stopping.chatOnce = async (messages, options) => {
+      if (stopping.calls.length === 1) controller.abort(new Error('Stopped'))
+      return stop(messages, options)
+    }
+    await assert.rejects(searchTheWeb({ messages: [SYSTEM, user('how fast is a cheetah')], chatOnce: stopping.chatOnce, fetchText: web().fetchText, signal: controller.signal, date: DATE }))
+  })
+
+  it('takes where the person said they live, told AI Chat before, for near me', () => {
+    const said = ['I like jazz', 'I live in Pune', 'I live in Goa']
+    assert.deepEqual(nearbyAsk([user('coffee shops nearby')], { said }), { place: 'Pune', search: 'coffee shops Pune' })
+    assert.deepEqual(nearbyAsk([user('find a pizza place near me')], { said: ['we live in Koregaon Park, Pune'] }), { place: 'Koregaon Park, Pune', search: 'find a pizza place Koregaon Park, Pune' })
+    // The chat's own place wins, and what says no place is passed over.
+    assert.deepEqual(nearbyAsk([user('best cafes in Mumbai'), assistant('Here.'), user('coffee shops nearby')], { said }), { place: 'Mumbai', search: 'coffee shops Mumbai' })
+    for (const other of [['I like jazz', 'My dog is called Biscuit'], 'I live in Pune', [42, null], undefined]) {
+      assert.deepEqual(nearbyAsk([user('coffee shops nearby')], { said: other }), { place: '', search: 'coffee shops nearby' }, JSON.stringify(other))
+    }
+    // Not a question for places near the person: no place is looked for.
+    assert.equal(nearbyAsk([user('what is a pizza stone')], { said }), null)
   })
 })

@@ -30,18 +30,20 @@ export function BrowserLoadProgress ({
     // Filled to the end, then gone, ready for the next page. Width is not
     // something the native driver animates, and a scale anchored at the left
     // was not anchored on Android, so this runs in JavaScript: a few small
-    // steps per page.
-    const finish = Animated.sequence([
+    // steps per page. The page's last word on its progress can come after this
+    // starts, as it does after Stop, and takes the width over. The line goes
+    // all the same.
+    const finish = Animated.parallel([
       Animated.timing(progress, { toValue: 1, duration: 120, useNativeDriver: false }),
-      Animated.timing(opacity, { toValue: 0, duration: 220, useNativeDriver: false })
-    ])
+      Animated.timing(opacity, { toValue: 0, delay: 120, duration: 220, useNativeDriver: false })
+    ], { stopTogether: false })
     let running = true
     finish.start(({ finished }) => {
       running = false
       if (finished) progress.setValue(0)
     })
-    // Stopping a timing stops whatever its value is doing, so a finished
-    // sequence stopped here killed the next page's first step, and the line
+    // Stopping a timing stops whatever its value is doing, so one that was
+    // over and stopped here killed the next page's first step, and the line
     // stayed empty until the server answered.
     return () => {
       if (running) finish.stop()

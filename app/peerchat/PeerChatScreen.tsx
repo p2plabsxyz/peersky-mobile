@@ -14,7 +14,6 @@ import {
   FlatList,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -47,6 +46,7 @@ import {
   setPeerChatReply,
   setPeerChatTabRoom
 } from './ui-state.mjs'
+import { createPicturePick, profileDraftChanged, roomDraftChanged } from './drafts.mjs'
 import { assessLink, describeLinkRisk, extractFirstLink, LINK_SUSPICIOUS } from './link-safety.mjs'
 import { shareLink } from '../share'
 import {
@@ -75,8 +75,10 @@ import { formatPeerChatMessage } from './message-format.mjs'
 import {
   createPeerChatEmojiEntries,
   filterPeerChatEmojiEntries,
+  groupPeerChatEmojiEntries,
   PEERCHAT_EMOJI_SEARCH_MAX_CHARACTERS
 } from './emoji-search.mjs'
+import { EmojiPicker } from './EmojiPicker'
 import { mergePeerChatProfile } from './profile-state.mjs'
 import {
   createPeerChatAvatarDataUrl,
@@ -167,6 +169,7 @@ import { deleteChatPictureCopies, prepareChatPictures } from '../media/chat-pict
 import { scanMedia } from '../media/NsfwScanner'
 import { isRefusedMedia, MEDIA_GRAPHIC, mediaChecksFor, MEDIA_UNSCANNED } from '../media/media-moderation.mjs'
 import { AppLoading } from '../AppLoading'
+import { KeyboardRoom } from '../KeyboardRoom'
 import { MODAL_ORIENTATIONS } from '../modal-orientations'
 import { tapFeedback } from '../haptics'
 import { t, tKey, tp } from '../i18n/i18n.mjs'
@@ -209,6 +212,8 @@ type PeerChatReactionSummary = {
   emoji: string
   count: number
   self: boolean
+  // Who put it there, first first. See summarizeReactions.
+  people?: { id: string, name: string, self?: boolean }[]
 }
 
 type PeerChatMessageSpan = {
@@ -405,6 +410,9 @@ export type PeerChatResponse = {
   mediaType?: 'image' | 'video' | 'audio'
   mediaUrl?: string
   localUri?: string
+  // An attachment that did not open: still coming in, or there and unreadable.
+  waiting?: boolean
+  unreadable?: boolean
   // Whether a chat has more before the first message sent.
   hasOlder?: boolean
   results?: PeerChatSearchResult[]
@@ -477,6 +485,10 @@ const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥']
 const PEERCHAT_EMOJI_ENTRIES = createPeerChatEmojiEntries(
   require('../../assets/peerchat/emojilib-emoji-en-US.json')
 )
+const PEERCHAT_EMOJI_GROUPS = groupPeerChatEmojiEntries(
+  PEERCHAT_EMOJI_ENTRIES,
+  require('../../assets/peerchat/emoji-groups.json')
+)
 const PEERCHAT_ICON = require('../../assets/images/peerchat.png')
 const PEERCHAT_INTRO_FILE = new File(Paths.document, 'peerchat-intro.json')
 
@@ -511,6 +523,10 @@ const UI_STATE_PERSIST_DELAY_MS = 300
 // How long iOS takes to finish dismissing one sheet before it will present
 // another. Shared by the modal handover below and by the attach picker.
 const SHEET_HANDOVER_MS = 450
+// How long after the chat last moved a new message may move it.
+const MESSAGES_SETTLE_MS = 300
+// Up the chat, what is being read stays put as messages come in or grow below it.
+const KEEP_MESSAGES_PLACE = { minIndexForVisible: 0 }
 const CHAT_HEADER_ICON_SIZE = 20
 const ROOM_STATE_ICON_SIZE = 13
 const AUTO_INLINE_MEDIA_MAX_BYTES = 100 * 1024 * 1024
@@ -542,6 +558,38 @@ function rememberMediaSize (address: string, size: { width: number, height: numb
     const oldest = inlineMediaSizes.keys().next().value
     if (oldest !== undefined) inlineMediaSizes.delete(oldest)
   }
+}
+
+// The copy of a picked picture that goes to everyone in a room.
+async function makeAvatar (uri: string) {
+  const manipulation = ImageManipulator.manipulate(uri)
+  let resizedImage = null
+  try {
+    const dimensions = await Image.getSize(uri)
+    if (Math.max(dimensions.width, dimensions.height) > 512) {
+      manipulation.resize(dimensions.width >= dimensions.height ? { width: 512 } : { height: 512 })
+    }
+    resizedImage = await manipulation.renderAsync()
+    for (const compress of [0.8, 0.65, 0.5, 0.35]) {
+      const result = await resizedImage.saveAsync({
+        base64: true,
+        compress,
+        format: SaveFormat.JPEG
+      })
+      const resizedFile = new File(result.uri)
+      if (resizedFile.size > MAX_PEERCHAT_AVATAR_FILE_BYTES) continue
+      return createPeerChatAvatarDataUrl({
+        name: 'peerchat-avatar.jpg',
+        mimeType: 'image/jpeg',
+        size: resizedFile.size,
+        base64: result.base64
+      })
+    }
+  } finally {
+    resizedImage?.release()
+    manipulation.release()
+  }
+  throw new Error(t('Unable to reduce the selected image below 143 KB.'))
 }
 
 export function PeerChatScreen ({
@@ -588,8 +636,12 @@ export function PeerChatScreen ({
   const roomListPollInFlightRef = useRef(false)
   const actionInFlightRef = useRef(false)
   const isNearMessageBottomRef = useRef(true)
+  // A finger on the chat, and when it last moved, so a new message does not
+  // pull it from under the finger or out of a fling.
+  const isHoldingMessagesRef = useRef(false)
+  const messagesMovedAtRef = useRef(0)
   const observedMessageIdsRef = useRef<Set<string> | null>(null)
-  // Other people's reactions on each message, so a new one can pop.
+  // Other people's reactions on each message, so a new one on yours can pop.
   const observedReactionsRef = useRef<Map<string, number>>(new Map())
   const roomOpenedAtRef = useRef(0)
   const mountedRef = useRef(true)
@@ -638,6 +690,10 @@ export function PeerChatScreen ({
   const [composer, setComposer] = useState('')
   const [replyTarget, setReplyTarget] = useState<PeerChatReply | null>(null)
   const [messageActionTarget, setMessageActionTarget] = useState<PeerChatMessage | null>(null)
+  // Every emoji, in place of the message's actions, to react with any of them.
+  const [isReactionPickerOpen, setIsReactionPickerOpen] = useState(false)
+  // A reaction held, to see who put it there.
+  const [reactorsTarget, setReactorsTarget] = useState<{ messageId: string, emoji: string } | null>(null)
   // Messages picked to forward, by id, or null when nothing is being picked.
   const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string> | null>(null)
   const [isForwardOpen, setIsForwardOpen] = useState(false)
@@ -679,6 +735,10 @@ export function PeerChatScreen ({
   const [recentEmojis, setRecentEmojis] = useState<string[]>([])
   // The person who made the room, changing it. See openEditRoom.
   const [roomDraft, setRoomDraft] = useState<PeerChatRoomDraft | null>(null)
+  const savedRoomDraftRef = useRef<PeerChatRoomDraft | null>(null)
+  const [pictures] = useState(createPicturePick)
+  // What to save as soon as nothing else is going on (askToSave).
+  const [saveNext, setSaveNext] = useState<'profile' | 'room' | null>(null)
   // A line in the chat about what is going on, such as messages being
   // forwarded a moment apart. Errors have their own line.
   const [chatNote, setChatNote] = useState<string | null>(null)
@@ -741,6 +801,22 @@ export function PeerChatScreen ({
   )
   const displayedMessages = useMemo(() => [...visibleMessages].reverse(), [visibleMessages])
   displayedMessagesRef.current = displayedMessages
+  // A new message is followed from near the newest, unless the list is held.
+  // Nothing else moves it: anything growing in it (older messages, a picture, a
+  // reaction) used to pull a chat moved up a little back down.
+  const newestMessageId = displayedMessages[0]?.id
+  useEffect(() => {
+    if (!newestMessageId || !isNearMessageBottomRef.current) return
+    if (isHoldingMessagesRef.current || Date.now() - messagesMovedAtRef.current < MESSAGES_SETTLE_MS) return
+    messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
+  }, [newestMessageId])
+  // Who put a held reaction there, as it is now. Gone, the sheet goes too.
+  const reactors = reactorsTarget
+    ? messages.find((message) => message.id === reactorsTarget.messageId)?.reactions?.find((reaction) => reaction.emoji === reactorsTarget.emoji) || null
+    : null
+  useEffect(() => {
+    if (reactorsTarget && !reactors) setReactorsTarget(null)
+  }, [reactorsTarget, reactors])
   // Back-to-back messages from one person, under one name. See
   // message-groups.mjs.
   const messagePlaces = useMemo(() => {
@@ -1230,10 +1306,11 @@ export function PeerChatScreen ({
             !previousIds.has(message.id) &&
             message.timestamp >= roomOpenedAtRef.current
           ))
-          // Someone reacting in the open chat pops, as it does on desktop.
+          // Someone reacting to one of your messages pops. Reactions to
+          // other people's messages make no sound.
           const previousReactions = observedReactionsRef.current
           const hasNewReaction = response.messages.some((message) => (
-            (previousReactions.get(message.id) ?? Infinity) < countOthersReactions(message)
+            message.self && (previousReactions.get(message.id) ?? Infinity) < countOthersReactions(message)
           ))
           if (hasNewRemoteMessage) {
             playPeerChatSound('receive', require('../../assets/sounds/peerchat/receive.mp3'))
@@ -1436,15 +1513,63 @@ export function PeerChatScreen ({
     setLinkPreviewsEnabled(response.profile.linkPreview !== false)
   }
 
+  const profileDraft = { name: profileName, bio: profileBio, avatar: profileAvatar, linkPreview: linkPreviewsEnabled }
+
+  function resetProfileDraft () {
+    if (!profile) return
+    setProfileName(profile.username)
+    setProfileBio(profile.bio || '')
+    setProfileAvatar(profile.avatar || null)
+    setLinkPreviewsEnabled(profile.linkPreview !== false)
+  }
+
   function openPeerChatSettings () {
-    if (profile) {
-      setProfileName(profile.username)
-      setProfileBio(profile.bio || '')
-      setProfileAvatar(profile.avatar || null)
-      setLinkPreviewsEnabled(profile.linkPreview !== false)
-    }
+    resetProfileDraft()
     setSettingsPage('main')
     setShowPeerChatSettings(true)
+  }
+
+  function saveSettings () {
+    void runAction(async () => {
+      await saveProfile()
+      setShowPeerChatSettings(false)
+    })
+  }
+
+  // Closing settings or Edit room with something changed asks first, so a new
+  // picture is not lost to a tap beside the sheet. One still on its way from
+  // the photo library counts, and Save waits for it.
+  function askToSave (what: 'profile' | 'room', discard: () => void) {
+    Alert.alert(t('Save your changes?'), undefined, [
+      { text: t('Discard'), style: 'destructive', onPress: () => { pictures.drop(); discard() } },
+      { text: t('Save'), onPress: () => setSaveNext(what) }
+    ], { cancelable: true })
+  }
+
+  useEffect(() => {
+    if (!saveNext || isBusy) return
+    setSaveNext(null)
+    if (saveNext === 'profile' && showPeerChatSettings) saveSettings()
+    if (saveNext === 'room') saveRoomDraft()
+  }, [isBusy, saveNext])
+
+  function closePeerChatSettings () {
+    if (!pictures.coming() && (!profile || !profileDraftChanged(profile, profileDraft))) {
+      setShowPeerChatSettings(false)
+      return
+    }
+    askToSave('profile', () => {
+      resetProfileDraft()
+      setShowPeerChatSettings(false)
+    })
+  }
+
+  function closeRoomDraft () {
+    if (!pictures.coming() && !roomDraftChanged(savedRoomDraftRef.current, roomDraft)) {
+      setRoomDraft(null)
+      return
+    }
+    askToSave('room', () => setRoomDraft(null))
   }
 
   function showError (message: string) {
@@ -1541,47 +1666,20 @@ export function PeerChatScreen ({
 
   function chooseAvatar (current: string | null, onChange: (avatar: string | null) => void) {
     if (isBusy) return
-    const select = (source: UploadSource) => void runAction(async () => {
+    const select = (source: UploadSource) => void runAction(() => pictures.run({
       // A profile picture is broadcast to everyone in your rooms, so it goes
       // through the same gate as an attachment.
-      const [asset] = await pickUploads({ source, type: 'image/*' })
-      if (!asset) return
-      if (asset.size > MAX_PEERCHAT_AVATAR_SOURCE_BYTES) {
-        throw new Error(t('Choose an image smaller than 25 MB.'))
-      }
-
-      const manipulation = ImageManipulator.manipulate(asset.uri)
-      let resizedImage = null
-      let avatar = ''
-      try {
-        const dimensions = await Image.getSize(asset.uri)
-        if (Math.max(dimensions.width, dimensions.height) > 512) {
-          manipulation.resize(dimensions.width >= dimensions.height ? { width: 512 } : { height: 512 })
+      choose: async () => {
+        const [asset] = await pickUploads({ source, type: 'image/*' })
+        if (asset && asset.size > MAX_PEERCHAT_AVATAR_SOURCE_BYTES) {
+          throw new Error(t('Choose an image smaller than 25 MB.'))
         }
-        resizedImage = await manipulation.renderAsync()
-        for (const compress of [0.8, 0.65, 0.5, 0.35]) {
-          const result = await resizedImage.saveAsync({
-            base64: true,
-            compress,
-            format: SaveFormat.JPEG
-          })
-          const resizedFile = new File(result.uri)
-          if (resizedFile.size > MAX_PEERCHAT_AVATAR_FILE_BYTES) continue
-          avatar = createPeerChatAvatarDataUrl({
-            name: 'peerchat-avatar.jpg',
-            mimeType: 'image/jpeg',
-            size: resizedFile.size,
-            base64: result.base64
-          })
-          break
-        }
-      } finally {
-        resizedImage?.release()
-        manipulation.release()
-      }
-      if (!avatar) throw new Error(t('Unable to reduce the selected image below 143 KB.'))
-      if (mountedRef.current) onChange(avatar)
-    })
+        return asset?.uri
+      },
+      makeSmaller: makeAvatar,
+      current,
+      onChange: (avatar: string | null) => { if (mountedRef.current) onChange(avatar) }
+    }))
 
     // From the photo library, the camera or a file, as an attachment can be.
     // Only files were offered, so a picture had to be saved to Files first.
@@ -1651,6 +1749,22 @@ export function PeerChatScreen ({
   function resetMessageScrollState () {
     isNearMessageBottomRef.current = true
     setShowScrollToLatest(false)
+  }
+
+  function showLatestMessages () {
+    resetMessageScrollState()
+    messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
+  }
+
+  // Where the chat is, at every move and where each one ends: scroll events
+  // come a tenth of a second apart, and the last may not come at all.
+  function noteMessageScroll (offset: number) {
+    messagesMovedAtRef.current = Date.now()
+    if (isSearching) return
+    const nearBottom = offset <= 80
+    if (nearBottom === isNearMessageBottomRef.current) return
+    isNearMessageBottomRef.current = nearBottom
+    setShowScrollToLatest(!nearBottom)
   }
 
   /**
@@ -1817,6 +1931,7 @@ export function PeerChatScreen ({
       checks: roomChecksOf(room.moderation),
       spamRateLimit: room.moderation?.spamRateLimit || 10
     }
+    savedRoomDraftRef.current = draft
     replaceModal(() => setShowRoomInfo(false), () => setRoomDraft(draft))
   }
 
@@ -1974,7 +2089,6 @@ export function PeerChatScreen ({
 
   function createRoom () {
     void runAction(async () => {
-      await saveProfile()
       const response = await callRpc(RPC_PEERCHAT_ROOM_CREATE, {
         name: roomName,
         bio: roomBio,
@@ -2011,7 +2125,6 @@ export function PeerChatScreen ({
   // whole invite, which may say who made the room.
   async function joinRoomByKey (invite: string) {
     await runAction(async () => {
-      await saveProfile()
       const response = await callRpc(RPC_PEERCHAT_ROOM_JOIN, peerChatJoinRequest(invite))
       if (!response.ok || !response.room) {
         throw new Error(response.error || t('Unable to join PeerChat room.'))
@@ -2210,7 +2323,6 @@ export function PeerChatScreen ({
 
   function joinRoom () {
     void runAction(async () => {
-      await saveProfile()
       // A room key or a whole invite pasted in, which may say who made the
       // room.
       const response = await callRpc(RPC_PEERCHAT_ROOM_JOIN, peerChatJoinRequest(joinKey))
@@ -2275,6 +2387,8 @@ export function PeerChatScreen ({
       setComposer('')
       if (replyKey) setRoomReply(replyKey, null)
       if (response.sent) {
+        // What you send is shown, wherever the chat was.
+        showLatestMessages()
         sentCountRef.current += 1
         setMessages((current) => current.some((item) => item.id === response.sent?.id)
           ? current
@@ -2384,6 +2498,7 @@ export function PeerChatScreen ({
         ? t('Uploading {name}', { name: asset.name })
         : t('Uploading {number} of {count}: {name}', { number: index + 1, count: assets.length, name: asset.name }))
       await sendAttachmentTo(activeRoom.roomKey, asset)
+      if (mountedRef.current) showLatestMessages()
     }
   }
 
@@ -2598,6 +2713,7 @@ export function PeerChatScreen ({
 
   function showMessageActions (message: PeerChatMessage) {
     setIsMessageInfoVisible(false)
+    setIsReactionPickerOpen(false)
     setMessageActionTarget(message)
   }
 
@@ -2918,6 +3034,12 @@ export function PeerChatScreen ({
     sendReaction(messageId, emoji)
   }
 
+  // One picked from every emoji, kept with the recent ones.
+  function sendPickedReaction (messageId: string, emoji: string) {
+    setRecentEmojis((current) => recordRecentEmoji(current, emoji))
+    sendMessageActionReaction(messageId, emoji)
+  }
+
   function continueFromIntro () {
     try {
       if (!PEERCHAT_INTRO_FILE.exists) PEERCHAT_INTRO_FILE.create({ intermediates: true })
@@ -3036,10 +3158,7 @@ export function PeerChatScreen ({
 
   if (isInitialized && !profile?.username) {
     return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={[styles.onboardingScreen, { backgroundColor: colors.background }]}
-      >
+      <KeyboardRoom style={[styles.onboardingScreen, { backgroundColor: colors.background }]}>
         <ScrollView
           contentContainerStyle={styles.onboardingContent}
           keyboardShouldPersistTaps='handled'
@@ -3092,7 +3211,7 @@ export function PeerChatScreen ({
             ? <ActivityIndicator color='#ffffff' />
             : <Text style={styles.introContinueText}>{t('Continue')}</Text>}
         </Pressable>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     )
   }
 
@@ -3113,6 +3232,7 @@ export function PeerChatScreen ({
 
   if (activeRoom) {
     const headerDot = roomDotColor(activeRoom, colors)
+    const whoReacted = t('See who reacted')
     // Whether this room takes new messages from this phone right now.
     const canWrite = !(isBusy || activeRoom.pendingAcceptance || activeRoom.rejected || isDirectMessageClosed || isRemovedFromRoom)
     const canSend = canWrite && !!composer.trim()
@@ -3141,12 +3261,22 @@ export function PeerChatScreen ({
             onPress={openHeaderDetails}
             style={({ pressed }) => [styles.chatHeaderCopy, pressed ? styles.pressed : null]}
           >
-            <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>{activeRoom.name}</Text>
-            <View style={styles.connectionRow}>
-              {headerDot && <View style={[styles.connectionDot, { backgroundColor: headerDot }]} />}
-              <Text numberOfLines={1} style={[styles.connectionText, { color: colors.muted }]}>
-                {formatRoomConnection(activeRoom)}
-              </Text>
+            {/* The group's or the person's picture, as in the chat list. */}
+            {activeRoom.avatar
+              ? <Image source={{ uri: activeRoom.avatar }} style={styles.headerAvatar} />
+              : (
+                <View style={[styles.headerAvatar, styles.profileAvatarFallback, { backgroundColor: colors.accentSoft }]}>
+                  <Text style={[styles.headerAvatarText, { color: colors.accent }]}>{getRoomInitials(activeRoom.name)}</Text>
+                </View>
+                )}
+            <View style={styles.chatHeaderText}>
+              <Text numberOfLines={1} style={[styles.chatTitle, { color: colors.text }]}>{activeRoom.name}</Text>
+              <View style={styles.connectionRow}>
+                {headerDot && <View style={[styles.connectionDot, { backgroundColor: headerDot }]} />}
+                <Text numberOfLines={1} style={[styles.connectionText, { color: colors.muted }]}>
+                  {formatRoomConnection(activeRoom)}
+                </Text>
+              </View>
             </View>
           </Pressable>
           <Pressable
@@ -3186,10 +3316,7 @@ export function PeerChatScreen ({
           transparent
           visible={showRoomInfo}
         >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.roomInfoModalRoot}
-          >
+          <KeyboardRoom style={styles.roomInfoModalRoot}>
             <Pressable
               accessibilityLabel={t('Close room information')}
               accessibilityRole='button'
@@ -3346,26 +3473,23 @@ export function PeerChatScreen ({
             )}
               </ScrollView>
             </SafeAreaView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
 
         <Modal
           supportedOrientations={MODAL_ORIENTATIONS}
           animationType='fade'
           onDismiss={flushPendingModal}
-          onRequestClose={() => setRoomDraft(null)}
+          onRequestClose={closeRoomDraft}
           statusBarTranslucent
           transparent
           visible={roomDraft !== null}
         >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.roomInfoModalRoot}
-          >
+          <KeyboardRoom style={styles.roomInfoModalRoot}>
             <Pressable
               accessibilityLabel={t('Close edit room')}
               accessibilityRole='button'
-              onPress={() => setRoomDraft(null)}
+              onPress={closeRoomDraft}
               style={styles.roomInfoBackdrop}
             />
             <SafeAreaView
@@ -3378,7 +3502,7 @@ export function PeerChatScreen ({
                   accessibilityLabel={t('Close edit room')}
                   accessibilityRole='button'
                   hitSlop={8}
-                  onPress={() => setRoomDraft(null)}
+                  onPress={closeRoomDraft}
                   style={styles.roomInfoClose}
                 >
                   <CloseIcon width={18} height={18} color={colors.muted} />
@@ -3455,7 +3579,7 @@ export function PeerChatScreen ({
                 </ScrollView>
               )}
             </SafeAreaView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
 
         {activeRoom.removedByCreator && (
@@ -3539,19 +3663,14 @@ export function PeerChatScreen ({
           keyboardShouldPersistTaps='never'
           keyExtractor={(item) => item.id}
           contentContainerStyle={displayedMessages.length > 0 ? styles.messageList : styles.emptyMessageList}
-          onContentSizeChange={() => {
-            if (isSearching) return
-            if (isNearMessageBottomRef.current) {
-              messageListRef.current?.scrollToOffset({ animated: false, offset: 0 })
-            }
+          maintainVisibleContentPosition={showScrollToLatest && !isSearching ? KEEP_MESSAGES_PLACE : undefined}
+          onMomentumScrollEnd={({ nativeEvent }) => noteMessageScroll(nativeEvent.contentOffset.y)}
+          onScrollBeginDrag={() => { isHoldingMessagesRef.current = true }}
+          onScrollEndDrag={({ nativeEvent }) => {
+            isHoldingMessagesRef.current = false
+            noteMessageScroll(nativeEvent.contentOffset.y)
           }}
-          onScroll={({ nativeEvent }) => {
-            if (isSearching) return
-            const nearBottom = nativeEvent.contentOffset.y <= 80
-            if (nearBottom === isNearMessageBottomRef.current) return
-            isNearMessageBottomRef.current = nearBottom
-            setShowScrollToLatest(!nearBottom)
-          }}
+          onScroll={({ nativeEvent }) => noteMessageScroll(nativeEvent.contentOffset.y)}
           scrollEventThrottle={100}
           onScrollToIndexFailed={({ averageItemLength, index }) => {
             messageListRef.current?.scrollToOffset({
@@ -3738,10 +3857,16 @@ export function PeerChatScreen ({
                 <View style={[styles.reactionRow, item.self ? styles.reactionRowSelf : null]}>
                   {item.reactions.map((reaction) => (
                     <Pressable
+                      accessibilityActions={[{ name: Platform.OS === 'ios' ? whoReacted : 'longpress', label: whoReacted }]}
                       accessibilityLabel={tp({ one: '{emoji}, {count} reaction', other: '{emoji}, {count} reactions' }, reaction.count, { emoji: reaction.emoji })}
                       accessibilityRole='button'
                       disabled={isBusy}
                       key={reaction.emoji}
+                      onAccessibilityAction={() => setReactorsTarget({ messageId: item.id, emoji: reaction.emoji })}
+                      onLongPress={() => {
+                        tapFeedback()
+                        setReactorsTarget({ messageId: item.id, emoji: reaction.emoji })
+                      }}
                       onPress={() => sendReaction(item.id, reaction.emoji)}
                       style={[
                         styles.reactionBubble,
@@ -3783,14 +3908,7 @@ export function PeerChatScreen ({
           />
           {/* AI Chat's own button back to the newest. */}
           {showScrollToLatest && !isSearching && (
-            <ToLatest
-              colors={colors}
-              onPress={() => {
-                isNearMessageBottomRef.current = true
-                setShowScrollToLatest(false)
-                messageListRef.current?.scrollToOffset({ animated: true, offset: 0 })
-              }}
-            />
+            <ToLatest colors={colors} onPress={showLatestMessages} />
           )}
         </View>
 
@@ -4020,7 +4138,7 @@ export function PeerChatScreen ({
           transparent
           visible={isForwardOpen}
         >
-          <KeyboardAvoidingView behavior='padding' style={styles.roomInfoModalRoot}>
+          <KeyboardRoom style={styles.roomInfoModalRoot}>
             <Pressable
               accessibilityLabel={t('Close forward')}
               accessibilityRole='button'
@@ -4081,7 +4199,7 @@ export function PeerChatScreen ({
                   ))}
               </ScrollView>
             </SafeAreaView>
-          </KeyboardAvoidingView>
+          </KeyboardRoom>
         </Modal>
         <Modal
           supportedOrientations={MODAL_ORIENTATIONS}
@@ -4092,14 +4210,45 @@ export function PeerChatScreen ({
           transparent
           visible={messageActionTarget !== null}
         >
-          <View accessibilityViewIsModal style={styles.actionSheetRoot}>
+          {/* Raised over the keyboard while every emoji is searched. */}
+          <KeyboardRoom accessibilityViewIsModal style={styles.actionSheetRoot}>
             <Pressable
               accessibilityLabel={t('Close message actions')}
               accessibilityRole='button'
               onPress={() => setMessageActionTarget(null)}
               style={styles.actionSheetBackdrop}
             />
-            {messageActionTarget && (
+            {messageActionTarget && isReactionPickerOpen && (
+              <SafeAreaView
+                edges={['bottom', 'left', 'right']}
+                style={[styles.actionSheet, styles.pickerSheet, { backgroundColor: colors.surface }]}
+              >
+                <View style={styles.actionSheetHeader}>
+                  <Pressable
+                    accessibilityLabel={t('Back')}
+                    accessibilityRole='button'
+                    hitSlop={8}
+                    onPress={() => setIsReactionPickerOpen(false)}
+                    style={({ pressed }) => [styles.actionSheetBack, pressed ? styles.pressed : null]}
+                  >
+                    <BackIcon width={CHAT_HEADER_ICON_SIZE} height={CHAT_HEADER_ICON_SIZE} color={colors.accent} />
+                  </Pressable>
+                  <Text accessibilityRole='header' numberOfLines={1} style={[styles.actionSheetTitle, { color: colors.text }]}>
+                    {t('Choose emoji')}
+                  </Text>
+                </View>
+                <EmojiPicker
+                  colors={colors}
+                  entries={PEERCHAT_EMOJI_ENTRIES}
+                  groups={PEERCHAT_EMOJI_GROUPS}
+                  label={(emoji) => t('React with {emoji}', { emoji })}
+                  onPick={(emoji) => sendPickedReaction(messageActionTarget.id, emoji)}
+                  recent={recentEmojis}
+                  selected={messageActionTarget.reactions?.find((reaction) => reaction.self)?.emoji}
+                />
+              </SafeAreaView>
+            )}
+            {messageActionTarget && !isReactionPickerOpen && (
               <SafeAreaView
                 edges={['bottom', 'left', 'right']}
                 style={[styles.actionSheet, { backgroundColor: colors.surface }]}
@@ -4124,6 +4273,16 @@ export function PeerChatScreen ({
                         <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
                       </Pressable>
                     ))}
+                    {/* Any other emoji, from every one there is. */}
+                    <Pressable
+                      accessibilityLabel={t('More reactions')}
+                      accessibilityRole='button'
+                      disabled={isBusy}
+                      onPress={() => setIsReactionPickerOpen(true)}
+                      style={({ pressed }) => [styles.reactionPickerButton, isBusy ? styles.disabled : pressed ? styles.pressed : null]}
+                    >
+                      <PlusIcon width={20} height={20} color={colors.muted} />
+                    </Pressable>
                   </View>
                 )}
                 <View style={[styles.actionSheetDivider, { backgroundColor: colors.border }]} />
@@ -4176,6 +4335,60 @@ export function PeerChatScreen ({
                       </Pressable>
                     </>
                     )}
+              </SafeAreaView>
+            )}
+          </KeyboardRoom>
+        </Modal>
+        <Modal
+          supportedOrientations={MODAL_ORIENTATIONS}
+          animationType='fade'
+          onRequestClose={() => setReactorsTarget(null)}
+          statusBarTranslucent
+          transparent
+          visible={reactors !== null}
+        >
+          <View accessibilityViewIsModal style={styles.actionSheetRoot}>
+            <Pressable
+              accessibilityLabel={t('Close')}
+              accessibilityRole='button'
+              onPress={() => setReactorsTarget(null)}
+              style={styles.actionSheetBackdrop}
+            />
+            {reactors && (
+              <SafeAreaView
+                edges={['bottom', 'left', 'right']}
+                style={[styles.actionSheet, { backgroundColor: colors.surface }]}
+              >
+                <Text accessibilityRole='header' style={[styles.actionSheetTitle, { color: colors.text }]}>
+                  {t('Reacted with {emoji}', { emoji: reactors.emoji })}
+                </Text>
+                <View style={[styles.actionSheetDivider, { backgroundColor: colors.border }]} />
+                <ScrollView keyboardShouldPersistTaps='handled' style={styles.reactorList}>
+                  {(reactors.people || []).map((person) => {
+                    const member = membersById.get(person.id)
+                    const name = person.self ? t('You') : member?.username || person.name
+                    return (
+                      <View accessibilityLabel={name} accessible key={person.id} style={styles.reactorRow}>
+                        {member?.avatar
+                          ? <Image source={{ uri: member.avatar }} style={styles.reactorAvatar} />
+                          : (
+                            <View style={[styles.reactorAvatar, styles.profileAvatarFallback, { backgroundColor: colors.accentSoft }]}>
+                              <Text style={[styles.reactorAvatarText, { color: colors.accent }]}>{getRoomInitials(person.name)}</Text>
+                            </View>
+                            )}
+                        <Text numberOfLines={1} style={[styles.reactorName, { color: colors.text }]}>{name}</Text>
+                      </View>
+                    )
+                  })}
+                  {reactors.count > (reactors.people || []).length && (
+                    <Text style={[styles.reactorMore, { color: colors.muted }]}>
+                      {tp({ one: '(+{count} more)', other: '(+{count} more)' }, reactors.count - (reactors.people || []).length)}
+                    </Text>
+                  )}
+                </ScrollView>
+                <Pressable accessibilityRole='button' onPress={() => setReactorsTarget(null)} style={styles.actionSheetAction}>
+                  <Text style={[styles.actionSheetActionText, { color: colors.accent }]}>{t('Close')}</Text>
+                </Pressable>
               </SafeAreaView>
             )}
           </View>
@@ -4519,20 +4732,17 @@ export function PeerChatScreen ({
                 setSettingsPage('main')
                 return
               }
-              setShowPeerChatSettings(false)
+              closePeerChatSettings()
             }}
             statusBarTranslucent
             transparent
             visible={showPeerChatSettings}
           >
-            <KeyboardAvoidingView
-              behavior='padding'
-              style={styles.roomInfoModalRoot}
-            >
+            <KeyboardRoom style={styles.roomInfoModalRoot}>
               <Pressable
                 accessibilityLabel={t('Close PeerChat settings')}
                 accessibilityRole='button'
-                onPress={() => setShowPeerChatSettings(false)}
+                onPress={closePeerChatSettings}
                 style={styles.roomInfoBackdrop}
               />
               <SafeAreaView
@@ -4558,7 +4768,7 @@ export function PeerChatScreen ({
                     accessibilityLabel={t('Close PeerChat settings')}
                     accessibilityRole='button'
                     hitSlop={8}
-                    onPress={() => setShowPeerChatSettings(false)}
+                    onPress={closePeerChatSettings}
                     style={styles.roomInfoClose}
                   >
                     <CloseIcon width={18} height={18} color={colors.muted} />
@@ -4716,26 +4926,20 @@ export function PeerChatScreen ({
                     </View>
                   </Pressable>
                   {error && <Text accessibilityRole='alert' style={[styles.modalError, { color: colors.danger }]}>{error}</Text>}
-                  {(profile?.username !== profileName.trim() ||
-                    (profile?.bio || '') !== profileBio.trim() ||
-                    (profile?.avatar || null) !== profileAvatar ||
-                    profile?.linkPreview !== linkPreviewsEnabled) && (
-                      <Pressable
-                        accessibilityRole='button'
-                        disabled={!profileName.trim() || isBusy}
-                        onPress={() => void runAction(async () => {
-                          await saveProfile()
-                          setShowPeerChatSettings(false)
-                        })}
-                        style={[styles.profileSaveButton, { backgroundColor: colors.accent }, !profileName.trim() || isBusy ? styles.disabled : null]}
-                      >
-                        <Text style={styles.profileSaveText}>{t('Save changes')}</Text>
-                      </Pressable>
+                  {profileDraftChanged(profile, profileDraft) && (
+                    <Pressable
+                      accessibilityRole='button'
+                      disabled={!profileName.trim() || isBusy}
+                      onPress={saveSettings}
+                      style={[styles.profileSaveButton, { backgroundColor: colors.accent }, !profileName.trim() || isBusy ? styles.disabled : null]}
+                    >
+                      <Text style={styles.profileSaveText}>{t('Save changes')}</Text>
+                    </Pressable>
                   )}
                 </ScrollView>
                 )}
               </SafeAreaView>
-            </KeyboardAvoidingView>
+            </KeyboardRoom>
           </Modal>
 
           {/* Outlined like AI Chat's round buttons, and lit the same way
@@ -4965,7 +5169,7 @@ export function PeerChatScreen ({
         transparent
         visible={isDiscoverOpen}
       >
-        <KeyboardAvoidingView behavior='padding' style={styles.roomInfoModalRoot}>
+        <KeyboardRoom style={styles.roomInfoModalRoot}>
           <Pressable
             accessibilityLabel={t('Close find people')}
             accessibilityRole='button'
@@ -5076,7 +5280,7 @@ export function PeerChatScreen ({
               )}
             </ScrollView>
           </SafeAreaView>
-        </KeyboardAvoidingView>
+        </KeyboardRoom>
       </Modal>
       <Modal
         supportedOrientations={MODAL_ORIENTATIONS}
@@ -5467,6 +5671,10 @@ function PeerChatAttachment ({
       : { width: size.width, height: size.height }))
   }, [item.message])
   const [isOpening, setIsOpening] = useState(false)
+  // A picture or video not here yet is asked for again, further apart each
+  // time, until it comes. One that cannot be opened shows as a file again.
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [cannotShow, setCannotShow] = useState(false)
   // The verdict a picture is hidden for, explicit or violent or graphic.
   const [hiddenAs, setHiddenAs] = useState<string | null>(null)
   const [isScreening, setIsScreening] = useState(false)
@@ -5514,20 +5722,29 @@ function PeerChatAttachment ({
           ...(item.fileKey && { fileKey: item.fileKey })
         }
       : { url: item.message }
+    let retry: ReturnType<typeof setTimeout> | null = null
     void onCallRpc(command, request)
       .then((response) => {
+        if (cancelled) return
         const resolvedMediaUrl = item.fileEnc === true ? response.localUri : response.mediaUrl
-        if (
-          !cancelled &&
-          response.ok &&
-          typeof resolvedMediaUrl === 'string'
-        ) setMediaUrl(resolvedMediaUrl)
+        if (response.ok && typeof resolvedMediaUrl === 'string') {
+          setMediaUrl(resolvedMediaUrl)
+          return
+        }
+        if (item.fileEnc === true && !response.waiting) {
+          setCannotShow(true)
+          return
+        }
+        retry = setTimeout(() => setLoadAttempt((current) => current + 1), attachmentRetryDelay(loadAttempt))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) retry = setTimeout(() => setLoadAttempt((current) => current + 1), attachmentRetryDelay(loadAttempt))
+      })
     return () => {
       cancelled = true
+      if (retry) clearTimeout(retry)
     }
-  }, [attachmentGeneration, canPreview, item.fileEnc, item.fileKey, item.fileName, item.fileSize, item.message, item.roomKey, mediaKind, onCallRpc, roomKey])
+  }, [attachmentGeneration, canPreview, item.fileEnc, item.fileKey, item.fileName, item.fileSize, item.message, item.roomKey, loadAttempt, mediaKind, onCallRpc, roomKey])
 
   async function openAttachment () {
     if (isOpening) return
@@ -5546,7 +5763,11 @@ function PeerChatAttachment ({
         ...(item.fileKey && { fileKey: item.fileKey })
       })
       if (!response.ok || !response.localUri) {
-        throw new Error(response.error || t('Unable to open encrypted attachment.'))
+        throw new Error(response.waiting
+          ? t('This file has not come in yet. Try again in a moment.')
+          : response.unreadable
+            ? t('This file cannot be opened. It may be damaged.')
+            : response.error || t('Unable to open encrypted attachment.'))
       }
       if (!await onOpenLocalFile(response.localUri, item.fileName || 'PeerChat attachment')) {
         throw new Error(t('No app is available to open this attachment.'))
@@ -5639,6 +5860,23 @@ function PeerChatAttachment ({
     )
   }
 
+  // Still coming in: it holds its place in the chat, and shows once here.
+  if (canPreview && mediaKind && !cannotShow) {
+    const loading = mediaKind === 'image' ? t('Loading picture') : t('Loading video')
+    return (
+      <Pressable
+        accessibilityHint={t('Long press for message actions')}
+        accessibilityLabel={loading}
+        onLongPress={onShowActions}
+        style={[styles.inlineMedia, styles.mediaNotice, { backgroundColor: colors.input }, fit]}
+      >
+        <ActivityIndicator color={colors.muted} />
+        <Text style={[styles.mediaNoticeText, { color: colors.muted }]}>{loading}</Text>
+      </Pressable>
+    )
+  }
+
+  const status = isOpening ? t('Opening...') : cannotShow ? t('Cannot be opened') : undefined
   return (
     <Pressable
       accessibilityHint={t('Opens this Hyperdrive attachment. Long press for message actions')}
@@ -5652,9 +5890,14 @@ function PeerChatAttachment ({
       <View style={[styles.attachmentIcon, { backgroundColor: colors.accentSoft }]}>
         <FileTextIcon width={16} height={16} color={colors.accent} />
       </View>
-      <AttachmentCaption colors={colors} item={item} status={isOpening ? t('Opening...') : undefined} />
+      <AttachmentCaption colors={colors} item={item} status={status} />
     </Pressable>
   )
+}
+
+// 3, 6, 12 and 24 seconds, then every 30.
+function attachmentRetryDelay (attempt: number) {
+  return Math.min(30_000, 3000 * 2 ** Math.min(attempt, 4))
 }
 
 function PeerChatVideo ({
@@ -6488,7 +6731,8 @@ const styles = StyleSheet.create({
   emptyHelper: { textAlign: 'center' },
   chatHeader: { alignItems: 'center', borderBottomWidth: 1, flexDirection: 'row', gap: 2, minHeight: 58, paddingHorizontal: 6, paddingVertical: 6 },
   listBar: { borderBottomWidth: 0 },
-  chatHeaderCopy: { flex: 1, gap: 2, justifyContent: 'center', minHeight: 44, paddingHorizontal: 6 },
+  chatHeaderCopy: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, minHeight: 44, paddingHorizontal: 6 },
+  chatHeaderText: { flex: 1, gap: 2, justifyContent: 'center' },
   roomInfoModalRoot: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
   roomInfoBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.56)' },
   roomInfoPanel: { alignSelf: 'center', borderRadius: 16, elevation: 12, maxHeight: '82%', maxWidth: 440, overflow: 'hidden', width: '100%' },
@@ -6665,7 +6909,16 @@ const styles = StyleSheet.create({
   actionSheetRoot: { flex: 1, justifyContent: 'flex-end' },
   actionSheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   actionSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 18, paddingHorizontal: 18, paddingTop: 16 },
-  actionSheetTitle: { fontSize: 16, fontWeight: '800' },
+  actionSheetTitle: { flexShrink: 1, fontSize: 16, fontWeight: '800' },
+  actionSheetHeader: { alignItems: 'center', flexDirection: 'row', gap: 8, marginBottom: 10 },
+  reactorList: { flexGrow: 0, maxHeight: 320 },
+  reactorRow: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 },
+  reactorAvatar: { borderRadius: 16, height: 32, width: 32 },
+  reactorAvatarText: { fontSize: 12, fontWeight: '900' },
+  reactorName: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
+  reactorMore: { fontSize: 13, paddingVertical: 10 },
+  actionSheetBack: { alignItems: 'center', height: 32, justifyContent: 'center', width: 32 },
+  pickerSheet: { flexShrink: 1 },
   actionSheetPreview: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   actionSheetReactionRow: { alignItems: 'center', borderRadius: 20, flexDirection: 'row', justifyContent: 'space-around', marginTop: 12, paddingHorizontal: 6, paddingVertical: 3 },
   actionSheetDivider: { height: StyleSheet.hairlineWidth, marginVertical: 12 },

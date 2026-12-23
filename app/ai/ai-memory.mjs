@@ -306,6 +306,27 @@ export function aiSaidOfSelf (entries, question) {
   return out
 }
 
+// What the person said of themselves lately, at most this many.
+export const SAID_LATELY = 8
+
+// What the person said of themselves on this phone, newest first, each once.
+// Where they live is "near me" when a chat names no place (nearbyAsk).
+export function aiSaidLately (entries) {
+  if (!Array.isArray(entries)) return []
+  const seen = new Set()
+  const out = []
+  for (const entry of entries.slice().reverse()) {
+    if (entry?.device || !saysOfSelf(entry)) continue
+    const line = entry.content.replace(/\s+/g, ' ').trim()
+    const key = line.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(line)
+    if (out.length === SAID_LATELY) break
+  }
+  return out
+}
+
 /**
  * Whether a question asks about the person's own past in PeerSky: what
  * came last ("what did I write last in P2PMD?"), what was said before, or
@@ -695,6 +716,20 @@ export function removeAIMemoryWords (entries, sessionId, words) {
   return withoutWords(entries, (entry) => entry.appId === 'ai-chat' && entry.sessionId === sessionId, words)
 }
 
+// Another version of a question is on screen: the exchanges it hid (gone)
+// leave memory, and those it shows (shown) are kept again, each once.
+export function showAIMemoryWords (entries, sessionId, gone, shown, now = new Date()) {
+  if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !Array.isArray(shown)) return entries
+  const left = removeAIMemoryWords(entries, sessionId, gone)
+  let next = left.length === entries.length ? entries : left
+  const kept = (role, text) => next.some((entry) => entry.appId === 'ai-chat' && entry.sessionId === sessionId && entry.role === role && entry.content === text.slice(0, MAX_MEMORY_CHARS))
+  shown.forEach(({ prompt, answer, model = '' }, i) => {
+    if (typeof prompt !== 'string' || typeof answer !== 'string' || (kept('user', prompt) && kept('assistant', answer))) return
+    next = addAIMemory(next, { appId: 'ai-chat', sessionId, prompt, answer, model }, new Date(now.getTime() + i))
+  })
+  return next
+}
+
 function withoutWords (entries, mine, words) {
   const left = entries.slice()
   for (const gone of words) {
@@ -1050,6 +1085,14 @@ export function createAIMemory (call) {
         return []
       }
     },
+    // What they said of themselves lately (aiSaidLately).
+    async saidLately () {
+      try {
+        return aiSaidLately(await load())
+      } catch {
+        return []
+      }
+    },
     // The same, picked from what the person's other devices sent too:
     // { text, devices }.
     async contextWith (question, items, chatId = '') {
@@ -1075,6 +1118,16 @@ export function createAIMemory (call) {
       } catch {
         return 0
       }
+    },
+    // Another version of a question on screen (showAIMemoryWords).
+    async showWords (sessionId, gone, shown) {
+      try {
+        const all = await load()
+        const next = showAIMemoryWords(all, sessionId, gone, shown)
+        if (next === all) return
+        entries = next
+        await save(next)
+      } catch {}
     },
     // What Retry replaced in one of AI Chat's own chats.
     async removeWords (sessionId, words) {

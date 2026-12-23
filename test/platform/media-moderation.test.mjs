@@ -736,3 +736,20 @@ test('a picked folder keeps its layout in the drive and gets its own link', asyn
   assert.match(screen, /folderItem = \{ type: 'directory', name: asset\.folder\.split\('\/'\)\[0\], url: response\.folderUrl, visibility \}/)
   assert.match(screen, /if \(folderItem\) \{\s+remember\(folderItem, 'uploaded'\)\s+lastItem = folderItem/)
 })
+
+// Every picked file is decoded, pictures or not. On Android a load that failed
+// was run again when the network came back, and its second answer closed the app.
+// Expo links its prebuilt loader unless the app asks for a build from source.
+test('on Android a picture that fails to load is answered once and not run again', async () => {
+  const packageJson = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
+  assert.ok(packageJson.expo?.autolinking?.android?.buildFromSource?.includes('expo-image-loader'))
+  const kotlin = await readFile(new URL('../../node_modules/expo-image-loader/android/src/main/java/expo/modules/imageloader/ImageLoaderService.kt', import.meta.url), 'utf8')
+  assert.equal(kotlin.match(/\.into\(resultListenerTarget\(requestManager, resultListener\)\)/g)?.length, 2)
+  assert.doesNotMatch(kotlin, /\.into\(object : CustomTarget/)
+
+  const ready = kotlin.slice(kotlin.indexOf('override fun onResourceReady'), kotlin.indexOf('override fun onLoadCleared'))
+  assert.match(ready, /if \(hasResult\) \{\s*return\s*\}\s*hasResult = true\s*resultListener\.onSuccess\(resource\)/)
+  const failed = kotlin.slice(kotlin.indexOf('override fun onLoadFailed'))
+  assert.match(failed, /if \(hasResult\) \{\s*return\s*\}\s*hasResult = true\s*resultListener\.onFailure\(/)
+  assert.match(failed, /Handler\(Looper\.getMainLooper\(\)\)\.post \{ requestManager\.clear\(this\) \}/)
+})
