@@ -35,4 +35,7 @@ test('a line along the address bar fills as the page loads', async () => {
   assert.match(app, /const loading = progress < 1\s+if \(loading !== browserIsLoadingRef\.current\) \{\s+browserIsLoadingRef\.current = loading\s+setBrowserIsLoading\(loading\)/)
   const bar = await read('app/BrowserLoadProgress.tsx')
   assert.match(bar, /width: progress\.interpolate\(\{ inputRange: \[0, 1\], outputRange: \['0%', '100%'\] \}\)/)
+  // The last progress of a load that was stopped comes once the line is
+  // already closing, and in a sequence it kept the line from fading.
+  assert.match(bar, /Animated\.parallel\(\[\s+Animated\.timing\(progress, .+\),\s+Animated\.timing\(opacity, \{ toValue: 0, delay: 120, .+\)\s+\], \{ stopTogether: false \}\)/)
 })

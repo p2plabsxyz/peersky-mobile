@@ -1,0 +1,218 @@
+#import "PeerSkyWalletPass.h"
+
+#import <PassKit/PassKit.h>
+#import <React/RCTUtils.h>
+#import <compression.h>
+#import <libkern/OSByteOrder.h>
+#import <objc/runtime.h>
+
+// Apple's own limit on the passes in one file.
+static const NSUInteger PeerSkyMaxPasses = 10;
+// Most passes are well under a megabyte. Nothing on screen shows how far one
+// has come, so a file that never ends stops here.
+static const NSUInteger PeerSkyMaxPassBytes = 50 * 1024 * 1024;
+static const NSTimeInterval PeerSkyMaxPassSeconds = 60;
+
+// The passes in a .pkpasses file, which is a zip of them, or nil when any part
+// of it is not as a zip should be. All of it is a website's word, so every
+// place and size it names is checked against what is there, and what comes out
+// has a limit however small it was packed.
+static NSArray<NSData *> *PeerSkyFilesInBundle(NSData *zip)
+{
+  const uint8_t *bytes = zip.bytes;
+  const NSUInteger length = zip.length;
+  const NSUInteger endSize = 22, entrySize = 46, headerSize = 30;
+  if (length < endSize) return nil;
+
+  // The list of files is found from the end, before a comment of any length.
+  NSUInteger end = length - endSize;
+  while (OSReadLittleInt32(bytes, end) != 0x06054b50) {
+    if (end == 0 || length - endSize - end >= UINT16_MAX) return nil;
+    end -= 1;
+  }
+
+  NSMutableArray<NSData *> *files = [NSMutableArray array];
+  NSUInteger room = PeerSkyMaxPassBytes;
+  NSUInteger entry = OSReadLittleInt32(bytes, end + 16);
+  for (NSUInteger left = OSReadLittleInt16(bytes, end + 10); left > 0; left -= 1) {
+    if (entry > end || end - entry < entrySize || OSReadLittleInt32(bytes, entry) != 0x02014b50) return nil;
+    NSUInteger method = OSReadLittleInt16(bytes, entry + 10);
+    NSUInteger packed = OSReadLittleInt32(bytes, entry + 20);
+    NSUInteger size = OSReadLittleInt32(bytes, entry + 24);
+    NSUInteger nameSize = OSReadLittleInt16(bytes, entry + 28);
+    NSUInteger header = OSReadLittleInt32(bytes, entry + 42);
+    if (end - entry - entrySize < nameSize) return nil;
+    NSString *name = [[NSString alloc] initWithBytes:bytes + entry + entrySize length:nameSize encoding:NSUTF8StringEncoding];
+    entry += entrySize + nameSize + OSReadLittleInt16(bytes, entry + 30) + OSReadLittleInt16(bytes, entry + 32);
+
+    // A Mac adds a "._" file beside each one it zips.
+    if (![name.pathExtension.lowercaseString isEqualToString:@"pkpass"] || [name.lastPathComponent hasPrefix:@"._"]) continue;
+    if (header > length || length - header < headerSize || OSReadLittleInt32(bytes, header) != 0x04034b50) return nil;
+    NSUInteger start = header + headerSize + OSReadLittleInt16(bytes, header + 26) + OSReadLittleInt16(bytes, header + 28);
+    if (start > length || length - start < packed || size == 0 || size > room || files.count == PeerSkyMaxPasses) return nil;
+    room -= size;
+
+    if (method == 0 && packed == size) {
+      [files addObject:[zip subdataWithRange:NSMakeRange(start, size)]];
+    } else if (method == 8) {
+      NSMutableData *file = [NSMutableData dataWithLength:size];
+      if (compression_decode_buffer(file.mutableBytes, size, bytes + start, packed, NULL, COMPRESSION_ZLIB) != size) return nil;
+      [files addObject:file];
+    } else {
+      return nil;
+    }
+  }
+  return files;
+}
+
+// The pass or passes in a file, all of them or none: a family's tickets with
+// one left out without a word would be found out at the gate.
+static NSArray<PKPass *> *PeerSkyPassesIn(NSData *data)
+{
+  if (data.length == 0 || data.length > PeerSkyMaxPassBytes) return nil;
+  PKPass *only = [[PKPass alloc] initWithData:data error:nil];
+  if (only) return @[ only ];
+
+  NSMutableArray<PKPass *> *passes = [NSMutableArray array];
+  for (NSData *file in PeerSkyFilesInBundle(data)) {
+    PKPass *pass = [[PKPass alloc] initWithData:file error:nil];
+    if (!pass) return nil;
+    [passes addObject:pass];
+  }
+  return passes;
+}
+
+@interface PeerSkyWalletPass () <WKDownloadDelegate, PKAddPassesViewControllerDelegate>
+@property (nonatomic, strong, nullable) WKDownload *download;
+@property (nonatomic, weak) WKWebView *webView;
+@property (nonatomic, copy, nullable) void (^done)(BOOL shown);
+@property (nonatomic, strong, nullable) NSURL *file;
+@property (nonatomic, strong) NSTimer *limits;
+@end
+
+@implementation PeerSkyWalletPass
+
++ (BOOL)isPass:(WKNavigationResponse *)navigationResponse
+{
+  NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
+  if (![response isKindOfClass:[NSHTTPURLResponse class]] || response.statusCode != 200) return NO;
+  NSString *type = response.MIMEType.lowercaseString ?: @"";
+  BOOL pass = [@[ @"application/vnd.apple.pkpass", @"application/vnd.apple.pkpasses" ] containsObject:type];
+  // Some servers send one as a file of no special type, with its name to say
+  // what it is.
+  if (!pass && !navigationResponse.canShowMIMEType) {
+    NSString *extension = response.suggestedFilename.pathExtension.lowercaseString ?: @"";
+    pass = [@[ @"pkpass", @"pkpasses" ] containsObject:extension];
+  }
+  return pass && [PKAddPassesViewController canAddPasses];
+}
+
+- (instancetype)initWithDownload:(WKDownload *)download
+                         webView:(WKWebView *)webView
+                            done:(void (^)(BOOL shown))done
+{
+  if (self = [super init]) {
+    _download = download;
+    _webView = webView;
+    _done = [done copy];
+    download.delegate = self;
+
+    NSDate *latest = [NSDate dateWithTimeIntervalSinceNow:PeerSkyMaxPassSeconds];
+    __weak PeerSkyWalletPass *weakSelf = self;
+    _limits = [NSTimer timerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
+      BOOL tooBig = weakSelf.download.progress.completedUnitCount > (int64_t)PeerSkyMaxPassBytes;
+      if (tooBig || latest.timeIntervalSinceNow < 0) [weakSelf giveUp];
+    }];
+    [NSRunLoop.mainRunLoop addTimer:_limits forMode:NSRunLoopCommonModes];
+  }
+  return self;
+}
+
+- (void)dealloc
+{
+  [self stopDownload];
+}
+
+- (void)cancel
+{
+  self.done = nil;
+  [self stopDownload];
+}
+
+- (void)stopDownload
+{
+  [self.limits invalidate];
+  NSURL *file = self.file;
+  [self.download cancel:^(NSData *resumeData) {
+    if (file) [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+  }];
+  self.download = nil;
+}
+
+- (void)giveUp
+{
+  [self stopDownload];
+  [self finishWithPasses:nil];
+}
+
+- (void)finishWithPasses:(NSArray<PKPass *> *)passes
+{
+  void (^done)(BOOL) = self.done;
+  self.done = nil;
+  if (done) done(passes.count > 0 && [self showPasses:passes]);
+}
+
+- (BOOL)showPasses:(NSArray<PKPass *> *)passes
+{
+  // A tab behind another is out of sight, not gone, and asks about its file
+  // as it does about any.
+  UIWindow *window = self.webView.window;
+  if (!window || !CGRectIntersectsRect([self.webView convertRect:self.webView.bounds toView:nil], window.bounds)) return NO;
+
+  // One sheet at a time, however many passes a page sends.
+  UIViewController *presenter = RCTPresentedViewController();
+  if ([presenter isKindOfClass:[PKAddPassesViewController class]]) return YES;
+  PKAddPassesViewController *sheet = [[PKAddPassesViewController alloc] initWithPasses:passes];
+  if (!presenter || !sheet) return NO;
+  sheet.delegate = self;
+  // The sheet does not keep its delegate, which has to be there to close it.
+  objc_setAssociatedObject(sheet, _cmd, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [presenter presentViewController:sheet animated:YES completion:nil];
+  return YES;
+}
+
+- (void)addPassesViewControllerDidFinish:(PKAddPassesViewController *)controller
+{
+  [controller dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)download:(WKDownload *)download
+  decideDestinationUsingResponse:(NSURLResponse *)response
+               suggestedFilename:(NSString *)suggestedFilename
+               completionHandler:(void (^)(NSURL *destination))completionHandler
+{
+  NSString *name = [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"pkpass"];
+  self.file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
+  completionHandler(self.file);
+}
+
+- (void)download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NSData *)resumeData
+{
+  [self giveUp];
+}
+
+- (void)downloadDidFinish:(WKDownload *)download
+{
+  [self.limits invalidate];
+  self.download = nil;
+  NSURL *file = self.file;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSArray<PKPass *> *passes = PeerSkyPassesIn([NSData dataWithContentsOfURL:file]);
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [self finishWithPasses:passes];
+    });
+  });
+}
+
+@end

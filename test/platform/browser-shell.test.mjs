@@ -1123,6 +1123,30 @@ describe('a link to another app', () => {
     assert.deepEqual(getBrowserRequestAction({ requestUrl: 'https://apps.apple.com/us/story/id1', currentSourceKind: 'web', appStoreLinks: true }), { action: 'allow' })
   })
 
+  test('a link that adds a pass goes to the wallet app, where there can be one', () => {
+    const pass = 'https://wallet.example.com/gp/v/save/aaa.bbb.ccc'
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: pass, currentSourceKind: 'web', walletLinks: true }), { action: 'open-wallet', url: pass })
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: pass, currentSourceKind: 'hyper', walletLinks: true }), { action: 'open-wallet', url: pass })
+    // No tap, an iPhone, or links to other apps blocked: a page as before.
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: pass, currentSourceKind: 'web', tapped: true }), { action: 'allow' })
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: pass, currentSourceKind: 'web', walletLinks: true, isTopFrame: false }), { action: 'allow' })
+    assert.deepEqual(getBrowserRequestAction({ requestUrl: 'https://wallet.example.com/', currentSourceKind: 'web', walletLinks: true }), { action: 'allow' })
+  })
+
+  test('the wallet app is asked only on Android, for a tap, and the page opens without it', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+    assert.match(app, /return Platform\.OS === 'android' &&\s+getExternalLinkBehaviorAction\(browserPreferences\.externalLinkBehavior\) !== 'block'/)
+    assert.match(app, /walletLinks: request\.hasGesture === true && canOpenWalletLinks\(\)/)
+    assert.match(app, /if \(isActive\) openWalletLink\(passUrl, \(\) => void loadBrowserUrl\(passUrl\)\)/)
+    assert.match(app, /openWalletLink\(action\.url, \(\) => openPopupTab\(targetUrl, tabId\)\)/)
+    assert.match(app, /\.then\(\(opened\) => \{ if \(!opened\) openPage\(\) \}\)/)
+    // Never another browser, which could be PeerSky itself, over and over.
+    const module = await readFile(new URL('../../plugins/templates/PeerSkyBrowserDataModule.kt.template', import.meta.url), 'utf8')
+    assert.match(module, /if \(webLink\) intent\.addFlags\(Intent\.FLAG_ACTIVITY_REQUIRE_NON_BROWSER\)/)
+    assert.match(module, /if \(webLink && Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.R\) \{\s+promise\.resolve\(false\)/)
+  })
+
   test('the App Store is reached from every way into a tab, on iOS only', async () => {
     const { readFile } = await import('node:fs/promises')
     const app = await readFile(new URL('../../app/index.tsx', import.meta.url), 'utf8')
@@ -1244,7 +1268,9 @@ describe('a link to another app', () => {
     assert.match(launch, /NativeModules\.PeerSkyBrowserData/)
 
     const client = await readFile(new URL('../../plugins/templates/PeerSkyWebViewClient.kt.template', import.meta.url), 'utf8')
-    assert.match(client, /requestGesture = request\.hasGesture\(\)/)
+    // A site that answers the tapped link with a redirect to the app's link.
+    assert.match(client, /navigationGesture = request\.hasGesture\(\) \|\| \(request\.isRedirect && navigationGesture\)\s+requestGesture = navigationGesture/)
+    assert.match(client.slice(client.indexOf('override fun onPageStarted('), client.indexOf('super.onPageStarted(')), /navigationGesture = false/)
     assert.match(client, /requestGesture\?\.let \{ event\.putBoolean\("hasGesture", it\) \}/)
     const module = await readFile(new URL('../../plugins/templates/PeerSkyBrowserDataModule.kt.template', import.meta.url), 'utf8')
     const openAppLink = module.slice(module.indexOf('fun openAppLink('), module.indexOf('private fun siteHosts('))

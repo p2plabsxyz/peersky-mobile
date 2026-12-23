@@ -72,6 +72,7 @@
   - [x] History, and clearing it
   - [x] Downloads, with progress, pause and resume
     - A download a page starts asks first
+    - A ticket or a boarding pass opens in the phone's own wallet screen to add it
   - [x] Reader View: a page's article on its own, in one column, at a text size you pick, with nothing from the page running
   - [x] Page zoom per tab, website text size, and pinch zoom on sites that block it
   - [x] Desktop view, printing and sharing a page

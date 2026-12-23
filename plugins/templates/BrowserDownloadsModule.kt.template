@@ -11,6 +11,9 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.webkit.CookieManager
@@ -21,6 +24,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.module.annotations.ReactModule
 import com.reactnativecommunity.webview.URLUtil
 import com.j256.simplemagic.ContentInfoUtil
@@ -77,6 +81,7 @@ class BrowserDownloadsModule(
   // The cookies of the incognito tabs that started downloads still under way.
   // Kept only while the app runs, never written down.
   private val incognitoCookieJars = ConcurrentHashMap<String, CookieManager>()
+  private val walletPasses = File(reactContext.cacheDir, "wallet-passes")
   private val downloadCompleteReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
       if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
@@ -95,6 +100,7 @@ class BrowserDownloadsModule(
 
   init {
     markInterruptedResumableDownloads()
+    walletPasses.deleteRecursively()
     ContextCompat.registerReceiver(
       reactContext,
       downloadCompleteReceiver,
@@ -172,6 +178,93 @@ class BrowserDownloadsModule(
       return false
     }
   }
+
+  // The type a wallet app is handed a ticket, a boarding pass or a card as, or
+  // null for any other file, and where no app takes one.
+  internal fun walletPassType(url: String, name: String, mimeType: String?): String? =
+    walletPassTypeOf(name, normalizeMimeType(mimeType))?.takeIf { type ->
+      isHttpUrl(url) && walletIntent(Uri.parse("content://$NAME"), type)
+        .resolveActivity(reactApplicationContext.packageManager) != null
+    }
+
+  // Hands a pass to the wallet app, whose own screen says what it is and has
+  // the button that adds it. PeerSky's copy goes once that app has read it.
+  internal fun openWalletPass(
+    url: String,
+    userAgent: String?,
+    type: String,
+    incognito: Boolean,
+    incognitoCookies: CookieManager?
+  ) {
+    val opening = Toast.makeText(reactApplicationContext, "Opening your wallet.", Toast.LENGTH_LONG)
+    try {
+      downloadResolver.execute {
+        walletPasses.mkdirs()
+        val file = File(walletPasses, UUID.randomUUID().toString() + ".pkpass")
+        val ready = fetchWalletPass(url, userAgent, file, incognito, incognitoCookies)
+        UiThreadUtil.runOnUiThread {
+          opening.cancel()
+          val opened = ready && startWallet(file, type)
+          if (!opened) showToast("Unable to open this pass.")
+          Handler(Looper.getMainLooper()).postDelayed({ file.delete() }, if (opened) WALLET_PASS_KEPT_MS else 0L)
+        }
+      }
+      opening.show()
+    } catch (error: RejectedExecutionException) {
+      showToast("Too many downloads are already starting.")
+    }
+  }
+
+  // Nothing on screen shows how far a pass has come, so one too big or too slow
+  // to be one stops here. A site can also answer with a page instead.
+  private fun fetchWalletPass(
+    url: String,
+    userAgent: String?,
+    file: File,
+    incognito: Boolean,
+    incognitoCookies: CookieManager?
+  ): Boolean {
+    val control = TransferControl()
+    val latest = SystemClock.elapsedRealtime() + MAX_WALLET_PASS_MS
+    return try {
+      val connection = openDownloadConnection(url, 0, userAgent, control, incognito, incognitoCookies)
+      if (connection.responseCode != HttpURLConnection.HTTP_OK) return false
+      connection.inputStream.use { input ->
+        file.outputStream().use { output ->
+          val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+          var count = input.read(buffer)
+          while (count >= 0) {
+            output.write(buffer, 0, count)
+            if (file.length() > MAX_WALLET_PASS_BYTES || SystemClock.elapsedRealtime() > latest) return false
+            count = input.read(buffer)
+          }
+        }
+      }
+      file.inputStream().use(::detectDownloadedMimeType) == "application/zip"
+    } catch (error: Exception) {
+      Log.w(TAG, "Unable to get a wallet pass", error)
+      false
+    } finally {
+      control.connection?.disconnect()
+    }
+  }
+
+  private fun startWallet(file: File, type: String): Boolean =
+    try {
+      val uri = FileProvider.getUriForFile(
+        reactApplicationContext,
+        reactApplicationContext.packageName + ".SharingFileProvider",
+        file
+      )
+      reactApplicationContext.currentActivity?.startActivity(walletIntent(uri, type)) != null
+    } catch (error: Exception) {
+      Log.w(TAG, "Unable to open the wallet app", error)
+      false
+    }
+
+  private fun walletIntent(uri: Uri, type: String) = Intent(Intent.ACTION_VIEW)
+    .setDataAndType(uri, type)
+    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
   // Incognito tabs need WebView profiles, which come with Android System
   // WebView 123 and later.
@@ -1573,6 +1666,11 @@ class BrowserDownloadsModule(
     private const val RESUMABLE_DOWNLOADS_KEY = "resumable_records_v1"
     private const val RESUMABLE_ID_PREFIX = "r:"
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+    private const val WALLET_PASS_TYPE = "application/vnd.apple.pkpass"
+    private const val WALLET_PASS_BUNDLE_TYPE = "application/vnd.apple.pkpasses"
+    private const val MAX_WALLET_PASS_BYTES = 50L * 1024L * 1024L
+    private const val MAX_WALLET_PASS_MS = 60_000L
+    private const val WALLET_PASS_KEPT_MS = 5 * 60_000L
     private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 15_000
     private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
     private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
@@ -1613,6 +1711,16 @@ class BrowserDownloadsModule(
       } catch (_: Exception) {
         false
       }
+    }
+
+    // Some servers send a pass as a file of no special type, with its name to
+    // say what it is.
+    internal fun walletPassTypeOf(name: String, mimeType: String?): String? = when {
+      mimeType == WALLET_PASS_TYPE || mimeType == WALLET_PASS_BUNDLE_TYPE -> mimeType
+      mimeType != null && mimeType !in AMBIGUOUS_MIME_TYPES -> null
+      name.endsWith(".pkpass", ignoreCase = true) -> WALLET_PASS_TYPE
+      name.endsWith(".pkpasses", ignoreCase = true) -> WALLET_PASS_BUNDLE_TYPE
+      else -> null
     }
 
     internal fun detectDownloadedMimeType(input: InputStream): String? {

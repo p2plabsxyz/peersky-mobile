@@ -1,4 +1,4 @@
-import { getAppStoreAppLink, getIntentFallbackUrl, parseAppLink, parseExternalAppLink } from './browser-permissions.mjs'
+import { getAppStoreAppLink, getIntentFallbackUrl, isWalletSaveLink, parseAppLink, parseExternalAppLink } from './browser-permissions.mjs'
 
 export const BROWSER_HOME_URL = 'peersky://home'
 // The index of the built-in apps. It used to resolve to nothing and come back
@@ -565,7 +565,8 @@ export function parseBlankPageMessage (message, expectedToken) {
 
 // tapped: the person's tap started the request. iOS says a link was clicked,
 // and Android that a gesture came with it. appStoreLinks: App Store app pages
-// go to the App Store app (iOS).
+// go to the App Store app (iOS). walletLinks: links that add a pass go to the
+// phone's wallet app (Android), for a tap only.
 export function getBrowserRequestAction ({
   requestUrl,
   currentSourceKind,
@@ -573,7 +574,8 @@ export function getBrowserRequestAction ({
   navigationType = '',
   isTopFrame = true,
   tapped = false,
-  appStoreLinks = false
+  appStoreLinks = false,
+  walletLinks = false
 }) {
   const url = String(requestUrl || '')
 
@@ -627,6 +629,8 @@ export function getBrowserRequestAction ({
     const appStoreLink = getAppStoreAppLink(url)
     if (appStoreLink) return { action: 'open-app-store', url: appStoreLink, tapped: tapped === true }
   }
+
+  if (walletLinks && isTopFrame && isWalletSaveLink(url)) return { action: 'open-wallet', url }
 
   // A link to another app's own scheme goes to that app only when the person
   // tapped it, and after asking, never on a page's say alone. It used to go

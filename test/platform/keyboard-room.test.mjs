@@ -35,3 +35,14 @@ test('no sheet gives its own bottom gap to the room for the keyboard', async () 
     for (const tag of (await read(name)).matchAll(/<KeyboardRoom [^>]*>/g)) assert.ok(!tag[0].includes('paddingBottom'), `${name}: ${tag[0]}`)
   }
 })
+
+// PeerChat's first screen opens with the keyboard up. Sized by height, it ran
+// on under the keyboard on Android, with Continue out of sight and no way to
+// scroll to it.
+test('the button of PeerChat\'s first screen stays above the keyboard', async () => {
+  const chat = await read('peerchat/PeerChatScreen.tsx')
+  const screen = chat.slice(chat.indexOf('if (isInitialized && !profile?.username) {'), chat.indexOf('if (shownShare) {'))
+  assert.match(screen, /<KeyboardRoom style=\{\[styles\.onboardingScreen,/)
+  assert.ok(screen.indexOf("t('Continue')") < screen.indexOf('</KeyboardRoom>'))
+  assert.ok(!chat.includes('KeyboardAvoidingView'))
+})

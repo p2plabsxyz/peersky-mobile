@@ -47,6 +47,20 @@ class BrowserDownloadsModuleTest {
   }
 
   @Test
+  fun tellsAWalletPassFromOtherFiles() {
+    val pass = "application/vnd.apple.pkpass"
+    val bundle = "application/vnd.apple.pkpasses"
+    assertEquals(pass, BrowserDownloadsModule.walletPassTypeOf("ticket.bin", pass))
+    assertEquals(bundle, BrowserDownloadsModule.walletPassTypeOf("tickets.pkpasses", bundle))
+    // Sent as a file of no special type, its name says what it is.
+    assertEquals(pass, BrowserDownloadsModule.walletPassTypeOf("Ticket.PKPASS", "application/octet-stream"))
+    assertEquals(bundle, BrowserDownloadsModule.walletPassTypeOf("tickets.pkpasses", null))
+    assertEquals(null, BrowserDownloadsModule.walletPassTypeOf("ticket.pkpass", "text/html"))
+    assertEquals(null, BrowserDownloadsModule.walletPassTypeOf("ticket.pkpass.apk", "application/octet-stream"))
+    assertEquals(null, BrowserDownloadsModule.walletPassTypeOf("notes.zip", "application/zip"))
+  }
+
+  @Test
   fun fingerprintsCanonicalQueryUrlsDeterministically() {
     assertEquals(
       BrowserDownloadsModule.createUrlFingerprint("https://example.com/image?id=1"),

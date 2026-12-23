@@ -3,6 +3,7 @@
 #import <React/RCTViewManager.h>
 
 #import "PeerSkyContentBlocker.h"
+#import "PeerSkyWalletPass.h"
 
 @interface RNCWebViewImpl (PeerSkyConfiguration)
 - (WKWebViewConfiguration *)setUpWkWebViewConfig;
@@ -10,6 +11,9 @@
 - (void)webView:(WKWebView *)webView
   decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
                   decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler;
+- (void)webView:(WKWebView *)webView
+  decidePolicyForNavigationResponse:(WKNavigationResponse *)navigationResponse
+                    decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler;
 @end
 
 // WebKit's own value, used by Firefox for iOS too: load the page here without
@@ -23,6 +27,7 @@ static const WKNavigationActionPolicy PeerSkyAllowWithoutOpeningApp = (WKNavigat
 @property (nonatomic, assign) BOOL hyperSession;
 @property (nonatomic, copy) NSString *mediaLongPressToken;
 @property (nonatomic, copy) NSDictionary *themeFiles;
+@property (nonatomic, strong) PeerSkyWalletPass *walletPass;
 - (NSString *)hyperPageForURL:(NSURL *)url;
 @end
 
@@ -331,6 +336,43 @@ static NSString *PeerSkyBrowserApplicationName(void)
   [super webView:webView decidePolicyForNavigationAction:navigationAction decisionHandler:^(WKNavigationActionPolicy policy) {
     decisionHandler(policy == WKNavigationActionPolicyAllow && !tapped ? PeerSkyAllowWithoutOpeningApp : policy);
   }];
+}
+
+// A pass for Wallet goes to the system's Add sheet, as in Safari, where it was
+// a file to download and nothing to add it with. WebKit goes on with the very
+// answer the page got, so a pass made for this visit is not asked for twice.
+- (void)webView:(WKWebView *)webView
+  decidePolicyForNavigationResponse:(WKNavigationResponse *)navigationResponse
+                    decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler
+{
+  if ([PeerSkyWalletPass isPass:navigationResponse]) {
+    decisionHandler(WKNavigationResponsePolicyDownload);
+    return;
+  }
+  [super webView:webView decidePolicyForNavigationResponse:navigationResponse decisionHandler:decisionHandler];
+}
+
+- (void)webView:(WKWebView *)webView
+  navigationResponse:(WKNavigationResponse *)navigationResponse
+   didBecomeDownload:(WKDownload *)download
+{
+  NSString *url = navigationResponse.response.URL.absoluteString ?: @"";
+  __weak PeerSkyWebViewImpl *weakSelf = self;
+  [self.walletPass cancel];
+  self.walletPass = [[PeerSkyWalletPass alloc] initWithDownload:download webView:webView done:^(BOOL shown) {
+    PeerSkyWebViewImpl *strongSelf = weakSelf;
+    if (!strongSelf.onFileDownload) return;
+    NSMutableDictionary<NSString *, id> *event = [strongSelf baseEvent];
+    event[@"downloadUrl"] = url;
+    event[@"walletPass"] = @(shown);
+    strongSelf.onFileDownload(event);
+  }];
+}
+
+- (void)stopLoading
+{
+  [super stopLoading];
+  [self.walletPass cancel];
 }
 
 // react-native-webview says nothing of a page that fails once it is on

@@ -10,6 +10,7 @@ import {
   getExternalLinkBehaviorAction,
   getExternalLinkTarget,
   getIntentFallbackUrl,
+  isWalletSaveLink,
   parseAppLink,
   parseExternalAppLink
 } from '../../app/browser-permissions.mjs'
@@ -161,5 +162,37 @@ describe('an App Store app page', () => {
 
   test('names the App Store in the prompt', () => {
     assert.equal(getExternalAppName('itms-apps'), 'the App Store')
+  })
+})
+
+// The button on a ticket's page that adds it to an Android phone's wallet app.
+// The tab showed the web page behind it, which asks for a sign-in.
+describe('a link that adds a pass to the wallet app', () => {
+  const pass = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJ4In0.c2ln-_9'
+
+  test('has the signed pass in its address', () => {
+    assert.equal(isWalletSaveLink(`https://wallet.example.com/gp/v/save/${pass}`), true)
+    assert.equal(isWalletSaveLink(`HTTPS://wallet.example.com/gp/v/save/${pass}/?from=mail#top`), true)
+    // Longer than a mail or phone link may be: a whole ticket is in it.
+    assert.equal(isWalletSaveLink(`https://wallet.example.com/gp/v/save/a.${'b'.repeat(5000)}.c`), true)
+  })
+
+  test('is no other link', () => {
+    for (const url of [
+      'https://wallet.example.com/gp/v/save/',
+      'https://wallet.example.com/gp/v/save/only.two',
+      `https://wallet.example.com/gp/v/save/${pass}/more`,
+      `https://wallet.example.com/x/gp/v/save/${pass}`,
+      `https://wallet.example.com/?next=/gp/v/save/${pass}`,
+      `http://wallet.example.com/gp/v/save/${pass}`,
+      `https://name@wallet.example.com/gp/v/save/${pass}`,
+      `https://wallet.example.com:8443/gp/v/save/${pass}`,
+      `intent://wallet.example.com/gp/v/save/${pass}`,
+      `javascript:alert(1)//gp/v/save/${pass}`,
+      '',
+      null
+    ]) {
+      assert.equal(isWalletSaveLink(url), false, String(url))
+    }
   })
 })

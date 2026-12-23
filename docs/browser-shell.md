@@ -62,6 +62,26 @@ loading, so the app asks that page whether any of it is on screen, and a
 blank one goes from the tab's history as a file's step does. With links to
 other apps set to Block in Settings it stays a web page.
 
+A pass for the phone's wallet, as a ticket or a boarding pass is
+(`application/vnd.apple.pkpass`, or up to ten in one
+`application/vnd.apple.pkpasses` file), is not left in Downloads:
+
+- On iOS it opens in the system's own Add sheet (`PeerSkyWalletPass`), where the
+  system checks who signed it and only the person can add it. It is the answer
+  the page itself got, so the tab's cookies count and nothing is asked for
+  twice. A file that is not a valid pass, is over 50 MB or takes over a minute
+  asks to be downloaded, as any other does.
+- On Android the question before a download offers **Add to wallet** when an app
+  on the phone takes passes (`walletPassType` in `BrowserDownloadsModule`). That
+  app's own screen adds it.
+- A tapped link with the pass in its own address (`isWalletSaveLink` in
+  `app/browser-permissions.mjs`), or one whose site redirects there, goes to the
+  Android app that claims it. It stays a web page with no such app, on Android
+  10, which cannot tell an app from another browser, and with links to other
+  apps set to Block in Settings.
+
+PeerSky keeps no copy of a pass.
+
 ## Browser state
 
 `app/index.tsx` coordinates the active browser state and renders the selected

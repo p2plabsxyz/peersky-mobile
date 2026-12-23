@@ -1,4 +1,5 @@
 const {
+  withAndroidManifest,
   withAppBuildGradle,
   withDangerousMod,
   withMainApplication,
@@ -18,6 +19,7 @@ const JUNIT_DEPENDENCY = 'testImplementation("junit:junit:4.13.2")'
 const WEBKIT_DEPENDENCY = 'implementation("androidx.webkit:webkit:1.14.0")'
 const CONTENT_BLOCKING_BUILD_MARKER = '// PeerSky content-blocking native build'
 const TEMPLATE_DIRECTORY = path.join(__dirname, 'templates')
+const WALLET_PASS_TYPES = ['application/vnd.apple.pkpass', 'application/vnd.apple.pkpasses']
 
 module.exports = function withBrowserDownloads (config) {
   config = withAppBuildGradle(config, (androidConfig) => {
@@ -27,6 +29,11 @@ module.exports = function withBrowserDownloads (config) {
     androidConfig.modResults.contents = addContentBlockingBuild(
       androidConfig.modResults.contents
     )
+    return androidConfig
+  })
+
+  config = withAndroidManifest(config, (androidConfig) => {
+    addWalletPassQueries(androidConfig.modResults.manifest)
     return androidConfig
   })
 
@@ -169,6 +176,8 @@ const IOS_CONTENT_BLOCKING_SOURCES = Object.freeze([
   'PeerSkyContentBlocker.h',
   'PeerSkyContentBlocker.m',
   'BrowserContentBlockingModule.m',
+  'PeerSkyWalletPass.h',
+  'PeerSkyWalletPass.m',
   'PeerSkyWebViewManager.m'
 ])
 
@@ -184,6 +193,24 @@ function addSimpleMagicDependency (contents) {
       : result.replace(marker, `${marker}\n    ${dependency}`),
     contents
   )
+}
+
+// Android says whether there is a wallet app to hand a pass to only for the
+// types named here.
+function addWalletPassQueries (manifest) {
+  manifest.queries ??= [{}]
+  const queries = manifest.queries[0]
+  queries.intent ??= []
+  for (const mimeType of WALLET_PASS_TYPES) {
+    const listed = queries.intent.some((intent) => (
+      intent.data?.some((data) => data.$['android:mimeType'] === mimeType)
+    ))
+    if (listed) continue
+    queries.intent.push({
+      action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+      data: [{ $: { 'android:scheme': 'content', 'android:mimeType': mimeType } }]
+    })
+  }
 }
 
 function addPackageRegistration (contents) {
@@ -323,6 +350,7 @@ module.exports.createBrowserDataModule = createBrowserDataModule
 module.exports.createAdBlockEngine = createAdBlockEngine
 module.exports.createWebViewClient = createWebViewClient
 module.exports.addPackageRegistration = addPackageRegistration
+module.exports.addWalletPassQueries = addWalletPassQueries
 module.exports.addSimpleMagicDependency = addSimpleMagicDependency
 module.exports.addContentBlockingBuild = addContentBlockingBuild
 module.exports.IOS_CONTENT_BLOCKING_SOURCES = IOS_CONTENT_BLOCKING_SOURCES

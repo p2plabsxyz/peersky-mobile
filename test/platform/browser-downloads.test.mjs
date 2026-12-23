@@ -67,7 +67,7 @@ describe('browser downloads', () => {
     // its native view tag: the WebView's ref is a new object as it renders,
     // so a page tapped to a file looked like a blank tab and went back.
     assert.match(index, /onLoadEnd=\{\(event\) => \{\s+const webViewTag = getNativeViewTag\(event\)\s+if \(webViewTag !== null\) browserWebViewsShowingPageRef\.current\.add\(webViewTag\)/)
-    assert.match(index, /onFileDownload=\{\(event\) => confirmPageDownload\(event\.nativeEvent\.downloadUrl, tab\.id, getNativeViewTag\(event\)\)\}/)
+    assert.match(index, /onFileDownload=\{\(event\) => confirmPageDownload\(event\.nativeEvent, tab\.id, getNativeViewTag\(event\)\)\}/)
     // A tab closed for its file goes back to the tab that opened it.
     assert.match(index, /browserTabOpenersRef\.current\.set\(browserTabsStateRef\.current\.activeTabId, openerTabId\)/)
     assert.match(index, /onBrowserCloseTab\(tabId, browserTabOpenersRef\.current\.get\(tabId\)\)/)
@@ -88,7 +88,7 @@ describe('browser downloads', () => {
   // still showing, its loading line running for good.
   test('on Android a tab sent to a file from the address bar steps back too', () => {
     const manager = readFileSync(new URL('../../plugins/templates/PeerSkyWebViewManager.kt.template', import.meta.url), 'utf8')
-    const listener = manager.slice(manager.indexOf('wrapper.webView.setDownloadListener'), manager.indexOf('confirmDownload(context, name, url, contentLength)'))
+    const listener = manager.slice(manager.indexOf('wrapper.webView.setDownloadListener'), manager.indexOf('confirmDownload(context, name, url, contentLength, addToWallet)'))
     assert.match(listener, /\.emit\("PeerSkyFileDownload", Arguments\.createMap\(\)\.apply \{\s+putString\("url", url\)\s+putInt\("viewTag", wrapper\.id\)/)
 
     const index = readFileSync(new URL('../../app/index.tsx', import.meta.url), 'utf8')
@@ -157,6 +157,63 @@ describe('browser downloads', () => {
     assert.equal(kept.incognito, true)
     const [plain] = normalizeBrowserDownloads([{ id: 'r-2', name: 'b.pdf', status: 'failed', createdAt: 1, incognito: 'yes' }])
     assert.equal('incognito' in plain, false)
+  })
+
+  // The Add to Wallet button of a ticket's page asked to download a file, with
+  // nothing on the phone to add it with.
+  describe('a pass for the wallet', () => {
+    const template = (name) => readFileSync(new URL(`../../plugins/templates/${name}.template`, import.meta.url), 'utf8')
+
+    test('is shown in the iPhone\'s own Add sheet, from the answer the page got', () => {
+      const manager = template('PeerSkyWebViewManager.m')
+      assert.match(manager, /if \(\[PeerSkyWalletPass isPass:navigationResponse\]\) \{\s+decisionHandler\(WKNavigationResponsePolicyDownload\);\s+return;/)
+      assert.match(manager, /\[super webView:webView decidePolicyForNavigationResponse:navigationResponse decisionHandler:decisionHandler\]/)
+      assert.match(manager, /event\[@"walletPass"\] = @\(shown\);/)
+
+      const pass = template('PeerSkyWalletPass.m')
+      assert.match(pass, /response\.statusCode != 200\) return NO;/)
+      assert.match(pass, /\[\[PKPass alloc\] initWithData:data error:nil\]/)
+      assert.match(pass, /\[\[PKAddPassesViewController alloc\] initWithPasses:passes\]/)
+      // Never one sheet over another, nor over another tab.
+      assert.match(pass, /if \(\[presenter isKindOfClass:\[PKAddPassesViewController class\]\]\) return YES;/)
+      assert.match(pass, /!CGRectIntersectsRect\(\[self\.webView convertRect:self\.webView\.bounds toView:nil\], window\.bounds\)\) return NO;/)
+      // The person adds it, not the app, which keeps no copy.
+      assert.doesNotMatch(pass, /PKPassLibrary/)
+      assert.equal(pass.match(/removeItemAtURL:file/g).length, 2)
+    })
+
+    test('asks about the file only when the iPhone could not show it', () => {
+      const index = readFileSync(new URL('../../app/index.tsx', import.meta.url), 'utf8')
+      assert.match(index, /leaveFileHandoff\(tabId, downloadUrl, webViewTag\)\s+if \(walletPass\) return\s+const \{ name, host \} = describeBrowserDownload\(downloadUrl\)/)
+    })
+
+    test('is offered to Android\'s wallet app when the person says so', () => {
+      const manager = template('PeerSkyWebViewManager.kt')
+      assert.match(manager, /val addToWallet = downloads\.walletPassType\(url, name, mimeType\)\?\.let \{ type ->/)
+      assert.match(manager, /setTitle\("Add this pass to your wallet\?"\)\s+\.setNeutralButton\("Download"\) \{ _, _ -> onConfirm\(\) \}\s+\.setPositiveButton\("Add to wallet"\) \{ _, _ -> addToWallet\(\) \}/)
+
+      const downloads = template('BrowserDownloadsModule.kt')
+      // Read by the wallet app alone, and gone after.
+      assert.match(downloads, /Intent\(Intent\.ACTION_VIEW\)\s+\.setDataAndType\(uri, type\)\s+\.addFlags\(Intent\.FLAG_GRANT_READ_URI_PERMISSION\)/)
+      assert.match(downloads, /postDelayed\(\{ file\.delete\(\) \}, if \(opened\) WALLET_PASS_KEPT_MS else 0L\)/)
+      assert.match(downloads, /markInterruptedResumableDownloads\(\)\s+walletPasses\.deleteRecursively\(\)/)
+      assert.match(downloads, /if \(file\.length\(\) > MAX_WALLET_PASS_BYTES \|\| SystemClock\.elapsedRealtime\(\) > latest\) return false/)
+      assert.match(template('BrowserDownloadsModuleTest.kt'), /tellsAWalletPassFromOtherFiles/)
+    })
+
+    test('lets Android say whether an app takes it, once however often it is built', () => {
+      const manifest = { queries: [{ intent: [{ action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }], data: [{ $: { 'android:scheme': 'https' } }] }] }] }
+      downloadsPlugin.addWalletPassQueries(manifest)
+      downloadsPlugin.addWalletPassQueries(manifest)
+      assert.deepEqual(manifest.queries[0].intent.flatMap((intent) => intent.data.map((data) => data.$)), [
+        { 'android:scheme': 'https' },
+        { 'android:scheme': 'content', 'android:mimeType': 'application/vnd.apple.pkpass' },
+        { 'android:scheme': 'content', 'android:mimeType': 'application/vnd.apple.pkpasses' }
+      ])
+      const bare = {}
+      downloadsPlugin.addWalletPassQueries(bare)
+      assert.equal(bare.queries[0].intent.length, 2)
+    })
   })
 
   test('accepts only safe HTTP download URLs', () => {
@@ -447,7 +504,7 @@ describe('browser downloads', () => {
     assert.match(webViewManagerSource, /queueDownload/)
     assert.match(webViewManagerSource, /Download service is unavailable[.]/)
     // A page can start a download without a tap. It only queues on a yes.
-    assert.match(webViewManagerSource, /confirmDownload\(context, name, url, contentLength\) \{\s+downloads[.]queueDownload\(/)
+    assert.match(webViewManagerSource, /confirmDownload\(context, name, url, contentLength, addToWallet\) \{\s+downloads[.]queueDownload\(/)
     // The prompt names the file the way the download will, not Android's raw
     // guess, which turned a .txt sent as octet-stream into .bin.
     assert.match(webViewManagerSource, /val name = downloads[.]resolveFilename\(url, contentDisposition, mimeType\)/)

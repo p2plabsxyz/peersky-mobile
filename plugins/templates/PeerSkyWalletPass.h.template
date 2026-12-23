@@ -1,0 +1,23 @@
+#import <WebKit/WebKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// A ticket, a boarding pass or a card a website sends for Wallet. The system
+// checks who signed it and shows it in its own Add sheet, where only the
+// person can add it. PeerSky keeps no copy.
+@interface PeerSkyWalletPass : NSObject
+
+// Whether what a page was sent is a pass, on a device that can add one.
++ (BOOL)isPass:(WKNavigationResponse *)navigationResponse;
+
+// shown is NO for one that is not a valid pass, is too big or never came. It
+// is then a file like any other.
+- (instancetype)initWithDownload:(WKDownload *)download
+                         webView:(WKWebView *)webView
+                            done:(void (^)(BOOL shown))done;
+
+- (void)cancel;
+
+@end
+
+NS_ASSUME_NONNULL_END

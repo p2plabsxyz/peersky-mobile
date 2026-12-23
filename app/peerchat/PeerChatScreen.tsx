@@ -14,7 +14,6 @@ import {
   FlatList,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -3159,10 +3158,7 @@ export function PeerChatScreen ({
 
   if (isInitialized && !profile?.username) {
     return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={[styles.onboardingScreen, { backgroundColor: colors.background }]}
-      >
+      <KeyboardRoom style={[styles.onboardingScreen, { backgroundColor: colors.background }]}>
         <ScrollView
           contentContainerStyle={styles.onboardingContent}
           keyboardShouldPersistTaps='handled'
@@ -3215,7 +3211,7 @@ export function PeerChatScreen ({
             ? <ActivityIndicator color='#ffffff' />
             : <Text style={styles.introContinueText}>{t('Continue')}</Text>}
         </Pressable>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     )
   }
 
